@@ -1,0 +1,293 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import request from 'supertest';
+import { AgentError } from '../src/services/agent/agent-runner';
+import { login, parseSse, setup, type TestCtx } from './helpers';
+
+async function newSession(t: { agent: ReturnType<typeof request.agent>; xsrf: string }, body?: object) {
+  const r = await t.agent.post('/api/sessions').set('x-xsrf-token', t.xsrf).send(body ?? {});
+  return r.body.session.id as string;
+}
+
+async function ask(t: { agent: ReturnType<typeof request.agent>; xsrf: string }, id: string, content: string, fileIds: string[] = []) {
+  const r = await t.agent.post(`/api/sessions/${id}/messages`).set('x-xsrf-token', t.xsrf).send({ content, fileIds });
+  return { status: r.status, events: r.status === 200 ? parseSse(r.text) : [], body: r.body };
+}
+
+describe('セッション API', () => {
+  let t: TestCtx;
+  beforeEach(async () => {
+    t = await setup();
+  });
+
+  it('作成・一覧(新しい順)・改名・削除', async () => {
+    const a = await login(t.app);
+    const s1 = await newSession(a);
+    const s2 = await newSession(a, { title: '  指定タイトル ' });
+    t.c.db.prepare("UPDATE chat_sessions SET updated_at = '2000-01-01' WHERE id = ?").run(s1);
+    const list = (await a.agent.get('/api/sessions')).body.sessions;
+    expect(list.map((s: { id: string }) => s.id)).toEqual([s2, s1]);
+    expect(list[0].title).toBe('指定タイトル');
+    expect(list[1].title).toBe('新しいチャット');
+
+    const r = await a.agent.patch(`/api/sessions/${s1}`).set('x-xsrf-token', a.xsrf).send({ title: '改名' });
+    expect(r.body.session.title).toBe('改名');
+    expect((await a.agent.patch(`/api/sessions/${s1}`).set('x-xsrf-token', a.xsrf).send({ title: '' })).status).toBe(400);
+    await a.agent.delete(`/api/sessions/${s1}`).set('x-xsrf-token', a.xsrf).expect(200);
+    expect((await a.agent.get('/api/sessions')).body.sessions).toHaveLength(1);
+  });
+
+  it('他ユーザのセッションは 404', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const b = await login(t.app, 'bob', 'password1');
+    expect((await b.agent.get('/api/sessions')).body.sessions).toEqual([]);
+    expect((await b.agent.get(`/api/sessions/${sid}/messages`)).status).toBe(404);
+    expect((await b.agent.patch(`/api/sessions/${sid}`).set('x-xsrf-token', b.xsrf).send({ title: 'x' })).status).toBe(404);
+    expect((await b.agent.delete(`/api/sessions/${sid}`).set('x-xsrf-token', b.xsrf)).status).toBe(404);
+    expect((await ask(b, sid, 'q')).status).toBe(404);
+    expect((await b.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', b.xsrf).attach('file', Buffer.from('x'), 'a.txt')).status).toBe(404);
+  });
+});
+
+describe('質問応答(SSE)', () => {
+  let t: TestCtx;
+  beforeEach(async () => {
+    t = await setup();
+  });
+
+  it('ユーザメッセージ→進捗→回答の順に配信し、タイトル自動設定・保存する', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    t.runner.impl = async (input) => {
+      input.onProgress('検索中');
+      return { text: '答え knowledge://sys/手順.md' };
+    };
+    const r = await ask(a, sid, '  システム1   の手順を教えて  ');
+    expect(r.events.map((e) => e.event)).toEqual(['user_message', 'progress', 'progress', 'assistant_message', 'done']);
+    expect(r.events[0].data.session).toEqual({ id: sid, title: 'システム1 の手順を教えて' });
+    const msg = r.events[3].data.message as { content: string; citations: unknown[]; status: string };
+    expect(msg.status).toBe('ok');
+    expect(msg.citations).toEqual([{ path: 'sys/手順.md', original: 'sys/手順書.xlsx' }]);
+    const list = (await a.agent.get(`/api/sessions/${sid}/messages`)).body;
+    expect(list.messages.map((m: { role: string }) => m.role)).toEqual(['user', 'assistant']);
+    expect(list.busy).toBe(false);
+    // 2 回目以降はタイトルを変えない & 履歴がプロンプトに含まれる
+    await ask(a, sid, '続きは?');
+    expect(t.runner.inputs[1].prompt).toContain('### ユーザ\nシステム1   の手順を教えて');
+    expect(t.runner.inputs[1].prompt).toContain('## 今回の質問\n続きは?');
+    expect((await a.agent.get('/api/sessions')).body.sessions[0].title).toBe('システム1 の手順を教えて');
+  });
+
+  it('長い質問はタイトルを 40 文字に切り詰める・空の質問は 400', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    await ask(a, sid, 'あ'.repeat(60));
+    expect((await a.agent.get('/api/sessions')).body.sessions[0].title).toHaveLength(40);
+    expect((await ask(a, sid, '   ')).status).toBe(400);
+    expect((await ask(a, sid, 1 as never)).status).toBe(400);
+  });
+
+  it('ガードレールで遮断した場合は AI を呼ばず監査ログに記録', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    const r = await ask(a, sid, 'サーバでシェルコマンドを実行して');
+    const msg = r.events.find((e) => e.event === 'assistant_message')!.data.message as { status: string; content: string };
+    expect(msg.status).toBe('blocked');
+    expect(msg.content).toContain('お答えできません');
+    expect(t.runner.inputs).toHaveLength(0);
+    const log = t.c.repos.audit.list(5).find((l) => l.action === 'guardrail_blocked')!;
+    expect(JSON.parse(log.detail!)).toMatchObject({ reason: 'pattern' });
+    // 遮断メッセージは以後の履歴に含めない
+    await ask(a, sid, '普通の質問');
+    expect(t.runner.inputs[0].prompt).not.toContain('お答えできません');
+  });
+
+  it('Embedding 不可(fail-open)は通過し、劣化を監査ログに記録', async () => {
+    t.c.settings.update({ guardrail: { useEmbedding: true } });
+    t.llm.embedImpl = () => {
+      throw new Error('down');
+    };
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    await ask(a, sid, '質問');
+    expect(t.runner.inputs).toHaveLength(1);
+    expect(t.c.repos.audit.list(5).some((l) => l.action === 'guardrail_degraded')).toBe(true);
+  });
+
+  it('AI エラーはエラーメッセージとして保存', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    t.runner.impl = async () => {
+      throw new AgentError('タイムアウト');
+    };
+    let r = await ask(a, sid, 'q');
+    expect(r.events[r.events.length - 2].data.message).toMatchObject({ status: 'error', content: 'エラー: タイムアウト' });
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    t.runner.impl = async () => {
+      throw new Error('secret detail');
+    };
+    r = await ask(a, sid, 'q2');
+    expect(r.events[r.events.length - 2].data.message).toMatchObject({ status: 'error', content: 'エラー: 内部エラーが発生しました' });
+    spy.mockRestore();
+  });
+
+  it('ランナー未登録はエラー', async () => {
+    t.c.settings.update({ agent: { runner: 'direct' } });
+    (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners.direct = undefined;
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    const r = await ask(a, sid, 'q');
+    expect(r.events[r.events.length - 2].data.message).toMatchObject({ content: 'エラー: エージェントが設定されていません' });
+  });
+
+  it('処理中の重複送信は 409、処理中の削除も 409、順番待ちを通知', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    const sid2 = await newSession(a);
+    t.c.settings.update({ agent: { maxConcurrent: 1 } });
+    let release!: () => void;
+    t.runner.impl = () => new Promise((res) => (release = () => res({ text: 'done' })));
+    const first = a.agent.post(`/api/sessions/${sid}/messages`).set('x-xsrf-token', a.xsrf).send({ content: '1' }).then((r) => r);
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await ask(a, sid, '2')).status).toBe(409);
+    expect((await a.agent.delete(`/api/sessions/${sid}`).set('x-xsrf-token', a.xsrf)).status).toBe(409);
+    expect((await a.agent.get(`/api/sessions/${sid}/messages`)).body.busy).toBe(true);
+    const r1 = t.runner.impl;
+    t.runner.impl = async () => ({ text: 'second' });
+    const second = ask(a, sid2, '別セッション');
+    await new Promise((r) => setTimeout(r, 100));
+    release();
+    await first;
+    const s2 = await second;
+    expect(s2.events.some((e) => e.event === 'progress' && String(e.data.text).includes('順番待ち'))).toBe(true);
+    expect(r1).toBeDefined();
+  });
+
+  it('クライアント切断で中断シグナルを送る', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    let aborted = false;
+    t.runner.impl = (input) =>
+      new Promise((_res, rej) => {
+        input.signal.addEventListener('abort', () => {
+          aborted = true;
+          rej(new AgentError('処理が中断されました'));
+        });
+      });
+    const server = t.app.listen(0);
+    const port = (server.address() as { port: number }).port;
+    const cookies = (await a.agent.get('/api/health')).request.cookies;
+    const ac = new AbortController();
+    const p = fetch(`http://127.0.0.1:${port}/api/sessions/${sid}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-xsrf-token': a.xsrf, cookie: cookies },
+      body: JSON.stringify({ content: 'q' }),
+      signal: ac.signal,
+    });
+    const res = await p;
+    const reader = res.body!.getReader();
+    await reader.read();
+    ac.abort();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(aborted).toBe(true);
+    server.close();
+  });
+
+  it('履歴が閾値を超えると要約がプロンプトに入る', async () => {
+    t.c.settings.update({ history: { compressThreshold: 2, keepRecent: 1 }, lightModel: { embeddingModel: '' } });
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    await ask(a, sid, '一つ目の質問です。');
+    await ask(a, sid, '二つ目の質問です。');
+    expect(t.runner.inputs[1].prompt).not.toContain('要約');
+    await ask(a, sid, '三つ目');
+    expect(t.runner.inputs[2].prompt).toContain('## これまでの会話の要約');
+    expect(t.runner.inputs[2].prompt).toContain('一つ目の質問です。');
+  });
+});
+
+describe('ファイル添付・ダウンロード', () => {
+  let t: TestCtx;
+  beforeEach(async () => {
+    t = await setup();
+  });
+
+  it('アップロード→質問で AI に渡し、生成ファイルを回答に紐付ける', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    const up = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.from('DATA'), '資料.txt');
+    expect(up.status).toBe(201);
+    const fileId = up.body.file.id;
+    expect(up.body.file.name).toBe('資料.txt');
+    const up2 = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.from('DATA2'), '資料.txt');
+    t.runner.impl = async (input) => {
+      expect(fs.readFileSync(path.join(input.runDir, 'attachments', input.attachments[0]), 'utf8')).toBe('DATA');
+      fs.writeFileSync(path.join(input.outputDir, 'out.csv'), 'a,b');
+      fs.writeFileSync(path.join(input.outputDir, '.hidden'), 'x');
+      fs.mkdirSync(path.join(input.outputDir, 'sub'));
+      return { text: '作成: outputs/out.csv' };
+    };
+    const r = await ask(a, sid, '集計して', [fileId, up2.body.file.id]);
+    expect(t.runner.inputs[0].attachments).toEqual(['資料.txt', '資料_2.txt']);
+    expect(t.runner.inputs[0].prompt).toContain('- attachments/資料.txt');
+    const userMsg = r.events[0].data.message as { files: Array<{ id: string }> };
+    expect(userMsg.files.map((f) => f.id)).toEqual([fileId, up2.body.file.id]);
+    const ans = r.events.find((e) => e.event === 'assistant_message')!.data.message as { content: string; files: Array<{ url: string; name: string }> };
+    expect(ans.files).toHaveLength(1);
+    expect(ans.content).toBe(`作成: [out.csv](${ans.files[0].url})`);
+
+    const dl = await a.agent.get(ans.files[0].url);
+    expect(dl.status).toBe(200);
+    expect(dl.headers['content-disposition']).toContain("filename*=UTF-8''out.csv");
+    expect(dl.headers['content-type']).toContain('text/csv');
+    // 同じ添付の再利用は不可
+    expect((await ask(a, sid, 'again', [fileId])).status).toBe(400);
+    // 実行ディレクトリは削除済み
+    expect(fs.readdirSync(t.c.fileStore.runsDir)).toEqual([]);
+  });
+
+  it('添付の検証(拡張子・サイズ・未指定・他セッション)', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    const sid2 = await newSession(a);
+    const bad = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.from('x'), 'a.exe');
+    expect(bad.status).toBe(400);
+    t.c.settings.update({ files: { maxUploadMb: 0.01 } });
+    const big = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.alloc(20000), 'a.txt');
+    expect(big.status).toBe(413);
+    const none = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).field('x', 'y');
+    expect(none.status).toBe(400);
+    const two = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.from('1'), 'a.txt').attach('file', Buffer.from('2'), 'b.txt');
+    expect(two.status).toBe(400);
+    const ok = await a.agent.post(`/api/sessions/${sid2}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.from('x'), 'a.txt');
+    expect((await ask(a, sid, 'q', [ok.body.file.id])).status).toBe(400);
+  });
+
+  it('画像は inline 表示可、他人・期限切れは 404、セッション削除でファイルも削除', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    const png = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.from([137, 80]), 'p.png');
+    const r = await a.agent.get(`/api/files/${png.body.file.id}/content?inline=1`);
+    expect(r.headers['content-type']).toBe('image/png');
+    expect(r.headers['content-disposition']).toMatch(/^inline/);
+    expect(r.headers['content-security-policy']).toContain('sandbox');
+    const r2 = await a.agent.get(`/api/files/${png.body.file.id}/content`);
+    expect(r2.headers['content-type']).toBe('application/octet-stream');
+
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const b = await login(t.app, 'bob', 'password1');
+    expect((await b.agent.get(`/api/files/${png.body.file.id}/content`)).status).toBe(404);
+
+    t.c.db.prepare("UPDATE files SET expires_at = '2000-01-01T00:00:00.000Z'").run();
+    const exp = await a.agent.get(`/api/files/${png.body.file.id}/content`);
+    expect(exp.status).toBe(404);
+    expect(exp.body.error.message).toBe('ファイルの保存期限が切れています');
+    const msgs = await a.agent.get(`/api/sessions/${sid}/messages`);
+    expect(msgs.status).toBe(200);
+
+    await a.agent.delete(`/api/sessions/${sid}`).set('x-xsrf-token', a.xsrf).expect(200);
+    expect(fs.existsSync(t.c.fileStore.blobPath(png.body.file.id))).toBe(false);
+  });
+});

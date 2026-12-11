@@ -1,0 +1,65 @@
+import type { MessageRepository } from '../repositories/message.repository';
+import type { SessionRepository, SessionRow } from '../repositories/session.repository';
+import type { AppSettings } from './settings.service';
+import { truncate, type HistoryItem, type Summarizer } from './summarizer.service';
+
+export interface BuiltContext {
+  summary: string | null;
+  recent: HistoryItem[];
+  compressed: boolean;
+}
+
+/**
+ * AI に渡す会話コンテキストを組み立てる。
+ * 履歴件数が閾値を超えた場合、直近 keepRecent 件を残して古い部分を要約し、セッションに保存する。
+ */
+export class ContextBuilder {
+  constructor(
+    private readonly getSettings: () => AppSettings,
+    private readonly sessions: SessionRepository,
+    private readonly messages: MessageRepository,
+    private readonly summarizer: Summarizer,
+  ) {}
+
+  /** @param excludeMessageId 今回の質問メッセージ(履歴から除外) */
+  async build(session: SessionRow, excludeMessageId: number): Promise<BuiltContext> {
+    const h = this.getSettings().history;
+    const history: HistoryItem[] = this.messages
+      .listBySession(session.id)
+      .filter((m) => m.id !== excludeMessageId && m.status === 'ok')
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    let summary = session.summary;
+    let summarizedCount = Math.min(session.summarized_count, history.length);
+    let compressed = false;
+
+    if (history.length > h.compressThreshold) {
+      const foldUntil = history.length - h.keepRecent;
+      if (summarizedCount < foldUntil) {
+        summary = await this.summarizer.summarize(summary, history.slice(summarizedCount, foldUntil));
+        summarizedCount = foldUntil;
+        this.sessions.saveSummary(session.id, summary, summarizedCount);
+      }
+      compressed = true;
+    }
+
+    const recent = history.slice(summary ? summarizedCount : 0).map((m) => ({ role: m.role, content: truncate(m.content, h.maxCharsPerMessage) }));
+    return { summary, recent, compressed };
+  }
+}
+
+/** エージェントへ渡すプロンプト本文を生成する */
+export function renderPrompt(ctx: BuiltContext, question: string, attachments: string[]): string {
+  const parts: string[] = [];
+  if (ctx.summary) parts.push(`## これまでの会話の要約\n${ctx.summary}`);
+  if (ctx.recent.length) {
+    parts.push(
+      '## 直近の会話履歴\n' + ctx.recent.map((m) => `### ${m.role === 'user' ? 'ユーザ' : 'アシスタント'}\n${m.content}`).join('\n\n'),
+    );
+  }
+  if (attachments.length) {
+    parts.push('## 添付ファイル(attachments/ ディレクトリ)\n' + attachments.map((a) => `- attachments/${a}`).join('\n'));
+  }
+  parts.push(`## 今回の質問\n${question}`);
+  return parts.join('\n\n');
+}

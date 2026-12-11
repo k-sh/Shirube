@@ -1,0 +1,36 @@
+# Project Structure
+
+## Organization Philosophy
+フロント・バック・E2E をトップレベルで分離したモノレポ。バックエンドはレイヤード(routes → services → repositories)。
+
+## Directory Patterns
+### Backend (`backend/src/`)
+- `routes/` : Express ルータ。入力検証と HTTP 変換のみ
+- `services/` : ドメインロジック。外部(LLM・ファイルシステム・プロセス)との境界もここ
+- `services/agent/` : AgentRunner 実装(codex / direct / mock)とワークスペース同期
+- `repositories/` : SQLite アクセス(SQL はここにのみ書く)
+- `middleware/` : 認証・CSRF・エラーハンドラ
+- `test/` : jest テスト(`*.test.ts`)
+
+### Frontend (`frontend/src/app/`)
+- `core/` : サービス、ガード、インターセプタ、型
+- `pages/` : ルーティング単位の画面(chat / knowledge / admin / login / account)
+- `shared/` : 再利用コンポーネント(markdown 表示、Excel 表示 など)
+
+### E2E (`e2e/`)
+- `tests/` : 受け入れ条件(requirements.md)単位の spec
+- `fixtures/` : テスト用ナレッジ・原本 Excel
+
+### Docs
+- `.kiro/` : cc-sdd の steering / specs
+- `docs/test-specs/` : テスト仕様書
+
+## Naming Conventions
+- ファイル: kebab-case(`chat.service.ts`)
+- クラス/型: PascalCase、関数/変数: camelCase
+- API パス: `/api/<resource>`、管理系は `/api/admin/*`
+
+## Code Organization Principles
+- routes は services にのみ依存、services は repositories と他 services に依存
+- 依存はコンストラクタ注入(`createApp(deps)`)してテストで差し替え可能にする
+- ファイルシステムアクセスは `safe-path` 経由でのみ行う

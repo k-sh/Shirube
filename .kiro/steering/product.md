@@ -1,0 +1,23 @@
+# Product Overview
+
+社内ナレッジ(Markdown 化された Excel 資料など)を根拠に回答する、ChatGPT ライクなウェブ QA システム。
+AI エージェント(Codex CLI)が SKILL(GitHub Copilot 互換の Agent Skills 形式)を使ってナレッジを検索し、根拠ファイルへのリンク付きで回答する。
+
+## Core Capabilities
+- ユーザごとのセッション単位の会話履歴と、履歴を踏まえた連続した対話(古い履歴は自動圧縮)
+- ナレッジ検索スキルによる根拠付き回答、根拠ファイル・原本 Excel の閲覧
+- 入力ガードレール(任意コマンド実行・プロンプトインジェクション要求の遮断)
+- 一時ファイル(添付・AI 生成物)の自動期限切れ削除
+- 管理者による アカウント / 設定 / AGENTS.md / SKILL のウェブ管理
+
+## Target Use Cases
+- 社員が業務システム・製品マニュアルについて自然文で質問し、根拠資料を確認する
+- 管理者が LLM 接続先(Ollama / LiteLLM)や圧縮閾値、ガードレールをチューニングする
+
+## Value Proposition
+- ローカル LLM(Ollama)や社内 LiteLLM ゲートウェイだけで完結し、データを外部に出さない
+- Copilot 向けに作成済みの SKILL をそのまま流用できる
+- 根拠ファイルと原本 Excel を同じ画面で確認でき、回答の検証が容易
+
+---
+_Focus on patterns and purpose, not exhaustive feature lists_

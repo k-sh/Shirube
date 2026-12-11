@@ -1,0 +1,77 @@
+import path from 'node:path';
+import type { EnvConfig } from './config/env';
+import { openDatabase, type Db } from './db/database';
+import { createRepositories, type Repositories } from './repositories';
+import { Semaphore, type AgentRunner } from './services/agent/agent-runner';
+import { AgentWorkspace } from './services/agent/agent-workspace';
+import { CodexRunner } from './services/agent/codex-runner';
+import { DirectRunner } from './services/agent/direct-runner';
+import { MockRunner } from './services/agent/mock-runner';
+import { AuthService, UserAdminService } from './services/auth.service';
+import { ChatService } from './services/chat.service';
+import { CitationService } from './services/citation.service';
+import { ContextBuilder } from './services/context-builder.service';
+import { FileStore } from './services/file-store.service';
+import { GuardrailService } from './services/guardrail.service';
+import { KnowledgeService } from './services/knowledge.service';
+import { LlmClient } from './services/llm-client';
+import { SettingsService, type AppSettings } from './services/settings.service';
+import { Summarizer } from './services/summarizer.service';
+import fs from 'node:fs';
+
+export interface Container {
+  env: EnvConfig;
+  db: Db;
+  repos: Repositories;
+  settings: SettingsService;
+  auth: AuthService;
+  userAdmin: UserAdminService;
+  llm: LlmClient;
+  fileStore: FileStore;
+  knowledge: KnowledgeService;
+  workspace: AgentWorkspace;
+  semaphore: Semaphore;
+  chat: ChatService;
+}
+
+export interface ContainerOverrides {
+  llm?: LlmClient;
+  runners?: Partial<Record<AppSettings['agent']['runner'], AgentRunner>>;
+  now?: () => Date;
+}
+
+/** 依存関係を組み立てる(テストでは overrides で外部境界を差し替える) */
+export function createContainer(env: EnvConfig, overrides: ContainerOverrides = {}): Container {
+  const db = openDatabase(path.join(env.dataDir, 'app.db'));
+  const repos = createRepositories(db);
+  const settings = new SettingsService(repos.settings, { allowMockAgent: env.allowMockAgent, defaultRunner: env.defaultRunner });
+  const getSettings = (): AppSettings => settings.get();
+  const llm = overrides.llm ?? new LlmClient();
+  const auth = new AuthService(repos.users, repos.audit, env.jwtSecret);
+  const fileStore = new FileStore(env.dataDir, repos.files, repos.audit, getSettings, overrides.now);
+  const userAdmin = new UserAdminService(repos.users, repos.files, fileStore, auth, repos.audit);
+  const knowledge = new KnowledgeService(env.knowledgeDir, env.originalsDir);
+  const workspace = new AgentWorkspace(env.dataDir, env.knowledgeDir);
+  const semaphore = new Semaphore(() => getSettings().agent.maxConcurrent);
+  const summarizer = new Summarizer(getSettings, llm);
+  const prefixes = [env.knowledgeDir];
+  if (fs.existsSync(env.knowledgeDir)) prefixes.push(fs.realpathSync(env.knowledgeDir));
+  const runners: Partial<Record<AppSettings['agent']['runner'], AgentRunner>> = {
+    codex: new CodexRunner(getSettings, workspace),
+    direct: new DirectRunner(getSettings, workspace, llm),
+    ...(env.allowMockAgent ? { mock: new MockRunner(env.knowledgeDir) } : {}),
+    ...overrides.runners,
+  };
+  const chat = new ChatService({
+    repos,
+    getSettings,
+    guardrail: new GuardrailService(getSettings, llm),
+    contextBuilder: new ContextBuilder(getSettings, repos.sessions, repos.messages, summarizer),
+    fileStore,
+    workspace,
+    citation: new CitationService(knowledge, prefixes),
+    runners,
+    semaphore,
+  });
+  return { env, db, repos, settings, auth, userAdmin, llm, fileStore, knowledge, workspace, semaphore, chat };
+}

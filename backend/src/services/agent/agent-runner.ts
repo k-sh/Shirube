@@ -1,0 +1,51 @@
+export interface AgentRunInput {
+  /** 会話履歴・質問を含むプロンプト */
+  prompt: string;
+  /** 実行ディレクトリ(AGENTS.md, skills, attachments/, outputs/ を含む) */
+  runDir: string;
+  outputDir: string;
+  attachments: string[];
+  signal: AbortSignal;
+  onProgress: (text: string) => void;
+}
+
+export interface AgentRunResult {
+  text: string;
+}
+
+export interface AgentRunner {
+  run(input: AgentRunInput): Promise<AgentRunResult>;
+}
+
+export class AgentError extends Error {}
+
+/** 同時実行数の制限 */
+export class Semaphore {
+  private active = 0;
+  private queue: Array<() => void> = [];
+
+  constructor(private readonly limit: () => number) {}
+
+  async acquire(): Promise<() => void> {
+    if (this.active >= this.limit()) {
+      await new Promise<void>((resolve) => this.queue.push(resolve));
+    }
+    this.active++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.active--;
+      const next = this.queue.shift();
+      if (next) next();
+    };
+  }
+
+  get running(): number {
+    return this.active;
+  }
+
+  get waiting(): number {
+    return this.queue.length;
+  }
+}

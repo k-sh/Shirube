@@ -1,0 +1,351 @@
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import { PassThrough } from 'node:stream';
+import { AgentError, Semaphore, type AgentRunInput } from '../src/services/agent/agent-runner';
+import { AgentWorkspace, DEFAULT_AGENTS_MD } from '../src/services/agent/agent-workspace';
+import { CodexRunner, type SpawnFn } from '../src/services/agent/codex-runner';
+import { DirectRunner } from '../src/services/agent/direct-runner';
+import { extractQuestion, MockRunner } from '../src/services/agent/mock-runner';
+import { defaultSettings } from '../src/services/settings.service';
+import { FakeLlm, tmpDir, write } from './helpers';
+
+function workspace() {
+  const base = tmpDir();
+  const kd = path.join(base, 'knowledge');
+  write(kd, 'a/x.md', '# x');
+  const ws = new AgentWorkspace(path.join(base, 'data'), kd);
+  return { base, kd, ws };
+}
+
+describe('AgentWorkspace', () => {
+  it('既定の AGENTS.md とサンプルスキルを配置する(既存なら上書きしない)', () => {
+    const { ws } = workspace();
+    expect(ws.getAgentsMd()).toBe('');
+    ws.seedDefaults();
+    expect(ws.getAgentsMd()).toBe(DEFAULT_AGENTS_MD);
+    ws.setAgentsMd('custom');
+    ws.seedDefaults();
+    expect(ws.getAgentsMd()).toBe('custom');
+    expect(ws.listSkills().map((s) => s.name)).toEqual(['knowledge-search']);
+  });
+
+  it('プレースホルダを置換する', () => {
+    const { ws, kd } = workspace();
+    ws.setAgentsMd('K={{KNOWLEDGE_DIR}} O={{OUTPUT_DIR}}');
+    expect(ws.renderAgentsMd()).toBe(`K=${kd} O=outputs/`);
+    expect(ws.renderAgentsMd('x/')).toBe(`K=${kd} O=x/`);
+  });
+
+  it('AGENTS.md サイズ上限', () => {
+    expect(() => workspace().ws.setAgentsMd('x'.repeat(1024 * 1024 + 1))).toThrow('AGENTS.md が大きすぎます');
+  });
+
+  it('スキルの作成・ファイル編集・削除', () => {
+    const { ws } = workspace();
+    ws.createSkill('my-skill', '説明\n改行');
+    expect(() => ws.createSkill('my-skill', '')).toThrow('同名のスキルが既に存在します');
+    ws.createSkill('empty-desc', '');
+    expect(ws.listSkills()).toEqual([
+      { name: 'empty-desc', description: 'empty-desc スキル', files: ['SKILL.md'] },
+      { name: 'my-skill', description: '説明 改行', files: ['SKILL.md'] },
+    ]);
+    ws.writeSkillFile('my-skill', 'scripts/run.sh', 'echo');
+    expect(ws.readSkillFile('my-skill', 'scripts/run.sh')).toBe('echo');
+    expect(ws.listSkillFiles('my-skill')).toEqual(['SKILL.md', 'scripts/run.sh']);
+    expect(() => ws.readSkillFile('my-skill', 'scripts')).toThrow('ファイルではありません');
+    ws.deleteSkillFile('my-skill', 'scripts/run.sh');
+    expect(ws.listSkillFiles('my-skill')).toEqual(['SKILL.md']);
+    expect(() => ws.deleteSkillFile('my-skill', 'SKILL.md')).toThrow('SKILL.md は削除できません');
+    ws.deleteSkill('my-skill');
+    expect(ws.listSkills().map((s) => s.name)).toEqual(['empty-desc']);
+  });
+
+  it('スキル名・パス・サイズ・件数の検証', () => {
+    const { ws } = workspace();
+    for (const bad of ['Bad', '-x', 'a_b', '../x', '']) expect(() => ws.createSkill(bad, '')).toThrow('スキル名は英小文字');
+    expect(() => ws.readSkillFile('nope', 'SKILL.md')).toThrow('スキルが見つかりません');
+    ws.createSkill('s', '');
+    expect(() => ws.writeSkillFile('s', '../x', '')).toThrow(expect.objectContaining({ code: 'BAD_PATH' }));
+    expect(() => ws.writeSkillFile('s', ' ', '')).toThrow('ファイルパスを指定してください');
+    expect(() => ws.writeSkillFile('s', '.hidden', '')).toThrow(expect.objectContaining({ code: 'BAD_PATH' }));
+    expect(() => ws.writeSkillFile('s', 'big.md', 'x'.repeat(1024 * 1024 + 1))).toThrow('ファイルが大きすぎます');
+    for (let i = 0; i < 99; i++) ws.writeSkillFile('s', `f${i}.md`, '');
+    expect(() => ws.writeSkillFile('s', 'one-more.md', '')).toThrow('上限');
+    ws.writeSkillFile('s', 'f1.md', 'overwrite is ok');
+  });
+
+  it('一覧は不正名ディレクトリ・隠しファイルを無視し、SKILL.md 無しも扱う', () => {
+    const { ws } = workspace();
+    fs.mkdirSync(path.join(ws.skillsDir, 'Invalid_Name'));
+    fs.mkdirSync(path.join(ws.skillsDir, 'nomd'));
+    write(ws.skillsDir, 'nomd/.hidden', 'x');
+    write(ws.skillsDir, 'stray.txt', 'x');
+    expect(ws.listSkills()).toEqual([{ name: 'nomd', description: '', files: [] }]);
+  });
+
+  it('config.toml を生成し、skills を同期する', () => {
+    const { ws, kd } = workspace();
+    ws.seedDefaults();
+    const s = defaultSettings();
+    s.llm.model = 'qwen"3';
+    expect(ws.buildConfigToml(s)).toContain('model = "qwen\\"3"');
+    expect(ws.buildConfigToml(s)).not.toContain('管理者追加設定');
+    s.agent.extraConfigToml = 'model_reasoning_effort = "low"\n';
+    const toml = ws.buildConfigToml(s);
+    expect(toml).toContain('wire_api = "responses"');
+    expect(toml).toContain('approval_policy = "never"');
+    expect(toml).toContain('network_access = false');
+    expect(toml).toContain('model_reasoning_effort = "low"');
+    write(ws.skillsDir, 'nomd2/readme.txt', 'x');
+    ws.sync(s);
+    expect(fs.readFileSync(path.join(ws.codexHome, 'config.toml'), 'utf8')).toBe(toml);
+    expect(fs.readFileSync(path.join(ws.codexHome, 'skills/knowledge-search/SKILL.md'), 'utf8')).toContain(kd);
+    expect(fs.existsSync(path.join(ws.codexHome, 'skills/nomd2/readme.txt'))).toBe(true);
+  });
+
+  it('prepareRun: AGENTS.md / skills(2 形式)/ attachments / outputs / knowledge リンク', () => {
+    const { ws, kd, base } = workspace();
+    ws.seedDefaults();
+    const run = path.join(base, 'run');
+    const r = ws.prepareRun(run);
+    expect(r).toEqual({ outputDir: path.join(run, 'outputs'), attachmentsDir: path.join(run, 'attachments') });
+    expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toContain(kd);
+    expect(fs.existsSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(run, '.github/skills/knowledge-search/SKILL.md'))).toBe(true);
+    expect(fs.readlinkSync(path.join(run, 'knowledge'))).toBe(kd);
+    // ナレッジ不在時はリンクしない
+    const ws2 = new AgentWorkspace(path.join(base, 'd2'), path.join(base, 'none'));
+    ws2.prepareRun(path.join(base, 'run2'));
+    expect(fs.existsSync(path.join(base, 'run2', 'knowledge'))).toBe(false);
+  });
+});
+
+class FakeChild extends EventEmitter {
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  stdin = new PassThrough();
+  killed: string[] = [];
+  kill(sig: string): boolean {
+    this.killed.push(sig);
+    return true;
+  }
+}
+
+function runInput(runDir: string, extra: Partial<AgentRunInput> = {}): AgentRunInput & { progress: string[] } {
+  const progress: string[] = [];
+  return { prompt: 'P', runDir, outputDir: path.join(runDir, 'outputs'), attachments: [], signal: new AbortController().signal, onProgress: (t) => progress.push(t), progress, ...extra };
+}
+
+describe('CodexRunner', () => {
+  function make(timeoutSec = 30) {
+    const { ws, base } = workspace();
+    const s = defaultSettings();
+    s.agent.timeoutSec = timeoutSec;
+    s.llm.apiKey = '';
+    const child = new FakeChild();
+    const calls: Array<{ cmd: string; args: string[]; opts: { env?: NodeJS.ProcessEnv; cwd?: string } }> = [];
+    const spawn = ((cmd: string, args: string[], opts: object) => {
+      calls.push({ cmd, args, opts });
+      return child;
+    }) as unknown as SpawnFn;
+    const runDir = path.join(base, 'run');
+    fs.mkdirSync(runDir);
+    return { ws, s, child, calls, runner: new CodexRunner(() => s, ws, spawn, 10), runDir };
+  }
+
+  it('引数・最小環境変数で起動し、JSONL から進捗と最終メッセージを得る', async () => {
+    const { child, calls, runner, runDir, ws } = make();
+    let stdin = '';
+    child.stdin.on('data', (d) => (stdin += d));
+    const input = runInput(runDir);
+    const p = runner.run(input);
+    const ev = (o: object) => JSON.stringify(o) + '\n';
+    child.stdout.write(ev({ type: 'item.started', item: { type: 'reasoning' } }));
+    child.stdout.write(ev({ type: 'item.started', item: { type: 'command_execution', command: 'rg x' } }) + 'not json\n\n');
+    child.stdout.write(ev({ type: 'item.started', item: { type: 'unknown' } }));
+    child.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'ANSWER' } }));
+    child.stdout.end();
+    child.emit('close', 0);
+    await expect(p).resolves.toEqual({ text: 'ANSWER' });
+    expect(stdin).toBe('P');
+    child.stdin.emit('error', new Error('EPIPE'));
+    expect(input.progress).toEqual(['AI を起動しています…', '考えています…', 'スキルを実行しています…']);
+    expect(calls[0].cmd).toBe('codex');
+    expect(calls[0].args).toEqual(['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', 'workspace-write', '-C', runDir, '-m', 'gpt-oss:20b', '-o', path.join(runDir, '.last-message.txt'), '-']);
+    expect(Object.keys(calls[0].opts.env!).sort()).toEqual(['CODEX_HOME', 'HOME', 'LANG', 'PATH', 'QA_LLM_API_KEY']);
+    expect(calls[0].opts.env).toMatchObject({ CODEX_HOME: ws.codexHome, HOME: ws.homeDir, QA_LLM_API_KEY: 'not-required' });
+    expect(calls[0].opts.env!.JWT_SECRET).toBeUndefined();
+  });
+
+  it('API キーと LANG を渡す', () => {
+    const { runner, s } = make();
+    s.llm.apiKey = 'sk';
+    const lang = process.env.LANG;
+    delete process.env.LANG;
+    expect(runner.buildEnv(s)).toMatchObject({ QA_LLM_API_KEY: 'sk', LANG: 'C.UTF-8' });
+    process.env.LANG = 'ja_JP.UTF-8';
+    expect(runner.buildEnv(s).LANG).toBe('ja_JP.UTF-8');
+    if (lang === undefined) delete process.env.LANG;
+    else process.env.LANG = lang;
+  });
+
+  it('-o ファイルの内容を優先する', async () => {
+    const { child, runner, runDir } = make();
+    const p = runner.run(runInput(runDir));
+    fs.writeFileSync(path.join(runDir, '.last-message.txt'), ' FROM FILE \n');
+    child.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'x' } }) + '\n');
+    child.emit('close', 0);
+    await expect(p).resolves.toEqual({ text: 'FROM FILE' });
+  });
+
+  it('失敗時はイベントのエラー、stderr、終了コードの順で理由を示す', async () => {
+    let m = make();
+    let p = m.runner.run(runInput(m.runDir));
+    m.child.stdout.write(JSON.stringify({ type: 'error', message: 'model not found' }) + '\n');
+    m.child.emit('close', 1);
+    await expect(p).rejects.toThrow('AI の実行に失敗しました: model not found');
+
+    m = make();
+    p = m.runner.run(runInput(m.runDir));
+    m.child.stdout.write(JSON.stringify({ type: 'turn.failed', error: { message: 'boom' } }) + '\n');
+    m.child.emit('close', 1);
+    await expect(p).rejects.toThrow('boom');
+
+    m = make();
+    p = m.runner.run(runInput(m.runDir));
+    m.child.stdout.write(JSON.stringify({ type: 'turn.failed' }) + '\n');
+    m.child.emit('close', 1);
+    await expect(p).rejects.toThrow('unknown error');
+
+    m = make();
+    p = m.runner.run(runInput(m.runDir));
+    m.child.stderr.write('line1\nline2\n');
+    await new Promise((r) => setImmediate(r));
+    m.child.emit('close', 2);
+    await expect(p).rejects.toThrow('line1 line2');
+
+    m = make();
+    p = m.runner.run(runInput(m.runDir));
+    m.child.emit('close', 0);
+    await expect(p).rejects.toThrow('exit code 0');
+  });
+
+  it('起動失敗(同期例外・error イベント)', async () => {
+    const m = make();
+    const throwing = new CodexRunner(() => m.s, m.ws, (() => {
+      throw new Error('ENOENT');
+    }) as unknown as SpawnFn);
+    await expect(throwing.run(runInput(m.runDir))).rejects.toThrow('Codex を起動できません: ENOENT');
+    const p = m.runner.run(runInput(m.runDir));
+    m.child.emit('error', new Error('spawn codex ENOENT'));
+    m.child.emit('close', null);
+    await expect(p).rejects.toBeInstanceOf(AgentError);
+  });
+
+  it('タイムアウトで SIGTERM→SIGKILL', async () => {
+    jest.useFakeTimers();
+    const m = make(10);
+    const p = m.runner.run(runInput(m.runDir));
+    jest.advanceTimersByTime(10_000);
+    await expect(p).rejects.toThrow('タイムアウトしました(10 秒)');
+    jest.advanceTimersByTime(20);
+    expect(m.child.killed).toEqual(['SIGTERM', 'SIGKILL']);
+    m.child.emit('close', null);
+    jest.useRealTimers();
+  });
+
+  it('中断シグナルで停止', async () => {
+    const m = make();
+    const ac = new AbortController();
+    const p = m.runner.run(runInput(m.runDir, { signal: ac.signal }));
+    ac.abort();
+    await expect(p).rejects.toThrow('処理が中断されました');
+    expect(m.child.killed[0]).toBe('SIGTERM');
+  });
+
+  it('既定の spawn を使える', () => {
+    const m = make();
+    expect(new CodexRunner(() => m.s, m.ws)).toBeInstanceOf(CodexRunner);
+  });
+});
+
+describe('DirectRunner', () => {
+  it('AGENTS.md をシステムプロンプトにし、テキスト添付を同梱する', async () => {
+    const { ws, base } = workspace();
+    ws.setAgentsMd('SYS');
+    const runDir = path.join(base, 'run');
+    write(runDir, 'attachments/a.txt', 'TEXT');
+    write(runDir, 'attachments/b.png', 'PNG');
+    const llm = new FakeLlm();
+    llm.chatImpl = () => 'OUT';
+    const input = runInput(runDir, { attachments: ['a.txt', 'b.png'] });
+    const r = await new DirectRunner(() => defaultSettings(), ws, llm.asClient()).run(input);
+    expect(r.text).toBe('OUT');
+    expect(llm.chatCalls[0][0].content).toContain('SYS');
+    expect(llm.chatCalls[0][1].content).toContain('### attachments/a.txt');
+    expect(llm.chatCalls[0][1].content).not.toContain('PNG');
+    expect(input.progress).toEqual(['AI に問い合わせています…']);
+    await new DirectRunner(() => defaultSettings(), ws, llm.asClient()).run(runInput(runDir));
+    expect(llm.chatCalls[1][1].content).toBe('P');
+  });
+});
+
+describe('MockRunner', () => {
+  it('extractQuestion', () => {
+    expect(extractQuestion('x\n## 今回の質問\nQ ')).toBe('Q');
+    expect(extractQuestion(' raw ')).toBe('raw');
+  });
+
+  it('根拠・mermaid・履歴数・添付・ファイル生成を模擬する', async () => {
+    const { kd, base } = workspace();
+    write(kd, 'b/障害.md', '# y');
+    write(kd, '.h/z.md', '#');
+    write(kd, 'c/n.txt', 'x');
+    const runDir = path.join(base, 'run');
+    write(runDir, 'attachments/a.txt', 'hello\nworld');
+    fs.mkdirSync(path.join(runDir, 'outputs'));
+    const r = await new MockRunner(kd, 0).run(
+      runInput(runDir, { prompt: '## これまでの会話の要約\nS\n### ユーザ\nq\n### アシスタント\na\n## 今回の質問\n障害 ファイル 遅延', attachments: ['a.txt'] }),
+    );
+    expect(r.text).toContain('コンテキスト要約: あり');
+    expect(r.text).toContain('履歴メッセージ数: 2');
+    expect(r.text).toContain('添付: a.txt(先頭: hello world)');
+    expect(r.text).toContain('```mermaid');
+    expect(r.text).toContain('outputs/result.csv');
+    expect(r.text).toContain('knowledge://b/障害.md');
+    expect(fs.existsSync(path.join(runDir, 'outputs/result.csv'))).toBe(true);
+    const r2 = await new MockRunner(kd).run(runInput(runDir, { prompt: 'その他' }));
+    expect(r2.text).toContain('knowledge://a/x.md');
+    expect(r2.text).toContain('コンテキスト要約: なし');
+  });
+
+  it('エラー指定とナレッジ不在', async () => {
+    const { base } = workspace();
+    await expect(new MockRunner(base).run(runInput(base, { prompt: 'エラー' }))).rejects.toThrow('意図的なエラー');
+    const r = await new MockRunner(path.join(base, 'none')).run(runInput(base, { prompt: 'q' }));
+    expect(r.text).not.toContain('根拠');
+  });
+});
+
+describe('Semaphore', () => {
+  it('上限を超えると待機し、解放で次を実行する(二重解放は無視)', async () => {
+    const s = new Semaphore(() => 1);
+    const r1 = await s.acquire();
+    let got2 = false;
+    const p2 = s.acquire().then((r) => {
+      got2 = true;
+      return r;
+    });
+    await Promise.resolve();
+    expect(got2).toBe(false);
+    expect(s.running).toBe(1);
+    expect(s.waiting).toBe(1);
+    r1();
+    r1();
+    const r2 = await p2;
+    expect(s.running).toBe(1);
+    r2();
+    expect(s.running).toBe(0);
+  });
+});

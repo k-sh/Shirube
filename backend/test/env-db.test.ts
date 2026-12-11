@@ -1,0 +1,94 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { loadEnv } from '../src/config/env';
+import { migrate, openDatabase } from '../src/db/database';
+import { AppError, notFound } from '../src/errors';
+import { tmpDir } from './helpers';
+
+describe('loadEnv', () => {
+  it('既定値を設定し、JWT 秘密鍵を生成・永続化する', () => {
+    const base = tmpDir();
+    const env = loadEnv({ DATA_DIR: 'd' }, base);
+    expect(env.port).toBe(3000);
+    expect(env.host).toBe('127.0.0.1');
+    expect(env.dataDir).toBe(path.join(base, 'd'));
+    expect(env.knowledgeDir).toBe(path.join(base, 'knowledge'));
+    expect(env.originalsDir).toBeUndefined();
+    expect(env.frontendDist).toBeUndefined();
+    expect(env.jwtSecret).toHaveLength(96);
+    expect(env.initialAdmin).toEqual({ username: 'admin', password: undefined });
+    expect(env.defaultRunner).toBeUndefined();
+    expect(env.loginRateLimit).toBe(10);
+    // 2 回目は同じ秘密鍵
+    expect(loadEnv({ DATA_DIR: 'd' }, base).jwtSecret).toBe(env.jwtSecret);
+  });
+
+  it('環境変数を反映する', () => {
+    const base = tmpDir();
+    const env = loadEnv(
+      {
+        PORT: '8080',
+        HOST: '0.0.0.0',
+        DATA_DIR: '/x/data',
+        KNOWLEDGE_DIR: 'k',
+        ORIGINALS_DIR: 'o',
+        FRONTEND_DIST: 'f',
+        JWT_SECRET: 's',
+        COOKIE_SECURE: '1',
+        ALLOW_MOCK_AGENT: '1',
+        INITIAL_ADMIN_USERNAME: 'root',
+        INITIAL_ADMIN_PASSWORD: 'pw',
+        AGENT_RUNNER: 'mock',
+        LOGIN_RATE_LIMIT: '3',
+      },
+      base,
+    );
+    expect(env).toMatchObject({
+      port: 8080,
+      host: '0.0.0.0',
+      dataDir: '/x/data',
+      knowledgeDir: path.join(base, 'k'),
+      originalsDir: path.join(base, 'o'),
+      frontendDist: path.join(base, 'f'),
+      jwtSecret: 's',
+      secureCookie: true,
+      allowMockAgent: true,
+      initialAdmin: { username: 'root', password: 'pw' },
+      defaultRunner: 'mock',
+      loginRateLimit: 3,
+    });
+  });
+
+  it.each([
+    ['codex', undefined, 'codex'],
+    ['direct', undefined, 'direct'],
+    ['mock', undefined, undefined],
+    ['bogus', '1', undefined],
+  ])('AGENT_RUNNER=%s (mock許可=%s) → %s', (runner, allow, expected) => {
+    expect(loadEnv({ JWT_SECRET: 'x', AGENT_RUNNER: runner, ALLOW_MOCK_AGENT: allow }, tmpDir()).defaultRunner).toBe(expected);
+  });
+});
+
+describe('database', () => {
+  it('ファイル DB を作成しマイグレーションを適用する(再適用は冪等)', () => {
+    const file = path.join(tmpDir(), 'sub', 'a.db');
+    const db = openDatabase(file);
+    expect(fs.existsSync(file)).toBe(true);
+    expect(db.pragma('user_version', { simple: true })).toBe(1);
+    migrate(db);
+    expect(db.pragma('user_version', { simple: true })).toBe(1);
+    db.close();
+  });
+  it('インメモリ DB', () => {
+    const db = openDatabase(':memory:');
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name='users'").get()).toBeTruthy();
+  });
+});
+
+describe('errors', () => {
+  it('コードに応じた HTTP ステータス', () => {
+    expect(new AppError('CONFLICT', 'x').status).toBe(409);
+    expect(notFound().message).toBe('リソースが見つかりません');
+    expect(notFound('ユーザ').status).toBe(404);
+  });
+});
