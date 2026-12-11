@@ -1,0 +1,104 @@
+@if (error()) {
+  <p class="error" role="alert" data-testid="settings-error">{{ error() }}</p>
+}
+@if (form(); as f) {
+  <form class="settings" (ngSubmit)="save()">
+    <fieldset>
+      <legend>AI 接続先(Codex が使用)</legend>
+      <label>プロバイダ
+        <select name="provider" [(ngModel)]="f.llm.provider">
+          <option value="ollama">Ollama</option>
+          <option value="litellm">LiteLLM</option>
+          <option value="openai">OpenAI 互換</option>
+        </select>
+      </label>
+      <label>ベース URL <input name="llmBaseUrl" [(ngModel)]="f.llm.baseUrl" placeholder="http://127.0.0.1:11434/v1" data-testid="llm-baseurl" /></label>
+      <label>モデル <input name="llmModel" [(ngModel)]="f.llm.model" data-testid="llm-model" /></label>
+      <label>API キー <input name="llmApiKey" type="password" [(ngModel)]="f.llm.apiKey" autocomplete="off" /></label>
+      <label>API 形式
+        <select name="wireApi" [(ngModel)]="f.llm.wireApi">
+          <option value="responses">Responses API</option>
+          <option value="chat">Chat Completions</option>
+        </select>
+      </label>
+      <button type="button" (click)="test('llm')">接続テスト</button> <span class="muted">{{ testResult()['llm'] }}</span>
+    </fieldset>
+
+    <fieldset>
+      <legend>軽量モデル(ガードレール・要約)</legend>
+      <label>ベース URL <input name="lmBaseUrl" [(ngModel)]="f.lightModel.baseUrl" /></label>
+      <label>API キー <input name="lmApiKey" type="password" [(ngModel)]="f.lightModel.apiKey" autocomplete="off" /></label>
+      <label>Embedding モデル <input name="embeddingModel" [(ngModel)]="f.lightModel.embeddingModel" /></label>
+      <label>要約用 chat モデル(空欄なら Embedding による抽出型要約) <input name="summaryModel" [(ngModel)]="f.lightModel.summaryModel" /></label>
+      <button type="button" (click)="test('embedding')">Embedding テスト</button> <span class="muted">{{ testResult()['embedding'] }}</span>
+      <button type="button" (click)="test('summary')">要約モデルテスト</button> <span class="muted">{{ testResult()['summary'] }}</span>
+    </fieldset>
+
+    <fieldset>
+      <legend>エージェント</legend>
+      <label>実行方式
+        <select name="runner" [(ngModel)]="f.agent.runner" data-testid="agent-runner">
+          <option value="codex">Codex CLI(SKILL 使用)</option>
+          <option value="direct">直接呼び出し(SKILL なし)</option>
+          @if (allowMock()) {
+            <option value="mock">モック(テスト用)</option>
+          }
+        </select>
+      </label>
+      <label>Codex 実行ファイル <input name="codexPath" [(ngModel)]="f.agent.codexPath" /></label>
+      <label>サンドボックス
+        <select name="sandbox" [(ngModel)]="f.agent.sandbox">
+          <option value="workspace-write">workspace-write(出力ファイル可・ネットワーク無効)</option>
+          <option value="read-only">read-only</option>
+        </select>
+      </label>
+      <label>タイムアウト(秒) <input name="timeoutSec" type="number" [(ngModel)]="f.agent.timeoutSec" /></label>
+      <label>最大同時実行数 <input name="maxConcurrent" type="number" [(ngModel)]="f.agent.maxConcurrent" /></label>
+      <label>追加 config.toml <textarea name="extraConfigToml" rows="3" [(ngModel)]="f.agent.extraConfigToml"></textarea></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>会話履歴の圧縮</legend>
+      <label>圧縮閾値(履歴件数がこれを超えたら要約) <input name="compressThreshold" type="number" [(ngModel)]="f.history.compressThreshold" data-testid="compress-threshold" /></label>
+      <label>要約せずに残す直近件数 <input name="keepRecent" type="number" [(ngModel)]="f.history.keepRecent" data-testid="keep-recent" /></label>
+      <label>要約の最大文字数 <input name="maxSummaryChars" type="number" [(ngModel)]="f.history.maxSummaryChars" /></label>
+      <label>1 メッセージの最大文字数 <input name="maxCharsPerMessage" type="number" [(ngModel)]="f.history.maxCharsPerMessage" /></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>ガードレール</legend>
+      <label class="checkbox"><input type="checkbox" name="grEnabled" [(ngModel)]="f.guardrail.enabled" /> 有効</label>
+      <label>質問の最大文字数 <input name="maxQuestionChars" type="number" [(ngModel)]="f.guardrail.maxQuestionChars" /></label>
+      <label>禁止パターン(正規表現、1 行 1 件) <textarea name="blockedPatterns" rows="6" [(ngModel)]="lists.blockedPatterns" data-testid="blocked-patterns"></textarea></label>
+      <label class="checkbox"><input type="checkbox" name="useEmbedding" [(ngModel)]="f.guardrail.useEmbedding" /> Embedding 類似度判定を使う</label>
+      <label>禁止例文(1 行 1 件) <textarea name="blockedExamples" rows="5" [(ngModel)]="lists.blockedExamples"></textarea></label>
+      <label>類似度閾値(0〜1) <input name="similarityThreshold" type="number" step="0.01" [(ngModel)]="f.guardrail.similarityThreshold" /></label>
+      <label>Embedding 利用不可時
+        <select name="failMode" [(ngModel)]="f.guardrail.failMode">
+          <option value="open">通過させる(fail-open)</option>
+          <option value="closed">遮断する(fail-closed)</option>
+        </select>
+      </label>
+      <label>遮断時のメッセージ <textarea name="blockMessage" rows="2" [(ngModel)]="f.guardrail.blockMessage"></textarea></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>一時ファイル</legend>
+      <label>保持日数 <input name="retentionDays" type="number" step="0.1" [(ngModel)]="f.files.retentionDays" data-testid="retention-days" /></label>
+      <label>最大アップロードサイズ(MB) <input name="maxUploadMb" type="number" [(ngModel)]="f.files.maxUploadMb" /></label>
+      <label>許可する拡張子(1 行 1 件、例: .pdf) <textarea name="allowedExtensions" rows="4" [(ngModel)]="lists.allowedExtensions"></textarea></label>
+      <label>クリーンアップ間隔(分) <input name="cleanupIntervalMin" type="number" [(ngModel)]="f.files.cleanupIntervalMin" /></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>画面</legend>
+      <label>タイトル <input name="title" [(ngModel)]="f.app.title" data-testid="app-title" /></label>
+      <label>ウェルカムメッセージ <textarea name="welcomeMessage" rows="2" [(ngModel)]="f.app.welcomeMessage"></textarea></label>
+    </fieldset>
+
+    @if (message()) {
+      <p class="success" role="status" data-testid="settings-saved">{{ message() }}</p>
+    }
+    <button class="primary" type="submit" data-testid="save-settings">保存</button>
+  </form>
+}

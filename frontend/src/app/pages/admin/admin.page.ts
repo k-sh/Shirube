@@ -1,0 +1,52 @@
+import { Component, signal } from '@angular/core';
+import { AdminAgentsComponent } from './admin-agents.component';
+import { AdminAuditComponent } from './admin-audit.component';
+import { AdminSettingsComponent } from './admin-settings.component';
+import { AdminSkillsComponent } from './admin-skills.component';
+import { AdminUsersComponent } from './admin-users.component';
+
+export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'audit';
+
+@Component({
+  selector: 'app-admin-page',
+  imports: [AdminUsersComponent, AdminSettingsComponent, AdminAgentsComponent, AdminSkillsComponent, AdminAuditComponent],
+  template: `
+    <div class="page">
+      <h2>管理</h2>
+      <nav class="tabs" role="tablist">
+        @for (t of tabs; track t.id) {
+          <button type="button" role="tab" [class.active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" (click)="tab.set(t.id)" [attr.data-testid]="'tab-' + t.id">
+            {{ t.label }}
+          </button>
+        }
+      </nav>
+      @switch (tab()) {
+        @case ('users') {
+          <app-admin-users />
+        }
+        @case ('settings') {
+          <app-admin-settings />
+        }
+        @case ('agents') {
+          <app-admin-agents />
+        }
+        @case ('skills') {
+          <app-admin-skills />
+        }
+        @case ('audit') {
+          <app-admin-audit />
+        }
+      }
+    </div>
+  `,
+})
+export class AdminPage {
+  readonly tab = signal<AdminTab>('users');
+  readonly tabs: Array<{ id: AdminTab; label: string }> = [
+    { id: 'users', label: 'アカウント' },
+    { id: 'settings', label: '設定' },
+    { id: 'agents', label: 'AGENTS.md' },
+    { id: 'skills', label: 'SKILL' },
+    { id: 'audit', label: '監査ログ / システム' },
+  ];
+}

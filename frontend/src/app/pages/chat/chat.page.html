@@ -1,0 +1,133 @@
+<div class="chat-layout">
+  <aside class="sidebar" aria-label="セッション一覧">
+    <button class="primary new-chat" type="button" (click)="newChat()" [disabled]="busy()" data-testid="new-chat">+ 新しいチャット</button>
+    <ul class="session-list" data-testid="session-list">
+      @for (s of sessions(); track s.id) {
+        <li [class.active]="s.id === currentId()" data-testid="session-item">
+          @if (editingId() === s.id) {
+            <input
+              class="rename-input"
+              [(ngModel)]="editTitle"
+              (keydown.enter)="commitRename(s)"
+              (keydown.escape)="editingId.set(null)"
+              (blur)="commitRename(s)"
+              aria-label="セッション名"
+              data-testid="rename-input"
+            />
+          } @else {
+            <button type="button" class="session-title" (click)="select(s.id)" [title]="s.title">{{ s.title }}</button>
+            <span class="session-actions">
+              <button type="button" class="icon" title="名前を変更" aria-label="名前を変更" (click)="startRename(s)" data-testid="rename-session">✎</button>
+              <button type="button" class="icon" title="削除" aria-label="削除" (click)="remove(s)" data-testid="delete-session">🗑</button>
+            </span>
+          }
+        </li>
+      } @empty {
+        <li class="muted empty">まだ会話はありません</li>
+      }
+    </ul>
+  </aside>
+
+  <section class="chat-main">
+    <header class="chat-header">
+      <h2 data-testid="chat-title">{{ currentTitle() }}</h2>
+    </header>
+
+    <div class="messages" #scroller data-testid="messages">
+      @if (messages().length === 0 && !busy()) {
+        <div class="welcome">
+          <h2>{{ auth.config().title }}</h2>
+          <p>{{ auth.config().welcomeMessage }}</p>
+        </div>
+      }
+      @for (m of messages(); track m.id) {
+        <article [class]="'message ' + m.role + ' ' + m.status" [attr.data-testid]="'message-' + m.role">
+          <div class="avatar" aria-hidden="true">{{ m.role === 'user' ? '👤' : '🤖' }}</div>
+          <div class="bubble">
+            @if (m.role === 'user') {
+              <div class="user-text">{{ m.content }}</div>
+            } @else {
+              @if (m.status === 'blocked') {
+                <div class="status-label">⚠ ガードレールにより遮断されました</div>
+              }
+              @if (m.status === 'error') {
+                <div class="status-label">⚠ エラー</div>
+              }
+              <app-markdown [content]="m.content" />
+            }
+            @if (m.files.length) {
+              <ul class="file-list" data-testid="message-files">
+                @for (f of m.files; track f.id) {
+                  <li>
+                    @if (f.expired) {
+                      <span class="expired" title="保存期限切れ">📎 {{ f.name }}(期限切れ)</span>
+                    } @else {
+                      <a [href]="f.url" download data-testid="file-link">📎 {{ f.name }}</a>
+                      <span class="muted">{{ formatBytes(f.size) }}</span>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+            @if (m.citations.length) {
+              <div class="citations" data-testid="citations">
+                <div class="citations-title">根拠</div>
+                <ul>
+                  @for (c of m.citations; track c.path) {
+                    <li>
+                      <a [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(c.path)" data-testid="citation-link">📄 {{ c.path }}</a>
+                      @if (c.original) {
+                        <a class="original-link" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(c.original, 'originals')" data-testid="original-link"
+                          >📊 原本 Excel</a
+                        >
+                      }
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </div>
+        </article>
+      }
+      @if (progress()) {
+        <div class="progress" role="status" data-testid="progress"><span class="spinner" aria-hidden="true"></span>{{ progress() }}</div>
+      }
+    </div>
+
+    @if (error()) {
+      <p class="error banner" role="alert" data-testid="chat-error">{{ error() }}</p>
+    }
+
+    <form class="composer" (ngSubmit)="send()">
+      @if (pendingFiles().length) {
+        <ul class="pending-files" data-testid="pending-files">
+          @for (f of pendingFiles(); track f.id) {
+            <li>
+              📎 {{ f.name }}
+              <button type="button" class="icon" aria-label="添付を取り消す" (click)="removePending(f)">×</button>
+            </li>
+          }
+        </ul>
+      }
+      <div class="composer-row">
+        <label class="attach" title="ファイルを添付">
+          📎
+          <input type="file" multiple (change)="onFiles($event)" [disabled]="busy() || uploading()" data-testid="file-input" hidden />
+        </label>
+        <textarea
+          name="input"
+          [(ngModel)]="input"
+          (keydown)="onKeydown($event)"
+          rows="2"
+          placeholder="質問を入力(Enter で送信 / Shift+Enter で改行)"
+          [disabled]="busy()"
+          data-testid="chat-input"
+        ></textarea>
+        <button class="primary" type="submit" [disabled]="busy() || uploading() || !input.trim()" data-testid="send">送信</button>
+      </div>
+      @if (uploading()) {
+        <p class="muted">アップロード中…</p>
+      }
+    </form>
+  </section>
+</div>

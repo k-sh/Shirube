@@ -1,0 +1,52 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { AuthService } from '../../core/auth.service';
+import { errorMessage } from '../../core/util';
+
+@Component({
+  selector: 'app-account-page',
+  imports: [FormsModule],
+  template: `
+    <div class="page narrow">
+      <h2>アカウント</h2>
+      <p>ユーザ名: <strong>{{ auth.user()?.username }}</strong>({{ auth.user()?.displayName }})</p>
+      <form class="card" (ngSubmit)="submit()">
+        <h3>パスワード変更</h3>
+        <label>現在のパスワード <input type="password" name="current" [(ngModel)]="current" data-testid="pw-current" /></label>
+        <label>新しいパスワード(8 文字以上) <input type="password" name="next" [(ngModel)]="next" data-testid="pw-new" /></label>
+        <label>新しいパスワード(確認) <input type="password" name="confirm" [(ngModel)]="confirm" data-testid="pw-confirm" /></label>
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }}</p>
+        }
+        @if (done()) {
+          <p class="success" role="status">パスワードを変更しました</p>
+        }
+        <button class="primary" type="submit" [disabled]="!current || !next" data-testid="pw-submit">変更</button>
+      </form>
+    </div>
+  `,
+})
+export class AccountPage {
+  readonly auth = inject(AuthService);
+  current = '';
+  next = '';
+  confirm = '';
+  readonly error = signal('');
+  readonly done = signal(false);
+
+  async submit(): Promise<void> {
+    this.error.set('');
+    this.done.set(false);
+    if (this.next !== this.confirm) {
+      this.error.set('新しいパスワードが一致しません');
+      return;
+    }
+    try {
+      await this.auth.changePassword(this.current, this.next);
+      this.done.set(true);
+      this.current = this.next = this.confirm = '';
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+}
