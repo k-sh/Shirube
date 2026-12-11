@@ -50,7 +50,7 @@
           @if (f.original) {
             <a class="button" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(f.original, 'originals')" data-testid="viewer-original">📊 原本 Excel を表示</a>
           }
-          <a class="button" [href]="download(f)" data-testid="viewer-download">⬇ ダウンロード</a>
+          <a class="button" [href]="download(f)" download data-testid="viewer-download">⬇ ダウンロード</a>
         </div>
       </header>
       <div class="viewer-body" [attr.data-kind]="f.kind">

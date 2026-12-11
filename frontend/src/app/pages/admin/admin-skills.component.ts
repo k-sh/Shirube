@@ -51,7 +51,7 @@ import { errorMessage } from '../../core/util';
           <div class="row">
             <button class="primary" type="button" (click)="save()" data-testid="save-skill-file">保存</button>
             @if (sel.path !== 'SKILL.md') {
-              <button type="button" class="danger" (click)="removeFile()">ファイル削除</button>
+              <button type="button" class="danger" (click)="removeFile()" data-testid="delete-skill-file">ファイル削除</button>
             }
           </div>
         } @else {
@@ -67,7 +67,7 @@ export class AdminSkillsComponent {
   readonly selected = signal<{ skill: string; path: string } | null>(null);
   readonly error = signal('');
   readonly message = signal('');
-  content = '';
+  readonly content = signal('');
   newName = '';
   newDesc = '';
 
@@ -107,14 +107,14 @@ export class AdminSkillsComponent {
 
   async open(skill: string, path: string): Promise<void> {
     await this.run(async () => {
-      this.content = await this.admin.skillFile(skill, path);
+      this.content.set(await this.admin.skillFile(skill, path));
       this.selected.set({ skill, path });
     }, '');
   }
 
   async save(): Promise<void> {
     const sel = this.selected() as { skill: string; path: string };
-    await this.run(() => this.admin.saveSkillFile(sel.skill, sel.path, this.content), '保存しました');
+    await this.run(() => this.admin.saveSkillFile(sel.skill, sel.path, this.content()), '保存しました');
     await this.load();
   }
 
@@ -124,7 +124,7 @@ export class AdminSkillsComponent {
     const ok = await this.run(() => this.admin.saveSkillFile(s.name, path, ''), `${path} を追加しました`);
     await this.load();
     if (ok) {
-      this.content = '';
+      this.content.set('');
       this.selected.set({ skill: s.name, path });
     }
   }

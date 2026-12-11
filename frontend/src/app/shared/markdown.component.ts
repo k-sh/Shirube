@@ -90,7 +90,7 @@ export class MarkdownComponent {
     for (const code of blocks) {
       const pre = code.parentElement as HTMLElement;
       try {
-        const svg = await this.mermaid.render(code.textContent ?? '');
+        const svg = await this.mermaid.render(code.textContent as string);
         const div = document.createElement('div');
         div.className = 'mermaid-diagram';
         div.innerHTML = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });

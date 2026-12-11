@@ -31,6 +31,8 @@ AI 推論はバックエンドから Codex CLI をサブプロセス起動(`code
 - TypeScript strict、`any` 禁止(テストのモックを除く)
 - 入力は zod で検証し、エラーは `{ error: { code, message } }` 形式で返す
 - ユニットテストのカバレッジ 100% を目標(除外理由はテスト仕様書に記載)
+- フロントエンドは zoneless のため、画面に表示する状態(`ngModel` で編集する値を含む)は signal で保持する。非同期処理の後に通常プロパティへ代入しても再描画されない
+- 依存ライブラリを追加したら `npm run check:licenses` を実行する
 
 ## Development Environment
 - Node.js 22.22+ / npm 10+

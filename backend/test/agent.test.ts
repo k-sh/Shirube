@@ -326,6 +326,27 @@ describe('MockRunner', () => {
     const r = await new MockRunner(path.join(base, 'none')).run(runInput(base, { prompt: 'q' }));
     expect(r.text).not.toContain('根拠');
   });
+
+  it('レンダリング検証用のトリガ語', async () => {
+    const { base } = workspace();
+    const r = await new MockRunner(base).run(runInput(base, { prompt: '画像 XSS 不正図 存在しない' }));
+    expect(r.text).toContain('![構成図](knowledge://system1/images/構成図.png)');
+    expect(r.text).toContain('<script>');
+    expect(r.text).toContain('A[開始 --> ');
+    expect(r.text).toContain('knowledge://nope/none.md');
+    expect(r.text).toContain('- AGENTS.md 先頭: (なし)');
+    expect(r.text).toContain('- スキル: (なし)');
+  });
+
+  it('実行ディレクトリの AGENTS.md とスキルを報告する', async () => {
+    const { base } = workspace();
+    write(base, 'AGENTS.md', '# 指示\n本文');
+    write(base, '.github/skills/b-skill/SKILL.md', 'x');
+    write(base, '.github/skills/a-skill/SKILL.md', 'x');
+    const r = await new MockRunner(base).run(runInput(base, { prompt: 'q' }));
+    expect(r.text).toContain('- AGENTS.md 先頭: # 指示');
+    expect(r.text).toContain('- スキル: a-skill, b-skill');
+  });
 });
 
 describe('Semaphore', () => {

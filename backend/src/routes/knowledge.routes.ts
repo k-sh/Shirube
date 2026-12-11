@@ -35,7 +35,8 @@ export function knowledgeRoutes(c: Container): Router {
     // SVG 内スクリプト等を無効化
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     res.setHeader('Cache-Control', 'private, max-age=60');
-    res.sendFile(full);
+    // パスは resolveWithin で検証済み。配置先の親パスにドットディレクトリがあっても配信できるよう dotfiles を許可する
+    res.sendFile(full, { dotfiles: 'allow' });
   });
 
   return r;

@@ -21,7 +21,7 @@
           <option value="chat">Chat Completions</option>
         </select>
       </label>
-      <button type="button" (click)="test('llm')">接続テスト</button> <span class="muted">{{ testResult()['llm'] }}</span>
+      <button type="button" (click)="test('llm')">接続テスト</button> <span class="muted" data-testid="test-result-llm">{{ testResult()['llm'] }}</span>
     </fieldset>
 
     <fieldset>
@@ -30,8 +30,8 @@
       <label>API キー <input name="lmApiKey" type="password" [(ngModel)]="f.lightModel.apiKey" autocomplete="off" /></label>
       <label>Embedding モデル <input name="embeddingModel" [(ngModel)]="f.lightModel.embeddingModel" /></label>
       <label>要約用 chat モデル(空欄なら Embedding による抽出型要約) <input name="summaryModel" [(ngModel)]="f.lightModel.summaryModel" /></label>
-      <button type="button" (click)="test('embedding')">Embedding テスト</button> <span class="muted">{{ testResult()['embedding'] }}</span>
-      <button type="button" (click)="test('summary')">要約モデルテスト</button> <span class="muted">{{ testResult()['summary'] }}</span>
+      <button type="button" (click)="test('embedding')">Embedding テスト</button> <span class="muted" data-testid="test-result-embedding">{{ testResult()['embedding'] }}</span>
+      <button type="button" (click)="test('summary')">要約モデルテスト</button> <span class="muted" data-testid="test-result-summary">{{ testResult()['summary'] }}</span>
     </fieldset>
 
     <fieldset>

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { createContainer } from '../src/container';
@@ -157,7 +158,10 @@ describe('ユーザ管理 API', () => {
     // alice のセッション・ファイルも削除される
     const sess = t.c.repos.sessions.create(id, 's');
     const f = t.c.fileStore.saveUpload(id, sess.id, 'a.txt', Buffer.from('x'));
+    const blob = t.c.fileStore.blobPath(f.id);
+    expect(fs.existsSync(blob)).toBe(true);
     await agent.delete(`/api/admin/users/${id}`).set('x-xsrf-token', xsrf).expect(200);
+    expect(fs.existsSync(blob)).toBe(false);
     expect(t.c.repos.users.findById(id)).toBeUndefined();
     expect(t.c.repos.sessions.findById(sess.id)).toBeUndefined();
     expect(t.c.repos.files.findById(f.id)).toBeUndefined();

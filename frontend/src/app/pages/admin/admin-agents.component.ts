@@ -24,7 +24,8 @@ import { errorMessage } from '../../core/util';
 })
 export class AdminAgentsComponent {
   private readonly admin = inject(AdminService);
-  content = '';
+  /** zoneless のため非同期読込後も確実に再描画されるよう signal で保持する */
+  readonly content = signal('');
   readonly error = signal('');
   readonly message = signal('');
 
@@ -34,7 +35,7 @@ export class AdminAgentsComponent {
 
   async load(): Promise<void> {
     try {
-      this.content = await this.admin.agentsMd();
+      this.content.set(await this.admin.agentsMd());
       this.error.set('');
     } catch (e) {
       this.error.set(errorMessage(e));
@@ -44,7 +45,7 @@ export class AdminAgentsComponent {
   async save(): Promise<void> {
     this.message.set('');
     try {
-      await this.admin.saveAgentsMd(this.content);
+      await this.admin.saveAgentsMd(this.content());
       this.error.set('');
       this.message.set('保存しました');
     } catch (e) {

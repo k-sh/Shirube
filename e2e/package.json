@@ -1,0 +1,15 @@
+{
+  "name": "knowledge-qa-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "test": "playwright test --trace off",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
+}

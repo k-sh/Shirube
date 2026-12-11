@@ -77,6 +77,7 @@ async function main(): Promise<void> {
   w('system2/設定値一覧.md', `# システム2 設定値一覧\n\n(原本 Excel から変換。原本は同名の Excel)\n\n| キー | 値 |\n|---|---|\n| timeout | 30 |\n| retry | 3 |\n`);
   w('manual/リリースノート.txt', 'v1.0 初版\nv1.1 不具合修正\n');
   w('manual/logo.png', png(64, 64, [220, 80, 80]));
+  w('manual/data.bin', Buffer.from([0, 1, 2, 3]));
   w('.hidden/secret.md', '# 秘密\nこれは表示されてはいけない\n');
 
   await workbook(path.join(k, 'manual/料金表.xlsx'), { 料金: [['プラン', '月額'], ['ベーシック', 1000], ['プロ', 3000]] });

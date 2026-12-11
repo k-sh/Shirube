@@ -67,7 +67,7 @@ export function createApp(c: Container): Express {
   if (dist && fs.existsSync(path.join(dist, 'index.html'))) {
     app.use(express.static(dist, { dotfiles: 'deny', index: false, redirect: false }));
     app.get(/^\/(?!api\/).*/, (_req, res) => {
-      res.sendFile(path.join(dist, 'index.html'));
+      res.sendFile(path.join(dist, 'index.html'), { dotfiles: 'allow' });
     });
   }
   app.use((_req, res) => {

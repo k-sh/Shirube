@@ -10,8 +10,11 @@ import { createContainer, type Container, type ContainerOverrides } from '../src
 import type { AgentRunInput, AgentRunner } from '../src/services/agent/agent-runner';
 import type { ChatMessage, Endpoint, LlmClient } from '../src/services/llm-client';
 
+/** 一時ディレクトリ。配置先の親にドットディレクトリがあるケースを常に検証するため `.qa-tests` 配下に作る */
 export function tmpDir(prefix = 'qa-test-'): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const parent = path.join(os.tmpdir(), '.qa-tests');
+  fs.mkdirSync(parent, { recursive: true });
+  return fs.mkdtempSync(path.join(parent, prefix));
 }
 
 export function write(root: string, rel: string, content: string | Buffer): string {

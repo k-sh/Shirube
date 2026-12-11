@@ -1,0 +1,267 @@
+# E2E テスト仕様書
+
+## 1. 目的と範囲
+
+| 項目 | 内容 |
+|---|---|
+| 目的 | ブラウザから実際の画面・API を操作し、要件定義(`.kiro/specs/knowledge-qa-system/requirements.md`)の受け入れ基準(AC)を満たすことを確認する |
+| 対象 | ビルド済みフロントエンド + バックエンド(本番と同じ `src/index.ts` で起動)+ SQLite |
+| ツール | Playwright 1.63(`@playwright/test`)、Chromium(ヘッドレス) |
+| AI | `ALLOW_MOCK_AGENT=1`・`AGENT_RUNNER=mock` のモックランナー(LLM・Codex 不要で決定的に応答)。Codex 連携は単体テストと実機確認で検証(6 章) |
+
+## 2. テスト環境
+
+`e2e/scripts/start-server.sh` が Playwright の `webServer` として次を行います。
+
+1. `e2e/.work/` を作り直し、`backend/scripts/generate-samples.ts` でサンプルナレッジと原本 Excel を生成する
+2. セキュリティ検証用に、ナレッジ内へルート外を指すシンボリックリンク(`escape-link`、`manual/escape.md`)を作る
+3. フロントエンドが未ビルドなら(または `E2E_REBUILD=1` なら)`ng build` を実行する
+4. 次の環境変数でバックエンドを起動する: `DATA_DIR=.work/data`、`KNOWLEDGE_DIR` / `ORIGINALS_DIR` = 生成したサンプル、`FRONTEND_DIST`、初期管理者 `admin` / `AdminPass123`、`LOGIN_RATE_LIMIT=1000`
+
+サンプルナレッジ:
+
+| パス | 用途 |
+|---|---|
+| `system1/運用手順.md` | 表・mermaid・相対パス画像を含む Markdown。フロントマター `original: system1/運用手順書.xlsx` |
+| `system1/images/構成図.png` / `manual/logo.png` | 画像表示 |
+| `system2/設定値一覧.md` | 原本ディレクトリ内の同名 Excel(`archive/設定値一覧.xlsx`)の探索 |
+| `manual/リリースノート.txt` / `manual/料金表.xlsx` / `manual/data.bin` | テキスト・Excel・非対応形式 |
+| `.hidden/secret.md` | 隠しファイルが表示されないことの確認 |
+
+モックランナーの動作(テストで使うトリガ語):
+
+| 質問に含む語 | 応答 |
+|---|---|
+| (常に) | 見出し・箇条書き・mermaid 図、要約の有無・履歴件数、実行ディレクトリの AGENTS.md 先頭行とスキル一覧、ナレッジ内 Markdown 1 件を根拠として `knowledge://` で提示 |
+| ファイル | `outputs/result.csv` を生成 |
+| 遅延 / エラー | 1.5 秒待機 / 実行エラー |
+| 画像 / XSS / 不正図 / 存在しない | ナレッジ画像と表 / 危険な HTML / 構文不正な mermaid / 存在しない・ルート外の根拠 |
+
+## 3. 実行方法
+
+```bash
+cd e2e
+npm install
+npm test                      # = playwright test --trace off
+E2E_REBUILD=1 npm test        # フロントエンドを再ビルドして実行
+npx playwright show-report    # HTML レポート(e2e/playwright-report)
+```
+
+テストは 1 つの DB を共有するため直列(workers: 1)で実行します。各テストは一意なユーザを作成し、設定を変更したテストは終了時に元へ戻します。
+
+## 4. 合否基準
+
+- 全テストケースが合格すること
+- 要件の全 AC について、E2E または単体テストのいずれかで検証されていること(5 章のトレーサビリティ表)
+
+## 5. 受け入れ基準トレーサビリティ
+
+凡例: **E2E** = 本書のテストで検証 / **UT(B)** = バックエンド単体テスト / **UT(F)** = フロントエンド単体テスト
+
+### Requirement 1: 認証
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 1.1 | ログインで HttpOnly Cookie を発行しチャット画面へ | E2E | auth.spec.ts「1.1」 |
+| 1.2 | 誤り時は区別しないエラー | E2E | auth.spec.ts「1.2」 |
+| 1.3 | 未ログインは画面→ログイン、API→401 | E2E | auth.spec.ts「1.3」 |
+| 1.4 | ログアウトで Cookie 無効化 | E2E | auth.spec.ts「1.4」 |
+| 1.5 | 停止アカウントの拒否(ログイン済みセッション含む) | E2E | auth.spec.ts「1.5」 |
+| 1.6 | パスワード変更 | E2E | auth.spec.ts「1.6」 |
+| 1.7 | ログイン失敗の連続でレート制限 | E2E(設定の適用)+ UT(B)(429) | auth.spec.ts「1.7」、api-auth.test.ts「ログイン失敗が上限を超えると 429」 ※1 |
+| 1.8 | bcrypt で保存 | E2E | auth.spec.ts「1.8」(DB の値を確認) |
+
+### Requirement 2: アカウント管理
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 2.1 / 2.2 | 追加と一覧表示、重複ユーザ名の拒否 | E2E | admin-users.spec.ts「2.1 / 2.2」 |
+| 2.3 | 削除で会話履歴・一時ファイルも削除 | E2E + UT(B)(ファイル実体の削除) | admin-users.spec.ts「2.3」、api-auth.test.ts |
+| 2.4 | ロール・有効状態の変更が次の要求から適用 | E2E | admin-users.spec.ts「2.4 / 2.7」、auth.spec.ts「1.5」 |
+| 2.5 | パスワードリセット | E2E | admin-users.spec.ts「2.5」 |
+| 2.6 | 自分自身の削除・降格・停止、最後の管理者の保護 | E2E + UT(B)(最後の管理者) | admin-users.spec.ts「2.6」、api-auth.test.ts |
+| 2.7 | 一般ユーザは管理画面を表示できず API は 403 | E2E | admin-users.spec.ts「2.4 / 2.7」 |
+| 2.8 | 初期管理者の作成 | E2E | admin-users.spec.ts「2.8」 |
+
+### Requirement 3: セッションと会話履歴
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 3.1〜3.5, 3.7 | 自分のセッションのみ新しい順、新しいチャット、自動タイトル、選択・時系列表示、改名・削除、再ログイン後も表示 | E2E | chat.spec.ts「3.1〜3.5 / 3.7」 |
+| 3.6 | 他ユーザのセッションは 404 | E2E | chat.spec.ts「3.6」 |
+
+### Requirement 4: 履歴を踏まえた質問応答
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 4.1 / 4.3 / 4.5 | 同一セッションの履歴を渡す・保存表示・他セッションを含めない | E2E | chat.spec.ts「4.1 / 4.3 / 4.5」(モックが受け取った履歴件数を表示) |
+| 4.2 | 進捗表示と重複送信の禁止 | E2E | chat.spec.ts「4.2」(画面の無効化と API の 409) |
+| 4.4 | エラー時はエラー状態で保存 | E2E | chat.spec.ts「4.4」 |
+
+### Requirement 5: 会話履歴の圧縮
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 5.1〜5.4, 5.6 | 閾値以下はそのまま、超過で要約 + 直近、要約の統合更新、文字数上限、要約の保存 | E2E | chat.spec.ts「5.1〜5.4 / 5.6」(閾値 4・直近 2・上限 120 文字に設定) |
+| 5.5 | chat モデル未設定時は Embedding 抽出、利用不可なら先頭抽出 | E2E(先頭抽出)+ UT(B) | E2E 環境は LLM が無いため先頭抽出で動作。各方式は summarizer-context.test.ts ※2 |
+
+### Requirement 6: ガードレール
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 6.1 / 6.2 / 6.6 | 推論前の判定、禁止パターンで AI を呼ばずに遮断、監査ログ | E2E | guardrail.spec.ts「6.1 / 6.2 / 6.6」 |
+| 6.3 | Embedding 類似度による遮断 | UT(B) | guardrail.test.ts ※2 |
+| 6.4 | 最大文字数超過の遮断 | E2E | guardrail.spec.ts「6.4」 |
+| 6.5 | Embedding 利用不可時の fail-open / fail-closed | E2E | guardrail.spec.ts「6.5」 |
+| 6.7 | サンドボックス・ネットワーク無効・承認なし、登録 SKILL のみ | UT(B) + E2E(配置) | agent.test.ts(config.toml・起動引数)、admin-settings.spec.ts「7.2 / 7.3」 ※3 |
+
+### Requirement 7: AI エージェント実行基盤
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 7.1 | Codex CLI を非対話で起動し、設定の接続先・モデルを使う | UT(B) + 実機確認 | agent.test.ts「CodexRunner」 ※3 |
+| 7.2 | 設定・AGENTS.md・SKILL の保存で再生成し次回から反映 | E2E | admin-settings.spec.ts「13.3 / 7.2」「7.2 / 7.3」 |
+| 7.3 | Copilot 互換構成で保持し同期 | E2E | admin-settings.spec.ts「13.4 / 13.5 / 7.3」 |
+| 7.4 | AI プロセスにサーバ秘密情報を渡さない | UT(B) | agent.test.ts「引数・最小環境変数で起動…」 ※3 |
+| 7.5 / 7.6 | タイムアウト停止、同時実行数の制限 | UT(B) | agent.test.ts「タイムアウトで SIGTERM→SIGKILL」「Semaphore」 ※4 |
+| 7.7 | direct 方式 | UT(B) | agent.test.ts「DirectRunner」 ※2 |
+
+### Requirement 8: 回答のレンダリング
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 8.1〜8.3 | Markdown・mermaid・画像 | E2E | rendering.spec.ts「8.1 / 8.2 / 8.3」 |
+| 8.4 | サニタイズ(script・onerror・javascript: を無効化) | E2E | rendering.spec.ts「8.4」 |
+| 8.5 | 不正な mermaid でも画面を壊さない | E2E | rendering.spec.ts「8.5」 |
+
+### Requirement 9 / 10: ファイル
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 9.1 / 9.3 / 9.5 | 添付を AI が参照、生成ファイルのダウンロード、有効期限の記録 | E2E | files.spec.ts「9.1 / 9.3 / 9.5」 |
+| 9.2 | 拡張子・サイズ違反の拒否 | E2E | files.spec.ts「9.2」 |
+| 9.4 | 所有者以外は 404(未ログインは 401) | E2E | files.spec.ts「9.4」 |
+| 10.1 / 10.3 | 期限切れの表示と 404、クリーンアップでディスク・DB から削除 | E2E | files.spec.ts「10.3 / 10.1」 ※5 |
+| 10.2 | 起動時・設定間隔ごとのクリーンアップ | UT(B) | file-store.test.ts「startScheduler」 ※4 |
+| 10.4 | 保持日数の変更が以降のファイルに適用 | E2E | files.spec.ts「10.4」 |
+
+### Requirement 11 / 12: 根拠とナレッジブラウザ
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 11.1〜11.3 | 根拠のリンク化と一覧、内容表示、原本 Excel(フロントマター指定) | E2E | knowledge.spec.ts「11.1〜11.3」 |
+| 11.3 | 原本(同名 Excel の探索) | E2E | knowledge.spec.ts「11.3 原本ディレクトリ内の同名 Excel…」 |
+| 11.4 | 存在しない・ルート外はリンク化しない | E2E | knowledge.spec.ts「11.4」 |
+| 12.1 | ツリー(隠しファイル除外) | E2E | knowledge.spec.ts「12.1」 |
+| 12.2 | Markdown(相対パス画像を含む) | E2E | knowledge.spec.ts「12.2」 ※6 |
+| 12.3〜12.6 | 画像・テキスト・Excel(参照専用)・非対応 | E2E | knowledge.spec.ts「12.3〜12.6」 |
+
+### Requirement 13: 管理者設定
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 13.1 | 保存と即時反映 | E2E | admin-settings.spec.ts「13.1」(他の設定は 5・6・9・10 章のテストでも変更) |
+| 13.2 | 不正値の拒否とエラー箇所表示 | E2E | admin-settings.spec.ts「13.2」 |
+| 13.3 | AGENTS.md の編集・反映 | E2E | admin-settings.spec.ts「13.3 / 7.2」 |
+| 13.4 / 13.5 | SKILL の作成・編集・削除、規則違反の拒否 | E2E | admin-settings.spec.ts「13.4 / 13.5 / 7.3」 |
+| 13.6 | 秘密値を平文で再表示しない | E2E | admin-settings.spec.ts「13.6」 |
+| 13.7 | 接続テスト結果の表示 | E2E(失敗結果)+ UT(B)(成功) | admin-settings.spec.ts「13.7」、api-knowledge-admin.test.ts ※2 |
+
+### Requirement 14: セキュリティ
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 14.1 | パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出の拒否 | E2E | security.spec.ts「14.1」 |
+| 14.2 | 親ディレクトリ・プロジェクト・データを Web から参照させない | E2E | security.spec.ts「14.2」 |
+| 14.3 | CSRF 対策 | E2E | security.spec.ts「14.3」 |
+| 14.4 | セキュリティヘッダ、CSP 違反なし | E2E | security.spec.ts「14.4」×2 |
+| 14.5 | ナレッジ・原本ディレクトリは環境変数のみ | E2E | admin-settings.spec.ts「14.5」 |
+
+### Requirement 15: 品質とライセンス
+
+| AC | 内容 | 検証 |
+|---|---|---|
+| 15.1 | 単体テスト(Angular 標準 / jest)と Playwright E2E | 本書・`backend-unit-test-spec.md`・`frontend-unit-test-spec.md` |
+| 15.2 | カバレッジ 100% 目標、未達理由の記載 | バックエンド 100%。フロントエンドの未達理由は `frontend-unit-test-spec.md` 5 章 |
+| 15.3 | 無料・商用利用可ライセンスのみ、確認スクリプト | `npm run check:licenses`(`scripts/check-licenses.mjs`) |
+
+### 注記
+
+- ※1 E2E では多数のログインを行うため上限を 1000 回にして起動している。E2E では制限ヘッダが返ることを確認し、上限超過の 429 はバックエンド単体テストで検証する。
+- ※2 E2E 環境には LLM / Embedding サーバが無い。モデルが必要な動作は、`FakeLlm` を使った単体テストで検証する。
+- ※3 実際の Codex CLI(0.177.1)を、OpenAI Responses API 互換のスタブサーバに接続して動作を確認した(実装時の手動確認)。Codex への入力には、AGENTS.md・ナレッジ検索 SKILL・置換済みのナレッジパスが含まれ、最終回答が画面に返ることを確認した。
+- ※4 時間経過(タイムアウト・定期実行)は、偽タイマーや時刻を差し替えた単体テストで検証する。
+- ※5 保持日数の経過を待てないため、DB の有効期限を過去の時刻に書き換えて期限切れを再現する。
+- ※6 E2E 環境のヘッドレス Chromium は、`Content-Disposition` の `filename*`(RFC 5987)が非 ASCII の場合にダウンロード名を `download` とする(ASCII 以外を含む `été.txt` でも同じ。アプリに依存しない環境の挙動)。日本語名はレスポンスヘッダで検証し、ブラウザでのダウンロード名は ASCII 名のファイルで検証する。
+
+## 6. 実施結果
+
+| 項目 | 結果 |
+|---|---|
+| 実施日 | 2026-12-11 |
+| テストケース | 51 件中 51 件合格 |
+| 所要時間 | 約 1 分(フロントエンドのビルドを除く) |
+
+### E2E で見つかり修正した不具合
+
+| 不具合 | 原因 | 対応 |
+|---|---|---|
+| ナレッジの画像・生ファイルが 404 になる | データ・ナレッジの配置先の親パスにドットディレクトリ(例: `.work`)があると、`res.sendFile` が既定でドットファイルとして拒否する | パス検証済みのため `dotfiles: 'allow'` を指定。バックエンド単体テストの一時ディレクトリを `.qa-tests/` 配下に変更して常に検証 |
+| 管理画面の AGENTS.md / SKILL エディタが空になる(保存すると内容が消える) | zoneless 構成で、非同期読込後に通常プロパティへ代入しても再描画されない | signal に変更し、回帰テストを追加 |
+| セッションの改名・削除ボタンにキーボードで到達できない | 非ホバー時に `display: none` | `opacity` で隠し、`:focus-within` とタッチ端末では表示 |
+
+## 7. テストケース一覧
+
+| No | ファイル | テストケース | 結果 |
+|---|---|---|---|
+| 1 | admin-settings.spec.ts | Requirement 13 / 7: 管理者設定とエージェント設定 › 13.1 設定を保存すると即時反映される(タイトル) | 合格 |
+| 2 | admin-settings.spec.ts | Requirement 13 / 7: 管理者設定とエージェント設定 › 13.2 不正な設定値は拒否されエラー箇所が表示される | 合格 |
+| 3 | admin-settings.spec.ts | Requirement 13 / 7: 管理者設定とエージェント設定 › 13.6 API キーは画面に平文で再表示されない | 合格 |
+| 4 | admin-settings.spec.ts | Requirement 13 / 7: 管理者設定とエージェント設定 › 13.7 接続テストの結果が表示される | 合格 |
+| 5 | admin-settings.spec.ts | Requirement 13 / 7: 管理者設定とエージェント設定 › 13.3 / 7.2 AGENTS.md を保存するとワークスペースへ反映される | 合格 |
+| 6 | admin-settings.spec.ts | Requirement 13 / 7: 管理者設定とエージェント設定 › 13.4 / 13.5 / 7.3 SKILL を Copilot 互換構成で作成・編集・削除し、規則違反は拒否する | 合格 |
+| 7 | admin-settings.spec.ts | Requirement 13 / 7: 管理者設定とエージェント設定 › 14.5 ナレッジ・原本ディレクトリは表示のみで画面から変更できない | 合格 |
+| 8 | admin-settings.spec.ts | Requirement 7: エージェント実行基盤(画面から確認できる範囲) › 7.2 / 7.3 保存した AGENTS.md と SKILL が次回の質問から実行ディレクトリへ配置される | 合格 |
+| 9 | admin-users.spec.ts | Requirement 2: アカウント管理(管理者) › 2.8 初期管理者アカウントが環境変数から作成されている | 合格 |
+| 10 | admin-users.spec.ts | Requirement 2: アカウント管理(管理者) › 2.1 / 2.2 アカウントを追加すると一覧に表示され、重複ユーザ名は拒否される | 合格 |
+| 11 | admin-users.spec.ts | Requirement 2: アカウント管理(管理者) › 2.4 / 2.7 ロール変更が次の要求から適用され、一般ユーザは管理画面・管理 API を使えない | 合格 |
+| 12 | admin-users.spec.ts | Requirement 2: アカウント管理(管理者) › 2.5 管理者が他ユーザのパスワードをリセットできる | 合格 |
+| 13 | admin-users.spec.ts | Requirement 2: アカウント管理(管理者) › 2.3 アカウント削除で会話履歴も削除される | 合格 |
+| 14 | admin-users.spec.ts | Requirement 2: アカウント管理(管理者) › 2.6 自分自身の削除・降格・停止はできない | 合格 |
+| 15 | auth.spec.ts | Requirement 1: 認証 › 1.1 正しい資格情報でログインすると HttpOnly Cookie が発行されチャット画面へ遷移する | 合格 |
+| 16 | auth.spec.ts | Requirement 1: 認証 › 1.2 誤ったパスワード・存在しないユーザは同一メッセージで拒否される | 合格 |
+| 17 | auth.spec.ts | Requirement 1: 認証 › 1.3 未ログインでは画面はログインへリダイレクト、API は 401 | 合格 |
+| 18 | auth.spec.ts | Requirement 1: 認証 › 1.4 ログアウトで Cookie が無効化されログイン画面へ遷移する | 合格 |
+| 19 | auth.spec.ts | Requirement 1: 認証 › 1.5 停止されたアカウントはログインも API も拒否される | 合格 |
+| 20 | auth.spec.ts | Requirement 1: 認証 › 1.6 パスワード変更後は新しいパスワードでのみログインできる | 合格 |
+| 21 | auth.spec.ts | Requirement 1: 認証 › 1.7 ログイン API にレート制限が適用されている(閾値超過の 429 はバックエンド単体テストで検証) | 合格 |
+| 22 | auth.spec.ts | Requirement 1: 認証 › 1.8 パスワードは bcrypt ハッシュで保存される | 合格 |
+| 23 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.1〜3.5 / 3.7 セッションの作成・自動タイトル・選択・改名・削除・永続化 | 合格 |
+| 24 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.6 他ユーザのセッションは 404 で内容を開示しない | 合格 |
+| 25 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.1 / 4.3 / 4.5 同一セッションの履歴のみを渡して回答し、保存・表示する | 合格 |
+| 26 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中は進捗を表示し、重複送信できない | 合格 |
+| 27 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.4 AI 実行エラー時はエラー状態のメッセージとして保存される | 合格 |
+| 28 | chat.spec.ts | Requirement 5: 会話履歴の圧縮 › 5.1〜5.4 / 5.6 閾値を超えると古い履歴を要約し、要約は上限文字数以内で更新される | 合格 |
+| 29 | files.spec.ts | Requirement 9: ファイル添付とダウンロード › 9.1 / 9.3 / 9.5 添付ファイルを AI が参照し、生成ファイルをダウンロードできる | 合格 |
+| 30 | files.spec.ts | Requirement 9: ファイル添付とダウンロード › 9.2 許可されていない拡張子・上限超過のファイルは拒否される | 合格 |
+| 31 | files.spec.ts | Requirement 9: ファイル添付とダウンロード › 9.4 所有者以外はダウンロードできない(404) | 合格 |
+| 32 | files.spec.ts | Requirement 10: 一時ファイルの期限削除 › 10.3 / 10.1 期限切れは画面で「期限切れ」と表示され 404、クリーンアップでディスクと DB から削除される | 合格 |
+| 33 | files.spec.ts | Requirement 10: 一時ファイルの期限削除 › 10.4 保持日数を管理画面から変更すると以降のファイルに適用される | 合格 |
+| 34 | guardrail.spec.ts | Requirement 6: ガードレール › 6.1 / 6.2 / 6.6 禁止パターンに一致する質問は AI を呼ばずに遮断し、監査ログに記録する | 合格 |
+| 35 | guardrail.spec.ts | Requirement 6: ガードレール › 6.4 最大文字数を超える質問は遮断する | 合格 |
+| 36 | guardrail.spec.ts | Requirement 6: ガードレール › 6.5 Embedding サービス利用不可時は fail-open なら通過、fail-closed なら遮断 | 合格 |
+| 37 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.1〜11.3 根拠はリンク化され、内容と原本 Excel(フロントマター指定)を表示できる | 合格 |
+| 38 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.3 原本ディレクトリ内の同名 Excel も原本として見つかる | 合格 |
+| 39 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.4 存在しない・ルート外のパスはリンク化しない | 合格 |
+| 40 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.1 ツリー表示(ディレクトリ優先・隠しファイル除外) | 合格 |
+| 41 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.2 Markdown は表・mermaid・相対パス画像を含めてレンダリングする | 合格 |
+| 42 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.3〜12.6 画像・テキスト・Excel(参照専用)・非対応形式 | 合格 |
+| 43 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.x URL 直接指定でツリーが展開され選択状態になる | 合格 |
+| 44 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.1 / 8.2 / 8.3 Markdown・mermaid・画像をレンダリングする | 合格 |
+| 45 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.4 危険な HTML はサニタイズされスクリプトが実行されない | 合格 |
+| 46 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.5 不正な mermaid は元のコードを表示し画面を壊さない | 合格 |
+| 47 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
+| 48 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
+| 49 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
+| 50 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
+| 51 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |

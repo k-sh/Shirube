@@ -15,27 +15,26 @@ import type { SheetView } from '../core/models';
           </button>
         }
       </div>
-      @if (current(); as sheet) {
-        <div class="sheet-table-wrap">
-          <table class="sheet-table">
-            <tbody>
-              @for (row of sheet.rows; track $index; let r = $index) {
-                <tr>
-                  <th class="row-head">{{ r + 1 }}</th>
-                  @for (cell of row; track $index) {
-                    <td>{{ cell }}</td>
-                  }
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        @if (sheet.rows.length === 0) {
-          <p class="muted">空のシートです</p>
-        }
-        @if (sheet.truncated) {
-          <p class="muted">※ 大きなシートのため先頭部分のみ表示しています</p>
-        }
+      @let sheet = current();
+      <div class="sheet-table-wrap">
+        <table class="sheet-table">
+          <tbody>
+            @for (row of sheet.rows; track $index; let r = $index) {
+              <tr>
+                <th class="row-head">{{ r + 1 }}</th>
+                @for (cell of row; track $index) {
+                  <td>{{ cell }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (sheet.rows.length === 0) {
+        <p class="muted">空のシートです</p>
+      }
+      @if (sheet.truncated) {
+        <p class="muted">※ 大きなシートのため先頭部分のみ表示しています</p>
       }
     }
   `,

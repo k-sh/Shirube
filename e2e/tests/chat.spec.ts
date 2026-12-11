@@ -1,0 +1,162 @@
+import { expect, test, type Page } from '@playwright/test';
+import { ask, createUser, currentSessionId, loginApi, loginUi, newChat, openDb, updateSettings } from './helpers';
+
+const lastAnswer = (page: Page) => page.getByTestId('message-assistant').last();
+
+test.describe('Requirement 3: セッションと会話履歴', () => {
+  test('3.1〜3.5 / 3.7 セッションの作成・自動タイトル・選択・改名・削除・永続化', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await expect(page.getByTestId('session-item')).toHaveCount(0);
+
+    // 3.2 新しいチャット → 3.3 最初の質問でタイトル自動設定
+    await newChat(page);
+    await ask(page, 'system1 の運用手順を教えて');
+    await expect(page.getByTestId('session-item').first()).toContainText('system1 の運用手順を教えて');
+    await expect(page.getByTestId('chat-title')).toHaveText('system1 の運用手順を教えて');
+
+    await newChat(page);
+    await ask(page, '二つ目のセッションの質問');
+    // 3.1 更新日時の新しい順
+    await expect(page.getByTestId('session-item').first()).toContainText('二つ目のセッションの質問');
+    await expect(page.getByTestId('session-item')).toHaveCount(2);
+
+    // 3.4 選択すると時系列でメッセージを表示
+    await page.getByTestId('session-item').nth(1).locator('.session-title').click();
+    await expect(page.getByTestId('message-user')).toHaveCount(1);
+    await expect(page.getByTestId('message-user').locator('.user-text')).toHaveText('system1 の運用手順を教えて');
+    await expect(page.getByTestId('messages').locator('article').first()).toHaveAttribute('data-testid', 'message-user');
+
+    // 3.5 改名
+    await page.getByTestId('session-item').nth(1).getByTestId('rename-session').click();
+    await page.getByTestId('rename-input').fill('手順の確認');
+    await page.getByTestId('rename-input').press('Enter');
+    await expect(page.getByTestId('session-list')).toContainText('手順の確認');
+
+    // 3.7 再ログイン後も表示される
+    await page.getByTestId('logout').click();
+    await loginUi(page, u.username, u.password);
+    await expect(page.getByTestId('session-item')).toHaveCount(2);
+    await expect(page.getByTestId('session-list')).toContainText('手順の確認');
+
+    // 3.5 削除
+    page.once('dialog', (d) => d.accept());
+    const target = page.getByTestId('session-item').filter({ hasText: '二つ目' });
+    await target.hover();
+    await target.getByTestId('delete-session').click();
+    await expect(page.getByTestId('session-item')).toHaveCount(1);
+  });
+
+  test('3.6 他ユーザのセッションは 404 で内容を開示しない', async ({ page, browser }) => {
+    const a = await createUser();
+    const b = await createUser();
+    await loginUi(page, a.username, a.password);
+    await newChat(page);
+    await ask(page, 'A さんの秘密の質問');
+    const id = await currentSessionId(page);
+
+    const ctx = await browser.newContext();
+    const xsrf = await loginApi(ctx.request, b.username, b.password);
+    expect((await ctx.request.get(`/api/sessions/${id}/messages`)).status()).toBe(404);
+    expect((await ctx.request.patch(`/api/sessions/${id}`, { data: { title: 'x' }, headers: { 'X-XSRF-TOKEN': xsrf } })).status()).toBe(404);
+    const list = await (await ctx.request.get('/api/sessions')).json();
+    expect(JSON.stringify(list)).not.toContain('秘密');
+    const bPage = await ctx.newPage();
+    await bPage.goto(`/chat/${id}`);
+    await expect(bPage.getByTestId('chat-error')).toBeVisible();
+    await expect(bPage.getByTestId('messages')).not.toContainText('秘密');
+    await ctx.close();
+  });
+});
+
+test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
+  test.beforeEach(async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await newChat(page);
+  });
+
+  test('4.1 / 4.3 / 4.5 同一セッションの履歴のみを渡して回答し、保存・表示する', async ({ page }) => {
+    await ask(page, '最初の質問');
+    await expect(lastAnswer(page)).toContainText('履歴メッセージ数: 0');
+    await ask(page, '二番目の質問');
+    await expect(lastAnswer(page)).toContainText('履歴メッセージ数: 2');
+    await page.reload();
+    await expect(page.getByTestId('message-assistant')).toHaveCount(2);
+
+    // 別セッションには持ち込まれない
+    await newChat(page);
+    await ask(page, '別セッションの質問');
+    await expect(lastAnswer(page)).toContainText('履歴メッセージ数: 0');
+  });
+
+  test('4.2 生成中は進捗を表示し、重複送信できない', async ({ page }) => {
+    await page.getByTestId('chat-input').fill('遅延 する質問');
+    await page.getByTestId('send').click();
+    await expect(page.getByTestId('progress')).toBeVisible();
+    await expect(page.getByTestId('chat-input')).toBeDisabled();
+    await expect(page.getByTestId('send')).toBeDisabled();
+    await expect(page.getByTestId('new-chat')).toBeDisabled();
+    // API で並行送信すると 409
+    const id = await currentSessionId(page);
+    const xsrf = (await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')!.value;
+    const dup = await page.request.post(`/api/sessions/${id}/messages`, { data: { content: '重複' }, headers: { 'X-XSRF-TOKEN': xsrf } });
+    expect(dup.status()).toBe(409);
+    await expect(page.getByTestId('message-assistant')).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.getByTestId('progress')).toHaveCount(0);
+  });
+
+  test('4.4 AI 実行エラー時はエラー状態のメッセージとして保存される', async ({ page }) => {
+    await ask(page, 'エラー を起こして');
+    await expect(lastAnswer(page)).toHaveClass(/error/);
+    await expect(lastAnswer(page)).toContainText('エラー');
+    await page.reload();
+    await expect(lastAnswer(page)).toHaveClass(/error/);
+  });
+});
+
+test.describe('Requirement 5: 会話履歴の圧縮', () => {
+  test.afterAll(async () => {
+    await updateSettings({ history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500 } });
+  });
+
+  test('5.1〜5.4 / 5.6 閾値を超えると古い履歴を要約し、要約は上限文字数以内で更新される', async ({ page }) => {
+    await updateSettings({ history: { compressThreshold: 4, keepRecent: 2, maxSummaryChars: 120 } });
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await newChat(page);
+    await ask(page, '一つ目の質問です。障害対応の手順を知りたい。');
+    const id = await currentSessionId(page);
+    await ask(page, '二つ目の質問です。設定値一覧について。');
+    await ask(page, '三つ目の質問です。');
+    // 履歴 4 件(閾値以下)はそのまま渡す
+    await expect(lastAnswer(page)).toContainText('コンテキスト要約: なし');
+    await expect(lastAnswer(page)).toContainText('履歴メッセージ数: 4');
+
+    await ask(page, '四つ目の質問です。');
+    // 履歴 6 件 > 4 → 直近 2 件 + 要約
+    await expect(lastAnswer(page)).toContainText('コンテキスト要約: あり');
+    await expect(lastAnswer(page)).toContainText('履歴メッセージ数: 2');
+
+    const read = () => {
+      const db = openDb();
+      try {
+        return db.prepare('SELECT summary, summarized_count FROM chat_sessions WHERE id = ?').all(id)[0] as { summary: string; summarized_count: number };
+      } finally {
+        db.close();
+      }
+    };
+    const first = read();
+    expect(first.summarized_count).toBe(4);
+    expect(first.summary.length).toBeGreaterThan(0);
+    expect(first.summary.length).toBeLessThanOrEqual(120);
+
+    await ask(page, '五つ目の質問です。');
+    await ask(page, '六つ目の質問です。');
+    const second = read();
+    // 5.3 既存要約に新たに古くなった履歴を統合
+    expect(second.summarized_count).toBeGreaterThan(first.summarized_count);
+    expect(second.summary.length).toBeLessThanOrEqual(120);
+    await expect(lastAnswer(page)).toContainText('コンテキスト要約: あり');
+  });
+});

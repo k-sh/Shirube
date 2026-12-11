@@ -96,7 +96,8 @@
               "src/app/**/*.spec.ts",
               "src/app/core/models.ts",
               "src/app/app.config.ts",
-              "src/app/app.routes.ts"
+              "src/app/app.routes.ts",
+              "src/app/testing/**"
             ],
             "coverageReporters": [
               "text",

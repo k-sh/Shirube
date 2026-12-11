@@ -1,0 +1,302 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router, type ParamMap } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
+import { AuthService } from '../../core/auth.service';
+import { ChatService } from '../../core/chat.service';
+import type { ChatEvent, FileInfo, Message } from '../../core/models';
+import { MermaidService } from '../../shared/mermaid.service';
+import { ChatPage } from './chat.page';
+
+const sess = (id: string, title = id) => ({ id, title, createdAt: '', updatedAt: '' });
+const file = (id: string, extra: Partial<FileInfo> = {}): FileInfo => ({
+  id,
+  name: `${id}.txt`,
+  mime: 'text/plain',
+  size: 10,
+  kind: 'upload',
+  messageId: 1,
+  expiresAt: '',
+  expired: false,
+  url: `/api/files/${id}/content`,
+  ...extra,
+});
+const msg = (id: number, role: 'user' | 'assistant', extra: Partial<Message> = {}): Message => ({
+  id,
+  role,
+  content: `m${id}`,
+  status: 'ok',
+  citations: [],
+  createdAt: '',
+  files: [],
+  ...extra,
+});
+
+describe('ChatPage', () => {
+  let chat: Record<string, ReturnType<typeof vi.fn>>;
+  let params: BehaviorSubject<ParamMap>;
+  let router: Router;
+
+  beforeEach(() => {
+    params = new BehaviorSubject(convertToParamMap({}));
+    chat = {
+      list: vi.fn().mockResolvedValue([sess('s1', 'one'), sess('s2', 'two')]),
+      messages: vi.fn().mockResolvedValue({ messages: [], busy: false }),
+      create: vi.fn().mockResolvedValue(sess('new', '新しいチャット')),
+      rename: vi.fn(),
+      remove: vi.fn().mockResolvedValue(undefined),
+      upload: vi.fn(),
+      ask: vi.fn().mockResolvedValue(undefined),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ChatService, useValue: chat },
+        { provide: ActivatedRoute, useValue: { paramMap: params } },
+        { provide: AuthService, useValue: { config: signal({ title: 'QA', welcomeMessage: 'ようこそ' }) } },
+        { provide: MermaidService, useValue: { render: vi.fn().mockResolvedValue('<svg></svg>') } },
+      ],
+    });
+    router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+  });
+
+  async function create() {
+    const f = TestBed.createComponent(ChatPage);
+    await f.whenStable();
+    return { f, c: f.componentInstance, el: f.nativeElement as HTMLElement };
+  }
+
+  it('セッション一覧とウェルカムを表示、選択でメッセージを読み込む', async () => {
+    const { f, c, el } = await create();
+    expect(el.querySelectorAll('[data-testid=session-item]').length).toBe(2);
+    expect(el.textContent).toContain('ようこそ');
+    expect(el.querySelector('[data-testid=chat-title]')?.textContent).toBe('新しいチャット');
+    chat['messages'].mockResolvedValue({ messages: [msg(1, 'user'), msg(2, 'assistant')], busy: true });
+    params.next(convertToParamMap({ id: 's1' }));
+    await f.whenStable();
+    await c.loadMessages('s1');
+    await f.whenStable();
+    expect(chat['messages']).toHaveBeenCalledWith('s1');
+    expect(c.messages().length).toBe(2);
+    expect(c.progress()).toBe('別の画面で回答を生成中です…');
+    c.progress.set('');
+    chat['messages'].mockResolvedValue({ messages: [], busy: false });
+    await c.loadMessages('s1');
+    expect(c.progress()).toBe('');
+    expect(el.querySelector('[data-testid=chat-title]')?.textContent).toBe('one');
+    expect(el.querySelector('li.active')).not.toBeNull();
+  });
+
+  it('一覧・メッセージ取得の失敗を表示、古い応答は無視', async () => {
+    chat['list'].mockRejectedValue(new Error('一覧失敗'));
+    const { c, f, el } = await create();
+    expect(c.error()).toBe('一覧失敗');
+    await f.whenStable();
+    expect(el.textContent).toContain('まだ会話はありません');
+    chat['messages'].mockRejectedValue(new Error('取得失敗'));
+    await c.loadMessages('x');
+    expect(c.error()).toBe('取得失敗');
+    let resolve!: (v: unknown) => void;
+    chat['messages'].mockReturnValue(new Promise((r) => (resolve = r)));
+    c.currentId.set('a');
+    const p = c.loadMessages('a');
+    c.currentId.set('b');
+    resolve({ messages: [msg(1, 'user')], busy: false });
+    await p;
+    expect(c.messages()).toEqual([]);
+  });
+
+  it('新規・選択(送信中は無効)', async () => {
+    const { c } = await create();
+    await c.newChat();
+    expect(router.navigate).toHaveBeenCalledWith(['/chat']);
+    await c.select('s2');
+    expect(router.navigate).toHaveBeenCalledWith(['/chat', 's2']);
+    c.busy.set(true);
+    await c.newChat();
+    await c.select('s1');
+    expect(router.navigate).toHaveBeenCalledTimes(2);
+  });
+
+  it('名前変更(変更なし・空・成功・失敗)', async () => {
+    const { c, f, el } = await create();
+    const s1 = c.sessions()[0];
+    c.startRename(s1);
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=rename-input]')).not.toBeNull();
+    await c.commitRename(s1);
+    expect(chat['rename']).not.toHaveBeenCalled();
+    c.startRename(s1);
+    c.editTitle = '  ';
+    await c.commitRename(s1);
+    expect(chat['rename']).not.toHaveBeenCalled();
+    chat['rename'].mockResolvedValue(sess('s1', '改名'));
+    c.startRename(s1);
+    c.editTitle = '改名';
+    await c.commitRename(s1);
+    expect(c.sessions()[0].title).toBe('改名');
+    expect(c.sessions()[1].title).toBe('two');
+    chat['rename'].mockRejectedValue(new Error('失敗'));
+    c.editTitle = 'x';
+    await c.commitRename(c.sessions()[0]);
+    expect(c.error()).toBe('失敗');
+    expect(c.editingId()).toBeNull();
+  });
+
+  it('削除(キャンセル・成功・現在のセッション・失敗)', async () => {
+    const { c } = await create();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await c.remove(c.sessions()[0]);
+    expect(chat['remove']).not.toHaveBeenCalled();
+    confirmSpy.mockReturnValue(true);
+    c.currentId.set('s1');
+    await c.remove(c.sessions()[0]);
+    expect(c.sessions().map((s) => s.id)).toEqual(['s2']);
+    expect(router.navigate).toHaveBeenCalledWith(['/chat']);
+    await c.remove(c.sessions()[0]);
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+    chat['remove'].mockRejectedValue(new Error('生成中'));
+    c.sessions.set([sess('s3')]);
+    await c.remove(c.sessions()[0]);
+    expect(c.error()).toBe('生成中');
+    confirmSpy.mockRestore();
+  });
+
+  it('添付: セッションを作成してアップロード、取り消し、失敗', async () => {
+    const { c, f, el } = await create();
+    chat['upload'].mockImplementation(async (_id: string, fl: File) => file(fl.name));
+    const input = document.createElement('input');
+    Object.defineProperty(input, 'files', { value: [new File(['a'], 'a'), new File(['b'], 'b')] });
+    await c.onFiles({ target: input } as unknown as Event);
+    expect(chat['create']).toHaveBeenCalledTimes(1);
+    expect(router.navigate).toHaveBeenCalledWith(['/chat', 'new'], { replaceUrl: true });
+    expect(c.pendingFiles().map((x) => x.id)).toEqual(['a', 'b']);
+    expect(c.sessions()[0].id).toBe('new');
+    // 作成したセッションへの遷移では再読込しない(1 回だけスキップ)
+    chat['messages'].mockClear();
+    params.next(convertToParamMap({ id: 'new' }));
+    expect(chat['messages']).not.toHaveBeenCalled();
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=pending-files]')?.textContent).toContain('a.txt');
+    c.removePending(c.pendingFiles()[0]);
+    expect(c.pendingFiles().map((x) => x.id)).toEqual(['b']);
+
+    await c.onFiles({ target: Object.defineProperty(document.createElement('input'), 'files', { value: [] }) } as unknown as Event);
+    await c.onFiles({ target: Object.defineProperty(document.createElement('input'), 'files', { value: null }) } as unknown as Event);
+    chat['upload'].mockRejectedValue(new Error('拡張子エラー'));
+    await c.onFiles({ target: Object.defineProperty(document.createElement('input'), 'files', { value: [new File(['x'], 'x.exe')] }) } as unknown as Event);
+    expect(c.error()).toBe('拡張子エラー');
+    expect(c.uploading()).toBe(false);
+    expect(chat['create']).toHaveBeenCalledTimes(1);
+  });
+
+  it('アップロード中の表示', async () => {
+    const { c, f, el } = await create();
+    c.uploading.set(true);
+    await f.whenStable();
+    expect(el.textContent).toContain('アップロード中');
+  });
+
+  it('Enter で送信、Shift+Enter・IME 変換中は送信しない', async () => {
+    const { c } = await create();
+    const send = vi.spyOn(c, 'send').mockResolvedValue();
+    const ev = (init: KeyboardEventInit) => new KeyboardEvent('keydown', { cancelable: true, ...init });
+    const e1 = ev({ key: 'Enter' });
+    c.onKeydown(e1);
+    expect(e1.defaultPrevented).toBe(true);
+    c.onKeydown(ev({ key: 'Enter', shiftKey: true }));
+    c.onKeydown(ev({ key: 'Enter', isComposing: true }));
+    c.onKeydown(ev({ key: 'a' }));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('送信: イベントを反映し、タイトル・一覧を更新', async () => {
+    const { c, f, el } = await create();
+    c.currentId.set('s2');
+    c.pendingFiles.set([file('f1')]);
+    chat['ask'].mockImplementation(async (_id: string, _q: string, _ids: string[], on: (e: ChatEvent) => void) => {
+      expect(c.busy()).toBe(true);
+      on({ type: 'user_message', message: msg(1, 'user', { files: [file('f1')] }), session: { id: 's2', title: '質問タイトル' } });
+      on({ type: 'progress', text: '検索中' });
+      expect(c.progress()).toBe('検索中');
+      on({
+        type: 'assistant_message',
+        message: msg(2, 'assistant', {
+          content: '**答え**',
+          files: [file('o1', { kind: 'output' }), file('o2', { expired: true })],
+          citations: [{ path: 'a/b.md', original: 'a/b.xlsx' }, { path: 'c.md' }],
+        }),
+      });
+      on({ type: 'done' });
+    });
+    c.input = '  質問  ';
+    await c.send();
+    expect(chat['ask']).toHaveBeenCalledWith('s2', '質問', ['f1'], expect.any(Function));
+    expect(c.input).toBe('');
+    expect(c.pendingFiles()).toEqual([]);
+    expect(c.busy()).toBe(false);
+    expect(c.progress()).toBe('');
+    expect(c.sessions().map((s) => s.title)).toEqual(['質問タイトル', 'one']);
+    await f.whenStable();
+    expect(el.querySelectorAll('[data-testid=file-link]').length).toBe(2);
+    expect(el.textContent).toContain('(期限切れ)');
+    expect(el.querySelectorAll('[data-testid=citation-link]').length).toBe(2);
+    expect(el.querySelectorAll('[data-testid=original-link]').length).toBe(1);
+    expect(el.querySelector('[data-testid=original-link]')?.getAttribute('href')).toContain('root=originals');
+  });
+
+  it('送信: 新規セッション作成・ブロック/エラー表示・例外', async () => {
+    const { c, f, el } = await create();
+    chat['ask'].mockImplementation(async (id: string, _q: string, _ids: string[], on: (e: ChatEvent) => void) => {
+      on({ type: 'user_message', message: msg(1, 'user'), session: { id, title: 't' } });
+      on({ type: 'assistant_message', message: msg(2, 'assistant', { status: 'blocked', content: '遮断' }) });
+      on({ type: 'assistant_message', message: msg(3, 'assistant', { status: 'error', content: 'エラー: x' }) });
+    });
+    c.input = 'q';
+    await c.send();
+    expect(chat['create']).toHaveBeenCalled();
+    expect(c.sessions()[0]).toMatchObject({ id: 'new', title: 't' });
+    await f.whenStable();
+    expect(el.textContent).toContain('ガードレールにより遮断されました');
+    expect(el.textContent).toContain('⚠ エラー');
+
+    chat['ask'].mockRejectedValue(new Error('回答の生成中です'));
+    c.input = 'q2';
+    await c.send();
+    expect(c.error()).toBe('回答の生成中です');
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=chat-error]')?.textContent).toContain('生成中');
+  });
+
+  it('送信しない条件(空・送信中・アップロード中)', async () => {
+    const { c } = await create();
+    c.input = '   ';
+    await c.send();
+    c.input = 'q';
+    c.busy.set(true);
+    await c.send();
+    c.busy.set(false);
+    c.uploading.set(true);
+    await c.send();
+    expect(chat['ask']).not.toHaveBeenCalled();
+  });
+
+  it('進捗表示とスクロール(描画後にも再スクロール)', async () => {
+    const { c, f, el } = await create();
+    c.progress.set('考えています…');
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=progress]')?.textContent).toContain('考えています');
+    const scroller = el.querySelector('[data-testid=messages]') as HTMLElement;
+    Object.defineProperty(scroller, 'scrollHeight', { value: 999, configurable: true });
+    c.messages.set([msg(1, 'user')]);
+    await f.whenStable();
+    await new Promise((r) => setTimeout(r, 450));
+    expect(scroller.scrollTop).toBe(999);
+  });
+
+  it('スクロール対象が無くてもエラーにならない', async () => {
+    const { c } = await create();
+    expect(() => (c as unknown as { scrollToBottom(): void }).scrollToBottom.call({ scroller: () => undefined })).not.toThrow();
+  });
+});

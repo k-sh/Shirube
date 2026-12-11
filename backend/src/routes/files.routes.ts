@@ -20,7 +20,7 @@ export function fileRoutes(c: Container): Router {
     res.setHeader('Content-Disposition', contentDisposition(inline ? 'inline' : 'attachment', f.original_name));
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Cache-Control', 'private, no-store');
-    res.sendFile(c.fileStore.blobPath(f.id));
+    res.sendFile(c.fileStore.blobPath(f.id), { dotfiles: 'allow' });
   });
 
   return r;

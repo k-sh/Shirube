@@ -79,8 +79,12 @@ code { background: #f0f0f3; padding: 1px 4px; border-radius: 4px; }
 .session-list .empty { padding: 8px; }
 .session-title { flex: 1; min-width: 0; text-align: left; background: none; border: none; color: var(--sidebar-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .session-list button:hover { background: none !important; }
-.session-actions { display: none; }
-.session-list li:hover .session-actions, .session-list li.active .session-actions { display: flex; }
+.session-actions { display: flex; opacity: 0; }
+/* ホバー・選択中・キーボードフォーカス時に表示(display:none だとキーボードで到達できないため opacity で隠す) */
+.session-list li:hover .session-actions,
+.session-list li.active .session-actions,
+.session-list li:focus-within .session-actions { opacity: 1; }
+@media (hover: none) { .session-actions { opacity: 1; } }
 .session-actions button { color: var(--sidebar-fg); }
 .rename-input { margin: 2px; }
 .chat-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
