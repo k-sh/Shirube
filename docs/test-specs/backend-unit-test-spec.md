@@ -28,17 +28,17 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 |---|---|---|---|---|
 | `agent.test.ts` | エージェント | AGENTS.md / SKILL の配置と検証、config.toml 生成と同期、Codex 起動引数・最小環境変数、タイムアウト・中断、direct 方式、同時実行数、モック | 6.7, 7.1〜7.7, 13.3〜13.5 | 23 |
 | `api-auth.test.ts` | 認証・アカウント API | ログイン/ログアウト、Cookie 属性、CSRF、停止ユーザ、レート制限(429)、パスワード変更、管理者による CRUD と自己操作・最後の管理者の保護、一般ユーザの 403 | 1.1〜1.8, 2.1〜2.8, 14.3 | 16 |
-| `api-chat.test.ts` | セッション・チャット API | セッション CRUD と他ユーザ 404、SSE イベント、自動タイトル、同時送信 409、ガードレール遮断と監査ログ、エラー保存、添付と生成ファイル | 3.1〜3.7, 4.1〜4.5, 6.6, 9.1〜9.4 | 14 |
+| `api-chat.test.ts` | セッション・チャット API | セッション CRUD と他ユーザ 404、SSE イベント、自動タイトル、同時送信 409、モデル一覧 API・セッションのモデル指定と検証・既定モデルへのフォールバック、全体同時接続数による順番待ち、ガードレール遮断と監査ログ、エラー保存、添付と生成ファイル | 3.1〜3.7, 4.1〜4.5, 6.6, 7.6, 9.1〜9.4, 16.1〜16.5 | 16 |
 | `api-knowledge-admin.test.ts` | ナレッジ・管理 API / 配信 | ナレッジ API のパス検証、生ファイルのヘッダ、管理設定・AGENTS.md・SKILL・監査・クリーンアップ API、静的配信の範囲とセキュリティヘッダ | 11, 12, 13.1〜13.7, 14.1〜14.5 | 22 |
 | `citation.test.ts` | 根拠リンク化 | knowledge:// ・絶対パス・相対表記のリンク化、存在しない/ルート外の非リンク化、コードブロック除外、outputs/ のダウンロード URL 化 | 9.3, 11.1, 11.4 | 6 |
 | `coverage-extra.test.ts` | 例外系の補完 | 通常の操作では発生しにくい分岐(FIFO・ディレクトリを Excel とみなすケース・スキル内のシンボリックリンク・引数省略時の既定値など) | 各要件の異常系 | 10 |
 | `env-db.test.ts` | 設定読込・DB | 環境変数の既定値と反映、JWT 秘密鍵の生成・永続化、エージェント方式の選択制限、マイグレーション(冪等)、エラーコードと HTTP ステータス | 2.8, 14.5 | 9 |
 | `file-store.test.ts` | 一時ファイル | 拡張子・サイズ検証、有効期限の記録、所有者チェック、期限切れ 404、定期クリーンアップ | 9.2, 9.4, 9.5, 10.1〜10.4 | 9 |
 | `guardrail.test.ts` | ガードレール | 最大文字数、禁止パターン(NFKC 正規化)、Embedding 類似度、キャッシュ、fail-open / fail-closed | 6.1〜6.5 | 18 |
-| `knowledge.test.ts` | ナレッジ | ツリー(隠しファイル除外・並び順)、種別ごとの読込、Excel 変換、原本 Excel の探索(フロントマター/同一パス/同名) | 11.3, 12.1〜12.6, 14.1 | 11 |
+| `knowledge.test.ts` | ナレッジ | ツリー(隠しファイル除外・並び順)、種別ごとの読込、Excel 変換、原本 Excel の探索(フロントマター/同一パス/同名)、フロントマター `sheet` | 11.3, 12.1〜12.6, 14.1 | 12 |
 | `llm-client.test.ts` | LLM クライアント | Embedding / chat / 疎通確認の呼び出し、認証ヘッダ、応答形式不正・HTTP エラー、URL 結合、コサイン類似度 | 6.3, 5.5, 13.7 | 9 |
 | `safe-path.test.ts` | パス検証 | `..`・絶対パス・NUL・ドットセグメント・シンボリックリンクによるルート外参照の拒否 | 14.1, 14.2 | 13 |
-| `settings.test.ts` | 設定サービス | 既定値とのマージ、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件 | 13.1, 13.2, 13.6 | 12 |
+| `settings.test.ts` | 設定サービス | 既定値とのマージ、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件、選択可能モデルの検証・正規化、Wire API の自動決定、旧設定(エージェント側の同時実行数・タイムアウト)の移行 | 13.1, 13.2, 13.6, 13.8, 16.4, 16.5 | 15 |
 | `summarizer-context.test.ts` | 要約・コンテキスト構築 | 閾値以下はそのまま、超過時の要約と増分更新、要約の文字数上限、chat→Embedding→先頭抽出のフォールバック、他セッションを含めない | 4.1, 4.5, 5.1〜5.6 | 10 |
 
 テスト環境の工夫:
@@ -49,7 +49,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 182 件中 182 件合格 |
+| テストケース | 188 件中 188 件合格 |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -117,19 +117,21 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | No | テストケース(describe > it) | 結果 |
 |---|---|---|
 | 1 | セッション API > 作成・一覧(新しい順)・改名・削除 | 合格 |
-| 2 | セッション API > 他ユーザのセッションは 404 | 合格 |
-| 3 | 質問応答(SSE) > ユーザメッセージ→進捗→回答の順に配信し、タイトル自動設定・保存する | 合格 |
-| 4 | 質問応答(SSE) > 長い質問はタイトルを 40 文字に切り詰める・空の質問は 400 | 合格 |
-| 5 | 質問応答(SSE) > ガードレールで遮断した場合は AI を呼ばず監査ログに記録 | 合格 |
-| 6 | 質問応答(SSE) > Embedding 不可(fail-open)は通過し、劣化を監査ログに記録 | 合格 |
-| 7 | 質問応答(SSE) > AI エラーはエラーメッセージとして保存 | 合格 |
-| 8 | 質問応答(SSE) > ランナー未登録はエラー | 合格 |
-| 9 | 質問応答(SSE) > 処理中の重複送信は 409、処理中の削除も 409、順番待ちを通知 | 合格 |
-| 10 | 質問応答(SSE) > クライアント切断で中断シグナルを送る | 合格 |
-| 11 | 質問応答(SSE) > 履歴が閾値を超えると要約がプロンプトに入る | 合格 |
-| 12 | ファイル添付・ダウンロード > アップロード→質問で AI に渡し、生成ファイルを回答に紐付ける | 合格 |
-| 13 | ファイル添付・ダウンロード > 添付の検証(拡張子・サイズ・未指定・他セッション) | 合格 |
-| 14 | ファイル添付・ダウンロード > 画像は inline 表示可、他人・期限切れは 404、セッション削除でファイルも削除 | 合格 |
+| 2 | セッション API > モデル: 選択肢の取得、作成時・変更時の検証、未指定は既定 | 合格 |
+| 3 | セッション API > 他ユーザのセッションは 404 | 合格 |
+| 4 | 質問応答(SSE) > ユーザメッセージ→進捗→回答の順に配信し、タイトル自動設定・保存する | 合格 |
+| 5 | 質問応答(SSE) > 長い質問はタイトルを 40 文字に切り詰める・空の質問は 400 | 合格 |
+| 6 | 質問応答(SSE) > ガードレールで遮断した場合は AI を呼ばず監査ログに記録 | 合格 |
+| 7 | 質問応答(SSE) > Embedding 不可(fail-open)は通過し、劣化を監査ログに記録 | 合格 |
+| 8 | 質問応答(SSE) > セッションのモデルで実行し回答に記録、許可外になったモデルは既定へ、遮断時は記録しない | 合格 |
+| 9 | 質問応答(SSE) > AI エラーはエラーメッセージとして保存 | 合格 |
+| 10 | 質問応答(SSE) > ランナー未登録はエラー | 合格 |
+| 11 | 質問応答(SSE) > 処理中の重複送信は 409、処理中の削除も 409、順番待ちを通知 | 合格 |
+| 12 | 質問応答(SSE) > クライアント切断で中断シグナルを送る | 合格 |
+| 13 | 質問応答(SSE) > 履歴が閾値を超えると要約がプロンプトに入る | 合格 |
+| 14 | ファイル添付・ダウンロード > アップロード→質問で AI に渡し、生成ファイルを回答に紐付ける | 合格 |
+| 15 | ファイル添付・ダウンロード > 添付の検証(拡張子・サイズ・未指定・他セッション) | 合格 |
+| 16 | ファイル添付・ダウンロード > 画像は inline 表示可、他人・期限切れは 404、セッション削除でファイルも削除 | 合格 |
 
 ### api-knowledge-admin.test.ts
 
@@ -242,14 +244,15 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 1 | excel > cellText は各種セル値を文字列化する | 合格 |
 | 2 | excel > readWorkbook はシート・結合セル・切り詰めを返す | 合格 |
 | 3 | KnowledgeService > kindOf / frontMatterOriginal | 合格 |
-| 4 | KnowledgeService > list: 隠し・ルート外リンク・壊れたリンクを除外し、ディレクトリ優先で並べる | 合格 |
-| 5 | KnowledgeService > read: markdown は内容と原本(フロントマター) | 合格 |
-| 6 | KnowledgeService > read: excel / xls / image / other / originals | 合格 |
-| 7 | KnowledgeService > read: ディレクトリ・ルート外・巨大テキストは拒否 | 合格 |
-| 8 | KnowledgeService > exists: 実在ファイルのみ正規化パスを返す | 合格 |
-| 9 | KnowledgeService > findOriginal: 同一相対パス / 同名索引 / 該当なし | 合格 |
-| 10 | KnowledgeService > findOriginal: 深すぎる階層は索引しない | 合格 |
-| 11 | KnowledgeService > 原本ディレクトリ未設定・不在 | 合格 |
+| 4 | KnowledgeService > frontMatterSheet: シート番号・シート名(引用符可)、空は無視 | 合格 |
+| 5 | KnowledgeService > list: 隠し・ルート外リンク・壊れたリンクを除外し、ディレクトリ優先で並べる | 合格 |
+| 6 | KnowledgeService > read: markdown は内容と原本(フロントマター) | 合格 |
+| 7 | KnowledgeService > read: excel / xls / image / other / originals | 合格 |
+| 8 | KnowledgeService > read: ディレクトリ・ルート外・巨大テキストは拒否 | 合格 |
+| 9 | KnowledgeService > exists: 実在ファイルのみ正規化パスを返す | 合格 |
+| 10 | KnowledgeService > findOriginal: 同一相対パス / 同名索引 / 該当なし | 合格 |
+| 11 | KnowledgeService > findOriginal: 深すぎる階層は索引しない | 合格 |
+| 12 | KnowledgeService > 原本ディレクトリ未設定・不在 | 合格 |
 
 ### llm-client.test.ts
 
@@ -276,7 +279,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 5 | resolveWithin > 不正パス C:/x は BAD_PATH | 合格 |
 | 6 | resolveWithin > 不正パス .hidden は BAD_PATH | 合格 |
 | 7 | resolveWithin > 不正パス a/.git/x は BAD_PATH | 合格 |
-| 8 | resolveWithin > 不正パス a\0b は BAD_PATH | 合格 |
+| 8 | resolveWithin > 不正パス a b は BAD_PATH | 合格 |
 | 9 | resolveWithin > 文字列以外は BAD_PATH | 合格 |
 | 10 | resolveWithin > ルート外を指すシンボリックリンクは NOT_FOUND | 合格 |
 | 11 | resolveWithin > 存在しないファイルは NOT_FOUND、mustExist=false なら論理パス | 合格 |
@@ -290,15 +293,18 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 1 | SettingsService > 未保存時は既定値(既定ランナーを反映) | 合格 |
 | 2 | SettingsService > 部分更新を保存・キャッシュし、リスナーへ通知する | 合格 |
 | 3 | SettingsService > 保存値に欠けたキーは既定値で補完、不正な保存値は既定値 | 合格 |
-| 4 | SettingsService > API キーはマスクして返し、マスク値で更新しても保持する | 合格 |
-| 5 | SettingsService > 形式不正 null | 合格 |
-| 6 | SettingsService > 形式不正 [] | 合格 |
-| 7 | SettingsService > 形式不正 {"unknown": [Object]} | 合格 |
-| 8 | SettingsService > 形式不正 {"llm": 1} | 合格 |
-| 9 | SettingsService > 形式不正 {"llm": null} | 合格 |
-| 10 | SettingsService > 値の検証エラーは details 付き | 合格 |
-| 11 | SettingsService > mock ランナーは許可時のみ | 合格 |
-| 12 | SettingsService > 既定の禁止パターンはすべて正規表現として有効 | 合格 |
+| 4 | SettingsService > 選択可能なモデル: 既定のモデルを先頭に重複なし、空白除去、許可外は拒否・既定へ解決 | 合格 |
+| 5 | SettingsService > Wire API は接続先種別から決まり、指定値や旧保存値(chat)は無視する | 合格 |
+| 6 | SettingsService > 同時接続数・タイムアウトは llm セクション。旧形式(agent セクション)の保存値を引き継ぐ | 合格 |
+| 7 | SettingsService > API キーはマスクして返し、マスク値で更新しても保持する | 合格 |
+| 8 | SettingsService > 形式不正 null | 合格 |
+| 9 | SettingsService > 形式不正 [] | 合格 |
+| 10 | SettingsService > 形式不正 {"unknown": [Object]} | 合格 |
+| 11 | SettingsService > 形式不正 {"llm": 1} | 合格 |
+| 12 | SettingsService > 形式不正 {"llm": null} | 合格 |
+| 13 | SettingsService > 値の検証エラーは details 付き | 合格 |
+| 14 | SettingsService > mock ランナーは許可時のみ | 合格 |
+| 15 | SettingsService > 既定の禁止パターンはすべて正規表現として有効 | 合格 |
 
 ### summarizer-context.test.ts
 

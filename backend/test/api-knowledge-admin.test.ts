@@ -28,7 +28,7 @@ describe('ナレッジ API', () => {
 
   it('file: markdown・原本 Excel', async () => {
     const r = await a.agent.get(`/api/knowledge/file?path=${enc('sys/手順.md')}`);
-    expect(r.body.file).toMatchObject({ kind: 'markdown', original: 'sys/手順書.xlsx' });
+    expect(r.body.file).toMatchObject({ kind: 'markdown', original: 'sys/手順書.xlsx', originalSheet: '2' });
     const o = await a.agent.get(`/api/knowledge/file?root=originals&path=${enc('sys/手順書.xlsx')}`);
     expect(o.body.file.sheets[0].rows[0]).toEqual(['原本', '1']);
   });

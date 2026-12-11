@@ -19,13 +19,26 @@ describe('ChatService', () => {
   afterEach(() => http.verify());
 
   it('セッション CRUD とメッセージ取得', async () => {
-    const s = { id: 's1', title: 't', createdAt: '', updatedAt: '' };
+    const s = { id: 's1', title: 't', model: null, createdAt: '', updatedAt: '' };
     let p: Promise<unknown> = svc.list();
     http.expectOne('/api/sessions').flush({ sessions: [s] });
     expect(await p).toEqual([s]);
     p = svc.create();
     http.expectOne({ method: 'POST', url: '/api/sessions' }).flush({ session: s });
     expect(await p).toEqual(s);
+    p = svc.create('fast');
+    const created = http.expectOne({ method: 'POST', url: '/api/sessions' });
+    expect(created.request.body).toEqual({ model: 'fast' });
+    created.flush({ session: s });
+    await p;
+    p = svc.models();
+    http.expectOne('/api/models').flush({ models: ['a'], defaultModel: 'a' });
+    expect(await p).toEqual({ models: ['a'], defaultModel: 'a' });
+    p = svc.setModel('s1', null);
+    const pm = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });
+    expect(pm.request.body).toEqual({ model: null });
+    pm.flush({ session: s });
+    await p;
     p = svc.rename('s1', 'n');
     const r = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });
     expect(r.request.body).toEqual({ title: 'n' });

@@ -53,8 +53,13 @@ export class CitationService {
       rel = rel.split('#')[0];
       const hit = this.knowledge.exists(rel);
       if (hit && !found.has(hit)) {
-        const original = this.knowledge.findOriginal(hit);
-        found.set(hit, original ? { path: hit, original } : { path: hit });
+        const original = this.knowledge.findOriginalRef(hit);
+        const citation: Citation = { path: hit };
+        if (original) {
+          citation.original = original.path;
+          if (original.sheet) citation.originalSheet = original.sheet;
+        }
+        found.set(hit, citation);
       }
       return hit;
     };

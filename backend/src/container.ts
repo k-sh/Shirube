@@ -52,7 +52,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const userAdmin = new UserAdminService(repos.users, repos.files, fileStore, auth, repos.audit);
   const knowledge = new KnowledgeService(env.knowledgeDir, env.originalsDir);
   const workspace = new AgentWorkspace(env.dataDir, env.knowledgeDir);
-  const semaphore = new Semaphore(() => getSettings().agent.maxConcurrent);
+  const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);
   const prefixes = [env.knowledgeDir];
   if (fs.existsSync(env.knowledgeDir)) prefixes.push(fs.realpathSync(env.knowledgeDir));

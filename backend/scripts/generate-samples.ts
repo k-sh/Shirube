@@ -69,7 +69,7 @@ async function main(): Promise<void> {
 
   w(
     'system1/運用手順.md',
-    `---\ntitle: システム1 運用手順\noriginal: system1/運用手順書.xlsx\n---\n\n# システム1 運用手順\n\n## 日次バッチ\n\n| 時刻 | 処理 | 担当 |\n|---|---|---|\n| 02:00 | 売上集計 | 自動 |\n| 06:00 | 帳票出力 | 運用チーム |\n\n## 構成図\n\n![構成図](images/構成図.png)\n\n\`\`\`mermaid\nflowchart LR\n  A[Web] --> B[API] --> C[(DB)]\n\`\`\`\n`,
+    `---\ntitle: システム1 運用手順\noriginal: system1/運用手順書.xlsx\nsheet: 2\n---\n\n# システム1 運用手順\n\n## 日次バッチ\n\n| 時刻 | 処理 | 担当 |\n|---|---|---|\n| 02:00 | 売上集計 | 自動 |\n| 06:00 | 帳票出力 | 運用チーム |\n\n## 構成図\n\n![構成図](images/構成図.png)\n\n\`\`\`mermaid\nflowchart LR\n  A[Web] --> B[API] --> C[(DB)]\n\`\`\`\n`,
   );
   w('system1/images/構成図.png', png(160, 90, [70, 130, 200]));
   w('system1/障害対応.md', `# システム1 障害対応\n\n- エラーコード E100: DB 接続断。DB サービスを再起動する。\n- エラーコード E200: ディスクフル。ログを退避する。\n`);

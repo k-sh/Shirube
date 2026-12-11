@@ -5,21 +5,27 @@
   <form class="settings" (ngSubmit)="save()">
     <fieldset>
       <legend>AI 接続先(Codex が使用)</legend>
-      <label>プロバイダ
-        <select name="provider" [(ngModel)]="f.llm.provider">
+      <label>接続先種別
+        <select name="provider" [ngModel]="f.llm.provider" (ngModelChange)="onProviderChange(f, $event)" data-testid="llm-provider">
           <option value="ollama">Ollama</option>
           <option value="litellm">LiteLLM</option>
           <option value="openai">OpenAI 互換</option>
         </select>
       </label>
-      <label>ベース URL <input name="llmBaseUrl" [(ngModel)]="f.llm.baseUrl" placeholder="http://127.0.0.1:11434/v1" data-testid="llm-baseurl" /></label>
-      <label>モデル <input name="llmModel" [(ngModel)]="f.llm.model" data-testid="llm-model" /></label>
+      <label>ベース URL <input name="llmBaseUrl" [(ngModel)]="f.llm.baseUrl" [placeholder]="defaultBaseUrl(f.llm.provider)" data-testid="llm-baseurl" /></label>
+      <label>API 形式(接続先種別から自動設定)
+        <input name="wireApi" [value]="wireApiLabel(f.llm.wireApi)" readonly data-testid="llm-wireapi" />
+      </label>
       <label>API キー <input name="llmApiKey" type="password" [(ngModel)]="f.llm.apiKey" autocomplete="off" /></label>
-      <label>API 形式
-        <select name="wireApi" [(ngModel)]="f.llm.wireApi">
-          <option value="responses">Responses API</option>
-          <option value="chat">Chat Completions</option>
-        </select>
+      <label>既定のモデル(利用者が選ばなかった場合に使用) <input name="llmModel" [(ngModel)]="f.llm.model" data-testid="llm-model" /></label>
+      <label>利用者が選択できるモデル(1 行 1 件。既定のモデルは常に選択可能)
+        <textarea name="llmModels" rows="3" [(ngModel)]="lists.models" data-testid="llm-models"></textarea>
+      </label>
+      <label>同時接続数(システム全体・全アカウント合計。超えた質問は順番待ち)
+        <input name="maxConcurrent" type="number" min="1" [(ngModel)]="f.llm.maxConcurrent" data-testid="llm-max-concurrent" />
+      </label>
+      <label>タイムアウト(秒。1 回の回答生成の上限)
+        <input name="timeoutSec" type="number" min="10" [(ngModel)]="f.llm.timeoutSec" data-testid="llm-timeout" />
       </label>
       <button type="button" (click)="test('llm')">接続テスト</button> <span class="muted" data-testid="test-result-llm">{{ testResult()['llm'] }}</span>
     </fieldset>
@@ -52,8 +58,6 @@
           <option value="read-only">read-only</option>
         </select>
       </label>
-      <label>タイムアウト(秒) <input name="timeoutSec" type="number" [(ngModel)]="f.agent.timeoutSec" /></label>
-      <label>最大同時実行数 <input name="maxConcurrent" type="number" [(ngModel)]="f.agent.maxConcurrent" /></label>
       <label>追加 config.toml <textarea name="extraConfigToml" rows="3" [(ngModel)]="f.agent.extraConfigToml"></textarea></label>
     </fieldset>
 

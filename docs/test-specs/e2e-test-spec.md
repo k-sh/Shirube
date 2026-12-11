@@ -32,7 +32,7 @@
 
 | 質問に含む語 | 応答 |
 |---|---|
-| (常に) | 見出し・箇条書き・mermaid 図、要約の有無・履歴件数、実行ディレクトリの AGENTS.md 先頭行とスキル一覧、ナレッジ内 Markdown 1 件を根拠として `knowledge://` で提示 |
+| (常に) | 見出し・箇条書き・mermaid 図、要約の有無・履歴件数、使用モデル、実行ディレクトリの AGENTS.md 先頭行とスキル一覧、ナレッジ内 Markdown 1 件を根拠として `knowledge://` で提示 |
 | ファイル | `outputs/result.csv` を生成 |
 | 遅延 / エラー | 1.5 秒待機 / 実行エラー |
 | 画像 / XSS / 不正図 / 存在しない | ナレッジ画像と表 / 危険な HTML / 構文不正な mermaid / 存在しない・ルート外の根拠 |
@@ -123,7 +123,8 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 7.2 | 設定・AGENTS.md・SKILL の保存で再生成し次回から反映 | E2E | admin-settings.spec.ts「13.3 / 7.2」「7.2 / 7.3」 |
 | 7.3 | Copilot 互換構成で保持し同期 | E2E | admin-settings.spec.ts「13.4 / 13.5 / 7.3」 |
 | 7.4 | AI プロセスにサーバ秘密情報を渡さない | UT(B) | agent.test.ts「引数・最小環境変数で起動…」 ※3 |
-| 7.5 / 7.6 | タイムアウト停止、同時実行数の制限 | UT(B) | agent.test.ts「タイムアウトで SIGTERM→SIGKILL」「Semaphore」 ※4 |
+| 7.5 | タイムアウト停止(LLM 設定のタイムアウト) | UT(B) | agent.test.ts「タイムアウトで SIGTERM→SIGKILL」 ※4 |
+| 7.6 | 全体(全アカウント合計)の同時実行数の制限と順番待ち表示 | E2E + UT(B) | models.spec.ts「7.6」、agent.test.ts「Semaphore」、api-chat.test.ts |
 | 7.7 | direct 方式 | UT(B) | agent.test.ts「DirectRunner」 ※2 |
 
 ### Requirement 8: 回答のレンダリング
@@ -149,7 +150,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 
 | AC | 内容 | 検証 | テスト |
 |---|---|---|---|
-| 11.1〜11.3 | 根拠のリンク化と一覧、内容表示、原本 Excel(フロントマター指定) | E2E | knowledge.spec.ts「11.1〜11.3」 |
+| 11.1〜11.3 | 根拠のリンク化と一覧、内容表示、原本 Excel(フロントマター指定、`sheet` で対応シートを初期選択) | E2E | knowledge.spec.ts「11.1〜11.3」「12.2」 |
 | 11.3 | 原本(同名 Excel の探索) | E2E | knowledge.spec.ts「11.3 原本ディレクトリ内の同名 Excel…」 |
 | 11.4 | 存在しない・ルート外はリンク化しない | E2E | knowledge.spec.ts「11.4」 |
 | 12.1 | ツリー(隠しファイル除外) | E2E | knowledge.spec.ts「12.1」 |
@@ -166,6 +167,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 13.4 / 13.5 | SKILL の作成・編集・削除、規則違反の拒否 | E2E | admin-settings.spec.ts「13.4 / 13.5 / 7.3」 |
 | 13.6 | 秘密値を平文で再表示しない | E2E | admin-settings.spec.ts「13.6」 |
 | 13.7 | 接続テスト結果の表示 | E2E(失敗結果)+ UT(B)(成功) | admin-settings.spec.ts「13.7」、api-knowledge-admin.test.ts ※2 |
+| 13.8 | Wire API・ベース URL の自動入力、同時接続数・タイムアウトの保存と検証 | E2E | models.spec.ts「13.8」 |
 
 ### Requirement 14: セキュリティ
 
@@ -176,6 +178,13 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 14.3 | CSRF 対策 | E2E | security.spec.ts「14.3」 |
 | 14.4 | セキュリティヘッダ、CSP 違反なし | E2E | security.spec.ts「14.4」×2 |
 | 14.5 | ナレッジ・原本ディレクトリは環境変数のみ | E2E | admin-settings.spec.ts「14.5」 |
+
+### Requirement 16: モデル選択
+
+| AC | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 16.1〜16.4 | 選択肢(既定 + 選択可能モデル)、セッションへの保存と使用、回答モデルの表示、許可外モデルの 400 | E2E | models.spec.ts「Requirement 16」 |
+| 16.5 | 一覧から外されたモデルは既定モデルで回答 | E2E | models.spec.ts「16.5」 |
 
 ### Requirement 15: 品質とライセンス
 
@@ -199,7 +208,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 項目 | 結果 |
 |---|---|
 | 実施日 | 2026-12-11 |
-| テストケース | 51 件中 51 件合格 |
+| テストケース | 55 件中 55 件合格 |
 | 所要時間 | 約 1 分(フロントエンドのビルドを除く) |
 
 ### E2E で見つかり修正した不具合
@@ -250,18 +259,22 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 34 | guardrail.spec.ts | Requirement 6: ガードレール › 6.1 / 6.2 / 6.6 禁止パターンに一致する質問は AI を呼ばずに遮断し、監査ログに記録する | 合格 |
 | 35 | guardrail.spec.ts | Requirement 6: ガードレール › 6.4 最大文字数を超える質問は遮断する | 合格 |
 | 36 | guardrail.spec.ts | Requirement 6: ガードレール › 6.5 Embedding サービス利用不可時は fail-open なら通過、fail-closed なら遮断 | 合格 |
-| 37 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.1〜11.3 根拠はリンク化され、内容と原本 Excel(フロントマター指定)を表示できる | 合格 |
+| 37 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.1〜11.3 根拠はリンク化され、内容と原本 Excel(フロントマター指定)をシート指定で表示できる | 合格 |
 | 38 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.3 原本ディレクトリ内の同名 Excel も原本として見つかる | 合格 |
 | 39 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.4 存在しない・ルート外のパスはリンク化しない | 合格 |
 | 40 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.1 ツリー表示(ディレクトリ優先・隠しファイル除外) | 合格 |
 | 41 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.2 Markdown は表・mermaid・相対パス画像を含めてレンダリングする | 合格 |
 | 42 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.3〜12.6 画像・テキスト・Excel(参照専用)・非対応形式 | 合格 |
 | 43 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.x URL 直接指定でツリーが展開され選択状態になる | 合格 |
-| 44 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.1 / 8.2 / 8.3 Markdown・mermaid・画像をレンダリングする | 合格 |
-| 45 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.4 危険な HTML はサニタイズされスクリプトが実行されない | 合格 |
-| 46 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.5 不正な mermaid は元のコードを表示し画面を壊さない | 合格 |
-| 47 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
-| 48 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
-| 49 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
-| 50 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
-| 51 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |
+| 44 | models.spec.ts | Requirement 16: モデルの選択 › 16.1〜16.4 利用者がモデルを選び、セッションに保存され、回答に使ったモデルが表示される | 合格 |
+| 45 | models.spec.ts | Requirement 16: モデルの選択 › 16.5 管理者が選択肢から外したモデルのセッションは既定のモデルで回答する | 合格 |
+| 46 | models.spec.ts | Requirement 13 / 7: LLM 接続設定 › 13.8 接続先種別を選ぶと API 形式(とベース URL)が自動入力され、同時接続数・タイムアウトを設定できる | 合格 |
+| 47 | models.spec.ts | Requirement 13 / 7: LLM 接続設定 › 7.6 同時接続数はシステム全体(全アカウント合計)で制限され、超えた質問は順番待ちになる | 合格 |
+| 48 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.1 / 8.2 / 8.3 Markdown・mermaid・画像をレンダリングする | 合格 |
+| 49 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.4 危険な HTML はサニタイズされスクリプトが実行されない | 合格 |
+| 50 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.5 不正な mermaid は元のコードを表示し画面を壊さない | 合格 |
+| 51 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
+| 52 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
+| 53 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
+| 54 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
+| 55 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |

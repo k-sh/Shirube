@@ -29,6 +29,8 @@ export class KnowledgePage {
   readonly error = signal('');
   readonly treeError = signal('');
   readonly selected = signal<{ root: KnowledgeRoot; path: string } | null>(null);
+  /** URL の sheet(原本 Excel で最初に表示するシート) */
+  readonly sheet = signal<string | null>(null);
   /** ナレッジファイルのディレクトリ(Markdown の相対リンク解決用) */
   readonly baseDir = computed(() => {
     const f = this.file();
@@ -52,6 +54,7 @@ export class KnowledgePage {
     this.route.queryParamMap.subscribe((q) => {
       const path = q.get('path');
       const root: KnowledgeRoot = q.get('root') === 'originals' ? 'originals' : 'knowledge';
+      this.sheet.set(q.get('sheet'));
       if (path) void this.open(root, path);
       else {
         this.file.set(null);

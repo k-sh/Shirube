@@ -19,6 +19,8 @@ export interface AppConfig {
 export interface ChatSession {
   id: string;
   title: string;
+  /** 選択したモデル(null は既定のモデル) */
+  model: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -38,6 +40,8 @@ export interface FileInfo {
 export interface Citation {
   path: string;
   original?: string;
+  /** 原本 Excel のシート(1 始まりの番号またはシート名) */
+  originalSheet?: string;
 }
 
 export interface Message {
@@ -46,6 +50,8 @@ export interface Message {
   content: string;
   status: 'ok' | 'blocked' | 'error';
   citations: Citation[];
+  /** 回答に使ったモデル */
+  model: string | null;
   createdAt: string;
   files: FileInfo[];
 }
@@ -84,17 +90,35 @@ export interface KnowledgeFile {
   sheets?: SheetView[];
   rawUrl: string;
   original?: string;
+  originalSheet?: string;
 }
 
+export interface ModelChoices {
+  models: string[];
+  defaultModel: string;
+}
+
+export type LlmProvider = 'ollama' | 'litellm' | 'openai';
+
 export interface AppSettings {
-  llm: { provider: 'ollama' | 'litellm' | 'openai'; baseUrl: string; apiKey: string; model: string; wireApi: 'responses' | 'chat' };
+  llm: {
+    provider: LlmProvider;
+    baseUrl: string;
+    apiKey: string;
+    /** 既定のモデル */
+    model: string;
+    /** 利用者が選択できるモデル */
+    models: string[];
+    wireApi: 'responses';
+    /** LLM への同時接続数(システム全体) */
+    maxConcurrent: number;
+    timeoutSec: number;
+  };
   lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
   agent: {
     runner: 'codex' | 'direct' | 'mock';
     codexPath: string;
     sandbox: 'read-only' | 'workspace-write';
-    timeoutSec: number;
-    maxConcurrent: number;
     extraConfigToml: string;
   };
   history: { compressThreshold: number; keepRecent: number; maxSummaryChars: number; maxCharsPerMessage: number };

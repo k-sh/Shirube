@@ -1,6 +1,6 @@
 import { openDatabase } from '../src/db/database';
 import { SettingsRepository } from '../src/repositories/settings.repository';
-import { defaultSettings, SECRET_MASK, SettingsService } from '../src/services/settings.service';
+import { availableModels, defaultSettings, resolveModel, SECRET_MASK, SettingsService, validateModel } from '../src/services/settings.service';
 
 function svc(allowMockAgent = false, defaultRunner?: 'codex' | 'mock') {
   const repo = new SettingsRepository(openDatabase(':memory:'));
@@ -32,6 +32,49 @@ describe('SettingsService', () => {
     expect(new SettingsService(repo, { allowMockAgent: false }).get().app).toEqual({ title: 'X', welcomeMessage: defaultSettings().app.welcomeMessage });
     repo.set('app', { history: { compressThreshold: -1 } });
     expect(new SettingsService(repo, { allowMockAgent: false }).get()).toEqual(defaultSettings());
+  });
+
+  it('選択可能なモデル: 既定のモデルを先頭に重複なし、空白除去、許可外は拒否・既定へ解決', () => {
+    const { s } = svc();
+    const next = s.update({ llm: { model: 'base', models: [' fast ', 'base', 'fast', 'big'] } });
+    expect(next.llm.models).toEqual(['fast', 'base', 'big']);
+    expect(availableModels(next)).toEqual(['base', 'fast', 'big']);
+    expect(validateModel(next, 'big')).toBe('big');
+    for (const v of [null, undefined, '']) expect(validateModel(next, v)).toBeNull();
+    for (const v of ['other', 1]) expect(() => validateModel(next, v)).toThrow(expect.objectContaining({ code: 'VALIDATION' }));
+    expect(resolveModel(next, 'fast')).toBe('fast');
+    expect(resolveModel(next, 'removed')).toBe('base');
+    expect(resolveModel(next, null)).toBe('base');
+    // 配列以外・空のモデル名は検証エラー
+    expect(() => s.update({ llm: { models: 'x' } })).toThrow(expect.objectContaining({ code: 'VALIDATION' }));
+    expect(() => s.update({ llm: { models: [1] } })).toThrow(expect.objectContaining({ code: 'VALIDATION' }));
+    expect(() => s.update({ llm: { models: ['  '] } })).toThrow(expect.objectContaining({ code: 'VALIDATION' }));
+  });
+
+  it('Wire API は接続先種別から決まり、指定値や旧保存値(chat)は無視する', () => {
+    const { repo, s } = svc();
+    for (const provider of ['ollama', 'litellm', 'openai'] as const) {
+      expect(s.update({ llm: { provider, wireApi: 'chat' } }).llm.wireApi).toBe('responses');
+    }
+    repo.set('app', { llm: { provider: 'litellm', wireApi: 'chat' } });
+    expect(new SettingsService(repo, { allowMockAgent: false }).get().llm).toMatchObject({ provider: 'litellm', wireApi: 'responses' });
+  });
+
+  it('同時接続数・タイムアウトは llm セクション。旧形式(agent セクション)の保存値を引き継ぐ', () => {
+    const { repo, s } = svc();
+    expect(s.get().llm).toMatchObject({ maxConcurrent: 2, timeoutSec: 300 });
+    repo.set('app', { agent: { maxConcurrent: 5, timeoutSec: 60, sandbox: 'read-only' } });
+    let loaded = new SettingsService(repo, { allowMockAgent: false }).get();
+    expect(loaded.llm).toMatchObject({ maxConcurrent: 5, timeoutSec: 60 });
+    expect(loaded.agent).not.toHaveProperty('maxConcurrent');
+    expect(loaded.agent.sandbox).toBe('read-only');
+    // 新形式の値があればそちらを優先
+    repo.set('app', { llm: { maxConcurrent: 7 }, agent: { maxConcurrent: 5 } });
+    loaded = new SettingsService(repo, { allowMockAgent: false }).get();
+    expect(loaded.llm.maxConcurrent).toBe(7);
+    // 範囲外は検証エラー
+    expect(() => s.update({ llm: { maxConcurrent: 0 } })).toThrow(expect.objectContaining({ code: 'VALIDATION' }));
+    expect(() => s.update({ llm: { timeoutSec: 5 } })).toThrow(expect.objectContaining({ code: 'VALIDATION' }));
   });
 
   it('API キーはマスクして返し、マスク値で更新しても保持する', () => {

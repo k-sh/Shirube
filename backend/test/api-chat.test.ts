@@ -37,6 +37,28 @@ describe('セッション API', () => {
     expect((await a.agent.get('/api/sessions')).body.sessions).toHaveLength(1);
   });
 
+  it('モデル: 選択肢の取得、作成時・変更時の検証、未指定は既定', async () => {
+    t.c.settings.update({ llm: { model: 'base', models: ['fast', 'big'] } });
+    const a = await login(t.app);
+    expect((await a.agent.get('/api/models')).body).toEqual({ models: ['base', 'fast', 'big'], defaultModel: 'base' });
+    expect((await request(t.app).get('/api/models')).status).toBe(401);
+
+    const sid = await newSession(a, { model: 'fast' });
+    let list = (await a.agent.get('/api/sessions')).body.sessions;
+    expect(list[0].model).toBe('fast');
+    expect((await a.agent.post('/api/sessions').set('x-xsrf-token', a.xsrf).send({ model: 'evil' })).status).toBe(400);
+    expect((await newSession(a).then((id) => a.agent.get(`/api/sessions/${id}/messages`))).body.session.model).toBeNull();
+
+    const patch = (body: object) => a.agent.patch(`/api/sessions/${sid}`).set('x-xsrf-token', a.xsrf).send(body);
+    expect((await patch({ model: 'big' })).body.session).toMatchObject({ model: 'big' });
+    expect((await patch({ model: 'nope' })).status).toBe(400);
+    expect((await patch({})).status).toBe(400);
+    const both = (await patch({ model: null, title: '両方' })).body.session;
+    expect(both).toMatchObject({ model: null, title: '両方' });
+    list = (await a.agent.get('/api/sessions')).body.sessions;
+    expect(list.find((s: { id: string }) => s.id === sid).model).toBeNull();
+  });
+
   it('他ユーザのセッションは 404', async () => {
     const a = await login(t.app);
     const sid = await newSession(a);
@@ -69,7 +91,7 @@ describe('質問応答(SSE)', () => {
     expect(r.events[0].data.session).toEqual({ id: sid, title: 'システム1 の手順を教えて' });
     const msg = r.events[3].data.message as { content: string; citations: unknown[]; status: string };
     expect(msg.status).toBe('ok');
-    expect(msg.citations).toEqual([{ path: 'sys/手順.md', original: 'sys/手順書.xlsx' }]);
+    expect(msg.citations).toEqual([{ path: 'sys/手順.md', original: 'sys/手順書.xlsx', originalSheet: '2' }]);
     const list = (await a.agent.get(`/api/sessions/${sid}/messages`)).body;
     expect(list.messages.map((m: { role: string }) => m.role)).toEqual(['user', 'assistant']);
     expect(list.busy).toBe(false);
@@ -116,6 +138,24 @@ describe('質問応答(SSE)', () => {
     expect(t.c.repos.audit.list(5).some((l) => l.action === 'guardrail_degraded')).toBe(true);
   });
 
+  it('セッションのモデルで実行し回答に記録、許可外になったモデルは既定へ、遮断時は記録しない', async () => {
+    t.c.settings.update({ llm: { model: 'base', models: ['fast'] } });
+    const a = await login(t.app);
+    const sid = await newSession(a, { model: 'fast' });
+    let r = await ask(a, sid, 'q1');
+    expect(t.runner.inputs[0].model).toBe('fast');
+    expect(r.events[r.events.length - 2].data.message).toMatchObject({ model: 'fast', status: 'ok' });
+    // 管理者が選択肢から外した
+    t.c.settings.update({ llm: { models: [] } });
+    r = await ask(a, sid, 'q2');
+    expect(t.runner.inputs[1].model).toBe('base');
+    expect((r.events[r.events.length - 2].data.message as { model: string }).model).toBe('base');
+    r = await ask(a, sid, 'sudo rm -rf /');
+    expect(r.events[r.events.length - 2].data.message).toMatchObject({ status: 'blocked', model: null });
+    const msgs = (await a.agent.get(`/api/sessions/${sid}/messages`)).body.messages;
+    expect(msgs.filter((m: { role: string }) => m.role === 'user').every((m: { model: unknown }) => m.model === null)).toBe(true);
+  });
+
   it('AI エラーはエラーメッセージとして保存', async () => {
     const a = await login(t.app);
     const sid = await newSession(a);
@@ -123,7 +163,7 @@ describe('質問応答(SSE)', () => {
       throw new AgentError('タイムアウト');
     };
     let r = await ask(a, sid, 'q');
-    expect(r.events[r.events.length - 2].data.message).toMatchObject({ status: 'error', content: 'エラー: タイムアウト' });
+    expect(r.events[r.events.length - 2].data.message).toMatchObject({ status: 'error', content: 'エラー: タイムアウト', model: 'gpt-oss:20b' });
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     t.runner.impl = async () => {
       throw new Error('secret detail');
@@ -146,7 +186,7 @@ describe('質問応答(SSE)', () => {
     const a = await login(t.app);
     const sid = await newSession(a);
     const sid2 = await newSession(a);
-    t.c.settings.update({ agent: { maxConcurrent: 1 } });
+    t.c.settings.update({ llm: { maxConcurrent: 1 } });
     let release!: () => void;
     t.runner.impl = () => new Promise((res) => (release = () => res({ text: 'done' })));
     const first = a.agent.post(`/api/sessions/${sid}/messages`).set('x-xsrf-token', a.xsrf).send({ content: '1' }).then((r) => r);

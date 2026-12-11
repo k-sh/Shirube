@@ -5,7 +5,7 @@ import { AuthService } from '../../core/auth.service';
 import type { AppSettings, User } from '../../core/models';
 import { AdminAgentsComponent } from './admin-agents.component';
 import { AdminAuditComponent } from './admin-audit.component';
-import { AdminSettingsComponent, fromLines, toLines } from './admin-settings.component';
+import { AdminSettingsComponent, fromLines, PROVIDER_DEFAULTS, toLines } from './admin-settings.component';
 import { AdminSkillsComponent } from './admin-skills.component';
 import { AdminUsersComponent } from './admin-users.component';
 import { AdminPage } from './admin.page';
@@ -21,9 +21,9 @@ const user = (id: number, username: string, extra: Partial<User> = {}): User => 
 });
 
 const settings = (): AppSettings => ({
-  llm: { provider: 'ollama', baseUrl: 'http://x/v1', apiKey: '', model: 'm', wireApi: 'responses' },
+  llm: { provider: 'ollama', baseUrl: 'http://x/v1', apiKey: '', model: 'm', models: ['m2'], wireApi: 'responses', maxConcurrent: 2, timeoutSec: 300 },
   lightModel: { baseUrl: 'http://x/v1', apiKey: '', embeddingModel: 'e', summaryModel: '' },
-  agent: { runner: 'codex', codexPath: 'codex', sandbox: 'workspace-write', timeoutSec: 300, maxConcurrent: 2, extraConfigToml: '' },
+  agent: { runner: 'codex', codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '' },
   history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
   guardrail: {
     enabled: true,
@@ -148,12 +148,15 @@ describe('管理画面', () => {
       expect(el.querySelector('option[value=mock]')).not.toBeNull();
       c.lists.blockedPatterns = 'x\n\ny';
       c.lists.allowedExtensions = '.md';
+      expect(c.lists.models).toBe('m2');
+      c.lists.models = ' m2 \n\nm3';
       c.form()!.history.compressThreshold = 20;
       await c.save();
       const patch = admin['saveSettings'].mock.calls[0][0] as AppSettings;
       expect(patch.guardrail.blockedPatterns).toEqual(['x', 'y']);
       expect(patch.guardrail.blockedExamples).toEqual(['ex']);
       expect(patch.files.allowedExtensions).toEqual(['.md']);
+      expect(patch.llm.models).toEqual(['m2', 'm3']);
       expect(patch.history.compressThreshold).toBe(20);
       expect(c.message()).toBe('設定を保存しました');
       await f.whenStable();
@@ -172,6 +175,28 @@ describe('管理画面', () => {
       admin['settings'].mockRejectedValue(new Error('x'));
       await c.load();
       expect(c.error()).toBe('x');
+    });
+
+    it('接続先種別の変更で API 形式とベース URL(空・既定値のとき)を自動入力する', async () => {
+      const { c, f, el } = await create(AdminSettingsComponent);
+      const form = c.form()!;
+      expect((el.querySelector('[data-testid=llm-wireapi]') as HTMLInputElement).value).toBe('Responses API');
+      expect(c.wireApiLabel('other')).toBe('other');
+      // 独自の URL は維持
+      c.onProviderChange(form, 'litellm');
+      expect(form.llm).toMatchObject({ provider: 'litellm', wireApi: 'responses', baseUrl: 'http://x/v1' });
+      // 既定値なら置き換え
+      form.llm.baseUrl = PROVIDER_DEFAULTS.litellm.baseUrl;
+      c.onProviderChange(form, 'openai');
+      expect(form.llm.baseUrl).toBe('https://api.openai.com/v1');
+      // 空なら設定
+      form.llm.baseUrl = ' ';
+      const select = el.querySelector('[data-testid=llm-provider]') as HTMLSelectElement;
+      select.value = 'ollama';
+      select.dispatchEvent(new Event('change'));
+      await f.whenStable();
+      expect(form.llm).toMatchObject({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1' });
+      expect(c.defaultBaseUrl('litellm')).toBe('http://127.0.0.1:4000/v1');
     });
 
     it('接続テスト(成功・失敗応答・例外)', async () => {

@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { ExcelViewComponent } from './excel-view.component';
+import { ExcelViewComponent, sheetIndex } from './excel-view.component';
 import { joinPath, MarkdownComponent } from './markdown.component';
 import { MermaidService } from './mermaid.service';
 
@@ -156,6 +156,39 @@ describe('ExcelViewComponent', () => {
     await f.whenStable();
     expect(el.textContent).toContain('空のシートです');
     expect(el.textContent).toContain('先頭部分のみ');
+  });
+
+  it('initialSheet(番号・シート名)で最初のシートを選び、変更時も追従する', async () => {
+    const sheets = [
+      { name: 'S1', rows: [['a']], merges: [], truncated: false },
+      { name: '集計', rows: [['b']], merges: [], truncated: false },
+    ];
+    const f = TestBed.createComponent(ExcelViewComponent);
+    f.componentRef.setInput('sheets', sheets);
+    f.componentRef.setInput('initialSheet', '2');
+    await f.whenStable();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('td')?.textContent).toBe('b');
+    expect(el.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim()).toBe('集計');
+    f.componentRef.setInput('initialSheet', 'S1');
+    await f.whenStable();
+    expect(el.querySelector('td')?.textContent).toBe('a');
+  });
+
+  it('sheetIndex: 番号(1 始まり)・名前・範囲外・未指定', () => {
+    const sheets = [
+      { name: 'A', rows: [], merges: [], truncated: false },
+      { name: '2', rows: [], merges: [], truncated: false },
+      { name: 'C', rows: [], merges: [], truncated: false },
+    ];
+    expect(sheetIndex(sheets, null)).toBe(0);
+    expect(sheetIndex(sheets, '3')).toBe(2);
+    expect(sheetIndex(sheets, 'C')).toBe(2);
+    // 数字のシート名は名前を優先
+    expect(sheetIndex(sheets, '2')).toBe(1);
+    expect(sheetIndex(sheets, '0')).toBe(0);
+    expect(sheetIndex(sheets, '9')).toBe(0);
+    expect(sheetIndex(sheets, '無い')).toBe(0);
   });
 
   it('シートが無い場合', async () => {

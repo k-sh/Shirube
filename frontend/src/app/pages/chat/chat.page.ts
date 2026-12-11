@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
-import type { ChatEvent, ChatSession, FileInfo, Message } from '../../core/models';
+import type { ChatEvent, ChatSession, FileInfo, Message, ModelChoices } from '../../core/models';
 import { errorMessage, formatBytes, knowledgeQuery } from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
 
@@ -28,6 +28,21 @@ export class ChatPage {
   readonly progress = signal('');
   readonly error = signal('');
   readonly editingId = signal<string | null>(null);
+  readonly modelChoices = signal<ModelChoices | null>(null);
+  /** セッション作成前(新しいチャット)に選んだモデル。null は既定のモデル */
+  readonly draftModel = signal<string | null>(null);
+  /** 選択欄に表示する値(''=既定のモデル。管理者が選択肢から外したモデルも既定扱い) */
+  readonly selectedModel = computed(() => {
+    const id = this.currentId();
+    const model = id ? (this.sessions().find((s) => s.id === id)?.model ?? null) : this.draftModel();
+    const choices = this.modelChoices();
+    return model && choices?.models.includes(model) && model !== choices.defaultModel ? model : '';
+  });
+  /** 既定以外の選択肢 */
+  readonly otherModels = computed(() => {
+    const c = this.modelChoices();
+    return c ? c.models.filter((m) => m !== c.defaultModel) : [];
+  });
   readonly currentTitle = computed(() => this.sessions().find((s) => s.id === this.currentId())?.title ?? '新しいチャット');
   input = '';
   editTitle = '';
@@ -38,6 +53,7 @@ export class ChatPage {
 
   constructor() {
     void this.loadSessions();
+    void this.loadModels();
     this.route.paramMap.subscribe((p) => {
       const id = p.get('id');
       if (id !== null && id === this.skipLoadFor) {
@@ -61,6 +77,30 @@ export class ChatPage {
   async loadSessions(): Promise<void> {
     try {
       this.sessions.set(await this.chat.list());
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  async loadModels(): Promise<void> {
+    try {
+      this.modelChoices.set(await this.chat.models());
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  /** モデルを切り替える(セッションがあれば保存し、次の質問から使う) */
+  async changeModel(value: string): Promise<void> {
+    const model = value || null;
+    const id = this.currentId();
+    if (!id) {
+      this.draftModel.set(model);
+      return;
+    }
+    try {
+      const updated = await this.chat.setModel(id, model);
+      this.sessions.update((list) => list.map((x) => (x.id === id ? updated : x)));
     } catch (e) {
       this.error.set(errorMessage(e));
     }
@@ -123,7 +163,7 @@ export class ChatPage {
   private async ensureSession(): Promise<string> {
     const id = this.currentId();
     if (id) return id;
-    const s = await this.chat.create();
+    const s = await this.chat.create(this.draftModel());
     this.sessions.update((list) => [s, ...list]);
     this.currentId.set(s.id);
     this.skipLoadFor = s.id;

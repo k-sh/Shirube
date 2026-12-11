@@ -5,13 +5,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Container } from './container';
 import { AppError } from './errors';
-import { attachUser, csrf } from './middleware/auth';
+import { attachUser, csrf, requireUser } from './middleware/auth';
 import { errorHandler } from './middleware/error-handler';
 import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
 import { fileRoutes } from './routes/files.routes';
 import { knowledgeRoutes } from './routes/knowledge.routes';
 import { sessionRoutes } from './routes/sessions.routes';
+import { availableModels } from './services/settings.service';
 
 export function createApp(c: Container): Express {
   const app = express();
@@ -51,6 +52,11 @@ export function createApp(c: Container): Express {
   api.get('/config', (_req, res) => {
     const s = c.settings.get();
     res.json({ title: s.app.title, welcomeMessage: s.app.welcomeMessage, maxUploadMb: s.files.maxUploadMb, allowedExtensions: s.files.allowedExtensions });
+  });
+  // 利用者が選択できるモデル(ログイン済みのみ)
+  api.get('/models', requireUser, (_req, res) => {
+    const s = c.settings.get();
+    res.json({ models: availableModels(s), defaultModel: s.llm.model });
   });
   api.use('/auth', authRoutes(c));
   api.use('/sessions', sessionRoutes(c));

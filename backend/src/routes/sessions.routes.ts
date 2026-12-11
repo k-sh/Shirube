@@ -8,8 +8,13 @@ import { parse } from '../middleware/validate';
 import { toPublicFile } from '../repositories/file.repository';
 import { toPublicSession, type SessionRow } from '../repositories/session.repository';
 import { DEFAULT_SESSION_TITLE, type ChatEvent } from '../services/chat.service';
+import { validateModel } from '../services/settings.service';
 
 const titleSchema = z.object({ title: z.string().trim().min(1).max(100) });
+const modelSchema = z.string().max(200).nullable().optional();
+const patchSchema = z
+  .object({ title: titleSchema.shape.title.optional(), model: modelSchema })
+  .refine((b) => b.title !== undefined || b.model !== undefined, { message: 'title または model を指定してください' });
 const askSchema = z.object({
   content: z.string().max(100_000),
   fileIds: z.array(z.string().max(64)).max(10).default([]),
@@ -32,13 +37,15 @@ export function sessionRoutes(c: Container): Router {
   r.post('/', (req, res) => {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const title = typeof body.title === 'string' && body.title.trim() ? parse(titleSchema, body).title : DEFAULT_SESSION_TITLE;
-    res.status(201).json({ session: toPublicSession(c.repos.sessions.create(req.user!.id, title)) });
+    const model = validateModel(c.settings.get(), parse(z.object({ model: modelSchema }), body).model);
+    res.status(201).json({ session: toPublicSession(c.repos.sessions.create(req.user!.id, title, model)) });
   });
 
   r.patch('/:id', (req, res) => {
     const s = owned(req);
-    const { title } = parse(titleSchema, req.body);
-    c.repos.sessions.rename(s.id, title);
+    const body = parse(patchSchema, req.body);
+    if (body.model !== undefined) c.repos.sessions.setModel(s.id, validateModel(c.settings.get(), body.model));
+    if (body.title !== undefined) c.repos.sessions.rename(s.id, body.title);
     res.json({ session: toPublicSession(c.repos.sessions.findById(s.id)!) });
   });
 

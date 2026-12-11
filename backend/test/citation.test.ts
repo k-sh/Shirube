@@ -17,7 +17,7 @@ describe('CitationService', () => {
   it('knowledge:// 形式を検出し、原本付きの根拠一覧を作る', () => {
     const r = svc.linkify('根拠: knowledge://sys/手順.md。');
     expect(r.content).toBe(`根拠: [手順.md](knowledge://${encodeURI('sys/手順.md')})。`);
-    expect(r.citations).toEqual([{ path: 'sys/手順.md', original: 'sys/手順書.xlsx' }]);
+    expect(r.citations).toEqual([{ path: 'sys/手順.md', original: 'sys/手順書.xlsx', originalSheet: '2' }]);
   });
 
   it('絶対パス・knowledge/ 相対・バッククォート囲みも変換し、重複は 1 件', () => {

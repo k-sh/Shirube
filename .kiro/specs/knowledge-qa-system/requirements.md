@@ -91,12 +91,12 @@
 **Objective:** As a 管理者, I want Codex CLI を Ollama / LiteLLM に接続して SKILL を使わせたい, so that 既存の Copilot 用 SKILL を流用できる
 
 #### Acceptance Criteria
-1. The QA システム shall Codex CLI を非対話モードで起動し、設定された接続先(Ollama / LiteLLM / OpenAI 互換)・モデルを使用する
+1. The QA システム shall Codex CLI を非対話モードで起動し、設定された接続先(Ollama / LiteLLM / OpenAI 互換)と、セッションで選択されたモデル(未選択時はデフォルトモデル)を使用する
 2. When 管理者が接続先設定・AGENTS.md・SKILL を保存した, the QA システム shall Codex 用設定ファイルとワークスペースを再生成し次回の質問から反映する
 3. The QA システム shall SKILL を GitHub Copilot 互換のディレクトリ構成(`<name>/SKILL.md`)で保持し、Codex が読み込める場所へ同期する
 4. The QA システム shall AI プロセスに API キー以外のサーバ秘密情報(JWT 秘密鍵など)を環境変数として渡さない
-5. If AI 実行時間が設定タイムアウトを超えた, then the QA システム shall プロセスを停止しエラーとする
-6. The QA システム shall 同時実行数を設定値以下に制限する
+5. If AI 実行時間が LLM 設定のタイムアウトを超えた, then the QA システム shall プロセスを停止しエラーとする
+6. The QA システム shall ソフト全体(全アカウント合計)の LLM 同時実行数を設定値以下に制限し、超過分は順番待ちとして利用者に表示する
 7. Where エージェント方式が「direct」に設定されている, the QA システム shall Codex を使わず OpenAI 互換 chat API を直接呼び出す
 
 ### Requirement 8: 回答のレンダリング
@@ -134,7 +134,7 @@
 #### Acceptance Criteria
 1. When 回答にナレッジディレクトリ配下のファイルパスが根拠として含まれる, the QA システム shall それをナレッジビューアへのリンクに変換し、回答下部に根拠一覧を表示する
 2. When 根拠リンクを開いた, the QA システム shall ファイル内容をレンダリングして表示する
-3. Where 根拠ファイルに対応する原本 Excel が存在する(フロントマターの指定、または原本ディレクトリ内の同一相対パス・同名の Excel), the QA システム shall 原本 Excel へのリンクを表示し、表形式で参照できるようにする
+3. Where 根拠ファイルに対応する原本 Excel が存在する(フロントマターの指定、または原本ディレクトリ内の同一相対パス・同名の Excel), the QA システム shall 原本 Excel へのリンクを表示し、表形式で参照できるようにする。フロントマターに `sheet`(1 始まりのシート番号またはシート名)がある場合は、そのシートを選択した状態で表示する
 4. If 根拠として示されたパスが存在しない、またはナレッジディレクトリ外を指す, then the QA システム shall リンク化しない
 
 ### Requirement 12: ナレッジブラウザ
@@ -152,13 +152,14 @@
 **Objective:** As a 管理者, I want ウェブから各種設定・AGENTS.md・SKILL を管理したい, so that 運用をサーバ操作なしで調整できる
 
 #### Acceptance Criteria
-1. When 管理者が設定(接続先・モデル・圧縮閾値・ガードレール・ファイル保持日数 など)を保存した, the QA システム shall 値を検証して保存し即時反映する
+1. When 管理者が設定(接続先・デフォルトモデル・選択可能モデル・同時接続数・タイムアウト・圧縮閾値・ガードレール・ファイル保持日数 など)を保存した, the QA システム shall 値を検証して保存し即時反映する
 2. If 設定値が不正(範囲外・形式不正), then the QA システム shall 保存を拒否しエラー箇所を表示する
 3. When 管理者が AGENTS.md を編集して保存した, the QA システム shall 内容を保存しエージェントワークスペースへ反映する
 4. When 管理者が SKILL を作成・ファイル編集・削除した, the QA システム shall Copilot 互換構成で保存し同期する
 5. If SKILL 名やファイルパスが規則(英小文字・数字・ハイフン、相対パス)に違反する, then the QA システム shall 保存を拒否する
 6. The QA システム shall API キーなどの秘密値を管理画面に平文で再表示しない
 7. When 管理者が接続テストを実行した, the QA システム shall LLM / Embedding への疎通結果を表示する
+8. When 管理者が接続先種別を選択した, the QA システム shall Wire API(Codex の対応上 `responses`)を自動入力し編集不可とし、ベース URL が空欄または既定値の場合は接続先種別の既定 URL を自動入力する。同時接続数(1〜64)とタイムアウト(10〜3600 秒)は LLM 設定として入力・検証する
 
 ### Requirement 14: セキュリティ
 **Objective:** As a 運用者, I want サーバ上の不要なファイルがウェブから見えないようにしたい, so that 情報漏えいを防げる
@@ -169,6 +170,16 @@
 3. The QA システム shall 状態変更 API に CSRF 対策(Double Submit Cookie)を適用する
 4. The QA システム shall セキュリティヘッダ(CSP、X-Content-Type-Options など)を付与する
 5. The QA システム shall ナレッジディレクトリ・原本ディレクトリを環境変数でのみ設定可能とし、管理画面から変更させない
+
+### Requirement 16: モデル選択
+**Objective:** As a 利用者, I want 質問に使うモデルを選びたい, so that 用途に応じて速度と精度を使い分けられる
+
+#### Acceptance Criteria
+1. The QA システム shall チャット画面で、デフォルトモデルと管理者が設定した選択可能モデルの中からモデルを選べるようにし、デフォルトモデルには「(既定)」と表示する
+2. When 利用者がモデルを選択した, the QA システム shall その選択をセッションに保存し、以後そのセッションの質問に使用する(新規セッションは作成時の選択を引き継ぐ)
+3. The QA システム shall 回答ごとに使用したモデルを記録し表示する
+4. If 選択可能モデル以外のモデルが API で指定された, then the QA システム shall 400 を返し保存しない
+5. If セッションのモデルが管理者により選択可能モデルから外された, then the QA システム shall デフォルトモデルで回答する
 
 ### Requirement 15: 品質とライセンス
 **Objective:** As a 開発者, I want テストとライセンス確認を自動化したい, so that 品質と商用利用可否を担保できる

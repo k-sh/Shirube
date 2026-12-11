@@ -30,5 +30,6 @@ describe('util', () => {
   it('knowledgeQuery', () => {
     expect(knowledgeQuery('a.md')).toEqual({ path: 'a.md' });
     expect(knowledgeQuery('a.xlsx', 'originals')).toEqual({ root: 'originals', path: 'a.xlsx' });
+    expect(knowledgeQuery('a.xlsx', 'originals', '2')).toEqual({ root: 'originals', path: 'a.xlsx', sheet: '2' });
   });
 });

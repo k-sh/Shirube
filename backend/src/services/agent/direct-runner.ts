@@ -30,12 +30,12 @@ export class DirectRunner implements AgentRunner {
       });
     const user = attachmentTexts.length ? `${input.prompt}\n\n## 添付ファイルの内容\n${attachmentTexts.join('\n\n')}` : input.prompt;
     const text = await this.llm.chat(
-      { baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey, model: s.llm.model },
+      { baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey, model: input.model },
       [
         { role: 'system', content: this.workspace.renderAgentsMd() + '\n\n(注: この実行モードではスキル・ファイル出力は利用できません)' },
         { role: 'user', content: user },
       ],
-      { signal: input.signal, timeoutMs: s.agent.timeoutSec * 1000 },
+      { signal: input.signal, timeoutMs: s.llm.timeoutSec * 1000 },
     );
     return { text };
   }

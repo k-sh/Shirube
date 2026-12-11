@@ -34,8 +34,8 @@ export class CodexRunner implements AgentRunner {
     private readonly killGraceMs = 3000,
   ) {}
 
-  buildArgs(s: AppSettings, runDir: string, lastFile: string): string[] {
-    return ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', s.agent.sandbox, '-C', runDir, '-m', s.llm.model, '-o', lastFile, '-'];
+  buildArgs(s: AppSettings, runDir: string, lastFile: string, model: string): string[] {
+    return ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', s.agent.sandbox, '-C', runDir, '-m', model, '-o', lastFile, '-'];
   }
 
   buildEnv(s: AppSettings): NodeJS.ProcessEnv {
@@ -55,7 +55,7 @@ export class CodexRunner implements AgentRunner {
     return new Promise<AgentRunResult>((resolve, reject) => {
       let child: ChildProcessWithoutNullStreams;
       try {
-        child = this.spawnFn(s.agent.codexPath, this.buildArgs(s, input.runDir, lastFile), {
+        child = this.spawnFn(s.agent.codexPath, this.buildArgs(s, input.runDir, lastFile, input.model), {
           cwd: input.runDir,
           env: this.buildEnv(s),
         });
@@ -90,8 +90,8 @@ export class CodexRunner implements AgentRunner {
       const timer = setTimeout(() => {
         timedOut = true;
         kill();
-        finish(new AgentError(`AI の応答がタイムアウトしました(${s.agent.timeoutSec} 秒)`));
-      }, s.agent.timeoutSec * 1000);
+        finish(new AgentError(`AI の応答がタイムアウトしました(${s.llm.timeoutSec} 秒)`));
+      }, s.llm.timeoutSec * 1000);
       input.signal.addEventListener('abort', onAbort);
 
       const handleLine = (line: string): void => {

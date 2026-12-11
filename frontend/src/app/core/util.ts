@@ -28,6 +28,8 @@ export function formatBytes(n: number): string {
 }
 
 /** ナレッジビューアへのルーティング用クエリ */
-export function knowledgeQuery(path: string, root: 'knowledge' | 'originals' = 'knowledge'): Record<string, string> {
-  return root === 'knowledge' ? { path } : { root, path };
+export function knowledgeQuery(path: string, root: 'knowledge' | 'originals' = 'knowledge', sheet?: string): Record<string, string> {
+  const q: Record<string, string> = root === 'knowledge' ? { path } : { root, path };
+  if (sheet) q['sheet'] = sheet;
+  return q;
 }

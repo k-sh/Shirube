@@ -8,6 +8,8 @@ export interface SessionRow {
   title: string;
   summary: string | null;
   summarized_count: number;
+  /** 利用者が選択したモデル(null は既定のモデル) */
+  model: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -15,23 +17,26 @@ export interface SessionRow {
 export interface PublicSession {
   id: string;
   title: string;
+  model: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export function toPublicSession(s: SessionRow): PublicSession {
-  return { id: s.id, title: s.title, createdAt: s.created_at, updatedAt: s.updated_at };
+  return { id: s.id, title: s.title, model: s.model, createdAt: s.created_at, updatedAt: s.updated_at };
 }
 
 export class SessionRepository {
   constructor(private readonly db: Db) {}
 
-  create(userId: number, title: string): SessionRow {
+  create(userId: number, title: string, model: string | null = null): SessionRow {
     const id = crypto.randomUUID();
     const now = nowIso();
     this.db
-      .prepare('INSERT INTO chat_sessions (id, user_id, title, summary, summarized_count, created_at, updated_at) VALUES (?, ?, ?, NULL, 0, ?, ?)')
-      .run(id, userId, title, now, now);
+      .prepare(
+        'INSERT INTO chat_sessions (id, user_id, title, summary, summarized_count, model, created_at, updated_at) VALUES (?, ?, ?, NULL, 0, ?, ?, ?)',
+      )
+      .run(id, userId, title, model, now, now);
     return this.findById(id) as SessionRow;
   }
 
@@ -52,6 +57,10 @@ export class SessionRepository {
 
   rename(id: string, title: string): void {
     this.db.prepare('UPDATE chat_sessions SET title = ?, updated_at = ? WHERE id = ?').run(title, nowIso(), id);
+  }
+
+  setModel(id: string, model: string | null): void {
+    this.db.prepare('UPDATE chat_sessions SET model = ? WHERE id = ?').run(model, id);
   }
 
   touch(id: string): void {

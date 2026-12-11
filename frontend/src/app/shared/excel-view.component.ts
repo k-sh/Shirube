@@ -1,5 +1,17 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, linkedSignal } from '@angular/core';
 import type { SheetView } from '../core/models';
+
+/** シート指定(1 始まりの番号またはシート名)をインデックスに変換する。該当なしは先頭 */
+export function sheetIndex(sheets: SheetView[], sheet: string | null): number {
+  if (!sheet) return 0;
+  const byName = sheets.findIndex((s) => s.name === sheet);
+  if (byName >= 0) return byName;
+  if (/^\d+$/.test(sheet)) {
+    const n = Number(sheet) - 1;
+    if (n >= 0 && n < sheets.length) return n;
+  }
+  return 0;
+}
 
 /** Excel のシートを表として表示する(参照専用) */
 @Component({
@@ -41,6 +53,9 @@ import type { SheetView } from '../core/models';
 })
 export class ExcelViewComponent {
   readonly sheets = input<SheetView[]>([]);
-  readonly active = signal(0);
+  /** 最初に表示するシート(1 始まりの番号またはシート名。原本のフロントマター sheet) */
+  readonly initialSheet = input<string | null>(null);
+  /** 表示中のシート。sheets / initialSheet が変わると指定シートに戻る */
+  readonly active = linkedSignal(() => sheetIndex(this.sheets(), this.initialSheet()));
   readonly current = computed(() => this.sheets()[Math.min(this.active(), this.sheets().length - 1)]);
 }

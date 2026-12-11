@@ -7,6 +7,8 @@ export type MessageStatus = 'ok' | 'blocked' | 'error';
 export interface Citation {
   path: string;
   original?: string;
+  /** 原本 Excel のシート(1 始まりの番号またはシート名) */
+  originalSheet?: string;
 }
 
 export interface MessageRow {
@@ -16,6 +18,8 @@ export interface MessageRow {
   content: string;
   status: MessageStatus;
   citations: string | null;
+  /** 回答に使ったモデル(アシスタントのメッセージのみ) */
+  model: string | null;
   created_at: string;
 }
 
@@ -25,6 +29,7 @@ export interface MessageView {
   content: string;
   status: MessageStatus;
   citations: Citation[];
+  model: string | null;
   createdAt: string;
 }
 
@@ -35,6 +40,7 @@ export function toMessageView(m: MessageRow): MessageView {
     content: m.content,
     status: m.status,
     citations: m.citations ? (JSON.parse(m.citations) as Citation[]) : [],
+    model: m.model,
     createdAt: m.created_at,
   };
 }
@@ -42,10 +48,17 @@ export function toMessageView(m: MessageRow): MessageView {
 export class MessageRepository {
   constructor(private readonly db: Db) {}
 
-  add(sessionId: string, role: MessageRole, content: string, status: MessageStatus = 'ok', citations: Citation[] = []): MessageRow {
+  add(
+    sessionId: string,
+    role: MessageRole,
+    content: string,
+    status: MessageStatus = 'ok',
+    citations: Citation[] = [],
+    model: string | null = null,
+  ): MessageRow {
     const info = this.db
-      .prepare('INSERT INTO messages (session_id, role, content, status, citations, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(sessionId, role, content, status, citations.length ? JSON.stringify(citations) : null, nowIso());
+      .prepare('INSERT INTO messages (session_id, role, content, status, citations, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(sessionId, role, content, status, citations.length ? JSON.stringify(citations) : null, model, nowIso());
     return this.db.prepare('SELECT * FROM messages WHERE id = ?').get(Number(info.lastInsertRowid)) as MessageRow;
   }
 

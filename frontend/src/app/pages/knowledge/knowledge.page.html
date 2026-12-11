@@ -48,7 +48,7 @@
         </div>
         <div class="viewer-actions">
           @if (f.original) {
-            <a class="button" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(f.original, 'originals')" data-testid="viewer-original">📊 原本 Excel を表示</a>
+            <a class="button" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(f.original, 'originals', f.originalSheet)" data-testid="viewer-original">📊 原本 Excel を表示</a>
           }
           <a class="button" [href]="download(f)" download data-testid="viewer-download">⬇ ダウンロード</a>
         </div>
@@ -66,7 +66,7 @@
           }
           @case ('excel') {
             @if (f.sheets) {
-              <app-excel-view [sheets]="f.sheets" />
+              <app-excel-view [sheets]="f.sheets" [initialSheet]="sheet()" />
             } @else {
               <p class="muted">この形式(.xls)はプレビューできません。ダウンロードしてご確認ください。</p>
             }

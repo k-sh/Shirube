@@ -27,13 +27,13 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | テストファイル | 対象 | 主な観点 | 対応要件 | 件数 |
 |---|---|---|---|---|
 | `testing-templates.spec.ts` | テンプレート操作 | 入力・送信・ボタンのイベントがメソッドに結び付くこと、zoneless で非同期読込後に再描画されること(回帰テスト) | 2, 13 | 5 |
-| `pages/chat/chat.page.spec.ts` | チャット画面 | セッション一覧・選択・改名・削除、送信と SSE 反映、生成中の重複送信禁止・進捗、遮断/エラー表示、添付、根拠・原本リンク、期限切れ表示 | 3.1〜3.5, 4.2〜4.4, 6.2, 9, 10.3, 11 | 13 |
-| `pages/admin/admin.spec.ts` | 管理画面 | タブ、アカウント管理(自分は操作不可)、設定の保存・検証エラー・接続テスト、AGENTS.md、SKILL、監査ログ・クリーンアップ | 2, 10.4, 13 | 12 |
-| `shared/shared.spec.ts` | 共通部品 | Markdown 描画とサニタイズ、knowledge:// リンク・相対画像の変換、mermaid の描画・失敗時表示、Excel 表示、mermaid の遅延ロード | 8.1〜8.5, 11.1, 12.2, 12.5 | 13 |
+| `pages/chat/chat.page.spec.ts` | チャット画面 | セッション一覧・選択・改名・削除、送信と SSE 反映、生成中の重複送信禁止・進捗、遮断/エラー表示、添付、根拠・原本リンク(対応シート)、期限切れ表示、モデル選択と回答モデル表示 | 3.1〜3.5, 4.2〜4.4, 6.2, 9, 10.3, 11, 16 | 15 |
+| `pages/admin/admin.spec.ts` | 管理画面 | タブ、アカウント管理(自分は操作不可)、設定の保存・検証エラー・接続テスト・選択可能モデル・接続先種別による Wire API / ベース URL 自動入力、AGENTS.md、SKILL、監査ログ・クリーンアップ | 2, 10.4, 13 | 13 |
+| `shared/shared.spec.ts` | 共通部品 | Markdown 描画とサニタイズ、knowledge:// リンク・相対画像の変換、mermaid の描画・失敗時表示、Excel 表示(初期シートの番号/名前指定)、mermaid の遅延ロード | 8.1〜8.5, 11.1, 11.3, 12.2, 12.5 | 15 |
 | `pages/knowledge/knowledge.page.spec.ts` | ナレッジ画面 | ツリーの遅延展開・URL 指定時の展開、種別ごとの表示、原本リンク・ダウンロード、エラー表示 | 11.2, 11.3, 12.1〜12.6 | 12 |
 | `pages/login/login.page.spec.ts` | ログイン / アカウント | ログイン成功・失敗、安全な returnUrl のみ許可、パスワード変更(不一致・失敗) | 1.1, 1.2, 1.6 | 3 |
 | `app.spec.ts` | ルート・シェル | タイトル反映、ロール別ナビゲーション、ログアウト、チャット URL マッチャ、各ページの遅延ロード | 1.4, 3.4 | 4 |
-| `core/chat.service.spec.ts` | チャットサービス | セッション API、CSRF ヘッダ付き SSE 送信、HTTP エラー・ストリーム異常、添付アップロード | 3, 4, 9.1, 14.3 | 6 |
+| `core/chat.service.spec.ts` | チャットサービス | セッション API(モデル指定の作成・変更、モデル一覧)、CSRF ヘッダ付き SSE 送信、HTTP エラー・ストリーム異常、添付アップロード | 3, 4, 9.1, 14.3 | 6 |
 | `core/guards-interceptor.spec.ts` | ガード・インターセプタ | 未ログイン時のログイン画面誘導(returnUrl)、一般ユーザの管理画面拒否、API の 401 で状態をクリア | 1.3, 2.7 | 4 |
 | `core/sse.spec.ts` | SSE 読取 | チャンク境界をまたぐイベントの復元、末尾の空白 | 4.2, 4.3 | 2 |
 | `core/auth.service.spec.ts` | 認証サービス | 公開設定の読込(失敗時は既定値)、ログイン状態の読込(401 は未ログイン)、ログイン/ログアウト(失敗してもクリア)、パスワード変更 | 1.1, 1.3, 1.4, 1.6 | 3 |
@@ -44,11 +44,11 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 86 件中 86 件合格 |
-| Statements | 99.91%(1123 / 1124) |
-| Branches | 99.53%(425 / 427) |
-| Functions | 99.53%(215 / 216) |
-| Lines | 100%(737 / 737) |
+| テストケース | 91 件中 91 件合格 |
+| Statements | 99.91%(1179 / 1180) |
+| Branches | 99.56%(463 / 465) |
+| Functions | 99.57%(232 / 233) |
+| Lines | 100%(781 / 781) |
 
 ### 5.1 カバレッジ未達箇所と理由
 
@@ -102,7 +102,9 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 10 | ChatPage > 送信: 新規セッション作成・ブロック/エラー表示・例外 | 合格 |
 | 11 | ChatPage > 送信しない条件(空・送信中・アップロード中) | 合格 |
 | 12 | ChatPage > 進捗表示とスクロール(描画後にも再スクロール) | 合格 |
-| 13 | ChatPage > スクロール対象が無くてもエラーにならない | 合格 |
+| 13 | ChatPage > モデル選択: 新規チャットでは作成時に渡し、既存セッションでは保存する | 合格 |
+| 14 | ChatPage > モデル一覧の取得失敗・回答に使ったモデルの表示 | 合格 |
+| 15 | ChatPage > スクロール対象が無くてもエラーにならない | 合格 |
 
 ### pages/admin/admin.spec.ts
 
@@ -115,11 +117,12 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 5 | 管理画面 > AdminSettingsComponent > toLines / fromLines | 合格 |
 | 6 | 管理画面 > AdminSettingsComponent > 読込・保存(リストは行単位)・mock 選択肢 | 合格 |
 | 7 | 管理画面 > AdminSettingsComponent > 保存失敗・読込失敗・mock 非許可 | 合格 |
-| 8 | 管理画面 > AdminSettingsComponent > 接続テスト(成功・失敗応答・例外) | 合格 |
-| 9 | 管理画面 > AdminAgentsComponent > 読込・保存・失敗 | 合格 |
-| 10 | 管理画面 > AdminSkillsComponent > 作成→SKILL.md を開く・編集保存・ファイル追加/削除・スキル削除 | 合格 |
-| 11 | 管理画面 > AdminSkillsComponent > 作成失敗・一覧失敗 | 合格 |
-| 12 | 管理画面 > AdminAuditComponent > 監査ログ・システム情報・クリーンアップ | 合格 |
+| 8 | 管理画面 > AdminSettingsComponent > 接続先種別の変更で API 形式とベース URL(空・既定値のとき)を自動入力する | 合格 |
+| 9 | 管理画面 > AdminSettingsComponent > 接続テスト(成功・失敗応答・例外) | 合格 |
+| 10 | 管理画面 > AdminAgentsComponent > 読込・保存・失敗 | 合格 |
+| 11 | 管理画面 > AdminSkillsComponent > 作成→SKILL.md を開く・編集保存・ファイル追加/削除・スキル削除 | 合格 |
+| 12 | 管理画面 > AdminSkillsComponent > 作成失敗・一覧失敗 | 合格 |
+| 13 | 管理画面 > AdminAuditComponent > 監査ログ・システム情報・クリーンアップ | 合格 |
 
 ### shared/shared.spec.ts
 
@@ -137,7 +140,9 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 10 | MermaidService > 既定ローダは mermaid モジュールを読み込む | 合格 |
 | 11 | MermaidService > DI(ルートインジェクタ)から単一インスタンスとして取得できる | 合格 |
 | 12 | ExcelViewComponent > シートを切り替えて表示、空・切り詰めの表示 | 合格 |
-| 13 | ExcelViewComponent > シートが無い場合 | 合格 |
+| 13 | ExcelViewComponent > initialSheet(番号・シート名)で最初のシートを選び、変更時も追従する | 合格 |
+| 14 | ExcelViewComponent > sheetIndex: 番号(1 始まり)・名前・範囲外・未指定 | 合格 |
+| 15 | ExcelViewComponent > シートが無い場合 | 合格 |
 
 ### pages/knowledge/knowledge.page.spec.ts
 
@@ -148,7 +153,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 3 | KnowledgePage > 空のナレッジ | 合格 |
 | 4 | KnowledgePage > クエリでファイルを開き、祖先ディレクトリを展開・選択表示 | 合格 |
 | 5 | KnowledgePage > 原本 Excel を root=originals で開く(ツリーは展開しない) | 合格 |
-| 6 | KnowledgePage > 種別ごとの表示 { kind: 'markdown', …(2) } | 合格 |
+| 6 | KnowledgePage > 種別ごとの表示 { kind: 'markdown', …(3) } | 合格 |
 | 7 | KnowledgePage > 種別ごとの表示 { kind: 'markdown', content: undefined } | 合格 |
 | 8 | KnowledgePage > 種別ごとの表示 { kind: 'text', content: 'TEXT' } | 合格 |
 | 9 | KnowledgePage > 種別ごとの表示 { kind: 'image' } | 合格 |

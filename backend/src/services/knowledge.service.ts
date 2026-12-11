@@ -25,6 +25,14 @@ export interface FileView {
   sheets?: SheetView[];
   rawUrl: string;
   original?: string;
+  /** フロントマター sheet の値(数字なら 1 始まりのシート番号、それ以外はシート名) */
+  originalSheet?: string;
+}
+
+/** 根拠ファイルに対応する原本 Excel */
+export interface OriginalRef {
+  path: string;
+  sheet?: string;
 }
 
 const EXT_KIND: Record<string, FileKind> = {
@@ -57,12 +65,23 @@ export function kindOf(name: string): FileKind {
   return EXT_KIND[path.extname(name).toLowerCase()] ?? 'other';
 }
 
-/** Markdown のフロントマターから原本パス(original / source_excel / source)を取り出す */
-export function frontMatterOriginal(markdown: string): string | undefined {
+/** Markdown のフロントマターから、指定キーのいずれかの値を取り出す(最初に一致した行) */
+function frontMatterValue(markdown: string, keys: string[]): string | undefined {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown);
   if (!m) return undefined;
-  const line = /^(?:original|source_excel|source)\s*:\s*(.+)$/m.exec(m[1]);
-  return line ? line[1].trim().replace(/^["']|["']$/g, '') : undefined;
+  const line = new RegExp(`^(?:${keys.join('|')})\\s*:\\s*(.+)$`, 'm').exec(m[1]);
+  const value = line ? line[1].trim().replace(/^["']|["']$/g, '').trim() : '';
+  return value || undefined;
+}
+
+/** Markdown のフロントマターから原本パス(original / source_excel / source)を取り出す */
+export function frontMatterOriginal(markdown: string): string | undefined {
+  return frontMatterValue(markdown, ['original', 'source_excel', 'source']);
+}
+
+/** Markdown のフロントマターから原本のシート(sheet: 1 始まりの番号またはシート名)を取り出す */
+export function frontMatterSheet(markdown: string): string | undefined {
+  return frontMatterValue(markdown, ['sheet']);
 }
 
 /** ナレッジ・原本ディレクトリの読み取り専用アクセス */
@@ -131,7 +150,13 @@ export class KnowledgeService {
     } else if (kind === 'excel' && path.extname(full).toLowerCase() !== '.xls') {
       view.sheets = await readWorkbook(full);
     }
-    if (root === 'knowledge') view.original = this.findOriginal(relNorm, view.content);
+    if (root === 'knowledge') {
+      const ref = this.findOriginalRef(relNorm, view.content);
+      if (ref) {
+        view.original = ref.path;
+        if (ref.sheet) view.originalSheet = ref.sheet;
+      }
+    }
     return view;
   }
 
@@ -152,6 +177,11 @@ export class KnowledgeService {
    * 3. 原本ディレクトリ全体で同名(拡張子違い)
    */
   findOriginal(rel: string, content?: string): string | undefined {
+    return this.findOriginalRef(rel, content)?.path;
+  }
+
+  /** 原本 Excel と、フロントマター sheet で指定されたシートを返す */
+  findOriginalRef(rel: string, content?: string): OriginalRef | undefined {
     if (!this.originalsDir || !fs.existsSync(this.originalsDir)) return undefined;
     const origRoot = realRoot(this.originalsDir);
     const tryRel = (candidate: string): string | undefined => {
@@ -168,21 +198,21 @@ export class KnowledgeService {
       const full = this.resolveFile('knowledge', rel);
       text = fs.readFileSync(full, 'utf8').slice(0, 4096);
     }
-    if (text) {
-      const fm = frontMatterOriginal(text);
-      if (fm) {
-        const hit = tryRel(fm.replace(/^\.?\//, ''));
-        if (hit) return hit;
-      }
+    const sheet = text ? frontMatterSheet(text) : undefined;
+    const ref = (p: string | undefined): OriginalRef | undefined => (p ? (sheet ? { path: p, sheet } : { path: p }) : undefined);
+    const fm = text ? frontMatterOriginal(text) : undefined;
+    if (fm) {
+      const hit = tryRel(fm.replace(/^\.?\//, ''));
+      if (hit) return ref(hit);
     }
 
     const stem = rel.replace(/\.[^./]+$/, '');
     for (const ext of EXCEL_EXTS) {
       const hit = tryRel(stem + ext);
-      if (hit) return hit;
+      if (hit) return ref(hit);
     }
     const base = path.posix.basename(stem).toLowerCase();
-    return this.originalsByStem().get(base);
+    return ref(this.originalsByStem().get(base));
   }
 
   private originalsByStem(): Map<string, string> {

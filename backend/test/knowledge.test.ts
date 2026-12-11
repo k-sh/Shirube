@@ -2,7 +2,7 @@ import ExcelJS from 'exceljs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cellText, MAX_COLS, MAX_ROWS, readWorkbook } from '../src/services/excel.service';
-import { frontMatterOriginal, KnowledgeService, kindOf } from '../src/services/knowledge.service';
+import { frontMatterOriginal, frontMatterSheet, KnowledgeService, kindOf } from '../src/services/knowledge.service';
 import { makeKnowledge, tmpDir, write, writeXlsx } from './helpers';
 
 describe('excel', () => {
@@ -63,6 +63,14 @@ describe('KnowledgeService', () => {
     expect(frontMatterOriginal('---\nsource_excel: "a/b.xlsx"\n---\n')).toBe('a/b.xlsx');
   });
 
+  it('frontMatterSheet: シート番号・シート名(引用符可)、空は無視', () => {
+    expect(frontMatterSheet('---\noriginal: a.xlsx\nsheet: 3\n---\n')).toBe('3');
+    expect(frontMatterSheet("---\nsheet: '集計 表'\n---\n")).toBe('集計 表');
+    expect(frontMatterSheet('---\nsheet: ""\n---\n')).toBeUndefined();
+    expect(frontMatterSheet('---\ntitle: x\n---\n')).toBeUndefined();
+    expect(frontMatterSheet('sheet: 1')).toBeUndefined();
+  });
+
   it('list: 隠し・ルート外リンク・壊れたリンクを除外し、ディレクトリ優先で並べる', () => {
     const root = k.list('');
     expect(root.map((e) => e.name)).toEqual(['sys', 'book.xlsx', 'data.bin', 'note.txt', 'old.xls']);
@@ -75,7 +83,7 @@ describe('KnowledgeService', () => {
 
   it('read: markdown は内容と原本(フロントマター)', async () => {
     const v = await k.read('knowledge', 'sys/手順.md');
-    expect(v).toMatchObject({ kind: 'markdown', name: '手順.md', original: 'sys/手順書.xlsx' });
+    expect(v).toMatchObject({ kind: 'markdown', name: '手順.md', original: 'sys/手順書.xlsx', originalSheet: '2' });
     expect(v.content).toContain('# 手順');
     expect(v.rawUrl).toBe(`/api/knowledge/raw?root=knowledge&path=${encodeURIComponent('sys/手順.md')}`);
   });
@@ -121,6 +129,10 @@ describe('KnowledgeService', () => {
     fs.mkdirSync(path.join(od, 'a', '同じ.xlsm'));
     const ks = new KnowledgeService(kd, od, 0);
     expect(ks.findOriginal('a/同じ.md')).toBe('a/同じ.xlsx');
+    // sheet 指定が無ければ originalSheet は付けない
+    const view = await ks.read('knowledge', 'a/同じ.md');
+    expect(view.original).toBe('a/同じ.xlsx');
+    expect(view).not.toHaveProperty('originalSheet');
     expect(ks.findOriginal('b/名前だけ.txt')).toMatch(/^z\/(y\/)?名前だけ\.xls[xm]$/);
     expect(ks.findOriginal('c/無し.md')).toBeUndefined();
     expect(ks.findOriginal('d/リンク.md')).toBeUndefined();

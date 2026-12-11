@@ -1,6 +1,8 @@
 export interface AgentRunInput {
   /** 会話履歴・質問を含むプロンプト */
   prompt: string;
+  /** 使用するモデル(利用者の選択、または既定のモデル) */
+  model: string;
   /** 実行ディレクトリ(AGENTS.md, skills, attachments/, outputs/ を含む) */
   runDir: string;
   outputDir: string;

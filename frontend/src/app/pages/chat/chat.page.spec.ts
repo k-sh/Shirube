@@ -4,11 +4,11 @@ import { ActivatedRoute, convertToParamMap, provideRouter, Router, type ParamMap
 import { BehaviorSubject } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
-import type { ChatEvent, FileInfo, Message } from '../../core/models';
+import type { ChatEvent, ChatSession, FileInfo, Message } from '../../core/models';
 import { MermaidService } from '../../shared/mermaid.service';
 import { ChatPage } from './chat.page';
 
-const sess = (id: string, title = id) => ({ id, title, createdAt: '', updatedAt: '' });
+const sess = (id: string, title = id, model: string | null = null): ChatSession => ({ id, title, model, createdAt: '', updatedAt: '' });
 const file = (id: string, extra: Partial<FileInfo> = {}): FileInfo => ({
   id,
   name: `${id}.txt`,
@@ -27,6 +27,7 @@ const msg = (id: number, role: 'user' | 'assistant', extra: Partial<Message> = {
   content: `m${id}`,
   status: 'ok',
   citations: [],
+  model: null,
   createdAt: '',
   files: [],
   ...extra,
@@ -47,6 +48,8 @@ describe('ChatPage', () => {
       remove: vi.fn().mockResolvedValue(undefined),
       upload: vi.fn(),
       ask: vi.fn().mockResolvedValue(undefined),
+      models: vi.fn().mockResolvedValue({ models: ['base', 'fast', 'big'], defaultModel: 'base' }),
+      setModel: vi.fn(async (id: string, model: string | null) => sess(id, id, model)),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -225,7 +228,7 @@ describe('ChatPage', () => {
         message: msg(2, 'assistant', {
           content: '**答え**',
           files: [file('o1', { kind: 'output' }), file('o2', { expired: true })],
-          citations: [{ path: 'a/b.md', original: 'a/b.xlsx' }, { path: 'c.md' }],
+          citations: [{ path: 'a/b.md', original: 'a/b.xlsx', originalSheet: '2' }, { path: 'c.md' }],
         }),
       });
       on({ type: 'done' });
@@ -244,6 +247,7 @@ describe('ChatPage', () => {
     expect(el.querySelectorAll('[data-testid=citation-link]').length).toBe(2);
     expect(el.querySelectorAll('[data-testid=original-link]').length).toBe(1);
     expect(el.querySelector('[data-testid=original-link]')?.getAttribute('href')).toContain('root=originals');
+    expect(el.querySelector('[data-testid=original-link]')?.getAttribute('href')).toContain('sheet=2');
   });
 
   it('送信: 新規セッション作成・ブロック/エラー表示・例外', async () => {
@@ -293,6 +297,51 @@ describe('ChatPage', () => {
     await f.whenStable();
     await new Promise((r) => setTimeout(r, 450));
     expect(scroller.scrollTop).toBe(999);
+  });
+
+  it('モデル選択: 新規チャットでは作成時に渡し、既存セッションでは保存する', async () => {
+    const { c, f, el } = await create();
+    await f.whenStable();
+    const select = () => el.querySelector('[data-testid=model-select]') as HTMLSelectElement;
+    expect(Array.from(select().options).map((o) => o.textContent?.trim())).toEqual(['base(既定)', 'fast', 'big']);
+    expect(c.selectedModel()).toBe('');
+    // 新規チャット: 作成時に選択モデルを渡す
+    select().value = 'fast';
+    select().dispatchEvent(new Event('change'));
+    await f.whenStable();
+    expect(c.draftModel()).toBe('fast');
+    expect(c.selectedModel()).toBe('fast');
+    c.input = 'q';
+    await c.send();
+    expect(chat['create']).toHaveBeenCalledWith('fast');
+
+    // 既存セッション: 変更を保存。既定を選ぶと null
+    c.sessions.set([sess('s1', 'one', 'big'), sess('s2', 'two', 'removed')]);
+    c.currentId.set('s1');
+    expect(c.selectedModel()).toBe('big');
+    await c.changeModel('');
+    expect(chat['setModel']).toHaveBeenCalledWith('s1', null);
+    expect(c.sessions()[0].model).toBeNull();
+    // 管理者が外したモデルは既定として表示
+    c.currentId.set('s2');
+    expect(c.selectedModel()).toBe('');
+    chat['setModel'].mockRejectedValue(new Error('選択できないモデルです'));
+    await c.changeModel('fast');
+    expect(c.error()).toBe('選択できないモデルです');
+  });
+
+  it('モデル一覧の取得失敗・回答に使ったモデルの表示', async () => {
+    chat['models'].mockRejectedValue(new Error('取得失敗'));
+    chat['messages'].mockResolvedValue({ messages: [msg(1, 'user'), msg(2, 'assistant', { model: 'fast' })], busy: false });
+    params.next(convertToParamMap({ id: 's1' }));
+    const { c, f, el } = await create();
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    expect(c.error()).toBe('取得失敗');
+    expect(c.modelChoices()).toBeNull();
+    expect(c.otherModels()).toEqual([]);
+    expect(el.querySelector('[data-testid=model-select]')).toBeNull();
+    expect(el.querySelector('[data-testid=answer-model]')?.textContent).toBe('fast');
   });
 
   it('スクロール対象が無くてもエラーにならない', async () => {

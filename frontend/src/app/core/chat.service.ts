@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { ChatEvent, ChatSession, FileInfo, Message } from './models';
+import type { ChatEvent, ChatSession, FileInfo, Message, ModelChoices } from './models';
 import { readSse } from './sse';
 import { readCookie } from './util';
 
@@ -17,8 +17,18 @@ export class ChatService {
     return (await firstValueFrom(this.http.get<{ sessions: ChatSession[] }>('/api/sessions'))).sessions;
   }
 
-  async create(): Promise<ChatSession> {
-    return (await firstValueFrom(this.http.post<{ session: ChatSession }>('/api/sessions', {}))).session;
+  /** 利用者が選択できるモデル */
+  async models(): Promise<ModelChoices> {
+    return firstValueFrom(this.http.get<ModelChoices>('/api/models'));
+  }
+
+  /** セッションを作成する(model が null なら既定のモデル) */
+  async create(model: string | null = null): Promise<ChatSession> {
+    return (await firstValueFrom(this.http.post<{ session: ChatSession }>('/api/sessions', model ? { model } : {}))).session;
+  }
+
+  async setModel(id: string, model: string | null): Promise<ChatSession> {
+    return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { model }))).session;
   }
 
   async rename(id: string, title: string): Promise<ChatSession> {

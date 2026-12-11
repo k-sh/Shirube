@@ -36,7 +36,7 @@ export async function writeXlsx(file: string, rows: (string | number)[][], sheet
 export async function makeKnowledge(base: string): Promise<{ knowledgeDir: string; originalsDir: string }> {
   const knowledgeDir = path.join(base, 'knowledge');
   const originalsDir = path.join(base, 'originals');
-  write(knowledgeDir, 'sys/手順.md', '---\noriginal: sys/手順書.xlsx\n---\n# 手順\n本文\n');
+  write(knowledgeDir, 'sys/手順.md', '---\noriginal: sys/手順書.xlsx\nsheet: 2\n---\n# 手順\n本文\n');
   write(knowledgeDir, 'sys/障害.md', '# 障害\nE100\n');
   write(knowledgeDir, 'sys/img.png', Buffer.from([137, 80, 78, 71]));
   write(knowledgeDir, 'note.txt', 'テキスト');

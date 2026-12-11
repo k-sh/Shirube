@@ -13,7 +13,7 @@ import type { CitationService } from './citation.service';
 import { renderPrompt, type ContextBuilder } from './context-builder.service';
 import { sanitizeFileName, type FileStore } from './file-store.service';
 import type { GuardrailService } from './guardrail.service';
-import type { AppSettings } from './settings.service';
+import { resolveModel, type AppSettings } from './settings.service';
 import { truncate } from './summarizer.service';
 
 export const DEFAULT_SESSION_TITLE = '新しいチャット';
@@ -79,6 +79,7 @@ export class ChatService {
     const { user, session } = q;
     this.inFlight.add(session.id);
     let runDir: string | undefined;
+    let model: string | null = null;
     try {
       const isFirst = repos.messages.countBySession(session.id) === 0;
       const userMsg = repos.messages.add(session.id, 'user', q.content);
@@ -123,9 +124,10 @@ export class ChatService {
       const prompt = renderPrompt(ctx, q.content, attachmentNames);
 
       // 4. エージェント実行(同時実行数制限)
+      model = resolveModel(this.d.getSettings(), session.model);
       const runner = this.d.runners[this.d.getSettings().agent.runner];
       if (!runner) throw new AgentError('エージェントが設定されていません');
-      if (this.d.semaphore.running >= this.d.getSettings().agent.maxConcurrent) {
+      if (this.d.semaphore.running >= this.d.getSettings().llm.maxConcurrent) {
         emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' });
       }
       const release = await this.d.semaphore.acquire();
@@ -133,6 +135,7 @@ export class ChatService {
       try {
         ({ text } = await runner.run({
           prompt,
+          model,
           runDir,
           outputDir,
           attachments: attachmentNames,
@@ -147,7 +150,7 @@ export class ChatService {
       const outputs = this.collectOutputs(user.id, session.id, outputDir);
       const urlMap = new Map(outputs.map((f) => [f.original_name, `/api/files/${f.id}/content`]));
       const { content, citations } = this.d.citation.linkify(text, urlMap);
-      const msg = repos.messages.add(session.id, 'assistant', content, 'ok', citations);
+      const msg = repos.messages.add(session.id, 'assistant', content, 'ok', citations, model);
       repos.files.attachToMessage(
         outputs.map((f) => f.id),
         msg.id,
@@ -159,7 +162,7 @@ export class ChatService {
       if (!known) console.error('[chat] unexpected error', e);
       const message = known ? (e as Error).message : '内部エラーが発生しました';
       repos.audit.log(user.id, 'agent_error', { sessionId: session.id, message: (e as Error).message });
-      const msg = repos.messages.add(session.id, 'assistant', `エラー: ${message}`, 'error');
+      const msg = repos.messages.add(session.id, 'assistant', `エラー: ${message}`, 'error', [], model);
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
     } finally {
       this.inFlight.delete(session.id);

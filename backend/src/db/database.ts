@@ -60,6 +60,11 @@ const MIGRATIONS: string[] = [
     created_at TEXT NOT NULL
   );
   `,
+  // v2: セッションごとの選択モデルと、回答に使ったモデル
+  `
+  ALTER TABLE chat_sessions ADD COLUMN model TEXT;
+  ALTER TABLE messages ADD COLUMN model TEXT;
+  `,
 ];
 
 /** DB を開いてマイグレーションを適用する。file に ':memory:' を渡すとインメモリ */

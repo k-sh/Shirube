@@ -34,6 +34,7 @@ export class MockRunner implements AgentRunner {
     // 実行ディレクトリに配置された AGENTS.md・スキル(E2E で反映確認に使う)
     const agentsMd = path.join(input.runDir, 'AGENTS.md');
     const agentsHead = fs.existsSync(agentsMd) ? fs.readFileSync(agentsMd, 'utf8').split('\n')[0] : '(なし)';
+    lines.push(`- モデル: ${input.model}`);
     lines.push(`- AGENTS.md 先頭: ${agentsHead}`);
     const skillsDir = path.join(input.runDir, '.github', 'skills');
     const skills = fs.existsSync(skillsDir) ? fs.readdirSync(skillsDir).sort().join(', ') : '';

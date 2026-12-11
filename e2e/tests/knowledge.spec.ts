@@ -13,7 +13,7 @@ test.describe('Requirement 11: 根拠ファイルのリンクと原本 Excel', (
     await newChat(page);
   });
 
-  test('11.1〜11.3 根拠はリンク化され、内容と原本 Excel(フロントマター指定)を表示できる', async ({ page }) => {
+  test('11.1〜11.3 根拠はリンク化され、内容と原本 Excel(フロントマター指定)をシート指定で表示できる', async ({ page }) => {
     await ask(page, '運用手順 を教えて');
     const answer = page.getByTestId('message-assistant').last();
     // 本文中の knowledge:// 参照がリンクになる
@@ -30,11 +30,14 @@ test.describe('Requirement 11: 根拠ファイルのリンクと原本 Excel', (
     await page.goBack();
     await page.getByTestId('message-assistant').last().getByTestId('original-link').click();
     await expect(page).toHaveURL(/root=originals/);
+    await expect(page).toHaveURL(/sheet=2/);
     await expect(page.getByTestId('viewer-title')).toHaveText('運用手順書.xlsx');
-    await expect(page.locator('.sheet-table')).toContainText('売上集計');
-    // シート切替
-    await page.getByRole('tab', { name: '改訂履歴' }).click();
+    // フロントマター sheet: 2 → 2 シート目(改訂履歴)を最初に表示
+    await expect(page.getByRole('tab', { name: '改訂履歴' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('.sheet-table')).toContainText('2026-01-01');
+    // シート切替
+    await page.getByRole('tab', { name: '日次バッチ' }).click();
+    await expect(page.locator('.sheet-table')).toContainText('売上集計');
   });
 
   test('11.3 原本ディレクトリ内の同名 Excel も原本として見つかる', async ({ page }) => {
@@ -87,6 +90,7 @@ test.describe('Requirement 12: ナレッジブラウザ', () => {
     const img = viewer.locator('img[alt="構成図"]');
     await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(160);
     await expect(page.getByTestId('viewer-original')).toBeVisible();
+    await expect(page.getByTestId('viewer-original')).toHaveAttribute('href', /sheet=2/);
     // ダウンロード: 日本語ファイル名は RFC 5987 形式(filename*)で返す。
     // ※ E2E 環境のヘッドレス Chromium は filename* の非 ASCII 名を採用せず "download" とするため、ヘッダで検証する
     const href = (await page.getByTestId('viewer-download').getAttribute('href'))!;

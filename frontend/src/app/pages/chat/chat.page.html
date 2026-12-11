@@ -31,6 +31,17 @@
   <section class="chat-main">
     <header class="chat-header">
       <h2 data-testid="chat-title">{{ currentTitle() }}</h2>
+      @if (modelChoices(); as mc) {
+        <label class="model-select">
+          <span class="muted">モデル</span>
+          <select [ngModel]="selectedModel()" (ngModelChange)="changeModel($event)" [disabled]="busy()" aria-label="使用するモデル" data-testid="model-select">
+            <option value="">{{ mc.defaultModel }}(既定)</option>
+            @for (m of otherModels(); track m) {
+              <option [value]="m">{{ m }}</option>
+            }
+          </select>
+        </label>
+      }
     </header>
 
     <div class="messages" #scroller data-testid="messages">
@@ -54,6 +65,9 @@
                 <div class="status-label">⚠ エラー</div>
               }
               <app-markdown [content]="m.content" />
+              @if (m.model) {
+                <div class="model-label muted" data-testid="answer-model">{{ m.model }}</div>
+              }
             }
             @if (m.files.length) {
               <ul class="file-list" data-testid="message-files">
@@ -77,7 +91,7 @@
                     <li>
                       <a [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(c.path)" data-testid="citation-link">📄 {{ c.path }}</a>
                       @if (c.original) {
-                        <a class="original-link" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(c.original, 'originals')" data-testid="original-link"
+                        <a class="original-link" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(c.original, 'originals', c.originalSheet)" data-testid="original-link"
                           >📊 原本 Excel</a
                         >
                       }

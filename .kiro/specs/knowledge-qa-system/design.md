@@ -124,7 +124,7 @@ sequenceDiagram
 | 4 | 質問応答 | ChatService, AgentRunner, ChatPage |
 | 5 | 履歴圧縮 | ContextBuilder, Summarizer |
 | 6 | ガードレール | GuardrailService, AuditRepository, CodexRunner(sandbox) |
-| 7 | エージェント | AgentWorkspace, CodexRunner, DirectRunner, Semaphore |
+| 7 | エージェント | AgentWorkspace, CodexRunner, DirectRunner, Semaphore(全体共通、`llm.maxConcurrent`) |
 | 8 | レンダリング | MarkdownComponent |
 | 9, 10 | ファイル | FileStore, files.routes, cleanup job |
 | 11 | 根拠 | CitationService, KnowledgeService.findOriginal, CitationList |
@@ -132,6 +132,7 @@ sequenceDiagram
 | 13 | 管理設定 | SettingsService, AgentWorkspace, AdminPage |
 | 14 | セキュリティ | safe-path, csrf middleware, helmet |
 | 15 | 品質 | テスト一式, check-licenses |
+| 16 | モデル選択 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models, ChatPage(model-select) |
 
 ## Components and Interfaces
 
@@ -147,10 +148,10 @@ function resolveWithin(root: string, relPath: string, opts?: { mustExist?: boole
 #### SettingsService
 ```typescript
 interface AppSettings {
-  llm: { provider: 'ollama' | 'litellm' | 'openai'; baseUrl: string; apiKey: string; model: string; wireApi: 'responses' | 'chat' };
+  llm: { provider: 'ollama' | 'litellm' | 'openai'; baseUrl: string; apiKey: string; model: string /* デフォルト */; models: string[] /* 追加の選択可能モデル */;
+         wireApi: 'responses' /* 接続先種別から自動決定 */; maxConcurrent: number /* 全体 1-64 */; timeoutSec: number /* 10-3600 */ };
   lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
-  agent: { runner: 'codex' | 'direct' | 'mock'; codexPath: string; sandbox: 'read-only' | 'workspace-write';
-           timeoutSec: number; maxConcurrent: number; extraConfigToml: string };
+  agent: { runner: 'codex' | 'direct' | 'mock'; codexPath: string; sandbox: 'read-only' | 'workspace-write'; extraConfigToml: string };
   history: { compressThreshold: number; keepRecent: number; maxSummaryChars: number; maxCharsPerMessage: number };
   guardrail: { enabled: boolean; maxQuestionChars: number; blockedPatterns: string[]; useEmbedding: boolean;
                blockedExamples: string[]; similarityThreshold: number; failMode: 'open' | 'closed'; blockMessage: string };
@@ -188,7 +189,7 @@ interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
 #### CitationService
 - 回答中の `knowledge://<rel>`、`KNOWLEDGE_DIR` 絶対パス、`knowledge/<rel>` 形式を検出し、存在確認後
   `[name](knowledge://<rel>)` に正規化。`outputs/<file>` 参照は登録済みファイル URL `/api/files/<id>/content` に置換
-- 戻り値 `citations: { path: string; original?: string }[]`
+- 戻り値 `citations: { path: string; original?: string; originalSheet?: string }[]`
 
 #### KnowledgeService
 ```typescript
@@ -198,6 +199,7 @@ findOriginal(rel: string): string | undefined;
 ```
 - `kind`: markdown(.md) / text(.txt .csv .log .json .yaml .yml .xml) / image(.png .jpg .jpeg .gif .webp .svg) / excel(.xlsx .xlsm) / other
 - 原本探索: ① Markdown フロントマター `original:` / `source_excel:`(ORIGINALS_DIR 相対)② ORIGINALS_DIR 内の同一相対パスで拡張子違い ③ ORIGINALS_DIR 全体の同名(拡張子違い)を索引から検索
+- フロントマター `sheet:` を `originalSheet` として返す。画面は `sheet` クエリで受け取り、数値は 1 始まりの番号、それ以外はシート名として初期選択(同名シート優先)
 - Excel は exceljs で読み、シートごと最大 `500 行 × 50 列` を文字列化(結合セル情報付き)
 - SVG は `Content-Security-Policy: sandbox` + `Content-Disposition: inline` で配信し、`<img>` でのみ表示
 
@@ -214,7 +216,8 @@ findOriginal(rel: string): string | undefined;
 | POST | /api/auth/password | パスワード変更 | user |
 | GET | /api/config | アプリ名・ウェルカム文 | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
-| PATCH/DELETE | /api/sessions/:id | 名称変更 / 削除 | owner |
+| PATCH/DELETE | /api/sessions/:id | 名称・モデル変更(`{title?, model?}`)/ 削除 | owner |
+| GET | /api/models | 選択可能モデルとデフォルトモデル | user |
 | GET | /api/sessions/:id/messages | メッセージ(+ファイル) | owner |
 | POST | /api/sessions/:id/messages | 質問(SSE: user_message / progress / assistant_message / error) | owner |
 | POST | /api/sessions/:id/files | 添付アップロード(multipart `file`) | owner |
@@ -254,8 +257,8 @@ erDiagram
   users ||--o{ files : owns
   messages ||--o{ files : "attached/output"
   users { int id PK; text username UK; text display_name; text password_hash; text role; int is_active; text created_at }
-  chat_sessions { text id PK; int user_id FK; text title; text summary; int summarized_count; text created_at; text updated_at }
-  messages { int id PK; text session_id FK; text role; text content; text status; text citations; text created_at }
+  chat_sessions { text id PK; int user_id FK; text title; text model; text summary; int summarized_count; text created_at; text updated_at }
+  messages { int id PK; text session_id FK; text role; text content; text status; text citations; text model; text created_at }
   files { text id PK; int user_id FK; text session_id; int message_id; text kind; text original_name; text mime; int size; text created_at; text expires_at }
   settings { text key PK; text value }
   audit_logs { int id PK; int user_id; text action; text detail; text created_at }

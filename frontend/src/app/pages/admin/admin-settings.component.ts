@@ -1,10 +1,17 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
-import type { AppSettings } from '../../core/models';
+import type { AppSettings, LlmProvider } from '../../core/models';
 import { errorMessage } from '../../core/util';
 
-type ListField = 'blockedPatterns' | 'blockedExamples' | 'allowedExtensions';
+type ListField = 'blockedPatterns' | 'blockedExamples' | 'allowedExtensions' | 'models';
+
+/** 接続先種別ごとの既定値(バックエンドの WIRE_API_BY_PROVIDER と一致させる) */
+export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string; wireApi: AppSettings['llm']['wireApi'] }> = {
+  ollama: { baseUrl: 'http://127.0.0.1:11434/v1', wireApi: 'responses' },
+  litellm: { baseUrl: 'http://127.0.0.1:4000/v1', wireApi: 'responses' },
+  openai: { baseUrl: 'https://api.openai.com/v1', wireApi: 'responses' },
+};
 
 export function toLines(list: string[]): string {
   return list.join('\n');
@@ -28,7 +35,7 @@ export class AdminSettingsComponent {
   readonly error = signal('');
   readonly message = signal('');
   readonly testResult = signal<Record<string, string>>({});
-  lists: Record<ListField, string> = { blockedPatterns: '', blockedExamples: '', allowedExtensions: '' };
+  lists: Record<ListField, string> = { blockedPatterns: '', blockedExamples: '', allowedExtensions: '', models: '' };
 
   constructor() {
     void this.load();
@@ -43,6 +50,7 @@ export class AdminSettingsComponent {
         blockedPatterns: toLines(res.settings.guardrail.blockedPatterns),
         blockedExamples: toLines(res.settings.guardrail.blockedExamples),
         allowedExtensions: toLines(res.settings.files.allowedExtensions),
+        models: toLines(res.settings.llm.models),
       };
     } catch (e) {
       this.error.set(errorMessage(e));
@@ -55,6 +63,7 @@ export class AdminSettingsComponent {
     this.message.set('');
     const patch: AppSettings = {
       ...f,
+      llm: { ...f.llm, models: fromLines(this.lists.models) },
       guardrail: { ...f.guardrail, blockedPatterns: fromLines(this.lists.blockedPatterns), blockedExamples: fromLines(this.lists.blockedExamples) },
       files: { ...f.files, allowedExtensions: fromLines(this.lists.allowedExtensions) },
     };
@@ -64,6 +73,22 @@ export class AdminSettingsComponent {
     } catch (e) {
       this.error.set(errorMessage(e));
     }
+  }
+
+  defaultBaseUrl(provider: LlmProvider): string {
+    return PROVIDER_DEFAULTS[provider].baseUrl;
+  }
+
+  wireApiLabel(wireApi: string): string {
+    return wireApi === 'responses' ? 'Responses API' : wireApi;
+  }
+
+  /** 接続先種別を変えたら API 形式を自動設定し、ベース URL が空か他種別の既定値なら置き換える */
+  onProviderChange(f: AppSettings, provider: LlmProvider): void {
+    const known = Object.values(PROVIDER_DEFAULTS).map((d) => d.baseUrl);
+    f.llm.provider = provider;
+    f.llm.wireApi = PROVIDER_DEFAULTS[provider].wireApi;
+    if (!f.llm.baseUrl.trim() || known.includes(f.llm.baseUrl.trim())) f.llm.baseUrl = PROVIDER_DEFAULTS[provider].baseUrl;
   }
 
   async test(target: 'llm' | 'embedding' | 'summary'): Promise<void> {

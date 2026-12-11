@@ -120,18 +120,19 @@ describe('KnowledgePage', () => {
   it('原本 Excel を root=originals で開く(ツリーは展開しない)', async () => {
     svc['file'].mockResolvedValue(view({ root: 'originals', path: 'x/o.xlsx', name: 'o.xlsx', kind: 'excel', sheets: [{ name: 'S', rows: [['v']], merges: [], truncated: false }] }));
     const { c, f, el } = await create();
-    query.next(convertToParamMap({ root: 'originals', path: 'x/o.xlsx' }));
+    query.next(convertToParamMap({ root: 'originals', path: 'x/o.xlsx', sheet: '1' }));
     await new Promise((r) => setTimeout(r, 0));
     await f.whenStable();
     expect(svc['file']).toHaveBeenCalledWith('originals', 'x/o.xlsx');
     expect(el.textContent).toContain('原本: x/o.xlsx');
     expect(el.querySelector('app-excel-view td')?.textContent).toBe('v');
     expect(c.baseDir()).toBeNull();
+    expect(c.sheet()).toBe('1');
     expect(c.download(c.file()!)).toBe('/raw?originals&x/o.xlsx&true');
   });
 
   it.each([
-    [{ kind: 'markdown', content: '# 見出し', original: 'o/b.xlsx' }, 'app-markdown h1'],
+    [{ kind: 'markdown', content: '# 見出し', original: 'o/b.xlsx', originalSheet: '集計' }, 'app-markdown h1'],
     [{ kind: 'markdown', content: undefined }, 'app-markdown'],
     [{ kind: 'text', content: 'TEXT' }, '[data-testid=text-view]'],
     [{ kind: 'image' }, '[data-testid=image-view]'],
@@ -144,6 +145,7 @@ describe('KnowledgePage', () => {
     await f.whenStable();
     expect(el.querySelector(selector)).not.toBeNull();
     expect(!!el.querySelector('[data-testid=viewer-original]')).toBe(!!extra.original);
+    if (extra.originalSheet) expect(el.querySelector('[data-testid=viewer-original]')?.getAttribute('href')).toContain(`sheet=${encodeURIComponent(extra.originalSheet)}`);
   });
 
   it('読み込み失敗・古い応答は無視', async () => {
