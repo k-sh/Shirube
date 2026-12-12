@@ -1,0 +1,134 @@
+import path from 'node:path';
+import { Worker } from 'node:worker_threads';
+import { AppError } from '../../errors';
+import { realRoot } from '../safe-path';
+import type { FormatRule } from '../text-format';
+import {
+  buildRegExps,
+  SEARCH_LIMITS,
+  SearchInputError,
+  type SearchDone,
+  type SearchHit,
+  type SearchLimits,
+  type SearchParams,
+  type SearchResult,
+  type SearchStats,
+  type SearchWorkerData,
+  type SearchWorkerMessage,
+} from './search-core';
+
+/** 検索スレッドのファイルと起動オプション */
+export interface SearchWorkerSpec {
+  file: string;
+  execArgv: string[];
+}
+
+/** 自身と同じ拡張子の search-worker(.ts は開発・テスト時。tsx で読み込む) */
+export function defaultWorkerSpec(dir = __dirname, ext = path.extname(__filename)): SearchWorkerSpec {
+  return { file: path.join(dir, `search-worker${ext}`), execArgv: ext === '.ts' ? ['--import', 'tsx'] : [] };
+}
+
+/** 検索スレッドに割り当てるメモリの上限(MB) */
+const WORKER_HEAP_MB = 256;
+
+/**
+ * ナレッジの検索(knowledge-qa-system 21)。照合は検索ごとに起動する Worker で行い、
+ * 時間を超えたら停止して途中までの結果を返す(正規表現が長引いても他の処理を止めない)
+ */
+export class SearchService {
+  readonly limits: SearchLimits;
+  private running = 0;
+  /** 利用者ごとの実行中の検索(中止する関数) */
+  private readonly byUser = new Map<number, () => void>();
+
+  constructor(
+    private readonly knowledgeDir: string,
+    private readonly getRules: () => FormatRule[],
+    limits: Partial<SearchLimits> = {},
+    private readonly worker: SearchWorkerSpec = defaultWorkerSpec(),
+  ) {
+    this.limits = { ...SEARCH_LIMITS, ...limits };
+  }
+
+  /** 検索語・ディレクトリの条件を検査する(誤りは欄を示す 400。21.6) */
+  compile(p: SearchParams): void {
+    try {
+      buildRegExps(p);
+    } catch (err) {
+      // buildRegExps が投げるのは SearchInputError だけ
+      const e = err as SearchInputError;
+      throw new AppError('VALIDATION', e.message, [{ path: e.field, message: e.message }]);
+    }
+  }
+
+  /**
+   * 検索する。userId を渡すと、同じ利用者の実行中の検索を中止して置き換える(1 人が同時に使う枠は 1 つ。21.9)。
+   * 置き換える検索の枠は空くものとして数え、新しい検索を始められると決まってから中止する(混雑で始められないときは中止しない)。
+   * signal が中止されたら(要求元の切断)Worker を止めて枠を空ける
+   */
+  search(p: SearchParams, userId?: number, signal?: AbortSignal): Promise<SearchResult> {
+    this.compile(p);
+    if (signal?.aborted) throw new AppError('CONFLICT', '検索を中止しました');
+    realRoot(this.knowledgeDir); // ナレッジディレクトリが無ければツリーと同じ 404
+    const previous = userId === undefined ? undefined : this.byUser.get(userId);
+    if (this.running - (previous ? 1 : 0) >= this.limits.maxConcurrent) {
+      throw new AppError('RATE_LIMITED', '検索が混み合っています。しばらくしてから再度お試しください');
+    }
+    let worker: Worker;
+    try {
+      const data: SearchWorkerData = { root: this.knowledgeDir, params: p, rules: this.getRules(), limits: this.limits };
+      worker = new Worker(this.worker.file, {
+        workerData: data,
+        execArgv: this.worker.execArgv,
+        resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB },
+      });
+    } catch (e) {
+      // 起動できなかった検索は枠を使わない
+      console.error('[search] worker failed to start', e);
+      throw new AppError('INTERNAL', '検索に失敗しました');
+    }
+    previous?.();
+    this.running++;
+    const started = Date.now();
+    const files: SearchHit[] = [];
+    let stats: SearchStats = { scanned: 0, skippedLarge: 0 };
+    const result = (done: SearchDone): SearchResult => ({
+      mode: p.mode,
+      files,
+      totalMatches: p.mode === 'name' ? files.length : files.reduce((n, f) => n + (f.matchCount as number), 0),
+      ...done,
+      elapsedMs: Date.now() - started,
+    });
+
+    return new Promise<SearchResult>((resolve, reject) => {
+      let settled = false;
+      const finish = (settle: () => void): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', aborted);
+        this.running--;
+        if (userId !== undefined && this.byUser.get(userId) === cancel) this.byUser.delete(userId);
+        void worker.terminate();
+        settle();
+      };
+      const fail = (e: unknown): void => {
+        console.error('[search] worker failed', e);
+        reject(new AppError('INTERNAL', '検索に失敗しました'));
+      };
+      const cancel = (): void => finish(() => reject(new AppError('CONFLICT', '新しい検索を始めたため、この検索は中止しました')));
+      const aborted = (): void => finish(() => reject(new AppError('CONFLICT', '検索を中止しました')));
+      signal?.addEventListener('abort', aborted, { once: true });
+      if (userId !== undefined) this.byUser.set(userId, cancel);
+      // 1 行の照合が長引くと Worker は時間を確かめられないため、親が停止する(21.7、21.9)。件数は最後に届いた途中の件数
+      const timer = setTimeout(() => finish(() => resolve(result({ ...stats, truncated: 'time' }))), this.limits.hardTimeMs);
+      worker.on('message', (m: SearchWorkerMessage) => {
+        if (m.type === 'done') return finish(() => resolve(result(m.done)));
+        if (m.type === 'file') files.push(m.hit);
+        stats = m.stats;
+      });
+      worker.on('error', (e) => finish(() => fail(e)));
+      worker.on('exit', (code) => finish(() => fail(new Error(`worker exited (${code})`))));
+    });
+  }
+}

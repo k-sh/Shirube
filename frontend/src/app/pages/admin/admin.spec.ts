@@ -60,6 +60,7 @@ describe('管理画面', () => {
       deleteSkill: vi.fn().mockResolvedValue(undefined),
       skillFile: vi.fn().mockResolvedValue('content'),
       saveSkillFile: vi.fn().mockResolvedValue(undefined),
+      createSkillFile: vi.fn().mockResolvedValue(undefined),
       deleteSkillFile: vi.fn().mockResolvedValue(undefined),
       auditLogs: vi.fn().mockResolvedValue([{ id: 1, user_id: 1, username: 'admin', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' }, { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' }]),
       system: vi.fn().mockResolvedValue({ knowledgeDir: '/k', originalsDir: null, codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v22' }),
@@ -114,20 +115,38 @@ describe('管理画面', () => {
     });
 
     it('パスワード再設定・削除(キャンセル含む)', async () => {
-      const { c } = await create(AdminUsersComponent);
-      const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue(null);
-      await c.resetPassword(c.users()[1]);
+      const { c, f, el } = await create(AdminUsersComponent);
+      // 再設定は伏せ字の入力欄と確認入力で行う(キャンセルでは送らない)
+      c.resetPassword(c.users()[1]);
+      await f.whenStable();
+      const form = el.querySelector('[data-testid=reset-form]') as HTMLElement;
+      expect(form.textContent).toContain('bob のパスワード再設定');
+      expect((el.querySelector('[data-testid=reset-password]') as HTMLInputElement).type).toBe('password');
+      (el.querySelector('[data-testid=reset-cancel]') as HTMLButtonElement).click();
+      await f.whenStable();
+      expect(el.querySelector('[data-testid=reset-form]')).toBeNull();
+      c.resetPassword(c.users()[1]);
+      c.resetPw = 'newpass12';
+      c.resetConfirm = 'newpass13';
+      await c.submitReset(c.users()[1]);
+      expect(c.error()).toBe('新しいパスワードが一致しません');
       expect(admin['resetPassword']).not.toHaveBeenCalled();
-      promptSpy.mockReturnValue('newpass12');
-      await c.resetPassword(c.users()[1]);
-      expect(admin['resetPassword']).toHaveBeenCalledWith(2, 'newpass12');
+      admin['resetPassword'].mockRejectedValueOnce(new Error('8文字以上'));
+      c.resetConfirm = 'newpass12';
+      await c.submitReset(c.users()[1]);
+      expect(c.error()).toBe('8文字以上');
+      expect(c.resetTarget()).not.toBeNull();
+      await c.submitReset(c.users()[1]);
+      expect(admin['resetPassword']).toHaveBeenLastCalledWith(2, 'newpass12');
+      expect(c.message()).toBe('bob のパスワードを再設定しました');
+      expect(c.resetTarget()).toBeNull();
+      expect(c.resetPw).toBe('');
       const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
       await c.remove(c.users()[1]);
       expect(admin['deleteUser']).not.toHaveBeenCalled();
       confirmSpy.mockReturnValue(true);
       await c.remove(c.users()[1]);
       expect(admin['deleteUser']).toHaveBeenCalledWith(2);
-      promptSpy.mockRestore();
       confirmSpy.mockRestore();
     });
 
@@ -302,6 +321,21 @@ describe('管理画面', () => {
       await c.load();
       expect(c.error()).toBe('x');
     });
+
+    it('読み込みに失敗したら、空の内容で上書きできない(再読み込みで回復する)', async () => {
+      admin['agentsMd'].mockRejectedValueOnce(new Error('通信エラー'));
+      const { c, f, el } = await create(AdminAgentsComponent);
+      expect(c.loaded()).toBe(false);
+      expect((el.querySelector('[data-testid=save-agents-md]') as HTMLButtonElement).disabled).toBe(true);
+      await c.save();
+      expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
+      (el.querySelector('[data-testid=reload-agents-md]') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(c.loaded()).toBe(true));
+      await f.whenStable();
+      expect(c.content()).toBe('# AGENTS');
+      expect(c.error()).toBe('');
+      expect(el.querySelector('[data-testid=reload-agents-md]')).toBeNull();
+    });
   });
 
   describe('AdminSkillsComponent', () => {
@@ -329,11 +363,14 @@ describe('管理画面', () => {
       await c.newFile(c.skills()[0]);
       promptSpy.mockReturnValue('scripts/a.sh');
       await c.newFile(c.skills()[0]);
-      expect(admin['saveSkillFile']).toHaveBeenCalledWith('ks', 'scripts/a.sh', '');
+      // 新しいファイルは作成 API(既存のパスは上書きしない)で作る
+      expect(admin['createSkillFile']).toHaveBeenCalledWith('ks', 'scripts/a.sh');
+      expect(admin['saveSkillFile']).not.toHaveBeenCalledWith('ks', 'scripts/a.sh', '');
       expect(c.selected()).toEqual({ skill: 'ks', path: 'scripts/a.sh' });
-      admin['saveSkillFile'].mockRejectedValueOnce(new Error('不正なパス'));
+      admin['createSkillFile'].mockRejectedValueOnce(new Error('同じパスのファイルが既にあります'));
       await c.newFile(c.skills()[0]);
-      expect(c.error()).toBe('不正なパス');
+      expect(c.error()).toBe('同じパスのファイルが既にあります');
+      expect(c.selected()).toEqual({ skill: 'ks', path: 'scripts/a.sh' });
 
       const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
       await c.removeFile();
@@ -367,6 +404,18 @@ describe('管理画面', () => {
       confirmSpy.mockRestore();
     });
 
+    it('続けて開いたとき、遅れて返った前のファイルの内容は使わない', async () => {
+      const { c } = await create(AdminSkillsComponent);
+      let resolveFirst!: (v: string) => void;
+      admin['skillFile'].mockImplementationOnce(() => new Promise<string>((r) => (resolveFirst = r))).mockResolvedValueOnce('B の内容');
+      const first = c.open('ks', 'SKILL.md');
+      await c.open('ks', 'ref.md');
+      resolveFirst('A の内容');
+      await first;
+      expect(c.selected()).toEqual({ skill: 'ks', path: 'ref.md' });
+      expect(c.content()).toBe('B の内容');
+    });
+
     it('作成失敗・一覧失敗', async () => {
       const { c, f, el } = await create(AdminSkillsComponent);
       admin['createSkill'].mockRejectedValue(new Error('スキル名は英小文字'));
@@ -394,6 +443,14 @@ describe('管理画面', () => {
       admin['cleanup'].mockRejectedValue(new Error('x'));
       await c.cleanup();
       expect(c.error()).toBe('x');
+      // 成功すれば前のエラーは消える
+      await c.load();
+      expect(c.error()).toBe('');
+      admin['cleanup'].mockResolvedValue({ files: 0, runs: 0 });
+      admin['auditLogs'].mockRejectedValueOnce(new Error('z'));
+      await c.load();
+      await c.cleanup();
+      expect(c.error()).toBe('');
       admin['auditLogs'].mockRejectedValue(new Error('y'));
       await c.load();
       expect(c.error()).toBe('y');

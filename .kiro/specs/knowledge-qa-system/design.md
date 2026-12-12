@@ -7,7 +7,7 @@
 
 **Users**: 一般利用者(質問・ナレッジ閲覧)と管理者(アカウント・AI 設定・AGENTS.md・SKILL 管理)。
 **Impact**: 既存システムの spec 分割に伴う再構成。新たに Excel の表示用レイアウト情報と画像 API、章付きリンク、作業ディレクトリからの相対パスで書いた Markdown リンクによる根拠(要件 12)、
-選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
+選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)、ナレッジの検索(要件 21)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
 
 ### Goals
 - 履歴付き対話を、要約圧縮でコンテキスト量を一定に保ちつつ実現する
@@ -32,6 +32,7 @@
 - フロントエンドの共通基盤: `core/`(API クライアント・認証状態・ガード・インターセプタ・共通関数・型)、画面共通の枠(`app.*`)、
   `MarkdownComponent` / `MermaidService` / `HighlightService`(コードの色分け)/ `IconComponent`、全体のスタイル(`styles.css` のトークンと共通部品)、ファビコン
 - テキストファイルの表示形式の判定(既定・管理設定の規則・内容による判定)と、`TreeEntry` / `FileView` の `format`
+- ナレッジの検索 API(`GET /api/knowledge/search`)と、検索を別スレッドで実行する `SearchService` / `search-core` / `search-worker`(要件 21)
 - 経路と確認の出力形式(AGENTS.md の既定文面)、`RouteService` による取り出しと検証、メッセージへの保存と SSE の `route` イベント
 
 ### Out of Boundary
@@ -119,6 +120,7 @@ backend/src/
     ├── citation.service.ts            # 根拠のリンク化
     ├── route.service.ts               # 経路・確認の取り出しと検証(要件 18)
     ├── knowledge.service.ts           # ツリー・ファイル読込・原本の対応付け
+    ├── search/                        # ナレッジの検索(要件 21): search.service / search-core / search-worker
     ├── excel.service.ts               # Excel の表示用データと画像
     ├── file-store.service.ts / safe-path.ts / settings.service.ts
 frontend/src/app/
@@ -141,7 +143,7 @@ frontend/public/favicon.svg            # ブランドの印
 - `frontend/src/app/core/models.ts` — `SheetView` 関連の型を追加
 - `frontend/src/app/shared/markdown.component.ts` — 見出しへの章の目印、章付きリンク、出力 `renderComplete` / `anchorClick`、`findAnchor`
 - `frontend/package.json` — `github-slugger`、`highlight.js` を追加
-- `backend/src/services/office-check.ts`(新規)— Word・PowerPoint の ZIP の中身の上限確認(要件 20.5)
+- `backend/src/services/office-check.ts`(新規)— Word・PowerPoint・Excel の ZIP の中身の上限確認(要件 20.5。Excel は解析前の確認にも使う)
 - `backend/src/routes/knowledge.routes.ts` — HTML の表示用配信 `GET /api/knowledge/html/:root/*path`(要件 20.1、20.2)
 - `backend/src/app.ts` — 画面の CSP に `frame-src 'self'` を明示(HTML の枠が外部へ移動しないようにする)
 - `backend/package.json` — `jszip` を直接の依存に(exceljs 経由で導入済み)。サンプル生成用に `docx`・`pptxgenjs`(MIT、開発依存)
@@ -160,6 +162,15 @@ frontend/public/favicon.svg            # ブランドの印
 - `backend/src/services/agent/agent-workspace.ts` — 既定 AGENTS.md に経路・確認の書き方、`{{SYSTEMS}}` の置換
 - `backend/src/services/settings.service.ts` / `app.ts` — `app.systems` の検証、`GET /api/config` でログイン済みに `systems` を返す
 - `frontend/src/app/core/models.ts` — `RouteStep` / `Clarify`、`Message.routes` / `Message.clarify`、`ChatEvent` の `route`、`AppConfig.systems`
+- `backend/src/services/text-format.ts` — 種類の判定(`FileKind`・拡張子で決まる種類・`classifyFile`)を `knowledge.service.ts` から移し、検索のスレッドからも使えるようにする(`knowledge.service.ts` は再輸出)
+- `backend/src/services/search/search-core.ts`(新規)— 検索語・ディレクトリ条件の解釈、ナレッジの走査、ファイル名・行の照合、行の切り詰め(要件 21)
+- `backend/src/services/search/search-worker.ts`(新規)— 検索スレッドの入口(`search-core` を呼び、結果をファイルごとに親へ送る)
+- `backend/src/services/search/search.service.ts`(新規)— 同時実行数の制限、スレッドの起動と時間切れでの停止、結果の組み立て
+- `backend/src/routes/knowledge.routes.ts` / `container.ts` — `GET /api/knowledge/search`、`SearchService` の組み立て
+- `backend/jest.config.js` — `search-worker.ts`(別スレッドで動き計測できない入口)をカバレッジの対象から外す
+- `frontend/src/app/core/models.ts` / `core/knowledge.service.ts` — `SearchParams` / `SearchResult` などの型と `search()`。検索のパラメータは `STRICT_CODEC`(すべての予約文字をエンコード)で送る(Angular の既定は `+` をそのまま送り、サーバで空白になるため)
+- `frontend/src/app/shared/icon.component.ts` — 検索のアイコン(`search`)
+- `frontend/src/app/shared/markdown.component.ts` — `headingAt(index)`(描画した見出しを順番で取得。knowledge-view 8.7)
 - (実装済み)`frontend/src/styles.css`、`shared/icon.component.ts`、`public/favicon.svg`、`shared/mermaid.service.ts`、`app.html` — DESIGN.md の反映(8.7〜8.10)
 
 ## System Flows
@@ -212,7 +223,8 @@ sequenceDiagram
 - CitationService は、リンク先がスキームを持たない相対パスのリンク(画像を含む)を `runDir` 起点で解決する。
   `<…>` を外し、`#` より前をパーセントデコードし、`posix.normalize` した結果が `knowledge/` 配下ならナレッジ内の相対パスとして存在確認する
   (`./knowledge/…`、`x/../knowledge/…` も同じ扱い)。存在しない・`knowledge/` の外(`../`、`AGENTS.md`、`attachments/` など)を指すリンクは表示名だけを残す(12.2)。
-  `outputs/<file>` は従来どおり生成ファイルのダウンロード URL に置き換える(要件 10)
+  `outputs/<file>` は従来どおり生成ファイルのダウンロード URL に置き換える(要件 10)。
+  生成ファイルの登録(`collectOutputs`)は 20 件まで、1 ファイルは添付と同じ `files.maxUploadMb` までとし、超えたものは登録せず監査ログ `output_too_large` に残す
 - 正規化後の本文では、ナレッジへのリンクを内部形式 `[表示名](knowledge://<rel>#<章>)` で保存する。内部形式は画面との受け渡しのためのもので、AI には書かせない。
   画像は `/api/knowledge/raw?root=knowledge&path=<rel>` にする
 - 互換(12.7): `knowledge://<rel>`、`KNOWLEDGE_DIR` の絶対パス、Markdown リンクでないパスの表記(`knowledge/<rel>` など)も同じ規則で解決する
@@ -254,12 +266,58 @@ sequenceDiagram
   表示は画面側で行い(下記ライブラリ)、サーバは `rawUrl` と、表示できるかの事前確認の結果 `preview: { ok: boolean; reason?: string }` を返す
   - `checkOffice(full)`(`office-check.ts`): ファイルサイズ 50MB 以下、JSZip で中央ディレクトリだけを読み、エントリ数 10,000 以下・展開後の合計 300MB 以下、
     必須パーツ(Word: `word/document.xml`、PowerPoint: `ppt/presentation.xml`)があること。満たさなければ `ok: false` と理由(「ファイルが大きすぎます」「ファイルが壊れているか対応外の形式です」)
-  - 結果はパス・更新日時・サイズをキーに最大 50 件キャッシュする(一覧表示ではチェックしない)
+  - 結果はパス・判定に使う名前の拡張子・更新日時・サイズをキーに最大 50 件キャッシュする(一覧表示ではチェックしない)
+  - Excel(`.xlsx` / `.xlsm`)も ExcelJS で解析する前に同じ関数で確かめる(`EXCEL_LIMITS`: ファイルサイズ 10MB 以下、エントリ数 10,000 以下、展開後の合計 100MB 以下、
+    必須パーツ `xl/workbook.xml`)。ExcelJS の解析は要求を処理するスレッドで動くため、大きなファイルでサーバ全体が止まらないようにする。
+    満たさなければシートは返さず `preview: { ok: false, reason }` を返し、画面はダウンロードを案内する。埋め込み画像の配信口(`excel-image`)も確認を通らなければ 404。
+    確認を通っても解析に失敗したときは「ファイルが壊れているか対応外の形式です」を返す
 - **画面側の表示**(`OfficeViewComponent`、knowledge-view が使う共通部品): `docx-preview` の `renderAsync` / `@aiden0z/pptx-renderer` の `PptxViewer.open`
   (`zipLimits: RECOMMENDED_ZIP_LIMITS`、`externalMedia: 'block'`)を、ファイルを開いたときに動的 import する(20.6)。
   描画後、コンテナ内の `a[href]` を走査し、http / https 以外(`javascript:` など)は `href` を外し、http / https は `target="_blank" rel="noopener noreferrer"` にする。
   クリックはコンテナで捕まえ、同じ規則で処理する(20.4)。docx-preview は文書に埋め込まれた画像だけを blob URL で表示する(画面の CSP `img-src blob:` は既存)
 - 種類名 `KIND_LABELS`: HTML / Word / PowerPoint(knowledge-view 7.6)
+
+### ナレッジの検索(要件 21)
+- `GET /api/knowledge/search?q=&mode=content|name&regex=0|1&case=0|1&dir=&dirRegex=0|1`(ログイン済み。状態を変えないため CSRF の対象外)
+- **入力の検証**(メインスレッド。正規表現の生成は照合を行わないため安全): zod で `q` 1〜256 文字、`dir` 0〜256 文字、`mode` 既定 `content`、各指定は既定 `0`。
+  検索語は `regex=1` ならそのまま、それ以外は正規表現の特殊文字をエスケープして `new RegExp(source, 'gu' + (case=1 ? '' : 'i'))` を作る。
+  ディレクトリ条件も同じ方法で作る(`dirRegex` で照合方法を、`case` で大文字・小文字の扱いを決める)。
+  生成に失敗したら `400 VALIDATION`、`details: [{ path: 'q' | 'dir', message: '正規表現が正しくありません: <理由>' }]`(21.6)
+  - まず `u` フラグ付きで生成する(日本語の補助漢字・絵文字を 1 文字として扱い、`\p{Script=Han}` などの指定を使えるようにするため)。
+    `u` では誤りになる grep 風の書き方(`\_`・`\<` などの不要なエスケープ、単独の `{`)は `u` なしで生成し直し、両方とも失敗したときだけ 400 にする
+- **実行**: `SearchService` が `worker_threads` の Worker を検索ごとに起動し(`resourceLimits.maxOldGenerationSizeMb: 256`)、検索の条件と表示形式の規則を渡す。
+  Worker は `search-core` で走査・照合し、一致したファイルを 1 件ずつ `{ type: 'file', hit, stats }` で、一致しないファイルは照合前に `{ type: 'progress', stats }` で親へ送り、
+  最後に `{ type: 'done', ... }` を送る(`stats` は走査件数・対象外の件数など途中の集計)
+  - Worker は 1 ファイルごと・1,000 行ごとに経過時間を確かめ、5 秒(`softTimeMs`)を超えたら打ち切って `done` を送る(`truncated: 'time'`)
+  - 1 行の照合が長引く(破滅的なバックトラック)と Worker は時間を確かめられないため、親は 7 秒(`hardTimeMs`)で `worker.terminate()` し、
+    受け取り済みのファイルと最後に受け取った途中の集計(`scanned` など)で結果を作る(`truncated: 'time'`)。V8 は正規表現の照合中でも Worker を停止できる(2026-12-12 に確認)
+  - 照合は別スレッドで行うため、長引いてもメインスレッドのチャット・画面表示は止まらない(21.9)
+  - 同時に実行できる検索は 4 件(`maxConcurrent`)。超えたら `429 RATE_LIMITED`「検索が混み合っています。しばらくしてから再度お試しください」
+  - 1 人の利用者が同時に実行できる検索は 1 件。同じ利用者が新しい検索を始めたら実行中の検索の Worker を止め、その要求は `409 CONFLICT`「新しい検索を始めたため、この検索は中止しました」で終える
+    (1 人で全体の枠を埋めないようにする。画面は古い応答を捨てるため表示に影響しない)。
+    全体の同時実行数は、置き換える検索の枠を空くものとして数えて確かめ、Worker を起動できてから古い検索を中止する(混雑・起動失敗で始められないときは古い検索を残す)
+  - 検索の API は利用者ごとに 1 分あたり 60 回まで(`ratePerMinute`、express-rate-limit)。超えたら `429 RATE_LIMITED`「検索の回数が多すぎます。しばらくしてから再度お試しください」。
+    入力の検査(zod・正規表現の生成)を回数の制限より前に行い、入力の誤り(400)は回数に数えない
+  - 応答を待たずに切断された要求(`res` の `close` が `writableFinished` より前)は、`AbortSignal` で Worker を止めて枠を空ける(`409 CONFLICT`「検索を中止しました」。応答先はない)
+  - Worker の起動の失敗(規則の取得を含む)・異常終了は `500 INTERNAL`(詳細はログのみ)。起動に失敗したときは同時実行の枠を使わない
+  - Worker のファイルは自身と同じ拡張子で解決し、`.ts`(開発・テスト)では `execArgv: ['--import', 'tsx']` で起動する
+- **走査**(`walk`): ナレッジのルートから、ツリーと同じ規則(名前が `.` で始まるものを除く、実パスがルート外のリンクを除く)で辿る。
+  各ディレクトリの中はツリーと同じ順(ディレクトリが先、名前は `localeCompare(…, 'ja')`)。いま辿っている上位ディレクトリの実パスに戻るリンクだけを辿らない(リンクの循環対策。同じディレクトリを指す別名のリンクと実体は、どちらも論理パスで辿る)。深さ 20 まで。
+  深さの上限より深いディレクトリがあれば、ほかの結果はすべて返したうえで `truncated: 'depth'` を返す(黙って外さない)。
+  読めないディレクトリ・途中で消えた・読めないファイルは飛ばして走査を続ける(内容による種類の判定 `sniffFile` も、開けないファイルは「その他」とする)
+  走査したファイルが 20,000 件(`maxScanFiles`)に達したら打ち切る(`truncated: 'scan'`)
+- **ディレクトリの絞り込み**(21.5): ファイルの上位ディレクトリのパス(`a/b/c.md` なら `a`、`a/b`)のいずれかが条件に一致すれば対象にする。ナレッジ直下のファイルは、条件の指定時は対象外。
+  各ディレクトリは `a/b` のほか区切りを付けた `a/b/`・`/a/b/` でも照合し、`code/logs/`・`/logs`・`^system1/` のような区切りを含む指定でも一致させる(`^system1/` はナレッジ直下の `system1` 直下のファイルも対象)。
+  配下に一致するディレクトリがありうるため、走査は条件で枝刈りしない
+- **ファイル名検索**(21.2): ファイル名に `RegExp` を照合し、一致位置(`ranges`)を返す。種類・表示形式は `classifyFile` の結果
+- **全文検索**(21.3、21.8): `classifyFile`(規則・内容による判定を含む)が `markdown` / `text` / `html` のファイルだけを読む。
+  2MB(`MAX_TEXT_BYTES`)を超えるものは読まずに `skippedLarge` に数える。UTF-8 として読み、先頭の BOM を除き、`\n` で分けて行末の `\r` を除く。
+  - 各行で `exec` を繰り返して一致位置を集める(1 行 20 か所まで)。長さ 0 の一致は数えない(`^` だけの検索語などは一致なし)。行をまたぐ照合はしない
+  - 1 ファイルの一致行数 `matchCount` はすべて数え、返す行は 50 行(`maxMatchesPerFile`)まで
+  - 行が 240 文字を超える場合は、最初の一致の 80 文字前から 240 文字を返し、`before` / `after` で切り詰めの有無を示す(一致位置は切り詰め後の位置に直す)
+- **件数の上限**(21.7): 一致したファイルが 200 件(`maxFiles`)に達したら `truncated: 'files'`、返した行が全体で 1,000 行(`maxMatches`)に達したら `truncated: 'matches'` で打ち切る
+- **結果**: `{ mode, files: SearchHit[], totalMatches, truncated?, skippedLarge, scanned, elapsedMs }`。`files` は走査順(ツリーと同じ順)。
+  `totalMatches` は全文検索では返したファイルの `matchCount` の合計、ファイル名検索では `files.length`。行の内容はテキストとして JSON で返す(21.10)
 
 ### 経路と確認の取り出し(要件 18)
 - AI は回答の末尾に、言語名 `shirube` のコードブロックで JSON を 1 つ書く(既定 AGENTS.md で指示)。
@@ -305,6 +363,7 @@ sequenceDiagram
 | 13.1, 13.2 | ナレッジのツリーと種類別データ(表示形式付き) | KnowledgeService, knowledge.routes, text-format |
 | 19.1〜19.4, 19.6 | 表示形式の既定・規則・内容による判定、一覧と表示での適用 | text-format(formatOf), KnowledgeService |
 | 19.5 | 規則の検証 | SettingsService(`app.formatRules`) |
+| 19.7 | 種類・プレビュー可否は表示名(リンクならリンクの名前)の拡張子で判定 | text-format(classifyFile), KnowledgeService(logicalRel, isPreviewableExcel), office-check(checkOffice) |
 | 20.1, 20.2 | HTML の表示用配信(相対パスの資源、スクリプト・外部通信の停止、Cookie・画面の保護) | knowledge.routes(html), helmet(`frame-src 'self'`) |
 | 20.3, 20.5 | Word・PowerPoint の種類判定と表示前の確認 | KnowledgeService, office-check |
 | 20.4, 20.6 | 外部メディアの遮断・リンクの制限・遅延ロード | OfficeViewComponent |
@@ -319,6 +378,11 @@ sequenceDiagram
 | 18.6 | 経路の途中通知 | CodexRunner(onRoute), ChatService(SSE `route`) |
 | 18.7 | テキストとして扱う | RouteService(長さ制限), REST の JSON |
 | 18.8 | 案内できるシステムの提供 | SettingsService(`app.systems`), `GET /api/config` |
+| 21.1〜21.3, 21.5 | ファイル名・全文検索、ディレクトリの絞り込み | knowledge.routes(search), SearchService, search-core(walk / matchName / matchLines) |
+| 21.4, 21.6 | 照合方法の選択と入力の誤り | SearchService.compile, knowledge.routes(zod) |
+| 21.7, 21.8 | 件数・時間・サイズの上限 | search-core(`SEARCH_LIMITS`), SearchService(hardTimeMs) |
+| 21.9 | 他の処理を止めない・同時実行数 | SearchService(worker_threads, maxConcurrent) |
+| 21.10 | パス順・テキストとして返す | search-core(walk の順序), REST の JSON |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
 
 ## Components and Interfaces
@@ -330,7 +394,8 @@ sequenceDiagram
 /** root 配下の相対パスを実パスへ解決。違反時は PathError(400/404) */
 function resolveWithin(root: string, relPath: string, opts?: { mustExist?: boolean }): string;
 ```
-- 拒否: 絶対パス、NUL、`..`、`.` で始まるセグメント、realpath が root 外(シンボリックリンク脱出)
+- 拒否: 絶対パス、NUL、`..`、`.` で始まるセグメント、realpath が root 外(シンボリックリンク脱出)、realpath の root からのパスに `.` で始まるセグメントがある
+  (隠しディレクトリ・隠しファイルを指すリンク。`isVisibleInside`。ツリーの一覧・検索の走査も同じ判定で除く)
 
 #### SettingsService
 ```typescript
@@ -414,6 +479,42 @@ interface FormatRule { type: 'ext' | 'name' | 'dir'; value: string; format: Text
 - Excel は `ExcelService` で読む(下記)
 - SVG は `Content-Security-Policy: sandbox` + `Content-Disposition: inline` で配信し、`<img>` でのみ表示
 
+#### SearchService / search-core(要件 21)
+```typescript
+type SearchMode = 'content' | 'name';
+interface SearchParams { q: string; mode: SearchMode; regex: boolean; caseSensitive: boolean; dir?: string; dirRegex: boolean }
+interface LineMatch { line: number; text: string; ranges: [number, number][]; before: boolean; after: boolean } // line は 1 始まり、ranges は text 内の [開始, 終了)
+interface SearchHit { path: string; name: string; kind: FileKind; format?: TextFormat;
+  ranges?: [number, number][];                 // ファイル名検索: name 内の一致位置
+  matchCount?: number; matches?: LineMatch[] } // 全文検索
+interface SearchResult { mode: SearchMode; files: SearchHit[]; totalMatches: number;
+  truncated?: 'files' | 'matches' | 'time' | 'scan' | 'depth'; skippedLarge: number; scanned: number; elapsedMs: number }
+
+const SEARCH_LIMITS = { maxQueryLength: 256, maxDirLength: 256, maxFiles: 200, maxMatchesPerFile: 50, maxMatches: 1000, maxRangesPerLine: 20,
+  maxFileBytes: MAX_TEXT_BYTES, maxScanFiles: 20_000, maxDepth: 20, lineMaxChars: 240, lineContext: 80, softTimeMs: 5000, hardTimeMs: 7000, maxConcurrent: 4,
+  ratePerMinute: 60 };
+
+class SearchService {
+  constructor(knowledgeDir: string, getRules: () => FormatRule[], limits?: Partial<typeof SEARCH_LIMITS>);
+  compile(p: SearchParams): void;               // 正規表現の誤りを AppError(VALIDATION, details[path=q|dir]) で返す
+  search(p: SearchParams, userId?: number): Promise<SearchResult>; // 同じ userId の実行中の検索は CONFLICT で中止
+}
+// search-core(Worker 内で動く。テストでは直接呼ぶ)
+function buildRegExps(p: SearchParams): { query: RegExp; dir?: RegExp }; // 失敗時は SearchInputError(field)
+function runSearch(root: string, p: SearchParams, rules: FormatRule[], limits, emit: (hit: SearchHit | null, stats: Stats) => void, now?: () => number): SearchDone; // null は照合しないファイルの途中の集計
+function matchLine(line: string, re: RegExp, max: number): [number, number][];
+function clipLine(text: string, ranges: [number, number][], maxChars: number, context: number): Omit<LineMatch, 'line'>;
+```
+- 上限はテストで小さくできるよう `limits` で差し替え可能にする
+- `classifyFile(name, rel, full, rules)` は `text-format.ts` に置き、`KnowledgeService` と検索で同じ判定を使う(要件 19.6 の「すべてで同じ」を検索にも適用)。
+  名前(拡張子・ファイル名の規則、表示名、`raw` のファイル名と Content-Type)と `rel`(ディレクトリ規則の判定と表示のパス)は、一覧・表示・HTML の配信口・`raw`・検索のいずれも
+  要求された論理パス(`logicalRel`: `\` を `/` に、空のセグメントを除く)とリンクそのものの名前を使い(内容の判定だけは実体を読む)、
+  シンボリックリンクの解決後の実パスは使わない(リンク経由で開いても一覧と表示で判定がずれないようにする)。
+  種類は拡張子で判断する仕様に統一し(19.7)、プレビューできるかの判定(`checkOffice(full, name)` の必須パーツ、`isPreviewableExcel(name)`)も同じ名前の拡張子で行う。
+  拡張子は .xlsx / .xlsm でも中身が読めないファイルは、エラーにせず `preview: { ok: false, reason: 'ファイルが壊れているか、対応していない形式です' }` を返す。
+  根拠(`exists()` → `CitationService`)も同じ論理パスを返し、根拠リンクからもツリー・検索と同じパスで開く。
+  原本 Excel(`findOriginalRef`)もフロントマター・同じ相対パスで見つけたときは原本ディレクトリ上の論理パス(リンクならリンクのパス)を返す
+
 #### ExcelService(13.3、15.6)
 ```typescript
 /** 表示用のシートデータ。座標はすべて表示範囲内の 0 始まり、長さはピクセル */
@@ -479,13 +580,14 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | GET | /api/knowledge/tree?path= | ディレクトリ一覧 | user |
 | GET | /api/knowledge/file?root=&path= | ビュー用データ | user |
 | GET | /api/knowledge/raw?root=&path= | 生ファイル | user |
+| GET | /api/knowledge/search?q=&mode=&regex=&case=&dir=&dirRegex= | ナレッジの検索(`SearchResult`。正規表現の誤りは 400 + `details[path=q\|dir]`、混雑時 429) | user |
 | GET | /api/knowledge/excel-image?root=&path=&sheet=&image= | Excel 内の画像(`sheet` は 0 始まりのシート番号、`image` は `SheetImage.index`) | user |
 | * | /api/admin/users[/:id[/password]] | ユーザ CRUD | admin |
 | GET/PUT | /api/admin/settings | 設定 | admin |
 | POST | /api/admin/settings/test | 接続テスト | admin |
 | GET/PUT | /api/admin/agents-md | AGENTS.md | admin |
 | GET/POST/DELETE | /api/admin/skills[/:name] | SKILL 一覧 / 作成 / 削除 | admin |
-| GET/PUT/DELETE | /api/admin/skills/:name/files?path= | SKILL ファイル | admin |
+| GET/POST/PUT/DELETE | /api/admin/skills/:name/files?path= | SKILL ファイル(POST は空の新規作成。既にあれば 409。PUT は保存) | admin |
 | GET | /api/admin/audit-logs | 監査ログ | admin |
 | GET | /api/admin/system | ディレクトリ・バージョン情報(読み取り専用) | admin |
 
@@ -513,6 +615,7 @@ class MarkdownComponent {
   renderComplete: OutputEmitterRef<void>;        // 描画(mermaid を含む)完了ごとに発行(既存の rendered: Promise はテスト用に残す)
   anchorClick: OutputEmitterRef<string>;         // 同一ファイル内の章リンク(デコード済みの章の名前)
   findAnchor(name: string): HTMLElement | null;  // data-anchor が一致する要素(パーセントデコード後に比較)
+  headingAt(index: number): HTMLElement | null;  // 描画済みの h1〜h6 を文書の順番で(範囲外は null)
 }
 ```
 - CSRF は Angular 標準の XSRF(Cookie `XSRF-TOKEN` → Header `X-XSRF-TOKEN`)。SSE 用 fetch には手動付与
@@ -553,18 +656,24 @@ erDiagram
 | 存在しない・他人のリソース・期限切れ | 404 | NOT_FOUND |
 | 二重送信・重複ユーザ名 | 409 | CONFLICT |
 | サイズ超過 | 413 | TOO_LARGE |
-| ログイン試行過多 | 429 | RATE_LIMITED |
+| ログイン試行過多・検索の混雑 | 429 | RATE_LIMITED |
 | 想定外 | 500 | INTERNAL(詳細はログのみ) |
 
 ## Security Considerations
 - 静的配信は Angular ビルド成果物のみ(`express.static(FRONTEND_DIST, { dotfiles: 'deny' })`)。他のディレクトリは配信しない
 - JWT(HS256, 8h)を HttpOnly / SameSite=Strict Cookie に格納。要求毎に DB のユーザ状態(有効・ロール)を確認
+- JWT にはユーザの `token_version`(`users` の列、DB マイグレーション v4)を `ver` として入れ、検証時に DB の値と一致しなければ拒否する。
+  パスワードの変更・管理者による再設定で `token_version` を 1 増やし、発行済みのトークン(ほかの端末のセッションや漏えいしたトークン)を無効にする。
+  本人による変更では、その応答で新しいトークンの Cookie を発行し直し、変更した画面のセッションは続ける
+- パスワード変更(`POST /api/auth/password`)の失敗は、ログインと同じ上限(`LOGIN_RATE_LIMIT` / 15 分)で利用者ごとに数え、超えたら 429(盗まれたセッションで現在のパスワードを総当たりされないようにする)
 - helmet による CSP(`script-src 'self'`、mermaid は SVG を DOMPurify 経由で挿入)
 - Codex: `approval_policy="never"`、サンドボックス(既定 workspace-write、ネットワーク無効)、`web_search="disabled"`、
   最小限の環境変数、AGENTS.md で SKILL 以外の操作禁止を明示。**注意**: Codex の read-only サンドボックスでもファイル読取は
   ホスト全体に及ぶため、本番は専用 OS ユーザ / コンテナで実行することを推奨(README に記載)
 - Excel 内の画像(`/api/knowledge/excel-image`)は `requireUser` と safe-path を通し、`X-Content-Type-Options: nosniff`、`Cache-Control: private, max-age=300`、
   `Content-Security-Policy: sandbox` を付けて配信する。表示は `<img>` のみ(15.6)
+- 検索(要件 21): 正規表現は利用者の入力のため、照合は Worker で行い時間で停止する(ReDoS でサーバを止めない)。ナレッジディレクトリが無い場合は Worker を起動せずツリーと同じ 404 を返す。走査はツリーと同じ規則でナレッジの中に限り、
+  隠しファイル・ルート外へのリンクを読まない。原本・データ・プロジェクトのディレクトリは対象にしない。結果の行はテキストとして返し、画面は補間でのみ表示する
 
 ## Testing Strategy
 - Backend Unit(jest): 各 service・repository・route を supertest + テンポラリ DATA_DIR で検証。外部(fetch, spawn)はモック
@@ -578,8 +687,13 @@ erDiagram
     独自拡張子・拡張子なしの内容判定(UTF-8・NUL・途中で切れた多バイト文字)、一覧と表示での `format`(19.1〜19.4、19.6)
   - SettingsService: `app.formatRules` の件数・各種の値・正規化・エラー項目(19.5)
   - text-format / KnowledgeService: `.xml` → xml、`.html` / `.htm` と規則の html → `kind: 'html'` と `htmlUrl`、Word・PowerPoint(新旧の拡張子、規則の対象外)
-  - office-check: サイズ・エントリ数・展開後サイズの上限、必須パーツ、壊れた ZIP、キャッシュ(20.5)
+  - office-check: サイズ・エントリ数・展開後サイズの上限、必須パーツ、壊れた ZIP、キャッシュ(20.5)。Excel は解析前に確認し、超えたら解析しない
   - html 配信口: ヘッダ(CSP・X-Frame-Options・nosniff)、相対パスの資源、未ログイン 401、ルート外・隠しファイル・存在しないパスの拒否(20.1、20.2)
+  - search-core: 部分一致・正規表現・大文字小文字、ディレクトリ条件(上位のいずれか・直下のファイルの除外)、隠しファイル・ルート外のリンク・隠しディレクトリ内を指すリンク・循環の除外(別名のリンクと実体はどちらも辿る)、読めないディレクトリ・ファイル(内容で種類を判定するファイルを含む)を飛ばす、深さの上限の通知(`depth`)、照合しないファイルの途中の集計、
+    バイナリ・画像・Office の除外と規則・内容による判定、サイズ超過の数、BOM・CRLF、長さ 0 の一致、行の切り詰めと位置の補正、各上限(ファイル数・行数・走査数・時間)(21.2〜21.5、21.7、21.8)
+  - SearchService / search API: 正規表現の誤り(検索語・ディレクトリ)の 400 と details、未ログイン 401、同時実行数超過の 429、利用者ごとの回数超過の 429、
+    同じ利用者の新しい検索による中止(409、ほかの利用者は中止しない)、切断された要求の中止と枠の解放、入力の誤りを回数に数えない、`u` なしでの生成し直し、区切りを含むディレクトリ条件、Worker の起動失敗で枠を使わない、時間切れでも途中の走査件数を返す、
+    破滅的な正規表現を時間で止めて途中の結果を返す・その間に他の API が応答する、Worker の異常終了(21.1、21.6、21.7、21.9)
   - RouteService: 正常な経路・確認、未登録の SKILL / システムの除外、`systems` が空のとき、4 件以上の切り捨て、不正 JSON・ブロックなし・複数ブロック、
     選択肢の件数・長さ違反、本文からの除去(18.1〜18.4、18.7)
   - ChatService / CodexRunner: SKILL.md の読み取りで `route` イベントを 1 回だけ送る、`routes` / `clarify` の保存と再取得、`/api/config` の `systems` はログイン時のみ(18.6、18.8)

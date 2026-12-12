@@ -31,7 +31,12 @@
 
 ## Architecture
 - `AdminPage` が `tab` signal でタブを切り替え、各タブはスタンドアロンコンポーネントとして自分のデータを読み込む
-- `prompt` / `confirm` を使う操作: パスワード再設定、アカウント削除、SKILL のファイル追加・ファイル削除・スキル削除
+- `prompt` / `confirm` を使う操作: アカウント削除、SKILL のファイル追加・ファイル削除・スキル削除
+- パスワード再設定は `prompt` を使わず、表の上に伏せ字の入力欄と確認入力のフォーム(`resetTarget`)を出す。確認が一致しなければ送らない
+- AGENTS.md タブは読み込みに成功するまで(`loaded`)編集欄と「保存」を無効にし、失敗時は「再読み込み」を出す(空の内容で AGENTS.md を上書きしない)
+- SKILL の「+ ファイル」は作成 API(`POST /api/admin/skills/<name>/files`、既にあれば 409)を使い、既存のファイル(SKILL.md など)を空で上書きしない。
+  ファイルを開く要求は連番(`openSeq`)で管理し、遅れて返った前のファイルの内容を後で選んだファイルとして表示・保存しない
+- 監査ログ / システムタブは、読み込み・クリーンアップに成功したら前のエラー表示を消す
 - 設定タブは取得した `AppSettings` を編集用の signal に複製し、一覧項目(`models` / `blockedPatterns` / `blockedExamples` / `allowedExtensions`)は
   改行区切りの文字列で編集する。接続先種別の変更時に Wire API とベース URL を自動入力する
 

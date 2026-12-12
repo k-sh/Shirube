@@ -203,12 +203,22 @@ export class ChatService {
     });
   }
 
+  /** AI の生成ファイルを登録する。件数は MAX_OUTPUT_FILES まで、1 ファイルは添付と同じサイズ上限まで(超えたものは登録せず監査ログに残す) */
   private collectOutputs(userId: number, sessionId: string, outputDir: string): FileRow[] {
     if (!fs.existsSync(outputDir)) return [];
-    return fs
-      .readdirSync(outputDir, { withFileTypes: true })
-      .filter((d) => d.isFile() && !d.name.startsWith('.'))
-      .slice(0, MAX_OUTPUT_FILES)
-      .map((d) => this.d.fileStore.registerOutput(userId, sessionId, path.join(outputDir, d.name), d.name));
+    const max = this.d.fileStore.maxUploadBytes();
+    const rows: FileRow[] = [];
+    for (const d of fs.readdirSync(outputDir, { withFileTypes: true })) {
+      if (rows.length >= MAX_OUTPUT_FILES) break;
+      if (!d.isFile() || d.name.startsWith('.')) continue;
+      const src = path.join(outputDir, d.name);
+      const size = fs.statSync(src).size;
+      if (size > max) {
+        this.d.repos.audit.log(userId, 'output_too_large', { sessionId, name: d.name, size });
+        continue;
+      }
+      rows.push(this.d.fileStore.registerOutput(userId, sessionId, src, d.name));
+    }
+    return rows;
   }
 }

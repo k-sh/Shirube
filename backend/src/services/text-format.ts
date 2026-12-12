@@ -14,6 +14,33 @@ export interface FormatRule {
   format: RuleFormat;
 }
 
+/** ファイルの種類(要件 13.2) */
+export type FileKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'other';
+
+/** 拡張子で決まる種類(画像・Excel・Word・PowerPoint は表示形式の規則の対象外) */
+export const EXT_KIND: Record<string, FileKind> = {
+  '.png': 'image',
+  '.jpg': 'image',
+  '.jpeg': 'image',
+  '.gif': 'image',
+  '.webp': 'image',
+  '.svg': 'image',
+  '.bmp': 'image',
+  '.xlsx': 'excel',
+  '.xlsm': 'excel',
+  '.xls': 'excel',
+  '.docx': 'word',
+  '.doc': 'word',
+  '.pptx': 'powerpoint',
+  '.ppt': 'powerpoint',
+};
+
+/** 種類と表示形式 */
+export interface Classified {
+  kind: FileKind;
+  format?: TextFormat;
+}
+
 /** 判定結果(Markdown・HTML か、表示形式付きのテキスト) */
 export type FormatResult = { kind: 'markdown' } | { kind: 'html' } | { kind: 'text'; format: TextFormat };
 
@@ -43,6 +70,9 @@ const DEFAULT_NAME: Record<string, TextFormat> = {
 
 const MARKDOWN_EXTS = ['.md', '.markdown'];
 const HTML_EXTS = ['.html', '.htm'];
+
+/** テキストとして読む(表示・全文検索する)ファイルの上限 */
+export const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 
 /** 内容による判定で読む先頭のバイト数 */
 export const SNIFF_BYTES = 4096;
@@ -87,7 +117,13 @@ export function looksLikeText(buf: Buffer): boolean {
 
 /** ファイルの先頭を読んで内容で判定する */
 export function sniffFile(full: string): boolean {
-  const fd = fs.openSync(full, 'r');
+  let fd: number;
+  try {
+    fd = fs.openSync(full, 'r');
+  } catch {
+    // 読めない(権限なし・途中で消えた)ファイルはテキストと判定しない(一覧・検索を止めない)
+    return false;
+  }
   try {
     const buf = Buffer.alloc(SNIFF_BYTES);
     const n = fs.readSync(fd, buf, 0, SNIFF_BYTES, 0);
@@ -95,4 +131,16 @@ export function sniffFile(full: string): boolean {
   } finally {
     fs.closeSync(fd);
   }
+}
+
+/**
+ * 種類と表示形式を判定する(画像・Excel・Office → 規則 → 既定 → 内容。要件 19)。
+ * ナレッジ画面・検索で同じ判定を使う(19.6)。useDir はナレッジ内のファイルのとき true
+ */
+export function classifyFile(name: string, rel: string, full: string, rules: FormatRule[], useDir: boolean): Classified {
+  const byExt = EXT_KIND[path.extname(name).toLowerCase()];
+  if (byExt) return { kind: byExt };
+  const hit = formatByName(name, rel, rules, useDir);
+  if (hit) return hit;
+  return sniffFile(full) ? { kind: 'text', format: 'plain' } : { kind: 'other' };
 }

@@ -1,9 +1,13 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import type { Container } from '../container';
 import { requireUser } from '../middleware/auth';
+import { errorBody } from '../middleware/error-handler';
 import { parse } from '../middleware/validate';
 import { mimeOf } from '../services/file-store.service';
+import { logicalRel } from '../services/safe-path';
+import { SEARCH_LIMITS, type SearchParams } from '../services/search/search-core';
 import { contentDisposition } from './files.routes';
 
 const treeQuery = z.object({ path: z.string().max(1000).default('') });
@@ -11,6 +15,15 @@ const fileQuery = z.object({ root: z.enum(['knowledge', 'originals']).default('k
 const imageQuery = fileQuery.extend({
   sheet: z.coerce.number().int().min(0).max(1000),
   image: z.coerce.number().int().min(0).max(10000),
+});
+const flag = z.enum(['0', '1']).default('0').transform((v) => v === '1');
+const searchQuery = z.object({
+  q: z.string().min(1, '検索語を入力してください').max(SEARCH_LIMITS.maxQueryLength, `検索語は ${SEARCH_LIMITS.maxQueryLength} 文字以内で入力してください`),
+  mode: z.enum(['content', 'name']).default('content'),
+  regex: flag,
+  case: flag,
+  dir: z.string().max(SEARCH_LIMITS.maxDirLength, `ディレクトリの条件は ${SEARCH_LIMITS.maxDirLength} 文字以内で入力してください`).default(''),
+  dirRegex: flag,
 });
 const RAW_INLINE = /^image\//;
 const htmlParams = z.object({ root: z.enum(['knowledge', 'originals']), path: z.array(z.string().min(1)).min(1).max(100) });
@@ -34,11 +47,45 @@ export function knowledgeRoutes(c: Container): Router {
     res.json({ file: await c.knowledge.read(q.root, q.path) });
   });
 
+  /** 検索は利用者ごとに回数を制限する(1 人で検索の枠を占有させない。knowledge-qa-system 21.9) */
+  const searchLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: () => c.search.limits.ratePerMinute,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => `user:${req.user!.id}`,
+    handler: (_req, res) => {
+      res.status(429).json(errorBody('RATE_LIMITED', '検索の回数が多すぎます。しばらくしてから再度お試しください'));
+    },
+  });
+
+  /** ナレッジの検索(knowledge-qa-system 21)。入力の誤り(400)は回数に数えないよう、検査してから回数を数える */
+  r.get(
+    '/search',
+    (req, res, next) => {
+      const q = parse(searchQuery, req.query);
+      const params: SearchParams = { q: q.q, mode: q.mode, regex: q.regex, caseSensitive: q.case, dirRegex: q.dirRegex, ...(q.dir ? { dir: q.dir } : {}) };
+      c.search.compile(params);
+      res.locals.searchParams = params;
+      next();
+    },
+    searchLimiter,
+    async (req, res) => {
+      // 応答を待たずに切断されたら検索を止め、枠を空ける
+      const abort = new AbortController();
+      res.on('close', () => {
+        if (!res.writableFinished) abort.abort();
+      });
+      res.json(await c.search.search(res.locals.searchParams as SearchParams, req.user!.id, abort.signal));
+    },
+  );
+
   r.get('/raw', (req, res) => {
     const q = parse(fileQuery, req.query);
     const full = c.knowledge.resolveFile(q.root, q.path);
-    const mime = mimeOf(full);
-    const name = full.split(/[\\/]/).pop() as string;
+    // 名前と Content-Type は要求されたパス(リンクそのものの名前。一覧・表示と同じ)で決める
+    const name = logicalRel(q.path).split('/').pop() as string;
+    const mime = mimeOf(name);
     const inline = RAW_INLINE.test(mime) && req.query.download !== '1';
     res.setHeader('Content-Type', inline ? mime : 'application/octet-stream');
     res.setHeader('Content-Disposition', contentDisposition(inline ? 'inline' : 'attachment', name));

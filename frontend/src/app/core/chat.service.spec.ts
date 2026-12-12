@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { AuthService } from './auth.service';
 import { ChatService } from './chat.service';
 import type { ChatEvent } from './models';
 
@@ -89,6 +91,17 @@ describe('ChatService', () => {
     await expect(svc.ask('s', 'q', [], () => undefined)).rejects.toThrow('送信に失敗しました (500)');
     svc.fetchFn = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 400 }));
     await expect(svc.ask('s', 'q', [], () => undefined)).rejects.toThrow('送信に失敗しました (400)');
+  });
+
+  it('ask: ログイン切れ(401)はログイン状態を消してログイン画面へ戻す', async () => {
+    const auth = TestBed.inject(AuthService);
+    const router = TestBed.inject(Router);
+    const nav = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    auth.user.set({ id: 1, username: 'u', displayName: 'U', role: 'user', isActive: true, createdAt: '' });
+    svc.fetchFn = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: 'ログインしてください' } }), { status: 401 }));
+    await expect(svc.ask('s', 'q', [], () => undefined)).rejects.toThrow('ログインしてください');
+    expect(auth.user()).toBeNull();
+    expect(nav).toHaveBeenCalledWith(['/login']);
   });
 
   it('既定の fetchFn はグローバル fetch を呼ぶ', async () => {

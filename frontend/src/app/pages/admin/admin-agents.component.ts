@@ -13,9 +13,13 @@ import { errorMessage } from '../../core/util';
     @if (error()) {
       <p class="error" role="alert">{{ error() }}</p>
     }
-    <textarea class="code-editor" rows="24" [(ngModel)]="content" name="agentsMd" data-testid="agents-md"></textarea>
+    <textarea class="code-editor" rows="24" [(ngModel)]="content" name="agentsMd" [disabled]="!loaded()" data-testid="agents-md"></textarea>
     <div class="row">
-      <button class="primary" type="button" (click)="save()" data-testid="save-agents-md">保存</button>
+      <!-- 読み込めていない(空の)内容で上書きしないよう、読み込めるまで保存できない -->
+      <button class="primary" type="button" (click)="save()" [disabled]="!loaded()" data-testid="save-agents-md">保存</button>
+      @if (!loaded() && error()) {
+        <button type="button" (click)="load()" data-testid="reload-agents-md">再読み込み</button>
+      }
       @if (message()) {
         <span class="success" role="status">{{ message() }}</span>
       }
@@ -28,6 +32,8 @@ export class AdminAgentsComponent {
   readonly content = signal('');
   readonly error = signal('');
   readonly message = signal('');
+  /** 読み込みに成功したか */
+  readonly loaded = signal(false);
 
   constructor() {
     void this.load();
@@ -36,6 +42,7 @@ export class AdminAgentsComponent {
   async load(): Promise<void> {
     try {
       this.content.set(await this.admin.agentsMd());
+      this.loaded.set(true);
       this.error.set('');
     } catch (e) {
       this.error.set(errorMessage(e));
@@ -43,6 +50,7 @@ export class AdminAgentsComponent {
   }
 
   async save(): Promise<void> {
+    if (!this.loaded()) return;
     this.message.set('');
     try {
       await this.admin.saveAgentsMd(this.content());

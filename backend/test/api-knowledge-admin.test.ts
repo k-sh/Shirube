@@ -63,6 +63,15 @@ describe('ナレッジ API', () => {
     expect(xlsx.headers['content-type']).toBe('application/octet-stream');
     expect(xlsx.headers['content-disposition']).toContain('filename="___.xlsx"');
   });
+
+  it('raw: リンクのファイルはリンクそのものの名前で Content-Type・ファイル名を決める', async () => {
+    const kd = t.c.env.knowledgeDir;
+    write(kd, 'sys/real.bin', 'x');
+    fs.symlinkSync(path.join(kd, 'sys/real.bin'), path.join(kd, 'sys/alias.png'));
+    const r = await a.agent.get(`/api/knowledge/raw?path=${enc('sys/alias.png')}`);
+    expect(r.headers['content-type']).toBe('image/png');
+    expect(r.headers['content-disposition']).toContain('alias.png');
+  });
 });
 
 describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
@@ -133,6 +142,14 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect(fs.existsSync(path.join(t.c.workspace.codexHome, 'skills/faq/scripts/run.md'))).toBe(true);
     expect((await a.agent.put('/api/admin/skills/faq/files?path=../x').set('x-xsrf-token', x).send({ content: '' })).status).toBe(400);
     expect((await a.agent.get('/api/admin/skills/faq/files')).status).toBe(400);
+    // 新しいファイルの作成: 既存のパス(SKILL.md・作成済みのファイル)は上書きせず 409
+    await a.agent.post('/api/admin/skills/faq/files?path=refs/new.md').set('x-xsrf-token', x).expect(201);
+    expect((await a.agent.get('/api/admin/skills/faq/files?path=refs/new.md')).body.content).toBe('');
+    const dup = await a.agent.post('/api/admin/skills/faq/files?path=SKILL.md').set('x-xsrf-token', x);
+    expect(dup.status).toBe(409);
+    expect(dup.body.error.message).toContain('既にあります');
+    expect((await a.agent.get('/api/admin/skills/faq/files?path=SKILL.md')).body.content).not.toBe('');
+    await a.agent.delete('/api/admin/skills/faq/files?path=refs/new.md').set('x-xsrf-token', x).expect(200);
     expect((await a.agent.get('/api/admin/skills/none/files?path=SKILL.md')).status).toBe(404);
 
     await a.agent.delete('/api/admin/skills/faq/files?path=scripts/run.md').set('x-xsrf-token', x).expect(200);

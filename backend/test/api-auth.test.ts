@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { createContainer } from '../src/container';
@@ -71,6 +72,40 @@ describe('認証 API', () => {
     await login(t.app, 'admin', 'newpassword');
   });
 
+  it('パスワード変更で発行済みトークンは無効になり、変更した本人のセッションは再発行で継続する', async () => {
+    const { agent, xsrf } = await login(t.app);
+    const other = await login(t.app); // 別端末のセッション
+    const oldToken = t.c.auth.issueToken(1);
+    await agent.post('/api/auth/password').set('x-xsrf-token', xsrf).send({ currentPassword: 'adminpass1', newPassword: 'newpassword' }).expect(200);
+    expect(t.c.auth.verify(oldToken)).toBeUndefined();
+    expect((await other.agent.get('/api/auth/me')).status).toBe(401);
+    expect((await agent.get('/api/auth/me')).status).toBe(200);
+  });
+
+  it('管理者によるパスワード再設定で対象ユーザの発行済みトークンは無効になる', async () => {
+    const u = t.c.userAdmin.create(1, { username: 'carol', displayName: 'Carol', password: 'password1', role: 'user' });
+    const { agent } = await login(t.app, 'carol', 'password1');
+    const admin = await login(t.app);
+    t.c.userAdmin.resetPassword(1, u.id, 'password2');
+    expect((await agent.get('/api/auth/me')).status).toBe(401);
+    expect((await admin.agent.get('/api/auth/me')).status).toBe(200);
+    await login(t.app, 'carol', 'password2');
+  });
+
+  it('パスワード変更の失敗が上限を超えると、その利用者は 429(ほかの利用者は影響を受けない)', async () => {
+    const t2 = await setup({ loginRateLimit: 2 });
+    t2.c.userAdmin.create(1, { username: 'bob', displayName: 'Bob', password: 'password1', role: 'user' });
+    const a = await login(t2.app);
+    const send = (s: { agent: typeof a.agent; xsrf: string }, currentPassword: string) =>
+      s.agent.post('/api/auth/password').set('x-xsrf-token', s.xsrf).send({ currentPassword, newPassword: 'newpassword' });
+    for (let i = 0; i < 2; i++) expect((await send(a, 'x')).status).toBe(400);
+    const r = await send(a, 'adminpass1');
+    expect(r.status).toBe(429);
+    expect(r.body.error.message).toContain('パスワード変更の試行回数');
+    const b = await login(t2.app, 'bob', 'password1');
+    expect((await send(b, 'password1')).status).toBe(200);
+  });
+
   it('ログイン失敗が上限を超えると 429', async () => {
     const t2 = await setup({ loginRateLimit: 2 });
     const { agent, xsrf } = await login(t2.app, '');
@@ -96,6 +131,11 @@ describe('AuthService', () => {
     expect(t.c.auth.verify('garbage')).toBeUndefined();
     expect(t.c.auth.verify(t.c.auth.issueToken(999))).toBeUndefined();
     expect(t.c.auth.verify(t.c.auth.issueToken(1))?.username).toBe('admin');
+    // ver を持たない・古い ver のトークンは拒否
+    const secret = (t.c.auth as unknown as { jwtSecret: string }).jwtSecret;
+    expect(t.c.auth.verify(jwt.sign({ sub: 1 }, secret, { algorithm: 'HS256' }))).toBeUndefined();
+    expect(t.c.auth.verify(jwt.sign({ sub: 1, ver: 5 }, secret, { algorithm: 'HS256' }))).toBeUndefined();
+    expect(t.c.auth.verify(jwt.sign({ sub: 1, ver: 0 }, secret, { algorithm: 'HS256' }))?.username).toBe('admin');
   });
 
   it('ensureInitialAdmin: 既存管理者があれば何もしない / 生成 / 既存ユーザ昇格', () => {

@@ -70,6 +70,10 @@ const MIGRATIONS: string[] = [
   ALTER TABLE messages ADD COLUMN routes TEXT;
   ALTER TABLE messages ADD COLUMN clarify TEXT;
   `,
+  // v4: トークンの版(パスワードの変更・リセットで上げ、それより前に発行したトークンを使えなくする)
+  `
+  ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** DB を開いてマイグレーションを適用する。file に ':memory:' を渡すとインメモリ */

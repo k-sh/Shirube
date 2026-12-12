@@ -59,6 +59,8 @@ describe('KnowledgeService', () => {
     expect(kindOf('a.xlsm')).toBe('excel');
     expect(kindOf('a.exe')).toBe('other');
     expect(frontMatterOriginal('# no')).toBeUndefined();
+    // Windows のエディタが付ける BOM があってもフロントマターを読む
+    expect(frontMatterOriginal('\uFEFF---\noriginal: x.xlsx\n---\n# 本文')).toBe('x.xlsx');
     expect(frontMatterOriginal('---\ntitle: x\n---\n')).toBeUndefined();
     expect(frontMatterOriginal('---\nsource_excel: "a/b.xlsx"\n---\n')).toBe('a/b.xlsx');
   });
@@ -149,6 +151,34 @@ describe('KnowledgeService', () => {
     for (let i = 0; i < 12; i++) deep = path.join(deep, `l${i}`);
     write(deep, 'x.xlsx', 'x');
     expect(new KnowledgeService(path.join(d, 'k'), path.join(d, 'o')).findOriginal('x.md')).toBeUndefined();
+  });
+
+  it('list: 走査中に消えたファイル(stat の失敗)は飛ばし、一覧全体はエラーにしない', () => {
+    const real = fs.realpathSync(path.join(k.knowledgeDir, 'note.txt'));
+    const orig = fs.statSync;
+    const spy = jest.spyOn(fs, 'statSync').mockImplementation(((p: fs.PathLike, o?: fs.StatSyncOptions) => {
+      if (p === real) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      return orig(p, o);
+    }) as typeof fs.statSync);
+    try {
+      expect(k.list('').map((e) => e.name)).toEqual(['sys', 'book.xlsx', 'data.bin', 'old.xls']);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('原本がリンクのときは、リンク先の実パスではなく原本ディレクトリ上の論理パスを返す', () => {
+    const d = tmpDir();
+    write(path.join(d, 'k', 'sys'), 'a.md', '---\noriginal: link/a.xlsx\n---\n# a');
+    write(path.join(d, 'k', 'sys'), 'b.md', '# b');
+    write(path.join(d, 'o', 'real'), 'a.xlsx', 'x');
+    write(path.join(d, 'o', 'real'), 'b.data', 'x');
+    fs.symlinkSync(path.join(d, 'o', 'real'), path.join(d, 'o', 'link'));
+    fs.mkdirSync(path.join(d, 'o', 'sys'));
+    fs.symlinkSync(path.join(d, 'o', 'real', 'b.data'), path.join(d, 'o', 'sys', 'b.xlsx'));
+    const ks = new KnowledgeService(path.join(d, 'k'), path.join(d, 'o'));
+    expect(ks.findOriginal('sys/a.md')).toBe('link/a.xlsx');
+    expect(ks.findOriginal('sys/b.md')).toBe('sys/b.xlsx');
   });
 
   it('原本ディレクトリ未設定・不在', async () => {

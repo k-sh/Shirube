@@ -68,6 +68,8 @@ export class AdminSkillsComponent {
   readonly error = signal('');
   readonly message = signal('');
   readonly content = signal('');
+  /** ファイルを開く要求の連番(遅れて返った前のファイルの内容を使わない) */
+  private openSeq = 0;
   newName = '';
   newDesc = '';
 
@@ -106,8 +108,11 @@ export class AdminSkillsComponent {
   }
 
   async open(skill: string, path: string): Promise<void> {
+    const seq = ++this.openSeq;
     await this.run(async () => {
-      this.content.set(await this.admin.skillFile(skill, path));
+      const content = await this.admin.skillFile(skill, path);
+      if (seq !== this.openSeq) return;
+      this.content.set(content);
       this.selected.set({ skill, path });
     }, '');
   }
@@ -121,9 +126,11 @@ export class AdminSkillsComponent {
   async newFile(s: Skill): Promise<void> {
     const path = prompt('追加するファイルのパス(例: references/guide.md)');
     if (!path) return;
-    const ok = await this.run(() => this.admin.saveSkillFile(s.name, path, ''), `${path} を追加しました`);
+    // 既にあるパスは上書きしない(サーバが 409 を返す)
+    const ok = await this.run(() => this.admin.createSkillFile(s.name, path), `${path} を追加しました`);
     await this.load();
     if (ok) {
+      this.openSeq++;
       this.content.set('');
       this.selected.set({ skill: s.name, path });
     }

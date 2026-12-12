@@ -48,6 +48,10 @@ describe('MarkdownComponent', () => {
   it('フロントマターは表示しない', async () => {
     const { el } = await render('---\ntitle: x\n---\n本文');
     expect(el.textContent?.trim()).toBe('本文');
+    // 先頭に BOM があっても見出しにせず除く
+    const bom = await render('\uFEFF---\noriginal: x.xlsx\n---\n# 本文');
+    expect(bom.el.querySelectorAll('h1, h2')).toHaveLength(1);
+    expect(bom.el.textContent?.trim()).toBe('本文');
   });
 
   it('mermaid ブロックを SVG に変換(サニタイズ済み)', async () => {
@@ -123,6 +127,11 @@ describe('MarkdownComponent', () => {
     expect(md.findAnchor('top')?.tagName).toBe('A');
     expect(md.findAnchor('なし')).toBeNull();
     expect(md.findAnchor('%E0%A4%A')).toBeNull();
+    // 見出しを文書の順番で取得する(knowledge-view 8.7)
+    expect(md.headingAt(0)?.textContent).toBe('概要');
+    expect(md.headingAt(4)?.textContent).toBe('x');
+    expect(md.headingAt(5)).toBeNull();
+    expect(md.headingAt(-1)).toBeNull();
   });
 
   it('章付きリンク: knowledge:// と相対リンクは章を付けて移動し、同じファイル内の章は移動せず通知する', async () => {

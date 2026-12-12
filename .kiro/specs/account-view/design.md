@@ -52,6 +52,8 @@ class AccountPage {
   current: string; next: string; confirm: string;
   readonly error: WritableSignal<string>;
   readonly done: WritableSignal<boolean>;
+  /** 送信中。続けて押しても 2 回目を送らない(2 回目は古いパスワードで失敗し、成功したのに失敗と表示されるため) */
+  readonly busy: WritableSignal<boolean>;
   submit(): Promise<void>;
 }
 ```

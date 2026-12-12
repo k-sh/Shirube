@@ -15,6 +15,8 @@ const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), BCRYP
 
 export interface TokenPayload {
   sub: number;
+  /** 発行時のトークンの版(users.token_version) */
+  ver: number;
 }
 
 export class AuthService {
@@ -47,16 +49,20 @@ export class AuthService {
   }
 
   issueToken(userId: number): string {
-    return jwt.sign({ sub: userId } satisfies TokenPayload, this.jwtSecret, { algorithm: 'HS256', expiresIn: TOKEN_TTL_SEC });
+    const ver = this.users.findById(userId)?.token_version ?? 0;
+    return jwt.sign({ sub: userId, ver } satisfies TokenPayload, this.jwtSecret, { algorithm: 'HS256', expiresIn: TOKEN_TTL_SEC });
   }
 
-  /** トークンを検証し、有効なユーザを返す(DB の最新状態で判定) */
+  /**
+   * トークンを検証し、有効なユーザを返す(DB の最新状態で判定)。
+   * パスワードの変更・リセットより前に発行したトークン(版が古い)は無効
+   */
   verify(token: string | undefined): UserRow | undefined {
     if (!token) return undefined;
     try {
       const payload = jwt.verify(token, this.jwtSecret, { algorithms: ['HS256'] }) as unknown as TokenPayload;
       const user = this.users.findById(Number(payload.sub));
-      return user && user.is_active === 1 ? user : undefined;
+      return user && user.is_active === 1 && payload.ver === user.token_version ? user : undefined;
     } catch {
       return undefined;
     }

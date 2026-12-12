@@ -1,8 +1,8 @@
-import { Component, computed, DestroyRef, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import type { KnowledgeFile, KnowledgeRoot } from '../../core/models';
-import { knowledgeQuery } from '../../core/util';
+import { knowledgeQuery, safeDecode } from '../../core/util';
 import { TextViewComponent } from './text-view.component';
 
 export const HTML_URL_PREFIX = '/api/knowledge/html/';
@@ -53,13 +53,18 @@ export function parseHtmlUrl(url: URL, origin: string): { root: KnowledgeRoot; p
       (load)="onLoad()"
       data-testid="html-frame"
     ></iframe>
+    <!-- ソースはソースのあるファイルでだけ選べ、ファイルが変わると表示に戻る -->
     @if (mode() === 'source') {
-      <app-text-view [content]="file().content ?? ''" format="xml" />
+      <app-text-view [content]="file().content!" format="xml" [line]="line()" [jump]="jump()" />
     }
   `,
 })
 export class HtmlViewComponent {
   readonly file = input.required<KnowledgeFile>();
+  /** 強調する行(ソースがあれば「ソース」に切り替える。knowledge-view 8.7) */
+  readonly line = input<number | null>(null);
+  /** 同じ行の選び直しの連番(変わるたびに表示を選び直して行へ移動する) */
+  readonly jump = input(0);
   readonly mode = signal<'view' | 'source'>('view');
   private readonly sanitizer = inject(DomSanitizer);
   private readonly router = inject(Router);
@@ -73,6 +78,12 @@ export class HtmlViewComponent {
   });
 
   constructor() {
+    // 別のファイル・行に移ったら表示を選び直す(行の指定があってソースがあればソース、なければ表示)
+    effect(() => {
+      this.jump();
+      const hasSource = this.file().content !== undefined;
+      this.mode.set(this.line() && hasSource ? 'source' : 'view');
+    });
     inject(DestroyRef).onDestroy(() => this.observer?.disconnect());
   }
 
@@ -97,7 +108,7 @@ export class HtmlViewComponent {
     e.preventDefault();
     const href = a.getAttribute('href') as string;
     if (href.startsWith('#')) {
-      const name = decodeURIComponent(href.slice(1));
+      const name = safeDecode(href.slice(1));
       const target = doc.getElementById(name) ?? doc.getElementsByName(name)[0];
       target?.scrollIntoView({ block: 'start' });
       return;
@@ -110,7 +121,7 @@ export class HtmlViewComponent {
     }
     const hit = parseHtmlUrl(url, location.origin);
     if (hit) {
-      const fragment = url.hash ? decodeURIComponent(url.hash.slice(1)) : undefined;
+      const fragment = url.hash ? safeDecode(url.hash.slice(1)) : undefined;
       void this.router.navigate(['/knowledge'], { queryParams: knowledgeQuery(hit.path, hit.root), fragment });
     } else if (url.protocol === 'http:' || url.protocol === 'https:') {
       window.open(url.href, '_blank', 'noopener,noreferrer');

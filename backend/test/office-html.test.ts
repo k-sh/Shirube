@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { checkOffice, clearOfficeCache, OFFICE_LIMITS } from '../src/services/office-check';
+import { checkOffice, clearOfficeCache, EXCEL_LIMITS, OFFICE_LIMITS } from '../src/services/office-check';
 import { htmlUrl, KnowledgeService } from '../src/services/knowledge.service';
 import { HTML_VIEW_CSP } from '../src/routes/knowledge.routes';
 import { formatByName } from '../src/services/text-format';
@@ -125,6 +126,72 @@ describe('KnowledgeService の HTML・Word・PowerPoint', () => {
     expect(k.htmlAsset('knowledge', 'web/s.css').mime).toBe('text/css; charset=utf-8');
     expect(k.htmlAsset('knowledge', 'web/font.woff2').mime).toBe('font/woff2');
     expect(k.htmlAsset('knowledge', 'web/x.unknown').mime).toBe('application/octet-stream');
+  });
+
+  it('種類と表示できるかは、画面に出る名前(リンクならリンクの名前)の拡張子で決める', async () => {
+    write(kd, 'blobs/7f3a', await zip({ 'word/document.xml': 'x' }));
+    fs.symlinkSync(path.join(kd, 'blobs/7f3a'), path.join(kd, 'manual.docx'));
+    expect(await k.read('knowledge', 'manual.docx')).toMatchObject({ kind: 'word', preview: { ok: true } });
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet('S').getCell('A1').value = 'v';
+    await wb.xlsx.writeFile(path.join(kd, 'blobs/book.bak'));
+    fs.symlinkSync(path.join(kd, 'blobs/book.bak'), path.join(kd, 'book.xlsx'));
+    const book = await k.read('knowledge', 'book.xlsx');
+    expect(book.kind).toBe('excel');
+    expect(book.sheets?.[0].name).toBe('S');
+    await expect(k.readExcelImage('knowledge', 'book.xlsx', 0, 0)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    // 拡張子は .xlsx でも中身が読めないものは、エラーにせず表示できない旨を返す
+    write(kd, 'broken.xlsx', 'not a zip');
+    expect(await k.read('knowledge', 'broken.xlsx')).toMatchObject({ kind: 'excel', preview: { ok: false, reason: expect.stringContaining('壊れて') } });
+  });
+
+  it('Excel は解析の前にサイズ・展開後のサイズ・必須パーツを確かめ、超えたら解析しない', async () => {
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet('S').getCell('A1').value = 'v';
+    fs.mkdirSync(path.join(kd, 'size'), { recursive: true });
+    await wb.xlsx.writeFile(path.join(kd, 'size/ok.xlsx'));
+    const saved = { ...EXCEL_LIMITS };
+    try {
+      EXCEL_LIMITS.maxBytes = 10;
+      clearOfficeCache();
+      expect(await k.read('knowledge', 'size/ok.xlsx')).toMatchObject({ kind: 'excel', preview: { ok: false, reason: expect.stringContaining('大きすぎ') } });
+      await expect(k.readExcelImage('knowledge', 'size/ok.xlsx', 0, 0)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      Object.assign(EXCEL_LIMITS, saved, { maxUncompressedBytes: 10 });
+      clearOfficeCache();
+      expect((await k.read('knowledge', 'size/ok.xlsx')).preview?.reason).toContain('大きすぎ');
+    } finally {
+      Object.assign(EXCEL_LIMITS, saved);
+      clearOfficeCache();
+    }
+    // Word・PowerPoint の上限は Excel の上限と別
+    expect(OFFICE_LIMITS.maxBytes).toBeGreaterThan(EXCEL_LIMITS.maxBytes);
+    // 必須パーツ(xl/workbook.xml)が無い ZIP は解析しない。あっても解析できなければ壊れている旨
+    write(kd, 'size/nowb.xlsx', await zip({ 'a.xml': 'x' }));
+    expect((await k.read('knowledge', 'size/nowb.xlsx')).preview?.reason).toContain('壊れて');
+    write(kd, 'size/badwb.xlsx', await zip({ 'xl/workbook.xml': 'not xml <' }));
+    expect(await k.read('knowledge', 'size/badwb.xlsx')).toMatchObject({ preview: { ok: false, reason: expect.stringContaining('壊れて') } });
+    expect((await k.read('knowledge', 'size/ok.xlsx')).sheets?.[0].name).toBe('S');
+  });
+
+  it('リンクのファイルは、リンクそのものの名前で種類・名前を決める(検索と同じ)', async () => {
+    write(kd, 'docs/guide.txt', '# 見出し');
+    fs.symlinkSync(path.join(kd, 'docs/guide.txt'), path.join(kd, 'guide.md'));
+    expect(k.list('').find((e) => e.name === 'guide.md')).toMatchObject({ path: 'guide.md', kind: 'markdown' });
+    expect(await k.read('knowledge', 'guide.md')).toMatchObject({ name: 'guide.md', kind: 'markdown', content: '# 見出し' });
+    expect(await k.read('knowledge', 'docs/guide.txt')).toMatchObject({ name: 'guide.txt', kind: 'text' });
+  });
+
+  it('ディレクトリ規則は要求されたパス(ツリーと同じ論理パス)で判定する', async () => {
+    write(kd, 'site/p.page', '<p>x</p>');
+    fs.symlinkSync(path.join(kd, 'site'), path.join(kd, 'alias'));
+    const ks = new KnowledgeService(kd, undefined, 0, () => [{ type: 'dir', value: 'site', format: 'html' }]);
+    expect(ks.list('alias').map((e) => [e.path, e.kind])).toEqual([['alias/p.page', 'text']]);
+    expect(ks.list('site').map((e) => e.kind)).toEqual(['html']);
+    // リンク経由はツリーと同じ判定・同じパス
+    expect(await ks.read('knowledge', 'alias//p.page')).toMatchObject({ kind: 'text', path: 'alias/p.page' });
+    expect(await ks.read('knowledge', 'site\\p.page')).toMatchObject({ kind: 'html', path: 'site/p.page' });
+    expect(ks.htmlAsset('knowledge', 'alias/p.page').mime).not.toContain('text/html');
+    expect(ks.htmlAsset('knowledge', 'site/p.page').mime).toBe('text/html; charset=utf-8');
   });
 });
 

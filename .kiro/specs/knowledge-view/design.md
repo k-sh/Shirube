@@ -4,12 +4,13 @@
 **Purpose**: ナレッジ画面(`/knowledge`)で、ナレッジのツリー、ファイルの種類ごとの表示、原本 Excel の表示を提供する。
 今回、Excel を元のレイアウトに近い形で表示し(画像・列幅・行の高さ・非表示・結合・基本書式)、Markdown 内のリンクで章へ移動できるようにする。
 **Users**: 回答の根拠や手順書を確認する利用者。
-**Impact**: 既存の `KnowledgePage` と `ExcelViewComponent` を拡張し、テキストファイルを表示形式ごとに表示する `TextViewComponent` / `CsvViewComponent` を加える(要件 5)。データは `knowledge-qa-system` の API と `MarkdownComponent` に依存する。
+**Impact**: 既存の `KnowledgePage` と `ExcelViewComponent` を拡張し、テキストファイルを表示形式ごとに表示する `TextViewComponent` / `CsvViewComponent` を加える(要件 5)。ナレッジの検索(要件 8)として、サイドバーに検索欄と結果を表示する `KnowledgeSearchComponent` を加え、結果から該当行へ移動する URL の `line` を導入する。データは `knowledge-qa-system` の API と `MarkdownComponent` に依存する。
 
 ### Goals
 - 原本 Excel の画像・寸法・結合・基本書式を表示に反映する(3.1〜3.7)
 - ファイル内・ファイル間の章へのリンクで移動でき、URL で章を共有できる(4.1〜4.8)
 - 既存のツリー・種類別表示・原本への移動を維持する(1.1〜2.9)
+- サイドバーからファイル名・全文で検索し、結果から該当行・章へ移動できる(8.1〜8.11)
 
 ### Non-Goals
 - Excel のグラフ・図形・SmartArt・コメント・条件付き書式、編集・再計算
@@ -21,22 +22,27 @@
 - `KnowledgePage`(ツリー、ビューア、URL の `path` / `root` / `sheet` / フラグメントの解釈、章へのスクロール、エラー表示)
 - `ExcelViewComponent` と、`SheetView` を描画用の格子に変換する `buildGrid`
 - `TextViewComponent`(行番号付きのコード・プレーンテキスト)、`CsvViewComponent`(表とテキストの切替)と区切り文字形式の解析 `parseDelimited`
+- `KnowledgeSearchComponent`(検索欄・結果・一致部分の強調)と、一致部分の分割 `splitRanges`、Markdown の見出しの順番 `headingIndexAt`
+- URL の `line`(該当行への移動)と、`TextViewComponent` / `CsvViewComponent` / `HtmlViewComponent` の `line` 入力
 - ナレッジ画面のスタイル(`styles.css` のナレッジ・Excel 表示部分)
 
 ### Out of Boundary
 - Excel の解析と表示用データ・画像 API(`knowledge-qa-system` の `ExcelService`、`/api/knowledge/excel-image`)
 - Markdown のレンダリング、見出しの章の名前の付与、章付きリンクの変換(`knowledge-qa-system` の `MarkdownComponent`)
 - ナレッジ API のパス検証(`knowledge-qa-system` 15.1)
+- 検索の照合・上限・停止(`knowledge-qa-system` 21 の `SearchService`)
 
 ### Allowed Dependencies
 - `core/knowledge.service.ts`、`core/models.ts`(`SheetView` ほか)、`core/util.ts`
-- `shared/markdown.component.ts` の契約(`content` / `baseDir` / `renderComplete` / `anchorClick` / `findAnchor`)
+- `shared/markdown.component.ts` の契約(`content` / `baseDir` / `renderComplete` / `anchorClick` / `findAnchor` / `headingAt`)
+- `GET /api/knowledge/search`(`SearchResult`、エラーの `details[path=q|dir]`)
 - Angular Router(`ActivatedRoute.queryParamMap` / `fragment`)
 
 ### Revalidation Triggers
 - `SheetView` の形(寸法の単位、座標の基準、`images[].url`)の変更
 - `MarkdownComponent` の章の名前の規則・出力の変更
-- ナレッジ画面の URL 形式(`path` / `root` / `sheet` / フラグメント)の変更 → `chat-view`(根拠リンク)を再確認
+- `SearchResult` の形(`ranges` の基準、`truncated` の値)の変更
+- ナレッジ画面の URL 形式(`path` / `root` / `sheet` / `line` / フラグメント)の変更 → `chat-view`(根拠リンク)を再確認
 
 ## Architecture
 
@@ -78,6 +84,9 @@ frontend/src/app/
 │   ├── html-view.component.ts  # 新規: HTML の枠表示とソースの切替(要件 6)
 │   ├── office-view.component.ts # 新規: Word・PowerPoint の描画(要件 7)
 │   ├── office-view.spec.ts     # 新規(HTML 表示も含む)
+│   ├── knowledge-search.component.ts # 新規: 検索欄と結果(要件 8)、splitRanges、headingIndexAt
+│   ├── knowledge-search.spec.ts      # 新規
+│   ├── kind-icon.ts            # 新規: 種類ごとのアイコン(ツリー・検索結果で共通)
 │   ├── knowledge.page.ts       # ツリー・ビューア・URL の解釈・章へのスクロール・エラー表示
 │   ├── knowledge.page.html
 │   └── knowledge.page.spec.ts
@@ -92,6 +101,9 @@ frontend/src/app/
 - `frontend/src/app/shared/excel-view.component.ts` — `buildGrid` による描画、列見出し、画像の重ね合わせ
 - `frontend/src/styles.css` — Excel 表示のスタイル(格子線、固定レイアウト、画像レイヤ)
 - `frontend/src/app/shared/shared.spec.ts`、`pages/knowledge/knowledge.page.spec.ts` — 追加分のテスト
+- `knowledge.page.ts` / `.html` — サイドバーに検索を置き、結果の表示中はツリーを隠す(状態は保持)、URL の `line` の解釈と該当行・章への移動(要件 8)
+- `text-view.component.ts` / `csv-view.component.ts` / `html-view.component.ts` — 入力 `line`(該当行の強調とスクロール、テキスト・ソースへの切替)
+- `e2e/tests/knowledge-view.spec.ts` — 検索のシナリオ
 - `e2e/tests/knowledge.spec.ts`、`backend/scripts/generate-samples.ts` — 画像・書式・章リンクを含むサンプルとシナリオ
 
 ## System Flows
@@ -157,14 +169,68 @@ sequenceDiagram
   - PowerPoint: `PptxViewer.open(buf, container, { zipLimits: RECOMMENDED_ZIP_LIMITS, externalMedia: 'block' })`。描画後に各スライドの左上へ番号(1 始まり)を重ねる(7.2)
   - ローダ `loaders = { word: () => import('docx-preview'), powerpoint: () => import('@aiden0z/pptx-renderer') }` はテストで差し替える
 - 幅合わせ(7.3): 描画後にページ・スライドの最大幅を測り、コンテナ幅より大きければコンテナに CSS `zoom` を設定する。ビューアの大きさの変化に `ResizeObserver` で追従する
-- リンクの処理: knowledge-qa-system 20.4(描画後の `a[href]` の書き換えとクリックの捕捉)
+- リンクの処理: knowledge-qa-system 20.4(描画後の `a[href]` の書き換えとクリックの捕捉)。章の名前のデコードは `safeDecode`(不正な `%` はそのまま使い、例外にしない)
 - 失敗(7.5): 取得・描画の例外は「表示できませんでした。ダウンロードしてご確認ください」を表示し、描画済みの部分は消さない
 - 種類名(7.6): 見出し情報に `KIND_LABELS`(HTML / Word / PowerPoint)を表示形式名と同じ位置に出す。`.doc` / `.ppt` は 2.6 の「プレビューできない」表示
+
+### ナレッジの検索(要件 8)
+```mermaid
+sequenceDiagram
+  participant U as 利用者
+  participant S as KnowledgeSearchComponent
+  participant P as KnowledgePage
+  participant API as /api/knowledge/search
+  U->>S: 検索語・切替・指定を入力して Enter
+  S-->>P: active() = true(テンプレート参照でツリーを hidden に)
+  S->>API: search(params)(seq を付けて古い応答は捨てる)
+  API-->>S: SearchResult / 400 details / 429
+  U->>S: 一致した行を押す
+  S->>P: routerLink /knowledge?path=…&line=N
+  P->>P: ファイルが同じなら開き直さず line だけ反映
+  P-->>U: 該当行(テキスト系)/ 直前の見出し(Markdown)までスクロール
+```
+- **検索欄**(8.1): 検索語の入力と検索ボタン、「全文」「ファイル名」の下線タブ(初期は全文)、チェック「正規表現」「大文字・小文字を区別」、
+  ディレクトリの絞り込み欄(プレースホルダ「例: system1、本番$」)とチェック「正規表現」。入力欄は `<form (submit)>` で Enter に対応する。検索語が空なら実行しない
+- **結果とツリー**(8.2、8.3、8.6): 結果を表示している間、ツリーの `<ul>` を `hidden` にする(破棄しないため展開状態が残る)。「クリア」で結果・エラーを消してツリーを表示する。
+  ファイルを開いても `KnowledgePage` は同じインスタンスのため、結果は残る。結果の中の開いているファイルは強調する
+- **結果の表示**(8.4、8.5): ファイル名検索はアイコン・名前(一致部分を `<mark>`)・ディレクトリ。全文検索はファイルごとの見出し(アイコン・パス・件数)と、
+  一致した行(行番号・内容。一致部分を `<mark>`、切り詰めた側に「…」)。文字列は `splitRanges(text, ranges)` で `{ text, hit }[]` に分け、補間で描画する(HTML として解釈しない)
+- **件数の表示**(8.8): 「N ファイル・M 件」。`truncated` があれば「上限に達したため一部のみ表示しています。検索語やディレクトリで絞り込んでください」
+  (`time` のときは「時間がかかりすぎたため途中までの結果です」、`depth` のときは「階層が深すぎる(20 階層を超える)ディレクトリは検索していません」)、`skippedLarge > 0` なら「サイズの上限(2MB)を超える K ファイルは検索していません」
+- **エラー**(8.10): 400 の `details` の `path` が `q` なら検索語の欄、`dir` ならディレクトリ欄の下に `message` を表示する(`aria-describedby` で関連付け)。
+  その他(429・通信失敗など)は結果の場所に `errorMessage` を表示する。0 件は「見つかりませんでした」(8.9)。
+  409(同じ利用者のほかの画面・タブの検索で中止された。この画面の古い検索の応答は `seq` で捨てる)はエラーにせず、「ほかの画面で新しい検索を始めたため、この検索は中止しました」と控えめに表示する
+- **検索中**(8.11): 「検索中…」。実行ごとに `seq` を増やし、応答時に最新でなければ捨てる
+- **要求の切断**: 実行ごとに `AbortController` を作り、`KnowledgeService.search(params, signal)` に渡す。新しい検索の実行・クリア・画面を離れたとき(`DestroyRef.onDestroy`)は
+  実行中の要求を中止して HTTP 接続を切り、サーバの検索(ワーカー)が同時実行の枠を持ち続けないようにする(中止した応答は `AbortError` で捨てる)
+- **送信する指定**: 検索語は空白だけなら送らない(送るときはそのまま)。ディレクトリは前後の空白を除いて送り、空白だけなら絞り込まない
+- **続けて開いたとき**: 検索結果から別のファイルへ続けて移動すると、`KnowledgePage.open` は読み込みごとに連番を増やし、
+  最新でない読み込みの結果(内容・エラー・読み込み中の解除)は使わない。URL からファイルの指定が無くなったときも、読み込み中の結果を捨てる
+- **該当行への移動**(8.7): 一致した行は `routerLink="/knowledge" [queryParams]="{ path, line }"`、ファイルの見出しは `{ path }` のみ。
+  `KnowledgePage` は開き直しの判定キーに `line` を含めず(フラグメントと同じ扱い)、`line` の変化だけならスクロールのみ行う
+  - コード・プレーンテキスト: `TextViewComponent` の `line` で該当行に帯(`.line-hit`、`top: calc(var(--space-4) + (line - 1) * 1lh)`)を重ね、帯を `scrollIntoView({ block: 'center' })`。
+    行は折り返さない(`white-space: pre`)ため行の位置は行番号から決まる。帯は本文の `pre.code-lines`(最も長い行の幅まで広がる)の中に置き、横にスクロールしても行に付いて動く
+  - 同じ行の選び直し: URL が変わらず開き直さないため、`KnowledgeSearchComponent` は行を押すと `jump` を通知し、`KnowledgePage.rejump` は
+    開いているファイル・行と同じなら(読み込み中を除く)Markdown は見出しへスクロールし、それ以外は `jumpSeq` を増やす。
+    `jumpSeq` は `[jump]` で `CsvViewComponent` / `HtmlViewComponent` / `TextViewComponent` に渡し、CSV を「表」・HTML を「表示」に切り替えた後でも
+    テキスト / ソースに戻してから、描画後に帯へもう一度 `scrollIntoView` する。
+    選んだのは行なので、URL に残っている章(章リンクで付いたもの。この後の遷移で消える)より行の見出しを優先する
+  - CSV / TSV: `line` があれば「テキスト」に切り替えて `TextViewComponent` に渡す。HTML: 「ソース」に切り替えて渡す(`content` が無いときは表示のまま)。
+    表示の切替はファイル(内容)・`line` が変わるたびに選び直す(`line` が無ければ表 / 表示に戻る。前のファイルで選んだ切替を持ち越さない)
+  - Markdown: `headingIndexAt(content, line)` で、その行以前に始まる最後の見出しの順番を求め、
+    見出しの位置は `markdownHeadingLines`(`MarkdownComponent` と同じフロントマターの除去(先頭の BOM ごと除く)・`marked.lexer` の設定で字句解析し、引用・リストの中の `heading` と、
+    HTML のトークン内の `<h1>`〜`<h6>` の開始行を文書の順に集める)で求める。見出しの数は、最上位のブロックごとに描画と同じ `marked.parser` → DOMPurify で
+    `template` 要素の中に組み立てて数える(`<script>`・`<template>` の中や属性値の `<h2>` など、描画で見出しにならないものは数えない)。
+    位置の候補からはコメント・中身を描画しない要素・タグの中の属性値(本文の「'」「"」は対象外)を除き、位置が見つからない見出し(表のセルの中など)はブロックの先頭の行とする。
+    行は検索(サーバ)と同じく `\n` で数える(marked は単独の CR も改行として解析するため、marked の行を検索の行に直す)。
+    同じ内容の計算は最後の結果を使い回す(続けて移動するたびに全体を描画し直さない)。
+    描画完了後に `MarkdownComponent.headingAt(index)` を `scrollIntoView({ block: 'start' })`。見出しがない・見つからないときは先頭。章(フラグメント)の指定があればそちらを優先する
+  - その他の種類(全文検索の対象外)は `line` を無視する
 
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
-| 1.1〜1.4 | ツリー | KnowledgePage(nodes, toggle, revealInTree, treeError) |
+| 1.1〜1.4 | ツリー | KnowledgePage(nodes, toggle, revealInTree, treeError)。展開の読み込み中のディレクトリは `expanding` で管理し、続けて押したとき・自動展開と重なったときは同じ読み込みを待つ(子を二重に入れない)。読み込み中に親が畳まれたら子は入れない。展開に成功したらツリーのエラー表示を消す |
 | 2.1 | ファイルの見出し情報・ダウンロード | KnowledgePage(viewer-header) |
 | 2.2 | Markdown と相対画像 | KnowledgePage + MarkdownComponent(baseDir) |
 | 2.3〜2.6 | 画像・テキスト・Excel・非対応 | KnowledgePage(kind 別表示), ExcelViewComponent |
@@ -194,6 +260,13 @@ sequenceDiagram
 | 7.4, 7.5 | 読み込み中・表示できない場合 | OfficeViewComponent |
 | 7.6 | 種類名 | KnowledgePage(KIND_LABELS) |
 | 2.6 | 旧形式(.xls / .doc / .ppt)の案内 | KnowledgePage |
+| 8.1 | 検索欄と指定 | KnowledgeSearchComponent |
+| 8.2, 8.3, 8.6 | 結果の表示・クリア・結果の保持 | KnowledgeSearchComponent(active), KnowledgePage(ツリーの hidden) |
+| 8.4, 8.5 | ファイル名・全文の結果と一致部分の強調 | KnowledgeSearchComponent, splitRanges |
+| 8.7 | 該当行・章への移動 | KnowledgePage(line), TextViewComponent / CsvViewComponent / HtmlViewComponent(line), headingIndexAt, MarkdownComponent.headingAt ※依存 |
+| 8.8, 8.9 | 件数・打ち切り・対象外・0 件 | KnowledgeSearchComponent |
+| 8.10 | 欄ごとのエラー | KnowledgeSearchComponent(details の path) |
+| 8.11 | 検索中・古い結果の破棄 | KnowledgeSearchComponent(seq) |
 | 4.8 | パーセントエンコード | MarkdownComponent.findAnchor(デコード後に比較)※依存, KnowledgePage(fragment をデコード) |
 
 ## Components and Interfaces
@@ -209,6 +282,24 @@ class KnowledgePage {
 ```
 - `open()` のエラー: `HttpErrorResponse` の 404 と 400 は「ファイルが見つかりません」、その他は `errorMessage`(2.10)
 - テンプレート: `<app-markdown [content] [baseDir] (renderComplete)="onRendered()" (anchorClick)="onAnchorClick($event)" />`
+
+### KnowledgeSearchComponent(新規)
+```typescript
+@Component({ selector: 'app-knowledge-search' })
+class KnowledgeSearchComponent {
+  selected: InputSignal<{ root: KnowledgeRoot; path: string } | null>; // 開いているファイル(結果の強調)
+  active: Signal<boolean>;                                             // 結果・検索中・エラーを表示しているか(ページはテンプレート参照 #search で読む)
+  q, dir: WritableSignal<string>; mode: WritableSignal<SearchMode>; regex, caseSensitive, dirRegex: WritableSignal<boolean>;
+  result: Signal<SearchResult | null>; searching: Signal<boolean>; error: Signal<string>; fieldErrors: Signal<{ q?: string; dir?: string }>;
+  run(): Promise<void>; clear(): void;
+}
+function splitRanges(text: string, ranges: [number, number][]): { text: string; hit: boolean }[]; // 範囲の重なり・範囲外は補正
+function headingIndexAt(markdown: string, line: number): number;                                  // 見出しがなければ -1
+function markdownHeadingLines(markdown: string): number[];                                        // shared/markdown.component.ts。描画する見出しの開始行(1 始まり)
+```
+- `KnowledgeService.search(p)`(core)は `HttpParams` に `q`・`mode`・`regex`・`case`・`dir`・`dirRegex` を付けて `GET /api/knowledge/search`。
+  パス・正規表現など任意の文字列を送るクエリ(`search`・`tree`・`file`・SKILL のファイル)は、`+` が空白として解釈されないよう、すべての予約文字をエンコードする `STRICT_CODEC` を使う
+- `TextViewComponent` / `CsvViewComponent` / `HtmlViewComponent` に `line = input<number | null>(null)` を加える
 
 ### ExcelViewComponent(変更)と buildGrid(新規)
 ```typescript
@@ -233,6 +324,10 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
 | 章が存在しない | 表示はそのまま、先頭へ(4.7) |
 | Word・PowerPoint の上限超過・破損 | サーバの事前確認(`preview.ok: false`)の理由、または描画失敗の案内とダウンロード(7.5) |
 | HTML が 2MB を超える | 表示のみ。「ソース」は無効(ダウンロードで確認) |
+| 検索語・ディレクトリの正規表現の誤り | 該当する欄の下に理由(8.10) |
+| 検索の混雑(429)・通信失敗 | 結果の場所にエラーメッセージ |
+| 検索で一致なし | 「見つかりませんでした」(8.9) |
+| `line` がファイルの行数を超える・見出しがない | エラーにせず先頭(Markdown)/ 最終行付近(テキスト)を表示 |
 | 画像が表示できない形式 | 「表示できない画像」の枠(3.6)。`<img>` の読み込み失敗時も同じ枠に切り替える |
 
 ## Testing Strategy
@@ -245,6 +340,10 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
   `TextViewComponent`(行番号、色分け、失敗・512KB 超で色分けなし)、`KnowledgePage`(format ごとの部品、表示形式名)(5.1〜5.7)
 - Unit(HTML・Office): `HtmlViewComponent`(切替、高さ、リンクの処理 4 種、2MB 超でソース無効)、`OfficeViewComponent`(ローダの差し替えで Word / PowerPoint の呼び出し引数、
   リンクの書き換え、スライド番号、幅合わせ、事前確認の失敗・描画失敗の表示)、`KnowledgePage`(種類ごとの部品、種類名)(6.x、7.x)
+- Unit(検索): `splitRanges`(複数・隣接・重なり・範囲外)、`headingIndexAt` / `markdownHeadingLines`(ATX・セットテキスト・HTML・引用やリストの中の見出し、フロントマター・フェンス内・HTML ブロックの続き・コメント・コード・サニタイズで消える `<script>` などの中を除く・表のセルの見出し・見出しなし)、`STRICT_CODEC` での `tree`・`file` の `+` を含むパス、BOM 付きのフロントマター、ディレクトリの前後の空白、続けて開いたときの古い読み込みの破棄、HTML の不正な `%` の章リンク、
+  `KnowledgeSearchComponent`(送信パラメータ、空の検索語、ファイル名・全文の結果、強調、件数・打ち切り・対象外・0 件、details の欄ごとのエラー、429、ほかの画面の検索による中止(409)、古い応答の破棄、行を押したときの `jump`、クリア)、
+  `KnowledgePage`(結果の表示中にツリーを隠し状態を保つ、`line` だけの変化で開き直さない、Markdown の見出しへのスクロール、同じ行の選び直しで移動し直す)、
+  `TextViewComponent` / `CsvViewComponent` / `HtmlViewComponent`(`line` の帯・テキスト / ソースへの切替・ファイルが変わったら切替を選び直す)(8.1〜8.11)
 - E2E(Playwright、サンプルの原本 Excel に画像・列幅・非表示行・結合・書式、Markdown に章リンクを追加)
   - 3.1〜3.6: 画像が配置セルの矩形と 2px 以内で重なる、列幅の比、非表示行が無い、結合セルの rowspan / colspan、太字・背景色、EMF の枠
   - 4.2〜4.8: 同一ファイル内の章へスクロールし URL は `/knowledge?...#章`、別ファイル先頭・別ファイルの章、再読込で同じ章、存在しない章で先頭、エンコード済み指定
@@ -255,4 +354,6 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
     内部リンクでナレッジ画面の別ファイル、高さが内容に合う、ソースの色分け
   - 7.x: `docx`・`pptxgenjs` で生成したサンプルで、Word の見出し・表・画像、PowerPoint のスライド枚数・番号・図形・表の表示、横にはみ出さない、種類名
   - XML(5.1): サンプル XML の色分け
+  - 8.x: 全文検索(部分一致・正規表現・大文字小文字)の結果と強調、ディレクトリの絞り込み(部分一致・正規表現)、バイナリ(Excel・画像・Word)が結果に出ない、
+    ファイル名検索、一致した行からコードの該当行・Markdown の章へ移動、クリアでツリーに戻る、正規表現の誤りの表示、0 件
   - 既存の 11.x / 12.x シナリオ(ツリー・種類別表示・原本・シート指定)は維持

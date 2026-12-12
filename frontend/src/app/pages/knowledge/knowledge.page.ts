@@ -11,6 +11,8 @@ import { CsvViewComponent } from './csv-view.component';
 import { FORMAT_LABELS, TextViewComponent } from './text-view.component';
 import { HtmlViewComponent } from './html-view.component';
 import { OfficeViewComponent } from './office-view.component';
+import { KIND_ICON } from './kind-icon';
+import { headingIndexAt, KnowledgeSearchComponent } from './knowledge-search.component';
 
 interface TreeNode extends TreeEntry {
   depth: number;
@@ -18,20 +20,10 @@ interface TreeNode extends TreeEntry {
   loaded: boolean;
 }
 
-const KIND_ICON: Record<string, IconName> = {
-  markdown: 'file-text',
-  text: 'file',
-  html: 'file-code',
-  image: 'file-image',
-  excel: 'file-spreadsheet',
-  word: 'file-type',
-  powerpoint: 'presentation',
-  other: 'file',
-};
 
 @Component({
   selector: 'app-knowledge-page',
-  imports: [RouterLink, MarkdownComponent, ExcelViewComponent, IconComponent, TextViewComponent, CsvViewComponent, HtmlViewComponent, OfficeViewComponent],
+  imports: [RouterLink, MarkdownComponent, ExcelViewComponent, IconComponent, TextViewComponent, CsvViewComponent, HtmlViewComponent, OfficeViewComponent, KnowledgeSearchComponent],
   templateUrl: './knowledge.page.html',
 })
 export class KnowledgePage {
@@ -51,6 +43,10 @@ export class KnowledgePage {
   readonly selected = signal<{ root: KnowledgeRoot; path: string } | null>(null);
   /** URL の sheet(原本 Excel で最初に表示するシート) */
   readonly sheet = signal<string | null>(null);
+  /** URL の line(検索結果から開いたときの該当行。1 始まり) */
+  readonly line = signal<number | null>(null);
+  /** 同じ行の選び直しの連番(テキスト・CSV・HTML の表示に渡す) */
+  readonly jumpSeq = signal(0);
   /** URL のフラグメント(章の名前。Router がデコード済み) */
   readonly fragment = signal<string | null>(null);
   /** ナレッジファイルのディレクトリ(Markdown の相対リンク解決用) */
@@ -84,41 +80,67 @@ export class KnowledgePage {
     this.route.queryParamMap.subscribe((q) => {
       const path = q.get('path');
       const root: KnowledgeRoot = q.get('root') === 'originals' ? 'originals' : 'knowledge';
+      const n = Number(q.get('line'));
+      const line = Number.isInteger(n) && n > 0 ? n : null;
+      const lineChanged = line !== this.line();
+      this.line.set(line);
       const key = `${root}\0${path}\0${q.get('sheet')}`;
-      if (key === this.openedKey) return;
+      if (key === this.openedKey) {
+        // 該当行だけが変わった: Markdown は見出しへ移動する(テキスト系は各表示が line で移動する)
+        if (lineChanged && this.file()?.kind === 'markdown' && !this.loading()) this.scrollToFragment();
+        return;
+      }
       this.openedKey = key;
       this.sheet.set(q.get('sheet'));
       if (path) void this.open(root, path);
       else {
+        // 読み込み中のファイルがあれば、その結果は使わない
+        this.openSeq++;
         this.file.set(null);
         this.selected.set(null);
+        this.loading.set(false);
+        this.error.set('');
       }
     });
   }
 
+  /** 子の一覧を読み込み中のディレクトリ(パス → 展開の処理)。続けて押したとき・自動展開と重なったときに二重に入れない */
+  private readonly expanding = new Map<string, Promise<void>>();
+
   /** ディレクトリを展開/折りたたみ */
   async toggle(node: TreeNode): Promise<void> {
     if (node.type !== 'dir') return;
+    const pending = this.expanding.get(node.path);
+    if (pending) return pending;
     if (node.expanded) {
       this.nodes.update((list) => {
-        const idx = list.indexOf(node);
+        const idx = list.findIndex((n) => n.path === node.path);
         let end = idx + 1;
         while (end < list.length && list[end].path.startsWith(node.path + '/')) end++;
         const copy = [...list];
         copy.splice(idx + 1, end - idx - 1);
-        copy[idx] = { ...node, expanded: false };
+        copy[idx] = { ...list[idx], expanded: false };
         return copy;
       });
       return;
     }
+    const p = this.expand(node).finally(() => this.expanding.delete(node.path));
+    this.expanding.set(node.path, p);
+    return p;
+  }
+
+  private async expand(node: TreeNode): Promise<void> {
     try {
       const children = await this.svc.tree(node.path);
       this.nodes.update((list) => {
         const idx = list.findIndex((n) => n.path === node.path);
+        // 読み込みの間に親が畳まれて一覧から消えていたら入れない
+        if (idx < 0) return list;
         const copy = [...list];
-        copy.splice(idx, 1, { ...node, expanded: true, loaded: true }, ...children.map((c) => ({ ...c, depth: node.depth + 1, expanded: false, loaded: false })));
+        copy.splice(idx, 1, { ...list[idx], expanded: true, loaded: true }, ...children.map((c) => ({ ...c, depth: node.depth + 1, expanded: false, loaded: false })));
         return copy;
       });
+      this.treeError.set('');
     } catch (e) {
       this.treeError.set(errorMessage(e));
     }
@@ -131,11 +153,14 @@ export class KnowledgePage {
       const dir = parts.slice(0, i).join('/');
       const node = this.nodes().find((n) => n.path === dir && n.type === 'dir');
       if (!node) return;
+      // 展開の読み込み中なら、toggle はその完了を待つ(子を二重に入れない)
       if (!node.expanded) await this.toggle(node);
     }
   }
 
   async open(root: KnowledgeRoot, path: string): Promise<void> {
+    // 続けて開いたとき、古い読み込みの結果(内容・エラー・読み込み中の解除)は使わない
+    const seq = ++this.openSeq;
     this.selected.set({ root, path });
     this.loading.set(true);
     this.error.set('');
@@ -143,15 +168,16 @@ export class KnowledgePage {
     if (root === 'knowledge') void this.revealInTree(path);
     try {
       const f = await this.svc.file(root, path);
-      const sel = this.selected();
-      if (sel?.root === root && sel.path === path) this.file.set(f);
+      if (seq === this.openSeq) this.file.set(f);
     } catch (e) {
+      if (seq !== this.openSeq) return;
       const notFound = e instanceof HttpErrorResponse && (e.status === 404 || e.status === 400);
       this.error.set(notFound ? 'ファイルが見つかりません' : errorMessage(e));
     } finally {
-      this.loading.set(false);
+      if (seq === this.openSeq) this.loading.set(false);
     }
   }
+  private openSeq = 0;
 
   /** Markdown の描画(図を含む)が終わったら、URL の章までスクロールする */
   onRendered(): void {
@@ -164,11 +190,40 @@ export class KnowledgePage {
     this.scrollToFragment(name);
   }
 
-  /** 章の目印までスクロールする。章の指定が無い・見つからないときは先頭を表示する(エラーにしない) */
+  /**
+   * 章の目印までスクロールする。章の指定が無く該当行の指定があれば、その行の直前の見出しへ移動する(knowledge-view 8.7)。
+   * 見つからないときは先頭を表示する(エラーにしない)
+   */
   private scrollToFragment(name = this.fragment()): void {
-    const target = name ? this.markdown()?.findAnchor(name) : null;
+    this.scrollToHeading(name ? this.markdown()?.findAnchor(name) : this.lineHeading());
+  }
+
+  /** 見出しまでスクロールする(無ければ先頭を表示する) */
+  private scrollToHeading(target: HTMLElement | null | undefined): void {
     if (target) target.scrollIntoView({ block: 'start' });
     else this.viewer().nativeElement.scrollTop = 0;
+  }
+
+  /**
+   * 検索結果で、開いているファイルの表示中の行をもう一度選んだとき(URL が変わらず開き直さない)は、もう一度その行へ移動する。
+   * 別の行・ファイルなら URL の変化で移動するため何もしない
+   */
+  rejump(j: { path: string; line: number }): void {
+    const f = this.file();
+    if (this.loading() || f?.root !== 'knowledge' || f.path !== j.path || this.line() !== j.line) return;
+    // 選んだのは行なので、URL に残っている章(この後の遷移で消える)より行を優先する
+    if (f.kind === 'markdown') this.scrollToHeading(this.lineHeading());
+    // テキスト系は各表示に連番を渡す(CSV の「表」・HTML の「表示」に切り替えていてもテキスト / ソースに戻して移動する)
+    else this.jumpSeq.update((n) => n + 1);
+  }
+
+  /** Markdown の該当行の直前の見出し */
+  private lineHeading(): HTMLElement | null {
+    const line = this.line();
+    const f = this.file();
+    if (!line || f?.kind !== 'markdown') return null;
+    // Markdown の表示用データは常に content を持つ
+    return this.markdown()?.headingAt(headingIndexAt(f.content as string, line)) ?? null;
   }
 
   download(f: KnowledgeFile): string {

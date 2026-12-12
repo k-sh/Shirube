@@ -28,6 +28,17 @@ import { errorMessage } from '../../core/util';
     @if (message()) {
       <p class="success" role="status">{{ message() }}</p>
     }
+    @if (resetTarget(); as t) {
+      <section class="card" data-testid="reset-form">
+        <h3>{{ t.username }} のパスワード再設定</h3>
+        <form class="inline-form" (ngSubmit)="submitReset(t)">
+          <input name="resetPassword" type="password" [(ngModel)]="resetPw" placeholder="新しいパスワード(8 文字以上)" autocomplete="new-password" aria-label="新しいパスワード" data-testid="reset-password" />
+          <input name="resetConfirm" type="password" [(ngModel)]="resetConfirm" placeholder="新しいパスワード(確認)" autocomplete="new-password" aria-label="新しいパスワード(確認)" data-testid="reset-confirm" />
+          <button class="primary" type="submit" [disabled]="!resetPw || !resetConfirm" data-testid="reset-submit">設定</button>
+          <button type="button" (click)="cancelReset()" data-testid="reset-cancel">キャンセル</button>
+        </form>
+      </section>
+    }
     <table class="grid" data-testid="user-table">
       <thead>
         <tr><th>ユーザ名</th><th>表示名</th><th>ロール</th><th>状態</th><th>操作</th></tr>
@@ -66,6 +77,10 @@ export class AdminUsersComponent {
   readonly error = signal('');
   readonly message = signal('');
   readonly me = (): number | undefined => this.auth.user()?.id;
+  /** パスワード再設定の対象(入力欄を伏せ字・確認付きで表示する) */
+  readonly resetTarget = signal<User | null>(null);
+  resetPw = '';
+  resetConfirm = '';
   form: { username: string; displayName: string; password: string; role: Role } = { username: '', displayName: '', password: '', role: 'user' };
 
   constructor() {
@@ -103,10 +118,31 @@ export class AdminUsersComponent {
     await this.run(() => this.admin.updateUser(u.id, patch), `${u.username} を更新しました`);
   }
 
-  async resetPassword(u: User): Promise<void> {
-    const pw = prompt(`${u.username} の新しいパスワード(8 文字以上)`);
-    if (!pw) return;
-    await this.run(() => this.admin.resetPassword(u.id, pw), `${u.username} のパスワードを再設定しました`);
+  resetPassword(u: User): void {
+    this.error.set('');
+    this.message.set('');
+    this.resetPw = this.resetConfirm = '';
+    this.resetTarget.set(u);
+  }
+
+  cancelReset(): void {
+    this.resetPw = this.resetConfirm = '';
+    this.resetTarget.set(null);
+  }
+
+  async submitReset(u: User): Promise<void> {
+    if (this.resetPw !== this.resetConfirm) {
+      this.message.set('');
+      this.error.set('新しいパスワードが一致しません');
+      return;
+    }
+    const pw = this.resetPw;
+    let ok = false;
+    await this.run(async () => {
+      await this.admin.resetPassword(u.id, pw);
+      ok = true;
+    }, `${u.username} のパスワードを再設定しました`);
+    if (ok) this.cancelReset();
   }
 
   async remove(u: User): Promise<void> {

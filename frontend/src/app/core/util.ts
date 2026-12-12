@@ -64,3 +64,12 @@ export async function copyText(text: string, doc: Document = document): Promise<
     ta.remove();
   }
 }
+
+/** URL のパーセントエンコードを戻す。不正なエスケープ(`%` の単独など)はそのまま返す */
+export function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}

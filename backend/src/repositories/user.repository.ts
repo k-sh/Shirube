@@ -10,6 +10,8 @@ export interface UserRow {
   password_hash: string;
   role: Role;
   is_active: number;
+  /** トークンの版。パスワードの変更・リセットで 1 上がり、それより前に発行したトークンは無効になる */
+  token_version: number;
   created_at: string;
 }
 
@@ -69,8 +71,9 @@ export class UserRepository {
       );
   }
 
+  /** パスワードを変え、トークンの版を上げる(それまでに発行したトークンを無効にする) */
   setPassword(id: number, passwordHash: string): void {
-    this.db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, id);
+    this.db.prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?').run(passwordHash, id);
   }
 
   delete(id: number): void {

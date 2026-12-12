@@ -20,6 +20,12 @@ describe('CitationService', () => {
     expect(r.citations).toEqual([{ path: 'sys/手順.md', original: 'sys/手順書.xlsx', originalSheet: '2' }]);
   });
 
+  it('リンクのファイルの根拠は、ツリー・検索と同じリンクのパスにする', () => {
+    fs.symlinkSync(path.join(kdir, 'sys/手順.md'), path.join(kdir, 'sys/手順-link.md'));
+    const r = svc.linkify('根拠: knowledge://sys/手順-link.md');
+    expect(r.citations.map((c) => c.path)).toEqual(['sys/手順-link.md']);
+  });
+
   it('章の指定(#章)を残し、存在確認は # より前で行う。根拠一覧のパスには章を含めない', () => {
     const r = svc.linkify(
       'knowledge://sys/手順.md#概要 と [障害](knowledge://sys/障害.md#%E5%AF%BE%E5%BF%9C) と knowledge://none.md#x と [空](knowledge://note.txt#) と [壊](knowledge://note.txt#%E0%A4%A)',

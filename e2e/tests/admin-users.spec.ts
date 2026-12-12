@@ -54,9 +54,17 @@ test.describe('Requirement 2: アカウント管理(管理者)', () => {
   test('2.5 管理者が他ユーザのパスワードをリセットできる', async ({ page, browser }) => {
     const u = await createUser();
     await page.reload();
-    page.once('dialog', (d) => d.accept('ResetPass789'));
     await page.locator(`tr[data-username="${u.username}"]`).getByTestId('user-reset').click();
-    await expect(page.locator('.success')).toBeVisible();
+    // 入力は伏せ字で、確認入力が一致しないと送らない
+    await expect(page.getByTestId('reset-password')).toHaveAttribute('type', 'password');
+    await page.getByTestId('reset-password').fill('ResetPass789');
+    await page.getByTestId('reset-confirm').fill('ResetPass780');
+    await page.getByTestId('reset-submit').click();
+    await expect(page.getByTestId('admin-error')).toContainText('一致しません');
+    await page.getByTestId('reset-confirm').fill('ResetPass789');
+    await page.getByTestId('reset-submit').click();
+    await expect(page.locator('.success')).toContainText('パスワードを再設定しました');
+    await expect(page.getByTestId('reset-form')).toHaveCount(0);
     const ctx = await browser.newContext();
     await loginApi(ctx.request, u.username, 'ResetPass789');
     await ctx.close();

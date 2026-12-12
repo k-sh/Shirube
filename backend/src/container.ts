@@ -14,6 +14,7 @@ import { ContextBuilder } from './services/context-builder.service';
 import { FileStore } from './services/file-store.service';
 import { GuardrailService } from './services/guardrail.service';
 import { KnowledgeService } from './services/knowledge.service';
+import { SearchService } from './services/search/search.service';
 import { LlmClient } from './services/llm-client';
 import { SettingsService, type AppSettings } from './services/settings.service';
 import { Summarizer } from './services/summarizer.service';
@@ -29,6 +30,7 @@ export interface Container {
   llm: LlmClient;
   fileStore: FileStore;
   knowledge: KnowledgeService;
+  search: SearchService;
   workspace: AgentWorkspace;
   semaphore: Semaphore;
   chat: ChatService;
@@ -51,6 +53,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const fileStore = new FileStore(env.dataDir, repos.files, repos.audit, getSettings, overrides.now);
   const userAdmin = new UserAdminService(repos.users, repos.files, fileStore, auth, repos.audit);
   const knowledge = new KnowledgeService(env.knowledgeDir, env.originalsDir, undefined, () => getSettings().app.formatRules);
+  const search = new SearchService(env.knowledgeDir, () => getSettings().app.formatRules);
   const workspace = new AgentWorkspace(env.dataDir, env.knowledgeDir, () => getSettings().app.systems);
   const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);
@@ -73,5 +76,5 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     runners,
     semaphore,
   });
-  return { env, db, repos, settings, auth, userAdmin, llm, fileStore, knowledge, workspace, semaphore, chat };
+  return { env, db, repos, settings, auth, userAdmin, llm, fileStore, knowledge, search, workspace, semaphore, chat };
 }

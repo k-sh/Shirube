@@ -62,6 +62,7 @@ export class AdminAuditComponent {
       const [logs, system] = await Promise.all([this.admin.auditLogs(), this.admin.system()]);
       this.logs.set(logs);
       this.system.set(system);
+      this.error.set('');
     } catch (e) {
       this.error.set(errorMessage(e));
     }
@@ -69,6 +70,8 @@ export class AdminAuditComponent {
 
   async cleanup(): Promise<void> {
     try {
+      this.error.set('');
+      this.message.set('');
       const r = await this.admin.cleanup();
       this.message.set(`ファイル ${r.files} 件、作業ディレクトリ ${r.runs} 件を削除しました`);
       await this.load();

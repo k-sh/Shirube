@@ -1,4 +1,4 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, effect, input, signal } from '@angular/core';
 import { TextViewComponent } from './text-view.component';
 
 /** 表に表示する最大の行数(見出しを除く) */
@@ -87,16 +87,29 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
         </table>
       </div>
     } @else {
-      <app-text-view [content]="content()" format="plain" />
+      <app-text-view [content]="content()" format="plain" [line]="line()" [jump]="jump()" />
     }
   `,
 })
 export class CsvViewComponent {
   readonly content = input('');
   readonly delimiter = input(',');
+  /** 強調する行(指定すると「テキスト」に切り替える。knowledge-view 8.7) */
+  readonly line = input<number | null>(null);
+  /** 同じ行の選び直しの連番(変わるたびに表示を選び直して行へ移動する) */
+  readonly jump = input(0);
   readonly mode = signal<'table' | 'text'>('table');
   readonly max = MAX_TABLE_ROWS;
   readonly rows = computed(() => parseDelimited(this.content(), this.delimiter()));
+
+  constructor() {
+    // 別のファイル・行に移ったら表示を選び直す(行の指定があればテキスト、なければ表)
+    effect(() => {
+      this.content();
+      this.jump();
+      this.mode.set(this.line() ? 'text' : 'table');
+    });
+  }
   readonly body = computed(() => this.rows().slice(1, MAX_TABLE_ROWS + 1));
   readonly truncated = computed(() => this.rows().length - 1 > MAX_TABLE_ROWS);
 }

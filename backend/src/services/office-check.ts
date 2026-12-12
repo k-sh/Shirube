@@ -4,6 +4,11 @@ import JSZip from 'jszip';
 
 /** Word・PowerPoint の表示前の確認の上限(knowledge-qa-system 20.5) */
 export const OFFICE_LIMITS = { maxBytes: 50 * 1024 * 1024, maxEntries: 10_000, maxUncompressedBytes: 300 * 1024 * 1024 };
+/**
+ * Excel の表示前の確認の上限。Excel はサーバ(メインスレッド)で全体を解析して表示用データを作るため、
+ * 解析で他の処理を長く止めないよう Word・PowerPoint(解析はブラウザ)より小さくする
+ */
+export const EXCEL_LIMITS = { maxBytes: 10 * 1024 * 1024, maxEntries: 10_000, maxUncompressedBytes: 100 * 1024 * 1024 };
 
 export interface OfficePreview {
   ok: boolean;
@@ -13,10 +18,12 @@ export interface OfficePreview {
 const REQUIRED_PART: Record<string, string> = {
   '.docx': 'word/document.xml',
   '.pptx': 'ppt/presentation.xml',
+  '.xlsx': 'xl/workbook.xml',
+  '.xlsm': 'xl/workbook.xml',
 };
 
 const TOO_LARGE = 'ファイルが大きすぎて表示できません';
-const BROKEN = 'ファイルが壊れているか、対応していない形式です';
+export const BROKEN = 'ファイルが壊れているか、対応していない形式です';
 const CACHE_SIZE = 50;
 const cache = new Map<string, OfficePreview>();
 
@@ -29,10 +36,11 @@ function uncompressedSize(entry: JSZip.JSZipObject): number {
   return (entry as unknown as { _data: { uncompressedSize: number } })._data.uncompressedSize;
 }
 
-async function check(full: string, size: number): Promise<OfficePreview> {
-  const part = REQUIRED_PART[path.extname(full).toLowerCase()];
+async function check(full: string, ext: string, size: number): Promise<OfficePreview> {
+  const part = REQUIRED_PART[ext];
   if (!part) return { ok: false, reason: '旧形式のためプレビューできません。ダウンロードしてご確認ください' };
-  if (size > OFFICE_LIMITS.maxBytes) return { ok: false, reason: TOO_LARGE };
+  const limits = part.startsWith('xl/') ? EXCEL_LIMITS : OFFICE_LIMITS;
+  if (size > limits.maxBytes) return { ok: false, reason: TOO_LARGE };
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(await fs.promises.readFile(full));
@@ -40,20 +48,24 @@ async function check(full: string, size: number): Promise<OfficePreview> {
     return { ok: false, reason: BROKEN };
   }
   const entries = Object.values(zip.files).filter((e) => !e.dir);
-  if (entries.length > OFFICE_LIMITS.maxEntries) return { ok: false, reason: TOO_LARGE };
+  if (entries.length > limits.maxEntries) return { ok: false, reason: TOO_LARGE };
   const total = entries.reduce((sum, e) => sum + uncompressedSize(e), 0);
-  if (total > OFFICE_LIMITS.maxUncompressedBytes) return { ok: false, reason: TOO_LARGE };
+  if (total > limits.maxUncompressedBytes) return { ok: false, reason: TOO_LARGE };
   if (!zip.file(part)) return { ok: false, reason: BROKEN };
   return { ok: true };
 }
 
-/** Word・PowerPoint を画面で表示できるかを確かめる(パス・更新日時・サイズでキャッシュ) */
-export async function checkOffice(full: string): Promise<OfficePreview> {
+/**
+ * Word・PowerPoint・Excel(.xlsx / .xlsm)を画面で表示できるかを確かめる(パス・拡張子・更新日時・サイズでキャッシュ)。
+ * 形式は name(画面に出る名前。リンクならリンクの名前)の拡張子で決める(種類の判定と同じ)
+ */
+export async function checkOffice(full: string, name = full): Promise<OfficePreview> {
+  const ext = path.extname(name).toLowerCase();
   const st = fs.statSync(full);
-  const key = `${full}\0${st.mtimeMs}\0${st.size}`;
+  const key = `${full}\0${ext}\0${st.mtimeMs}\0${st.size}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const result = await check(full, st.size);
+  const result = await check(full, ext, st.size);
   cache.set(key, result);
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
   return result;

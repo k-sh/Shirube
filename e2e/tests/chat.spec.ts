@@ -106,6 +106,23 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(page.getByTestId('progress')).toHaveCount(0);
   });
 
+  test('4.2 生成中に上部の「チャット」で移っても、その回答は移った先に出ず、元のセッションに戻ると表示される', async ({ page }) => {
+    await page.getByTestId('chat-input').fill('遅延 する質問');
+    await page.getByTestId('send').click();
+    await expect(page.getByTestId('progress')).toBeVisible();
+    const id = await currentSessionId(page);
+    await page.getByTestId('nav-chat').click();
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(page.getByTestId('message-user')).toHaveCount(0);
+    // 生成が終わっても新しいチャットの画面には何も入らない
+    await expect(page.getByTestId('chat-input')).toBeEnabled({ timeout: 15_000 });
+    await expect(page.getByTestId('message-assistant')).toHaveCount(0);
+    await expect(page.getByTestId('progress')).toHaveCount(0);
+    await page.getByTestId('session-list').locator('[data-testid=session-item]', { hasText: '遅延 する質問' }).locator('.session-title').click();
+    await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+    await expect(page.getByTestId('message-assistant')).toHaveCount(1);
+  });
+
   test('4.4 AI 実行エラー時はエラー状態のメッセージとして保存される', async ({ page }) => {
     await ask(page, 'エラー を起こして');
     await expect(lastAnswer(page)).toHaveClass(/error/);

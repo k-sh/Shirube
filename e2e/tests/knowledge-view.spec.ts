@@ -373,3 +373,183 @@ test.describe('knowledge-view Requirement 6 / 7 / knowledge-qa-system Requiremen
     await expect(page.getByTestId('office-error')).toContainText('壊れている');
   });
 });
+
+test.describe('knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索', () => {
+  interface Options {
+    mode?: 'content' | 'name';
+    regex?: boolean;
+    caseSensitive?: boolean;
+    dir?: string;
+    dirRegex?: boolean;
+  }
+
+  test.beforeEach(async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await page.goto('/knowledge');
+    await expect(page.getByTestId('tree-dir').first()).toBeVisible();
+  });
+
+  /** 検索欄に入力して Enter で検索する */
+  async function search(page: Page, q: string, o: Options = {}): Promise<void> {
+    await page.getByTestId(o.mode === 'name' ? 'search-mode-name' : 'search-mode-content').click();
+    await page.getByTestId('search-regex').setChecked(!!o.regex);
+    await page.getByTestId('search-case').setChecked(!!o.caseSensitive);
+    await page.getByTestId('search-dir').fill(o.dir ?? '');
+    await page.getByTestId('search-dir-regex').setChecked(!!o.dirRegex);
+    await page.getByTestId('search-q').fill(q);
+    await page.getByTestId('search-q').press('Enter');
+    await expect(page.getByTestId('search-searching')).toHaveCount(0);
+  }
+
+  const files = (page: Page): Locator => page.getByTestId('search-file');
+
+  test('8.1 / 8.2 / 8.5 / 21.3 全文検索はテキスト系のファイルだけから一致した行を返し、一致部分を強調する', async ({ page }) => {
+    await search(page, 'E100');
+    await expect(page.getByTestId('search-count')).toBeVisible();
+    // ツリーの代わりに結果を表示する
+    await expect(page.getByTestId('tree-dir').first()).toBeHidden();
+    const hit = files(page).filter({ hasText: 'system1/障害対応.md' });
+    await expect(hit).toBeVisible();
+    const line = page.getByTestId('search-line').filter({ hasText: 'エラーコード' }).first();
+    await expect(line.locator('.search-line-no')).toHaveText('3');
+    await expect(line.locator('mark')).toHaveText('E100');
+    // 画像・Excel・Word・PowerPoint・バイナリは全文検索の対象外
+    for (const text of await files(page).allTextContents()) {
+      expect(text).not.toMatch(/\.(png|xlsx|xls|docx|doc|pptx|ppt|bin)/);
+    }
+  });
+
+  test('21.4 / 8.9 正規表現・大文字小文字の区別、0 件の表示', async ({ page }) => {
+    await search(page, 'e\\d{3}:', { regex: true });
+    await expect(files(page).filter({ hasText: 'system1/障害対応.md' })).toBeVisible();
+    await expect(page.getByTestId('search-line').locator('mark').first()).toHaveText('E100:');
+    await search(page, 'e100', { caseSensitive: true });
+    await expect(page.getByTestId('search-empty')).toHaveText('見つかりませんでした');
+    // `+` などの記号も検索語として送られる
+    await search(page, 'Timeout\\w+:', { regex: true });
+    await expect(files(page)).toHaveText([/code\/logs\/app\.log/]);
+  });
+
+  test('8.1 / 21.5 ディレクトリの絞り込み(部分一致・正規表現、上位のいずれかが一致)', async ({ page }) => {
+    await search(page, 'retry', { dir: 'config' });
+    await expect(files(page)).toHaveText([/code\/config\/app\.json/, /code\/config\/app\.xml/, /code\/config\/app\.yaml/]);
+    await search(page, 'retry', { dir: '^code/(src|settings)$', dirRegex: true });
+    await expect(files(page)).toHaveText([/code\/settings\/server\.conf/, /code\/src\/config\.h/, /code\/src\/main\.c/]);
+    await search(page, 'retry', { dir: '^code$', dirRegex: true });
+    await expect(page.getByTestId('search-count')).toContainText('6 ファイル');
+  });
+
+  test('8.4 / 21.2 ファイル名検索は名前の一致部分とディレクトリを表示する(種類を問わない)', async ({ page }) => {
+    await search(page, '手順', { mode: 'name' });
+    const names = files(page);
+    await expect(names.filter({ hasText: '運用手順.md' })).toBeVisible();
+    await expect(names.filter({ hasText: '操作手順書.docx' })).toBeVisible();
+    const html = names.filter({ hasText: '手順書.html' });
+    await expect(html.locator('mark')).toHaveText('手順');
+    await expect(html.locator('.search-path')).toHaveText('web/docs');
+    await expect(page.getByTestId('search-line')).toHaveCount(0);
+  });
+
+  test('8.7 一致した行を押すと、コードはその行を強調して表示位置まで移動する', async ({ page }) => {
+    await search(page, 'TimeoutError');
+    await page.getByTestId('search-line').first().click();
+    await expect(page).toHaveURL(/line=250/);
+    await expect(page.getByTestId('viewer-title')).toHaveText('app.log');
+    const hit = page.getByTestId('line-hit');
+    await expect(hit).toHaveAttribute('data-line', '250');
+    await expect(hit).toBeInViewport();
+    // 帯が 250 行目の本文と重なる
+    const codeBox = await box(page.locator('.code-lines'));
+    const hitBox = await box(hit);
+    expect(Math.abs(hitBox.y - (codeBox.y + 16 + hitBox.height * 249))).toBeLessThanOrEqual(2);
+  });
+
+  test('8.7 同じ行を選び直すと、スクロールした後でももう一度その行へ移動する', async ({ page }) => {
+    await search(page, 'TimeoutError');
+    const line = page.getByTestId('search-line').first();
+    await line.click();
+    const hit = page.getByTestId('line-hit');
+    await expect(hit).toBeInViewport();
+    await page.locator('.text-view').evaluate((e) => (e.scrollTop = 0));
+    await expect(hit).not.toBeInViewport();
+    await line.click();
+    await expect(hit).toBeInViewport();
+  });
+
+  test('8.7 CSV を「表」に切り替えた後に同じ行を選び直すと、テキストに戻してその行へ移動する', async ({ page }) => {
+    await search(page, '本店', { dir: 'code/data' });
+    const line = page.getByTestId('search-line').filter({ hasText: '住所' }).first();
+    await line.click();
+    await expect(page.getByTestId('viewer-title')).toHaveText('店舗.csv');
+    await expect(page.getByTestId('line-hit')).toHaveAttribute('data-line', '2');
+    await page.getByTestId('csv-mode-table').click();
+    await expect(page.getByTestId('line-hit')).toHaveCount(0);
+    await line.click();
+    await expect(page.getByTestId('csv-mode-text')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('line-hit')).toBeInViewport();
+  });
+
+  test('8.7 長い行の帯は、横にスクロールしても行に付いて動く', async ({ page }) => {
+    await search(page, '長い行の末尾');
+    await page.getByTestId('search-line').first().click();
+    const hit = page.getByTestId('line-hit');
+    await expect(hit).toHaveAttribute('data-line', '260');
+    const view = page.locator('.text-view');
+    await view.evaluate((e) => (e.scrollLeft = e.scrollWidth));
+    const viewBox = await box(view);
+    const hitBox = await box(hit);
+    // 右端までスクロールしても、帯は見えている範囲の右端まで続く
+    expect(hitBox.x + hitBox.width).toBeGreaterThanOrEqual(viewBox.x + viewBox.width - 20);
+    expect(hitBox.x).toBeLessThan(viewBox.x + viewBox.width);
+  });
+
+  test('8.7 Markdown は一致した行の直前の見出しまで移動する', async ({ page }) => {
+    await search(page, '切替確認');
+    await page.getByTestId('search-line').first().click();
+    await expect(page.getByTestId('viewer-title')).toHaveText('長い手順書.md');
+    const heading = page.getByRole('heading', { name: '手順 25', exact: true });
+    await expect(heading).toBeInViewport();
+    await expect.poll(async () => (await box(heading)).y - (await box(page.getByTestId('knowledge-viewer'))).y).toBeLessThan(60);
+  });
+
+  test('8.6 / 8.3 ファイルを開いても結果は残り、クリアで開いていた状態のツリーに戻る', async ({ page }) => {
+    await page.getByTestId('tree-dir').filter({ hasText: 'system2' }).click();
+    await expect(page.getByTestId('tree-file').filter({ hasText: 'FAQ.md' })).toBeVisible();
+    await search(page, 'E100');
+    await files(page).filter({ hasText: 'system1/障害対応.md' }).click();
+    await expect(page.getByTestId('viewer-title')).toHaveText('障害対応.md');
+    await expect(files(page).filter({ hasText: 'system1/障害対応.md' })).toHaveClass(/active/);
+    await page.getByTestId('search-clear').click();
+    await expect(page.getByTestId('search-results')).toHaveCount(0);
+    await expect(page.getByTestId('tree-file').filter({ hasText: 'FAQ.md' })).toBeVisible();
+    // 入力した条件は残る
+    await expect(page.getByTestId('search-q')).toHaveValue('E100');
+  });
+
+  test('8.8 / 21.8 サイズの上限を超えるファイルは検索せず、その数を表示する', async ({ page }) => {
+    await search(page, '大きいファイルだけの文字列');
+    await expect(page.getByTestId('search-empty')).toBeVisible();
+    await expect(page.getByTestId('search-skipped')).toContainText('1 ファイルは検索していません');
+  });
+
+  test('21 / knowledge-qa-system 15 隠しファイルとナレッジ外を指すリンクの中身は検索されない', async ({ page }) => {
+    for (const q of ['表示されてはいけない', 'Spec-Driven Development']) {
+      await search(page, q);
+      await expect(page.getByTestId('search-empty')).toBeVisible();
+    }
+    await search(page, 'package.json|CLAUDE|escape', { mode: 'name', regex: true });
+    await expect(page.getByTestId('search-empty')).toBeVisible();
+  });
+
+  test('8.10 / 21.6 正規表現の誤りは誤りのある欄の近くに表示する', async ({ page }) => {
+    await search(page, '(', { regex: true });
+    await expect(page.getByTestId('search-q-error')).toContainText('正規表現が正しくありません');
+    await expect(page.getByTestId('search-q')).toHaveAttribute('aria-invalid', 'true');
+    // ツリーはそのまま
+    await expect(page.getByTestId('tree-dir').first()).toBeVisible();
+    await search(page, 'a', { dir: '[', dirRegex: true });
+    await expect(page.getByTestId('search-q-error')).toHaveCount(0);
+    await expect(page.getByTestId('search-dir-error')).toContainText('正規表現が正しくありません');
+  });
+});

@@ -45,9 +45,11 @@ describe('parseHtmlUrl / isWebLink / sanitizeLinks', () => {
   });
 });
 
-@Component({ imports: [HtmlViewComponent], template: `<app-html-view [file]="file()" />` })
+@Component({ imports: [HtmlViewComponent], template: `<app-html-view [file]="file()" [line]="line()" [jump]="jump()" />` })
 class HtmlHost {
+  readonly jump = signal(0);
   readonly file = signal(base({ htmlUrl: `${HTML_URL_PREFIX}knowledge/a/x.html`, content: '<p>x</p>' }));
+  readonly line = signal<number | null>(null);
 }
 
 describe('HtmlViewComponent', () => {
@@ -75,6 +77,31 @@ describe('HtmlViewComponent', () => {
     return { f, c, el: f.nativeElement as HTMLElement };
   }
 
+  it('line を指定するとソースに切り替えて該当行を強調し、ソースが無ければ表示のまま(knowledge-view 8.7)', async () => {
+    Element.prototype.scrollIntoView = vi.fn() as unknown as Element['scrollIntoView'];
+    const { f, c, el } = await create();
+    f.componentInstance.file.set(base({ htmlUrl: `${HTML_URL_PREFIX}knowledge/a/big.html` }));
+    f.componentInstance.line.set(1);
+    await f.whenStable();
+    expect(c.mode()).toBe('view');
+    f.componentInstance.file.set(base({ htmlUrl: `${HTML_URL_PREFIX}knowledge/a/x.html`, content: '<p>x</p>' }));
+    await f.whenStable();
+    await f.whenStable();
+    expect(c.mode()).toBe('source');
+    expect(el.querySelector('[data-testid=line-hit]')?.getAttribute('data-line')).toBe('1');
+    // 「表示」に切り替えた後に同じ行を選び直す(jump が変わる)と、ソースに戻す
+    c.mode.set('view');
+    await f.whenStable();
+    f.componentInstance.jump.set(1);
+    await f.whenStable();
+    expect(c.mode()).toBe('source');
+    // 行の指定の無い別のファイルに移ると表示に戻る
+    f.componentInstance.line.set(null);
+    f.componentInstance.file.set(base({ htmlUrl: `${HTML_URL_PREFIX}knowledge/a/y.html`, content: '<p>y</p>' }));
+    await f.whenStable();
+    expect(c.mode()).toBe('view');
+  });
+
   it('sandbox の枠に表示し、表示とソースを切り替える。サーバの配信口以外の URL は使わない', async () => {
     const { f, el } = await create();
     const frame = el.querySelector('iframe') as HTMLIFrameElement;
@@ -88,14 +115,13 @@ describe('HtmlViewComponent', () => {
     (el.querySelector('[data-testid=html-mode-view]') as HTMLButtonElement).click();
     await f.whenStable();
     expect(frame.hidden).toBe(false);
-    // ソース表示のまま内容の無い(2MB 超)ファイルに切り替えても壊れない
+    // ソース表示のまま別のファイルに切り替えると表示に戻る(内容の無い 2MB 超のファイルも壊れない)
     (el.querySelector('[data-testid=html-mode-source]') as HTMLButtonElement).click();
     await f.whenStable();
     f.componentInstance.file.set(base({ htmlUrl: `${HTML_URL_PREFIX}knowledge/a/big.html` }));
     await f.whenStable();
-    expect(el.querySelector('[data-testid=text-view]')?.textContent).toBe('');
-    (el.querySelector('[data-testid=html-mode-view]') as HTMLButtonElement).click();
-    await f.whenStable();
+    expect(frame.hidden).toBe(false);
+    expect(el.querySelector('[data-testid=text-view]')).toBeNull();
     f.componentInstance.file.set(base({ htmlUrl: 'https://evil.example/x.html' }));
     await f.whenStable();
     expect(frame.getAttribute('src') ?? '').not.toContain('evil');
@@ -149,6 +175,14 @@ describe('HtmlViewComponent', () => {
     doc.body.insertAdjacentHTML('beforeend', '<a id="int2" href="../c.html">c</a>');
     click('int2');
     expect(nav).toHaveBeenCalledWith(['/knowledge'], { queryParams: { path: 'c.html' }, fragment: undefined });
+    // 不正なパーセントエスケープでも例外にせず、そのままの名前で探す
+    doc.body.insertAdjacentHTML('beforeend', '<a id="pct" href="#100%">p</a><h3 id="100%">p</h3><a id="pctint" href="d.html#50%">d</a>');
+    const pct = doc.getElementById('100%') as HTMLElement;
+    pct.scrollIntoView = vi.fn();
+    click('pct');
+    expect(pct.scrollIntoView).toHaveBeenCalled();
+    click('pctint');
+    expect(nav).toHaveBeenLastCalledWith(['/knowledge'], { queryParams: { path: 'a/d.html' }, fragment: '50%' });
     // 文書が無い場合は何もしない
     Object.defineProperty(frame, 'contentDocument', { value: null });
     c.onLoad();

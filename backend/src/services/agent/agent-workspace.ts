@@ -159,6 +159,13 @@ export class AgentWorkspace {
     return fs.readFileSync(full, 'utf8');
   }
 
+  /** 新しいファイルを空で作る(既にあれば上書きせず 409。「+ ファイル」で既存の SKILL.md などを空にしないため) */
+  createSkillFile(name: string, rel: string): void {
+    const full = resolveWithin(this.skillDir(name), rel, { mustExist: false });
+    if (fs.existsSync(full)) throw new AppError('CONFLICT', '同じパスのファイルが既にあります。一覧から開いて編集してください');
+    this.writeSkillFile(name, rel, '');
+  }
+
   writeSkillFile(name: string, rel: string, content: string): void {
     const dir = this.skillDir(name);
     if (!rel.trim()) throw new AppError('BAD_PATH', 'ファイルパスを指定してください');

@@ -120,6 +120,13 @@ export function adminRoutes(c: Container): Router {
     const { path } = parse(skillFileQuery, req.query);
     res.json({ path, content: c.workspace.readSkillFile(String(req.params.name), path) });
   });
+  r.post('/skills/:name/files', (req, res) => {
+    const { path } = parse(skillFileQuery, req.query);
+    c.workspace.createSkillFile(String(req.params.name), path);
+    resync();
+    c.repos.audit.log(actor(req), 'skill_file_saved', { name: req.params.name, path });
+    res.status(201).json({ ok: true });
+  });
   r.put('/skills/:name/files', (req, res) => {
     const { path } = parse(skillFileQuery, req.query);
     c.workspace.writeSkillFile(String(req.params.name), path, parse(contentSchema, req.body).content);

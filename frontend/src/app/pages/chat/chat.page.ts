@@ -1,4 +1,4 @@
-import { Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
@@ -68,10 +68,17 @@ export class ChatPage {
   editTitle = '';
   /** 送信時に作成したセッションへの遷移では履歴を再読込しない */
   private skipLoadFor: string | null = null;
+  /** この画面で回答を生成中のセッション(生成中に別のセッションへ移っても、その回答を今の画面に入れない) */
+  private streamingId: string | null = null;
+  /** 別の画面で生成中のセッションの完了を確かめるタイマー */
+  private pollTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 生成中の確認の間隔(ミリ秒。テストで短くできる) */
+  pollIntervalMs = 3000;
   readonly formatBytes = formatBytes;
   readonly knowledgeQuery = knowledgeQuery;
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.pollTimer));
     void this.loadSessions();
     void this.loadModels();
     this.route.paramMap.subscribe((p) => {
@@ -127,17 +134,32 @@ export class ChatPage {
   }
 
   async loadMessages(id: string | null): Promise<void> {
+    clearTimeout(this.pollTimer);
     this.messages.set([]);
     this.pendingFiles.set([]);
     this.error.set('');
+    // 前のセッションの進捗(別の画面で生成中など)を持ち越さない。この画面で生成中のセッションに戻ったときは生成中と示す
+    this.progress.set(id !== null && id === this.streamingId ? '回答を生成しています…' : '');
+    this.pendingAgents.set([]);
     if (!id) return;
+    await this.refreshMessages(id);
+  }
+
+  /** 履歴を取り直す。別の画面で生成中なら、終わるまで間隔をあけて取り直す */
+  private async refreshMessages(id: string): Promise<void> {
     try {
       const res = await this.chat.messages(id);
       if (this.currentId() !== id) return;
       this.messages.set(res.messages);
-      if (res.busy) this.progress.set('別の画面で回答を生成中です…');
+      if (id === this.streamingId) return; // この画面の生成は SSE で受け取る
+      if (res.busy) {
+        this.progress.set('別の画面で回答を生成中です…');
+        this.pollTimer = setTimeout(() => void this.refreshMessages(id), this.pollIntervalMs);
+      } else {
+        this.progress.set('');
+      }
     } catch (e) {
-      this.error.set(errorMessage(e));
+      if (this.currentId() === id) this.error.set(errorMessage(e));
     }
   }
 
@@ -237,24 +259,53 @@ export class ChatPage {
     this.error.set('');
     this.pendingAgents.set([]);
     this.progress.set('送信しています…');
+    clearTimeout(this.pollTimer);
+    const files = this.pendingFiles();
+    let id: string | null = null;
+    let accepted = false;
     try {
-      const id = await this.ensureSession();
-      const fileIds = this.pendingFiles().map((f) => f.id);
+      id = await this.ensureSession();
+      this.streamingId = id;
       this.input = '';
       this.pendingFiles.set([]);
-      await this.chat.ask(id, content, fileIds, (e) => this.onEvent(e));
+      const sid = id;
+      await this.chat.ask(
+        sid,
+        content,
+        files.map((f) => f.id),
+        (e) => {
+          if (e.type === 'user_message') accepted = true;
+          this.onEvent(e, sid);
+        },
+      );
     } catch (e) {
+      // 質問が受け付けられる前に失敗したら(生成中・通信エラーなど)、入力と添付を戻して送り直せるようにする
+      if (!accepted && (id === null || this.currentId() === id)) {
+        // 生成中は入力欄・添付が無効なので、戻す前に新しい入力はない
+        this.input = content;
+        this.pendingFiles.set(files);
+      }
       this.error.set(errorMessage(e));
     } finally {
+      this.streamingId = null;
       this.busy.set(false);
-      this.progress.set('');
+      if (id === null || this.currentId() === id) this.progress.set('');
     }
   }
 
-  onEvent(e: ChatEvent): void {
+  /**
+   * SSE のイベントを反映する。sessionId は質問を送ったセッションで、今表示しているセッションと違えば
+   * (生成中に「チャット」やブラウザの戻るで移ったとき)一覧の更新だけ行い、メッセージ・進捗は入れない
+   */
+  onEvent(e: ChatEvent, sessionId: string | null = this.currentId()): void {
+    const visible = sessionId === this.currentId();
+    const append = (m: Message): void => {
+      // 戻ったときの履歴の取り直しで既に入っているメッセージは重ねない
+      this.messages.update((l) => (l.some((x) => x.id === m.id) ? l : [...l, m]));
+    };
     switch (e.type) {
       case 'user_message':
-        this.messages.update((l) => [...l, e.message]);
+        if (visible) append(e.message);
         this.sessions.update((list) => {
           const rest = list.filter((s) => s.id !== e.session.id);
           const cur = list.find((s) => s.id === e.session.id);
@@ -262,16 +313,17 @@ export class ChatPage {
         });
         break;
       case 'progress':
-        this.progress.set(e.text);
+        if (visible) this.progress.set(e.text);
         break;
       case 'route':
-        if (!this.pendingAgents().includes(e.agent)) {
+        if (visible && !this.pendingAgents().includes(e.agent)) {
           this.pendingAgents.update((l) => [...l, e.agent]);
           this.speak(`${e.agent} を選びました`);
         }
         break;
       case 'assistant_message':
-        this.messages.update((l) => [...l, e.message]);
+        if (!visible) break;
+        append(e.message);
         this.progress.set('');
         this.pendingAgents.set([]);
         if (e.message.clarify) this.speak(`確認があります: ${e.message.clarify.question}`);

@@ -41,11 +41,12 @@ describe('parseDelimited', () => {
 
 @Component({
   imports: [TextViewComponent],
-  template: `<app-text-view [content]="content()" [format]="format()" />`,
+  template: `<app-text-view [content]="content()" [format]="format()" [line]="line()" />`,
 })
 class TextHost {
   readonly content = signal('');
   readonly format = signal<TextFormat>('plain');
+  readonly line = signal<number | null>(null);
 }
 
 describe('TextViewComponent', () => {
@@ -114,6 +115,26 @@ describe('TextViewComponent', () => {
     expect(el.querySelector('[data-testid=text-view]')?.textContent).toBe('new');
   });
 
+  it('line の行に帯を重ねて移動し、行数を超える指定は最終行、0 以下・null は帯なし(knowledge-view 8.7)', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll as unknown as Element['scrollIntoView'];
+    const { f, el } = await render('a\nb\nc\n', 'plain');
+    expect(el.querySelector('[data-testid=line-hit]')).toBeNull();
+    f.componentInstance.line.set(2);
+    await f.whenStable();
+    const hit = el.querySelector('[data-testid=line-hit]') as HTMLElement;
+    expect(hit.getAttribute('data-line')).toBe('2');
+    expect(hit.style.top).toBe('calc(var(--space-4) + 1 * 1lh)');
+    expect(scroll).toHaveBeenCalledWith({ block: 'center' });
+    expect(scroll.mock.contexts.at(-1)).toBe(hit);
+    f.componentInstance.line.set(99);
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=line-hit]')?.getAttribute('data-line')).toBe('3');
+    f.componentInstance.line.set(0);
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=line-hit]')).toBeNull();
+  });
+
   it('大きいファイルは理由を添える', async () => {
     hl.highlight.mockResolvedValue(null);
     const { el } = await render('x'.repeat(MAX_HIGHLIGHT_CHARS + 1), 'json');
@@ -125,11 +146,13 @@ describe('TextViewComponent', () => {
 
 @Component({
   imports: [CsvViewComponent],
-  template: `<app-csv-view [content]="content()" [delimiter]="delimiter()" />`,
+  template: `<app-csv-view [content]="content()" [delimiter]="delimiter()" [line]="line()" [jump]="jump()" />`,
 })
 class CsvHost {
   readonly content = signal('');
   readonly delimiter = signal(',');
+  readonly line = signal<number | null>(null);
+  readonly jump = signal(0);
 }
 
 describe('CsvViewComponent', () => {
@@ -157,6 +180,37 @@ describe('CsvViewComponent', () => {
     (el.querySelector('[data-testid=csv-mode-table]') as HTMLButtonElement).click();
     await f.whenStable();
     expect(el.querySelector('[data-testid=csv-table]')).not.toBeNull();
+  });
+
+  it('line を指定すると「テキスト」に切り替えて該当行を強調する(knowledge-view 8.7)', async () => {
+    Element.prototype.scrollIntoView = vi.fn() as unknown as Element['scrollIntoView'];
+    const { f, el } = await render('a,b\n1,2\n');
+    f.componentInstance.line.set(2);
+    await f.whenStable();
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=csv-mode-text]')?.getAttribute('aria-selected')).toBe('true');
+    expect(el.querySelector('[data-testid=line-hit]')?.getAttribute('data-line')).toBe('2');
+    // 「表」に切り替えた後に同じ行を選び直す(jump が変わる)と、テキストに戻して行へ移動する
+    (el.querySelector('[data-testid=csv-mode-table]') as HTMLButtonElement).click();
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=line-hit]')).toBeNull();
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    f.componentInstance.jump.set(1);
+    await f.whenStable();
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=csv-mode-text]')?.getAttribute('aria-selected')).toBe('true');
+    expect(scroll).toHaveBeenCalled();
+  });
+
+  it('別のファイルに移ると表示を選び直す(行の指定が無ければ表に戻る)', async () => {
+    const { f, el } = await render('a,b\n1,2\n');
+    (el.querySelector('[data-testid=csv-mode-text]') as HTMLButtonElement).click();
+    await f.whenStable();
+    f.componentInstance.content.set('c,d\n3,4\n');
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=csv-mode-table]')?.getAttribute('aria-selected')).toBe('true');
+    expect(Array.from(el.querySelectorAll('th')).map((t) => t.textContent)).toEqual(['c', 'd']);
   });
 
   it('上限を超える行は省略して案内し、空のファイルはテキストで表示する', async () => {

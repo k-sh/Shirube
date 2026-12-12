@@ -288,6 +288,29 @@ describe('ファイル添付・ダウンロード', () => {
     expect(fs.readdirSync(t.c.fileStore.runsDir)).toEqual([]);
   });
 
+  it('生成ファイルは添付と同じサイズ上限を超えると登録せず、監査ログに残す', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    t.c.settings.update({ files: { maxUploadMb: 0.01 } });
+    t.runner.impl = async (input) => {
+      fs.writeFileSync(path.join(input.outputDir, 'big.log'), Buffer.alloc(20000));
+      fs.writeFileSync(path.join(input.outputDir, 'small.txt'), 'ok');
+      return { text: '作成しました' };
+    };
+    const r = await ask(a, sid, '出力して');
+    const ans = r.events.find((e) => e.event === 'assistant_message')!.data.message as { files: Array<{ name: string }> };
+    expect(ans.files.map((f) => f.name)).toEqual(['small.txt']);
+    const log = t.c.repos.audit.list(10).find((l) => l.action === 'output_too_large');
+    expect(log?.detail).toContain('big.log');
+    // 件数は 20 件まで
+    t.runner.impl = async (input) => {
+      for (let i = 0; i < 22; i++) fs.writeFileSync(path.join(input.outputDir, `f${i}.txt`), 'x');
+      return { text: '作成しました' };
+    };
+    const r2 = await ask(a, sid, 'たくさん');
+    expect((r2.events.find((e) => e.event === 'assistant_message')!.data.message as { files: unknown[] }).files).toHaveLength(20);
+  });
+
   it('添付の検証(拡張子・サイズ・未指定・他セッション)', async () => {
     const a = await login(t.app);
     const sid = await newSession(a);

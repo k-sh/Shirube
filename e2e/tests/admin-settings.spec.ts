@@ -162,6 +162,12 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
     await expect(page.locator('.success')).toHaveText('保存しました');
     expect(fs.readFileSync(synced, 'utf8')).toContain('# 更新');
 
+    // 「+ ファイル」で既にあるパス(SKILL.md)を入れても上書きしない
+    page.once('dialog', (d) => d.accept('SKILL.md'));
+    await page.getByTestId('skill-list').locator('li', { hasText: 'e2e-skill' }).getByRole('button', { name: '+ ファイル' }).click();
+    await expect(page.getByTestId('skills-error')).toContainText('既にあります');
+    expect(fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8')).toContain('# 更新');
+
     // 不正なファイルパスは API で拒否
     const xsrf = await xsrfToken(page.request);
     const bad = await page.request.put('/api/admin/skills/e2e-skill/files?path=..%2Fescape.md', {

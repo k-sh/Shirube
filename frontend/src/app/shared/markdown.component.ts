@@ -2,12 +2,84 @@ import { Component, effect, ElementRef, inject, input, output } from '@angular/c
 import { Router } from '@angular/router';
 import DOMPurify from 'dompurify';
 import GithubSlugger from 'github-slugger';
-import { marked } from 'marked';
+import { marked, type Token } from 'marked';
+import { safeDecode } from '../core/util';
 import { HighlightService } from './highlight.service';
 import { MermaidService } from './mermaid.service';
 
 /** knowledge: スキームを許可した URI 判定(DOMPurify 既定 + knowledge) */
 const ALLOWED_URI = /^(?:(?:https?|mailto|knowledge):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i;
+
+/** 描画しないフロントマター(先頭の --- で囲まれた部分。Windows のエディタが付ける先頭の BOM ごと除く) */
+const FRONT_MATTER = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/;
+/** 描画と見出しの位置の計算で同じにする marked の設定 */
+const MARKED_OPTIONS = { gfm: true, breaks: false } as const;
+const HTML_HEADING = /<h[1-6][\s>/]/gi;
+/** 見出しの位置を探すときに除く HTML(コメント・中身を描画しない要素)。改行の数は保つ */
+const HTML_NOT_CONTENT = [
+  /<!--[\s\S]*?-->/g,
+  /<(script|style|template|textarea|title|noscript|xmp|iframe|noembed|noframes)\b[\s\S]*?(<\/\1\s*>|$)/gi,
+];
+/** 開始タグ(引用符で囲んだ属性値は `>` を含んでもよい)。属性値の除去はタグの中だけで行い、本文の「'」「"」には触れない */
+const HTML_TAG = /<[a-z][^"'>]*(?:(?:"[^"]*"|'[^']*')[^"'>]*)*/gi;
+const QUOTED = /"[^"]*"|'[^']*'/g;
+
+const newlines = (s: string): number => s.split('\n').length - 1;
+const blank = (s: string, re: RegExp): string => s.replace(re, (m) => '\n'.repeat(newlines(m)));
+
+/**
+ * MarkdownComponent が描画する h1〜h6 それぞれが始まる行(1 始まり、文書の順)。
+ * 描画と同じフロントマターの除去・marked の字句解析を使い、最上位のブロックごとに描画と同じ marked → DOMPurify で
+ * 実際にできる見出しの数を数える(`<script>` の中の `<h2>` などは数えない)。各見出しの行は、ブロック内の
+ * `heading` トークン(引用・リストの中を含む)と HTML の `<h1>`〜`<h6>` の位置から求める(knowledge-view 8.7)。
+ * 行は検索(サーバ)と同じく `\n` で数える(marked は単独の CR も改行として解析するため、その行を検索の行に直す)。
+ * 同じ内容の計算は最後の結果を使い回す(検索結果から続けて移動するたびに全体を描画し直さない)
+ */
+export function markdownHeadingLines(md: string): number[] {
+  if (headingCache?.md !== md) headingCache = { md, lines: computeHeadingLines(md) };
+  return headingCache.lines;
+}
+
+let headingCache: { md: string; lines: number[] } | undefined;
+
+function computeHeadingLines(md: string): number[] {
+  // 描画と同じく、元の文字列からフロントマターを除く
+  const fm = FRONT_MATTER.exec(md)?.[0] ?? '';
+  const tokens = marked.lexer(md.slice(fm.length), MARKED_OPTIONS);
+  // marked の行(\r\n・\r・\n で区切る)→ 検索の行(\n で区切る)
+  const searchLine = [1];
+  for (const m of md.matchAll(/\r\n|\r|\n/g)) searchLine.push(searchLine.at(-1)! + (m[0] === '\r' ? 0 : 1));
+  // ブロック内の見出しらしき位置(描画で消えるものを含みうる)
+  const candidates = (list: Token[], start: number, out: number[]): void => {
+    let line = start;
+    for (const t of list) {
+      if (t.type === 'heading') out.push(line);
+      else if (t.type === 'html') {
+        const raw = HTML_NOT_CONTENT.reduce(blank, t.raw).replace(HTML_TAG, (tag) => blank(tag, QUOTED));
+        for (const m of raw.matchAll(HTML_HEADING)) out.push(line + newlines(raw.slice(0, m.index)));
+      } else if (t.type === 'list') candidates(t['items'] as Token[], line, out);
+      else if ('tokens' in t && t.tokens) candidates(t.tokens, line, out);
+      line += newlines(t.raw);
+    }
+  };
+  const lines: number[] = [];
+  let line = newlines(fm.replace(/\r\n|\r/g, '\n')) + 1;
+  for (const t of tokens) {
+    if (t.type !== 'space') {
+      const html = marked.parser(Object.assign([t], { links: tokens.links }), MARKED_OPTIONS);
+      // template の中は画像の読み込みなどが起きない(描画と同じサニタイズで、実際にできる見出しを数える)
+      const box = document.createElement('template');
+      box.innerHTML = DOMPurify.sanitize(html, { ALLOWED_URI_REGEXP: ALLOWED_URI });
+      const count = box.content.querySelectorAll('h1, h2, h3, h4, h5, h6').length;
+      const found: number[] = [];
+      if (count) candidates([t], line, found);
+      // 位置が見つからない見出し(表のセルの中など)は、ブロックの先頭の行とする
+      for (let i = 0; i < count; i++) lines.push(searchLine[(found[i] ?? line) - 1]);
+    }
+    line += newlines(t.raw);
+  }
+  return lines;
+}
 
 function isRelative(url: string): boolean {
   return !/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(url);
@@ -28,14 +100,6 @@ export function joinPath(baseDir: string, rel: string): string {
 function splitFragment(href: string): [string, string] {
   const i = href.indexOf('#');
   return i < 0 ? [href, ''] : [href.slice(0, i), safeDecode(href.slice(i + 1))];
-}
-
-function safeDecode(s: string): string {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
-  }
 }
 
 /**
@@ -80,8 +144,8 @@ export class MarkdownComponent {
 
   private async render(md: string, baseDir: string | null): Promise<void> {
     const host = this.el.nativeElement;
-    const body = md.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
-    const html = marked.parse(body, { async: false, gfm: true, breaks: false });
+    const body = md.replace(FRONT_MATTER, '');
+    const html = marked.parse(body, { ...MARKED_OPTIONS, async: false });
     host.innerHTML = DOMPurify.sanitize(html, { ALLOWED_URI_REGEXP: ALLOWED_URI });
 
     this.markAnchors(host);
@@ -165,6 +229,12 @@ export class MarkdownComponent {
       if (el.getAttribute('data-anchor') === decoded) return el;
     }
     return null;
+  }
+
+  /** 描画済みの見出し(h1〜h6)を文書の順番で取得する(範囲外は null。knowledge-view 8.7) */
+  headingAt(index: number): HTMLElement | null {
+    if (index < 0) return null;
+    return this.el.nativeElement.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')[index] ?? null;
   }
 
   private markKnowledge(a: Element, path: string, anchor = ''): void {

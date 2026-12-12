@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { AdminService } from './admin.service';
-import { KnowledgeService } from './knowledge.service';
+import { KnowledgeService, STRICT_CODEC } from './knowledge.service';
 
 describe('KnowledgeService', () => {
   let svc: KnowledgeService;
@@ -21,8 +21,58 @@ describe('KnowledgeService', () => {
     p = svc.file('originals', 'x/y.xlsx');
     http.expectOne((r) => r.url === '/api/knowledge/file' && r.params.get('root') === 'originals' && r.params.get('path') === 'x/y.xlsx').flush({ file: { name: 'y' } });
     expect(await p).toEqual({ name: 'y' });
+    // `+` を含むパスも空白にならないよう送る
+    p = svc.tree('a+b');
+    let req = http.expectOne((r) => r.url === '/api/knowledge/tree');
+    expect(req.request.params.toString()).toBe('path=a%2Bb');
+    req.flush({ entries: [] });
+    await p;
+    p = svc.file('knowledge', 'manual/C++.md');
+    req = http.expectOne((r) => r.url === '/api/knowledge/file');
+    expect(req.request.params.toString()).toBe('root=knowledge&path=manual%2FC%2B%2B.md');
+    req.flush({ file: {} });
+    await p;
     expect(svc.rawUrl('knowledge', 'a b/あ.md')).toBe('/api/knowledge/raw?root=knowledge&path=a%20b%2F%E3%81%82.md');
     expect(svc.rawUrl('originals', 'a', true)).toBe('/api/knowledge/raw?root=originals&path=a&download=1');
+  });
+
+  it('rawBuffer: バイト列で取得する', async () => {
+    const p = svc.rawBuffer('/api/knowledge/raw?path=a.docx');
+    const req = http.expectOne('/api/knowledge/raw?path=a.docx');
+    expect(req.request.responseType).toBe('arraybuffer');
+    const buf = new ArrayBuffer(2);
+    req.flush(buf);
+    expect(await p).toBe(buf);
+  });
+
+  it('search: 指定を 0 / 1 で送り、ディレクトリは指定時だけ送る', async () => {
+    const base = { q: 'E1+', mode: 'content' as const, regex: true, caseSensitive: false, dir: '', dirRegex: false };
+    let p = svc.search(base);
+    let req = http.expectOne((r) => r.url === '/api/knowledge/search');
+    expect(req.request.params.toString()).toBe('q=E1%2B&mode=content&regex=1&case=0&dirRegex=0');
+    req.flush({ files: [] });
+    expect(await p).toEqual({ files: [] });
+    p = svc.search({ ...base, mode: 'name', regex: false, caseSensitive: true, dir: '本番$', dirRegex: true });
+    req = http.expectOne((r) => r.url === '/api/knowledge/search');
+    expect(req.request.params.get('dir')).toBe('本番$');
+    expect(req.request.params.get('case')).toBe('1');
+    expect(req.request.params.get('dirRegex')).toBe('1');
+    req.flush({ files: [1] });
+    await p;
+    // 中止すると要求を切断し、AbortError で終える
+    const ac = new AbortController();
+    p = svc.search(base, ac.signal);
+    req = http.expectOne((r) => r.url === '/api/knowledge/search');
+    ac.abort();
+    expect(req.cancelled).toBe(true);
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('STRICT_CODEC: 予約文字をすべてエンコードし、デコードできる', () => {
+    expect(STRICT_CODEC.encodeKey('a+b')).toBe('a%2Bb');
+    expect(STRICT_CODEC.encodeValue('$=?/')).toBe('%24%3D%3F%2F');
+    expect(STRICT_CODEC.decodeKey('a%2Bb')).toBe('a+b');
+    expect(STRICT_CODEC.decodeValue('%24')).toBe('$');
   });
 });
 
@@ -67,12 +117,12 @@ describe('AdminService', () => {
     expect(await call(svc.skills(), 'GET', '/api/admin/skills', { skills: [1] })).toEqual([1]);
     expect(await call(svc.createSkill('n', 'd'), 'POST', '/api/admin/skills', { skills: [2] }, (b) => expect(b).toEqual({ name: 'n', description: 'd' }))).toEqual([2]);
     await call(svc.deleteSkill('n'), 'DELETE', '/api/admin/skills/n', {});
-    expect(await call(svc.skillFile('n', 'SKILL.md'), 'GET', '/api/admin/skills/n/files', { content: 'c' }, (_b, p) => expect(p.get('path')).toBe('SKILL.md'))).toBe('c');
+    expect(await call(svc.skillFile('n', 'SKILL.md'), 'GET', '/api/admin/skills/n/files', { content: 'c' }, (_b, p) => expect(p.toString()).toBe('path=SKILL.md'))).toBe('c');
     await call(svc.saveSkillFile('n', 'a.md', 'x'), 'PUT', '/api/admin/skills/n/files', {}, (b, p) => {
       expect(b).toEqual({ content: 'x' });
       expect(p.get('path')).toBe('a.md');
     });
-    await call(svc.deleteSkillFile('n', 'a.md'), 'DELETE', '/api/admin/skills/n/files', {}, (_b, p) => expect(p.get('path')).toBe('a.md'));
+    await call(svc.deleteSkillFile('n', 'a+b.md'), 'DELETE', '/api/admin/skills/n/files', {}, (_b, p) => expect(p.toString()).toBe('path=a%2Bb.md'));
   });
 
   it('監査ログ・システム・クリーンアップ', async () => {

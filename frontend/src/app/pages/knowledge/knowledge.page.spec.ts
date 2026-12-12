@@ -1,10 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router, type ParamMap } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { KnowledgeService } from '../../core/knowledge.service';
 import type { KnowledgeFile, TreeEntry } from '../../core/models';
 import { MermaidService } from '../../shared/mermaid.service';
+import { KnowledgeSearchComponent } from './knowledge-search.component';
 import { KnowledgePage } from './knowledge.page';
 import { makeSheet } from '../../testing-sheet';
 
@@ -33,6 +35,7 @@ describe('KnowledgePage', () => {
       tree: vi.fn(async (p: string) => tree[p]),
       file: vi.fn(async (root: string, path: string) => view({ root: root as 'knowledge', path })),
       rawUrl: vi.fn((root: string, path: string, dl: boolean) => `/raw?${root}&${path}&${dl}`),
+      search: vi.fn(async () => ({ mode: 'content', files: [], totalMatches: 0, skippedLarge: 0, scanned: 0, elapsedMs: 0 })),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -83,6 +86,40 @@ describe('KnowledgePage', () => {
     expect(c.nodes().map((n) => n.path)).toEqual(['a', 'z', 'top.txt']);
   });
 
+  it('展開の読み込み中に続けて押す・自動展開と重なっても、子を二重に入れない', async () => {
+    const { c } = await create();
+    let release!: () => void;
+    svc['tree'].mockImplementationOnce(async (p: string) => {
+      await new Promise<void>((r) => (release = r));
+      return tree[p];
+    });
+    const a = c.nodes()[0];
+    const first = c.toggle(a);
+    const second = c.toggle(a);
+    // 検索結果などから a の下のファイルを開いたときの自動展開
+    query.next(convertToParamMap({ path: 'a/b.md' }));
+    release();
+    await Promise.all([first, second]);
+    await vi.waitFor(() => expect(c.file()?.path).toBe('a/b.md'));
+    expect(c.nodes().map((n) => n.path)).toEqual(['a', 'a/sub', 'a/b.md', 'z', 'top.txt']);
+    expect(svc['tree']).toHaveBeenCalledTimes(2);
+  });
+
+  it('子の読み込み中に親が畳まれたら、子は入れない', async () => {
+    const { c } = await create();
+    await c.toggle(c.nodes()[0]);
+    let release!: () => void;
+    svc['tree'].mockImplementationOnce(async (p: string) => {
+      await new Promise<void>((r) => (release = r));
+      return tree[p];
+    });
+    const sub = c.toggle(c.nodes()[1]);
+    await c.toggle(c.nodes()[0]); // a を畳む
+    release();
+    await sub;
+    expect(c.nodes().map((n) => n.path)).toEqual(['a', 'z', 'top.txt']);
+  });
+
   it('一覧取得の失敗を表示', async () => {
     svc['tree'].mockRejectedValueOnce(new Error('一覧失敗'));
     const { c, f, el } = await create();
@@ -93,6 +130,10 @@ describe('KnowledgePage', () => {
     svc['tree'].mockRejectedValueOnce(new Error('展開失敗'));
     await c.toggle({ ...dir('a'), depth: 0, expanded: false, loaded: false });
     expect(c.treeError()).toBe('展開失敗');
+    // 次に展開できたらエラーは消える
+    svc['tree'].mockResolvedValueOnce([]);
+    await c.toggle({ ...dir('a'), depth: 0, expanded: false, loaded: false });
+    expect(c.treeError()).toBe('');
   });
 
   it('空のナレッジ', async () => {
@@ -152,6 +193,7 @@ describe('KnowledgePage', () => {
     [{ kind: 'word', preview: { ok: false, reason: '旧形式' } }, 'app-office-view [data-testid=office-error]'],
     [{ kind: 'powerpoint', preview: { ok: false, reason: '旧形式' } }, 'app-office-view [data-testid=office-error]'],
     [{ kind: 'excel', sheets: undefined }, '.viewer-body p.muted'],
+    [{ kind: 'excel', sheets: undefined, preview: { ok: false, reason: '壊れています' } }, '[data-testid=excel-unavailable]'],
     [{ kind: 'other' }, '[data-testid=unsupported]'],
   ] as Array<[Partial<KnowledgeFile>, string]>)('種別ごとの表示 %o', async (extra, selector) => {
     svc['file'].mockResolvedValue(view(extra));
@@ -196,19 +238,46 @@ describe('KnowledgePage', () => {
     await c.open('knowledge', 'x.md');
     expect(c.error()).toBe('見つかりません');
     expect(c.loading()).toBe(false);
+    // 続けて開いたとき、先に終わった古い読み込みは内容・エラー・読み込み中の解除のどれにも使わない
     let resolve!: (v: KnowledgeFile) => void;
+    let reject!: (e: unknown) => void;
+    let resolveSecond!: (v: KnowledgeFile) => void;
     svc['file'].mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    svc['file'].mockReturnValueOnce(new Promise((r) => (resolveSecond = r)));
     const p = c.open('knowledge', 'first.md');
-    c.selected.set({ root: 'knowledge', path: 'second.md' });
-    resolve(view({}));
+    const second = c.open('knowledge', 'second.md');
+    resolve(view({ path: 'first.md' }));
     await p;
     expect(c.file()).toBeNull();
+    expect(c.loading()).toBe(true);
+    resolveSecond(view({ path: 'second.md' }));
+    await second;
+    expect(c.file()?.path).toBe('second.md');
+    expect(c.loading()).toBe(false);
+    svc['file'].mockReturnValueOnce(new Promise((_r, j) => (reject = j)));
+    svc['file'].mockReturnValueOnce(new Promise((r) => (resolveSecond = r)));
+    const failing = c.open('knowledge', 'a.md');
+    const next = c.open('knowledge', 'b.log');
+    reject(new Error('見つかりません'));
+    await failing;
+    expect(c.error()).toBe('');
+    expect(c.loading()).toBe(true);
+    resolveSecond(view({ path: 'b.log' }));
+    await next;
+    expect(c.file()?.path).toBe('b.log');
+  });
+
+  it('URL からファイルの指定が無くなったら、読み込み中のファイルの結果は使わない', async () => {
+    const { c } = await create();
+    let resolve!: (v: KnowledgeFile) => void;
     svc['file'].mockReturnValueOnce(new Promise((r) => (resolve = r)));
-    const p2 = c.open('knowledge', 'first.md');
-    c.selected.set(null);
-    resolve(view({}));
-    await p2;
+    query.next(convertToParamMap({ path: 'slow.md' }));
+    query.next(convertToParamMap({}));
+    expect(c.loading()).toBe(false);
+    resolve(view({ path: 'slow.md' }));
+    await new Promise((r) => setTimeout(r, 0));
     expect(c.file()).toBeNull();
+    expect(c.selected()).toBeNull();
   });
 
   it('404 / 400 は「ファイルが見つかりません」、その他の HTTP エラーは API のメッセージを表示する', async () => {
@@ -224,6 +293,66 @@ describe('KnowledgePage', () => {
     svc['file'].mockRejectedValueOnce(new HttpErrorResponse({ status: 500, error: { error: { message: '内部エラー' } } }));
     await c.open('knowledge', 'x.md');
     expect(c.error()).toBe('内部エラー');
+  });
+
+  it('検索結果の表示中はツリーを隠し(展開状態は保つ)、クリアで戻す(knowledge-view 8.2、8.3)', async () => {
+    const { c, f, el } = await create();
+    await c.toggle(c.nodes()[0]);
+    await f.whenStable();
+    const body = el.querySelector('.tree-body') as HTMLElement;
+    expect(body.hidden).toBe(false);
+    const input = el.querySelector('[data-testid=search-q]') as HTMLInputElement;
+    input.value = 'x';
+    input.dispatchEvent(new Event('input'));
+    (el.querySelector('[data-testid=search-form]') as HTMLFormElement).dispatchEvent(new Event('submit', { cancelable: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    expect(svc['search']).toHaveBeenCalled();
+    expect(body.hidden).toBe(true);
+    expect(el.querySelector('[data-testid=search-empty]')).not.toBeNull();
+    (el.querySelector('[data-testid=search-clear]') as HTMLButtonElement).click();
+    await f.whenStable();
+    expect(body.hidden).toBe(false);
+    expect(c.nodes().find((n) => n.path === 'a')?.expanded).toBe(true);
+  });
+
+  it('URL の line をテキストの表示に渡し、不正な値は無視する(knowledge-view 8.7)', async () => {
+    Element.prototype.scrollIntoView = vi.fn() as unknown as Element['scrollIntoView'];
+    svc['file'].mockImplementation(async (root: string, path: string) => view({ root: root as 'knowledge', path, name: 't.txt', kind: 'text', format: 'plain', content: 'a\nb\nc' }));
+    const { c, f, el } = await create();
+    query.next(convertToParamMap({ path: 't.txt', line: '2' }));
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    expect(c.line()).toBe(2);
+    expect(el.querySelector('[data-testid=line-hit]')?.getAttribute('data-line')).toBe('2');
+    // 行だけが変わったときは開き直さない
+    query.next(convertToParamMap({ path: 't.txt', line: '3' }));
+    await f.whenStable();
+    expect(svc['file']).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('[data-testid=line-hit]')?.getAttribute('data-line')).toBe('3');
+    // 表示中の行をもう一度選ぶと(URL は変わらない)もう一度その行へ移動し、別の行・ファイル・読み込み中は何もしない
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    c.rejump({ path: 't.txt', line: 3 });
+    expect(c.jumpSeq()).toBe(1);
+    await f.whenStable();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect((scroll.mock.contexts[0] as HTMLElement).dataset['line']).toBe('3');
+    c.rejump({ path: 't.txt', line: 2 });
+    c.rejump({ path: 'u.txt', line: 3 });
+    c.loading.set(true);
+    c.rejump({ path: 't.txt', line: 3 });
+    c.loading.set(false);
+    c.file.set(view({ root: 'originals', path: 't.txt', kind: 'text', content: 'a\nb\nc' }));
+    c.rejump({ path: 't.txt', line: 3 });
+    expect(c.jumpSeq()).toBe(1);
+    for (const bad of ['abc', '0', '-1', '1.5']) {
+      query.next(convertToParamMap({ path: 't.txt', line: bad }));
+      expect(c.line()).toBeNull();
+    }
+    c.file.set(null);
+    c.rejump({ path: 't.txt', line: 3 });
+    expect(c.jumpSeq()).toBe(1);
   });
 
   describe('章へのスクロール', () => {
@@ -269,6 +398,59 @@ describe('KnowledgePage', () => {
       await openWith(f, { path: 'a/other.md' }, '概要');
       expect(svc['file']).toHaveBeenCalledTimes(2);
       expect(scroll).toHaveBeenCalledTimes(2);
+    });
+
+    it('line を指定すると直前の見出しへ、行だけの変化でも開き直さずに移動し、章の指定を優先する(knowledge-view 8.7)', async () => {
+      const { f } = await create();
+      await openWith(f, { path: 'a/b.md', line: '7' }, null);
+      expect((scroll.mock.contexts.at(-1) as HTMLElement).textContent).toBe('手順');
+      await openWith(f, { path: 'a/b.md', line: '2' }, null);
+      expect(svc['file']).toHaveBeenCalledTimes(1);
+      expect((scroll.mock.contexts.at(-1) as HTMLElement).textContent).toBe('概要');
+      const viewer = f.nativeElement.querySelector('[data-testid=knowledge-viewer]') as HTMLElement;
+      // 見出しより前の行は先頭を表示する
+      svc['file'].mockImplementation(async (root: string, path: string) => view({ root: root as 'knowledge', path, content: '本文\n\n# 後' }));
+      await openWith(f, { path: 'a/c.md', line: '1' }, null);
+      viewer.scrollTop = 40;
+      await openWith(f, { path: 'a/c.md', line: '2' }, null);
+      expect(viewer.scrollTop).toBe(0);
+      // 章の指定があれば章を優先する
+      await openWith(f, { path: 'a/c.md', line: '1' }, '後');
+      expect((scroll.mock.contexts.at(-1) as HTMLElement).textContent).toBe('後');
+    });
+
+    it('検索結果で表示中の行を選び直すと、Markdown はもう一度直前の見出しへ移動する', async () => {
+      const { f } = await create();
+      await openWith(f, { path: 'a/b.md', line: '7' }, null);
+      scroll.mockClear();
+      // 検索欄の jump から呼ばれる
+      const search = f.debugElement.query(By.directive(KnowledgeSearchComponent)).componentInstance as KnowledgeSearchComponent;
+      search.jump.emit({ path: 'a/b.md', line: 7 });
+      expect((scroll.mock.contexts.at(-1) as HTMLElement).textContent).toBe('手順');
+      // 章リンクで URL に章が付いた後でも、選び直した行の見出しへ移動する
+      fragment.next('概要');
+      scroll.mockClear();
+      search.jump.emit({ path: 'a/b.md', line: 7 });
+      expect((scroll.mock.contexts.at(-1) as HTMLElement).textContent).toBe('手順');
+    });
+
+    it('Markdown 以外・読み込み中・行が変わらないときはスクロールしない', async () => {
+      svc['file'].mockImplementation(async (root: string, path: string) => view({ root: root as 'knowledge', path, kind: 'image' }));
+      const { c, f } = await create();
+      await openWith(f, { path: 'a/x.png' }, null);
+      await openWith(f, { path: 'a/x.png', line: '2' }, null);
+      expect(scroll).not.toHaveBeenCalled();
+      // Markdown の描画前は先頭を表示する
+      c.file.set(view({ content: '# a' }));
+      query.next(convertToParamMap({ path: 'a/x.png', line: '5' }));
+      expect(scroll).not.toHaveBeenCalled();
+      // 描画済みの Markdown でも、読み込み中や行が同じなら移動しない
+      await f.whenStable();
+      scroll.mockClear();
+      query.next(convertToParamMap({ path: 'a/x.png', line: '5' }));
+      c.loading.set(true);
+      query.next(convertToParamMap({ path: 'a/x.png', line: '3' }));
+      expect(scroll).not.toHaveBeenCalled();
     });
 
     it('同じファイル内の章リンクは URL に章を残してスクロールする', async () => {

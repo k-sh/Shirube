@@ -180,6 +180,53 @@ export interface KnowledgeFile {
   originalSheet?: string;
 }
 
+/** ナレッジの検索(knowledge-qa-system 21) */
+export type SearchMode = 'content' | 'name';
+
+export interface SearchParams {
+  q: string;
+  mode: SearchMode;
+  regex: boolean;
+  caseSensitive: boolean;
+  dir: string;
+  dirRegex: boolean;
+}
+
+/** 文字列内の一致位置 [開始, 終了) */
+export type SearchRange = [number, number];
+
+export interface SearchLineMatch {
+  /** 1 始まりの行番号 */
+  line: number;
+  text: string;
+  ranges: SearchRange[];
+  /** 行の先頭・末尾を切り詰めたか */
+  before: boolean;
+  after: boolean;
+}
+
+export interface SearchHit {
+  path: string;
+  name: string;
+  kind: KnowledgeKind;
+  format?: TextFormat;
+  /** ファイル名検索: name 内の一致位置 */
+  ranges?: SearchRange[];
+  /** 全文検索: 一致した行の数 */
+  matchCount?: number;
+  matches?: SearchLineMatch[];
+}
+
+export interface SearchResult {
+  mode: SearchMode;
+  files: SearchHit[];
+  totalMatches: number;
+  truncated?: 'files' | 'matches' | 'time' | 'scan' | 'depth';
+  skippedLarge: number;
+  scanned: number;
+  elapsedMs: number;
+}
+
 export interface ModelChoices {
   models: string[];
   defaultModel: string;

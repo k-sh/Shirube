@@ -212,3 +212,33 @@
   - テスト仕様書・README・steering の技術一覧が追随している
   - _Depends: 15.1, 15.2, 15.3, 15.4, 15.5_
   - _Requirements: 16.1, 16.3, 20.1_
+
+- [x] 16. ナレッジの検索
+- [x] 16.1 種類の判定を共通化する
+  - `FileKind`・拡張子で決まる種類・`classifyFile` が `text-format.ts` に移り、`KnowledgeService` がそれを使う(公開している型・関数は再輸出で維持)
+  - 既存の一覧・表示・HTML 配信のテストがそのまま通る
+  - _Boundary: text-format, KnowledgeService_
+  - _Requirements: 19.6, 21.3_
+- [x] 16.2 検索の中核(走査・照合・上限)を実装する
+  - 部分一致・正規表現・大文字小文字の照合、ディレクトリ条件(上位のいずれかが一致、直下のファイルは除外)、ツリーと同じ除外規則と順序、リンクの循環対策ができる
+  - 全文検索が Markdown・テキスト・HTML だけを読み、2MB 超を数えて飛ばし、BOM・CRLF・長さ 0 の一致・行の切り詰めを扱う。ファイル数・行数・走査数・時間の上限で打ち切りの理由を返す
+  - 単体テストが 100% で通る
+  - _Depends: 16.1_
+  - _Boundary: search-core_
+  - _Requirements: 21.2, 21.3, 21.4, 21.5, 21.7, 21.8, 21.10_
+- [x] 16.3 検索を別スレッドで実行するサービスと API を追加する
+  - `GET /api/knowledge/search` が入力を検証し、正規表現の誤りを `details[path=q|dir]` 付きの 400 で返す。未ログインは 401、同時実行数を超えると 429
+  - 検索が Worker で実行され、破滅的な正規表現でも時間で停止して途中までの結果を返し、その間も他の API が応答する。Worker の異常終了は 500
+  - 単体テストが通り、Worker の入口以外のカバレッジが 100%
+  - _Depends: 16.2_
+  - _Boundary: SearchService, search-worker, knowledge.routes, container_
+  - _Requirements: 21.1, 21.6, 21.7, 21.9_
+- [x] 16.4 (P) フロントエンドの型・API クライアントと Markdown の見出しの取得を追加する
+  - `SearchParams` / `SearchResult` などの型と `KnowledgeService.search()` が API と一致する
+  - `MarkdownComponent.headingAt(index)` が描画済みの見出しを順番で返す(範囲外は null)。単体テストが通る
+  - _Boundary: core/models, core/knowledge.service, MarkdownComponent_
+  - _Requirements: 21.1_
+- [x] 16.5 回帰確認とテスト仕様書・README の更新
+  - バックエンド 100%(Worker の入口は理由を記載)、既存の E2E が通り、ライセンスの確認が通る。テスト仕様書・README(検索の使い方と上限)が追随している
+  - _Depends: 16.3, 16.4_
+  - _Requirements: 16.1, 16.2, 16.3_

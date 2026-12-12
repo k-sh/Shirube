@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { STRICT_CODEC } from './knowledge.service';
 import type { AppSettings, AuditLog, Role, Skill, SystemInfo, User } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -50,15 +51,20 @@ export class AdminService {
     await firstValueFrom(this.http.delete(`/api/admin/skills/${name}`));
   }
   async skillFile(name: string, path: string): Promise<string> {
-    const params = new HttpParams().set('path', path);
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     return (await firstValueFrom(this.http.get<{ content: string }>(`/api/admin/skills/${name}/files`, { params }))).content;
   }
   async saveSkillFile(name: string, path: string, content: string): Promise<void> {
-    const params = new HttpParams().set('path', path);
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     await firstValueFrom(this.http.put(`/api/admin/skills/${name}/files`, { content }, { params }));
   }
+  /** 新しいファイルを空で作る(既にあれば 409) */
+  async createSkillFile(name: string, path: string): Promise<void> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    await firstValueFrom(this.http.post(`/api/admin/skills/${name}/files`, {}, { params }));
+  }
   async deleteSkillFile(name: string, path: string): Promise<void> {
-    const params = new HttpParams().set('path', path);
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     await firstValueFrom(this.http.delete(`/api/admin/skills/${name}/files`, { params }));
   }
 

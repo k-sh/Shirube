@@ -1,28 +1,31 @@
 <div class="knowledge-layout">
   <aside class="sidebar tree" aria-label="ナレッジ一覧" data-testid="knowledge-tree">
-    <div class="tree-title">ナレッジ</div>
-    @if (treeError()) {
-      <p class="error" role="alert">{{ treeError() }}</p>
-    }
-    <ul>
-      @for (n of nodes(); track n.path) {
-        <li [style.padding-left.px]="n.depth * 16" [class.file]="n.type !== 'dir'">
-          @if (n.type === 'dir') {
-            <button type="button" class="tree-item dir" (click)="toggle(n)" [attr.aria-expanded]="n.expanded" data-testid="tree-dir">
-              <app-icon class="caret" [name]="n.expanded ? 'chevron-down' : 'chevron-right'" /><app-icon [name]="icon(n)" /><span class="tree-name">{{ n.name }}</span>
-            </button>
-          } @else {
-            <a class="tree-item" [class.active]="isSelected(n)" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(n.path)" data-testid="tree-file">
-              <app-icon [name]="icon(n)" /><span class="tree-name">{{ n.name }}</span>
-            </a>
-          }
-        </li>
-      } @empty {
-        @if (!treeError()) {
-          <li class="muted">ファイルがありません</li>
-        }
+    <app-knowledge-search #search [selected]="selected()" (jump)="rejump($event)" />
+    <div class="tree-body" [hidden]="search.active()">
+      <div class="tree-title">ナレッジ</div>
+      @if (treeError()) {
+        <p class="error" role="alert">{{ treeError() }}</p>
       }
-    </ul>
+      <ul>
+        @for (n of nodes(); track n.path) {
+          <li [style.padding-left.px]="n.depth * 16" [class.file]="n.type !== 'dir'">
+            @if (n.type === 'dir') {
+              <button type="button" class="tree-item dir" (click)="toggle(n)" [attr.aria-expanded]="n.expanded" data-testid="tree-dir">
+                <app-icon class="caret" [name]="n.expanded ? 'chevron-down' : 'chevron-right'" /><app-icon [name]="icon(n)" /><span class="tree-name">{{ n.name }}</span>
+              </button>
+            } @else {
+              <a class="tree-item" [class.active]="isSelected(n)" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(n.path)" data-testid="tree-file">
+                <app-icon [name]="icon(n)" /><span class="tree-name">{{ n.name }}</span>
+              </a>
+            }
+          </li>
+        } @empty {
+          @if (!treeError()) {
+            <li class="muted">ファイルがありません</li>
+          }
+        }
+      </ul>
+    </div>
   </aside>
 
   <section class="viewer" data-testid="knowledge-viewer" #viewer>
@@ -61,18 +64,18 @@
           @case ('text') {
             @switch (f.format) {
               @case ('csv') {
-                <app-csv-view [content]="f.content ?? ''" delimiter="," />
+                <app-csv-view [content]="f.content ?? ''" delimiter="," [line]="line()" [jump]="jumpSeq()" />
               }
               @case ('tsv') {
-                <app-csv-view [content]="f.content ?? ''" delimiter="&#9;" />
+                <app-csv-view [content]="f.content ?? ''" delimiter="&#9;" [line]="line()" [jump]="jumpSeq()" />
               }
               @default {
-                <app-text-view [content]="f.content ?? ''" [format]="f.format ?? 'plain'" />
+                <app-text-view [content]="f.content ?? ''" [format]="f.format ?? 'plain'" [line]="line()" [jump]="jumpSeq()" />
               }
             }
           }
           @case ('html') {
-            <app-html-view [file]="f" />
+            <app-html-view [file]="f" [line]="line()" [jump]="jumpSeq()" />
           }
           @case ('word') {
             <app-office-view [file]="f" />
@@ -86,6 +89,8 @@
           @case ('excel') {
             @if (f.sheets) {
               <app-excel-view [sheets]="f.sheets" [initialSheet]="sheet()" />
+            } @else if (f.preview?.reason; as reason) {
+              <p class="muted" data-testid="excel-unavailable">{{ reason }}</p>
             } @else {
               <p class="muted">この形式(.xls)はプレビューできません。ダウンロードしてご確認ください。</p>
             }

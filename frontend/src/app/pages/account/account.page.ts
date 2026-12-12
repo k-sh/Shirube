@@ -22,7 +22,7 @@ import { IconComponent } from '../../shared/icon.component';
         @if (done()) {
           <p class="success banner" role="status"><app-icon name="check" />パスワードを変更しました</p>
         }
-        <button class="primary" type="submit" [disabled]="!current || !next" data-testid="pw-submit">変更</button>
+        <button class="primary" type="submit" [disabled]="busy() || !current || !next" data-testid="pw-submit">変更</button>
       </form>
     </div>
   `,
@@ -34,20 +34,26 @@ export class AccountPage {
   confirm = '';
   readonly error = signal('');
   readonly done = signal(false);
+  /** 送信中(続けて押しても 2 回目を送らない。2 回目は古いパスワードで失敗し、成功したのに失敗と表示されるため) */
+  readonly busy = signal(false);
 
   async submit(): Promise<void> {
+    if (this.busy()) return;
     this.error.set('');
     this.done.set(false);
     if (this.next !== this.confirm) {
       this.error.set('新しいパスワードが一致しません');
       return;
     }
+    this.busy.set(true);
     try {
       await this.auth.changePassword(this.current, this.next);
       this.done.set(true);
       this.current = this.next = this.confirm = '';
     } catch (e) {
       this.error.set(errorMessage(e));
+    } finally {
+      this.busy.set(false);
     }
   }
 }

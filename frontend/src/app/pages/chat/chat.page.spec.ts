@@ -98,8 +98,17 @@ describe('ChatPage', () => {
     await f.whenStable();
     expect(el.textContent).toContain('まだ会話はありません');
     chat['messages'].mockRejectedValue(new Error('取得失敗'));
+    c.currentId.set('x');
     await c.loadMessages('x');
     expect(c.error()).toBe('取得失敗');
+    // 別のセッションへ移った後に返った失敗は表示しない
+    let reject!: (e: unknown) => void;
+    chat['messages'].mockReturnValueOnce(new Promise((_r, j) => (reject = j)));
+    const late = c.loadMessages('x');
+    c.currentId.set('y');
+    reject(new Error('遅れた失敗'));
+    await late;
+    expect(c.error()).toBe('');
     let resolve!: (v: unknown) => void;
     chat['messages'].mockReturnValue(new Promise((r) => (resolve = r)));
     c.currentId.set('a');
@@ -108,6 +117,128 @@ describe('ChatPage', () => {
     resolve({ messages: [msg(1, 'user')], busy: false });
     await p;
     expect(c.messages()).toEqual([]);
+  });
+
+  it('別の画面で生成中なら、終わるまで取り直して表示を更新し、別のセッションへは持ち越さない', async () => {
+    const { c } = await create();
+    c.pollIntervalMs = 5;
+    chat['messages']
+      .mockResolvedValueOnce({ messages: [msg(1, 'user')], busy: true })
+      .mockResolvedValueOnce({ messages: [msg(1, 'user')], busy: true })
+      .mockResolvedValueOnce({ messages: [msg(1, 'user'), msg(2, 'assistant')], busy: false });
+    c.currentId.set('s1');
+    await c.loadMessages('s1');
+    expect(c.progress()).toBe('別の画面で回答を生成中です…');
+    await vi.waitFor(() => expect(c.messages().length).toBe(2));
+    expect(c.progress()).toBe('');
+    expect(chat['messages']).toHaveBeenCalledTimes(3);
+
+    // 生成中のセッションから別のセッションへ移ると、進捗の表示と確認は止める
+    chat['messages'].mockResolvedValueOnce({ messages: [], busy: true }).mockResolvedValue({ messages: [], busy: false });
+    await c.loadMessages('s1');
+    expect(c.progress()).toBe('別の画面で回答を生成中です…');
+    c.currentId.set('s2');
+    await c.loadMessages('s2');
+    expect(c.progress()).toBe('');
+    const calls = chat['messages'].mock.calls.length;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(chat['messages'].mock.calls.length).toBe(calls);
+  });
+
+  it('生成中に別のセッションへ移っても、その回答・進捗は今の画面に入れない(戻れば入る)', async () => {
+    const { c } = await create();
+    c.currentId.set('s1');
+    let on!: (e: ChatEvent) => void;
+    let finish!: () => void;
+    chat['ask'].mockImplementation(async (_id: string, _q: string, _ids: string[], cb: (e: ChatEvent) => void) => {
+      on = cb;
+      await new Promise<void>((r) => (finish = r));
+    });
+    c.input = '質問';
+    const sending = c.send();
+    await vi.waitFor(() => expect(on).toBeDefined());
+    on({ type: 'user_message', message: msg(1, 'user'), session: { id: 's1', title: '質問' } });
+    expect(c.messages().map((m) => m.id)).toEqual([1]);
+    // 上部の「チャット」などで新しいチャットへ移る
+    c.currentId.set(null);
+    await c.loadMessages(null);
+    on({ type: 'progress', text: '検索中' });
+    on({ type: 'route', agent: 'ops' });
+    on({ type: 'assistant_message', message: msg(2, 'assistant') });
+    c.onEvent({ type: 'user_message', message: msg(3, 'user'), session: { id: 's9', title: '別' } }, 's9');
+    expect(c.messages()).toEqual([]);
+    expect(c.sessions()[0].id).toBe('s9');
+    expect(c.progress()).toBe('');
+    expect(c.pendingAgents()).toEqual([]);
+    // 生成中のセッションに戻ると「生成中」を示し、取り直した履歴に回答が重ならない
+    chat['messages'].mockResolvedValue({ messages: [msg(1, 'user'), msg(2, 'assistant')], busy: false });
+    c.currentId.set('s1');
+    await c.loadMessages('s1');
+    on({ type: 'assistant_message', message: msg(2, 'assistant') });
+    expect(c.messages().map((m) => m.id)).toEqual([1, 2]);
+    finish();
+    await sending;
+    expect(c.busy()).toBe(false);
+  });
+
+  it('生成中に移った先では、送信の終わりで進捗を消さない', async () => {
+    const { c, f } = await create();
+    c.currentId.set('s1');
+    let finish!: () => void;
+    chat['ask'].mockImplementation(() => new Promise<void>((r) => (finish = r)));
+    c.input = '質問';
+    const sending = c.send();
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    chat['messages'].mockResolvedValue({ messages: [], busy: true });
+    c.pollIntervalMs = 60_000;
+    c.currentId.set('s2');
+    await c.loadMessages('s2');
+    finish();
+    await sending;
+    expect(c.progress()).toBe('別の画面で回答を生成中です…');
+    // 画面を離れたら確認のタイマーを止める
+    const calls = chat['messages'].mock.calls.length;
+    c.pollIntervalMs = 5;
+    await c.loadMessages('s2');
+    f.destroy();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(chat['messages'].mock.calls.length).toBe(calls + 1);
+  });
+
+  it('質問が受け付けられる前に失敗したら、入力と添付を戻す(受け付け後の失敗では戻さない)', async () => {
+    const { c } = await create();
+    c.currentId.set('s1');
+    c.pendingFiles.set([file('f1')]);
+    chat['ask'].mockRejectedValueOnce(new Error('回答の生成中です'));
+    c.input = ' 質問 ';
+    await c.send();
+    expect(c.error()).toBe('回答の生成中です');
+    expect(c.input).toBe('質問');
+    expect(c.pendingFiles().map((f) => f.id)).toEqual(['f1']);
+    // 受け付け後の失敗(質問は保存済み)では戻さない
+    chat['ask'].mockImplementationOnce(async (_id: string, _q: string, _ids: string[], on: (e: ChatEvent) => void) => {
+      on({ type: 'user_message', message: msg(1, 'user'), session: { id: 's1', title: 't' } });
+      throw new Error('切断');
+    });
+    await c.send();
+    expect(c.input).toBe('');
+    expect(c.pendingFiles()).toEqual([]);
+    // セッションの作成に失敗したときも戻す
+    c.currentId.set(null);
+    chat['create'].mockRejectedValueOnce(new Error('作成失敗'));
+    c.input = '別の質問';
+    await c.send();
+    expect(c.input).toBe('別の質問');
+    // 失敗までに別のセッションへ移っていたら戻さない
+    c.currentId.set('s1');
+    let fail!: (e: unknown) => void;
+    chat['ask'].mockImplementationOnce(() => new Promise((_r, j) => (fail = j)));
+    const p = c.send();
+    await vi.waitFor(() => expect(fail).toBeDefined());
+    c.currentId.set('s2');
+    fail(new Error('x'));
+    await p;
+    expect(c.input).toBe('');
   });
 
   it('新規・選択(送信中は無効)', async () => {

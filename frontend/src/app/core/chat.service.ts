@@ -1,6 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { AuthService } from './auth.service';
 import type { ChatEvent, ChatSession, FileInfo, Message, ModelChoices } from './models';
 import { readSse } from './sse';
 import { readCookie } from './util';
@@ -10,6 +12,8 @@ export type FetchFn = typeof fetch;
 @Injectable({ providedIn: 'root' })
 export class ChatService {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
   /** テストで差し替え可能 */
   fetchFn: FetchFn = (...args) => fetch(...args);
 
@@ -57,6 +61,11 @@ export class ChatService {
       headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': readCookie('XSRF-TOKEN') ?? '' },
       body: JSON.stringify({ content, fileIds }),
     });
+    if (res.status === 401) {
+      // fetch は HttpClient のインターセプタを通らないため、ログイン切れはここでログイン画面へ戻す
+      this.auth.clear();
+      void this.router.navigate(['/login']);
+    }
     if (!res.ok || !res.body) {
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       throw new Error(body?.error?.message ?? `送信に失敗しました (${res.status})`);

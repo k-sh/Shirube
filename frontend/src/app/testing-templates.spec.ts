@@ -96,9 +96,12 @@ describe('テンプレート操作', () => {
     await interact(f, el);
     expect(admin['createUser']).toHaveBeenCalled();
     expect(admin['updateUser']).toHaveBeenCalled();
-    expect(window.prompt).toHaveBeenCalled();
+    // 再設定ボタンで伏せ字の入力欄を出す(前の操作の結果表示は消す)
+    expect(c.resetTarget()).not.toBeNull();
     expect(window.confirm).toHaveBeenCalled();
-    expect(el.querySelector('.success')).not.toBeNull();
+    expect(el.querySelector('[data-testid=reset-form]')).not.toBeNull();
+    await interact(f, el);
+    expect(admin['resetPassword']).toHaveBeenCalled();
   });
 
   /** fixture.whenStable / detectChanges を呼ばず、zoneless スケジューラによる描画だけを待つ */

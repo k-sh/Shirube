@@ -185,6 +185,24 @@ async function main(): Promise<void> {
   w('manual/data.bin', Buffer.from([0, 1, 2, 3]));
   w('.hidden/secret.md', '# 秘密\nこれは表示されてはいけない\n');
 
+  // ナレッジの検索(knowledge-qa-system 21、knowledge-view 8)
+  w(
+    'code/logs/app.log',
+    Array.from({ length: 300 }, (_, i) =>
+      i + 1 === 250
+        ? '2026-12-01 02:15:00 ERROR TimeoutError: 帳票サーバの応答なし'
+        : i + 1 === 260
+          ? `2026-12-01 02:20:00 DEBUG 応答の内容 ${'0123456789'.repeat(150)} 長い行の末尾`
+          : `2026-12-01 02:${String(i % 60).padStart(2, '0')}:00 INFO 処理 ${i + 1}`,
+    ).join('\n') + '\n',
+  );
+  w('code/logs/大きいログ.log', `${'x'.repeat(99)}\n`.repeat(22_000) + '大きいファイルだけの文字列\n');
+  w(
+    'manual/長い手順書.md',
+    '# 長い手順書\n\n' +
+      Array.from({ length: 30 }, (_, i) => `## 手順 ${i + 1}\n\n${'作業の説明です。\n\n'.repeat(6)}${i + 1 === 25 ? '再起動の前に切替確認を行う。\n\n' : ''}`).join(''),
+  );
+
   // XML・HTML・Word・PowerPoint(knowledge-qa-system 20、knowledge-view 6・7)
   w('code/config/app.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<!-- アプリ設定 -->\n<config>\n  <server port="8080" host="0.0.0.0"/>\n  <retry>3</retry>\n</config>\n');
   w('web/css/manual.css', 'body { font-family: sans-serif; }\n.note { color: rgb(140, 35, 65); font-weight: bold; }\n');

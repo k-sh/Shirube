@@ -94,4 +94,24 @@ describe('AccountPage', () => {
     await f.whenStable();
     expect(f.nativeElement.querySelector('[role=alert]').textContent).toContain('正しくありません');
   });
+
+  it('送信中は続けて押しても 2 回目を送らない', async () => {
+    const f = TestBed.createComponent(AccountPage);
+    await f.whenStable();
+    const c = f.componentInstance;
+    let finish!: () => void;
+    auth.changePassword.mockReturnValue(new Promise<void>((r) => (finish = r)));
+    c.current = 'old';
+    c.next = c.confirm = 'newpassword';
+    const first = c.submit();
+    await f.whenStable();
+    expect((f.nativeElement.querySelector('[data-testid=pw-submit]') as HTMLButtonElement).disabled).toBe(true);
+    await c.submit();
+    finish();
+    await first;
+    expect(auth.changePassword).toHaveBeenCalledTimes(1);
+    expect(c.done()).toBe(true);
+    expect(c.error()).toBe('');
+    expect(c.busy()).toBe(false);
+  });
 });
