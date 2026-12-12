@@ -3,14 +3,15 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { errorMessage } from '../../core/util';
+import { IconComponent } from '../../shared/icon.component';
 
 @Component({
   selector: 'app-login-page',
-  imports: [FormsModule],
+  imports: [FormsModule, IconComponent],
   template: `
     <div class="login-wrap">
       <form class="card login-card" (ngSubmit)="submit()" #f="ngForm">
-        <h1>{{ auth.config().title }}</h1>
+        <h1 class="login-brand"><span class="brand-mark large" aria-hidden="true">S</span>{{ auth.config().title }}</h1>
         <label>
           ユーザ名
           <input name="username" [(ngModel)]="username" required autocomplete="username" data-testid="login-username" />
@@ -20,7 +21,7 @@ import { errorMessage } from '../../core/util';
           <input name="password" type="password" [(ngModel)]="password" required autocomplete="current-password" data-testid="login-password" />
         </label>
         @if (error()) {
-          <p class="error" role="alert" data-testid="login-error">{{ error() }}</p>
+          <p class="error banner" role="alert" data-testid="login-error"><app-icon name="warning" />{{ error() }}</p>
         }
         <button class="primary" type="submit" [disabled]="busy() || !username || !password" data-testid="login-submit">ログイン</button>
       </form>

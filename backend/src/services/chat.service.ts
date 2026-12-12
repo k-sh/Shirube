@@ -10,6 +10,7 @@ import type { UserRow } from '../repositories/user.repository';
 import { AgentError, type AgentRunner, type Semaphore } from './agent/agent-runner';
 import type { AgentWorkspace } from './agent/agent-workspace';
 import type { CitationService } from './citation.service';
+import { extractRoute } from './route.service';
 import { renderPrompt, type ContextBuilder } from './context-builder.service';
 import { sanitizeFileName, type FileStore } from './file-store.service';
 import type { GuardrailService } from './guardrail.service';
@@ -27,6 +28,7 @@ export interface MessageWithFiles extends MessageView {
 export type ChatEvent =
   | { type: 'user_message'; message: MessageWithFiles; session: { id: string; title: string } }
   | { type: 'progress'; text: string }
+  | { type: 'route'; agent: string }
   | { type: 'assistant_message'; message: MessageWithFiles };
 
 export interface PreparedQuestion {
@@ -131,6 +133,7 @@ export class ChatService {
         emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' });
       }
       const release = await this.d.semaphore.acquire();
+      const skills = this.d.workspace.listSkills().map((s) => s.name);
       let text: string;
       try {
         ({ text } = await runner.run({
@@ -141,6 +144,8 @@ export class ChatService {
           attachments: attachmentNames,
           signal,
           onProgress: (t) => emit({ type: 'progress', text: t }),
+          onRoute: (agent) => emit({ type: 'route', agent }),
+          skills,
         }));
       } finally {
         release();
@@ -149,8 +154,10 @@ export class ChatService {
       // 5. 生成ファイル登録と根拠リンク化
       const outputs = this.collectOutputs(user.id, session.id, outputDir);
       const urlMap = new Map(outputs.map((f) => [f.original_name, `/api/files/${f.id}/content`]));
-      const { content, citations } = this.d.citation.linkify(text, urlMap);
-      const msg = repos.messages.add(session.id, 'assistant', content, 'ok', citations, model);
+      // 経路・確認のブロックは根拠の検出対象にしないため、先に取り出す
+      const route = extractRoute(text, { skills, systems: this.d.getSettings().app.systems });
+      const { content, citations } = this.d.citation.linkify(route.content, urlMap);
+      const msg = repos.messages.add(session.id, 'assistant', content, 'ok', citations, model, { routes: route.routes, clarify: route.clarify });
       repos.files.attachToMessage(
         outputs.map((f) => f.id),
         msg.id,

@@ -6,14 +6,14 @@
     }
     <ul>
       @for (n of nodes(); track n.path) {
-        <li [style.padding-left.px]="8 + n.depth * 16">
+        <li [style.padding-left.px]="n.depth * 16" [class.file]="n.type !== 'dir'">
           @if (n.type === 'dir') {
             <button type="button" class="tree-item dir" (click)="toggle(n)" [attr.aria-expanded]="n.expanded" data-testid="tree-dir">
-              <span class="caret">{{ n.expanded ? '▾' : '▸' }}</span> {{ icon(n) }} {{ n.name }}
+              <app-icon class="caret" [name]="n.expanded ? 'chevron-down' : 'chevron-right'" /><app-icon [name]="icon(n)" /><span class="tree-name">{{ n.name }}</span>
             </button>
           } @else {
             <a class="tree-item" [class.active]="isSelected(n)" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(n.path)" data-testid="tree-file">
-              {{ icon(n) }} {{ n.name }}
+              <app-icon [name]="icon(n)" /><span class="tree-name">{{ n.name }}</span>
             </a>
           }
         </li>
@@ -25,41 +25,60 @@
     </ul>
   </aside>
 
-  <section class="viewer" data-testid="knowledge-viewer">
+  <section class="viewer" data-testid="knowledge-viewer" #viewer>
     @if (!selected()) {
-      <div class="welcome">
-        <h2>ナレッジブラウザ</h2>
-        <p>左の一覧からファイルを選択してください。</p>
+      <div class="empty-state">
+        <app-icon name="folder-open" [size]="32" />
+        <p>左の一覧からファイルを選んでください。</p>
       </div>
     }
     @if (loading()) {
       <p class="progress"><span class="spinner" aria-hidden="true"></span>読み込み中…</p>
     }
     @if (error()) {
-      <p class="error" role="alert" data-testid="viewer-error">{{ error() }}</p>
+      <p class="error banner" role="alert" data-testid="viewer-error"><app-icon name="warning" />{{ error() }}</p>
     }
     @if (file(); as f) {
       <header class="viewer-header">
         <div>
           <h2 data-testid="viewer-title">{{ f.name }}</h2>
-          <div class="muted">
-            {{ f.root === 'originals' ? '原本' : 'ナレッジ' }}: {{ f.path }} ・ {{ formatBytes(f.size) }}
+          <div class="viewer-meta">
+            {{ f.root === 'originals' ? '原本' : 'ナレッジ' }}: {{ f.path }} ・ {{ formatBytes(f.size) }}@if (f.kind === 'text' && f.format) { ・ <span data-testid="viewer-format">{{ formatLabels[f.format] }}</span>}@if (kindLabels[f.kind]; as label) { ・ <span data-testid="viewer-format">{{ label }}</span>}
           </div>
         </div>
         <div class="viewer-actions">
           @if (f.original) {
-            <a class="button" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(f.original, 'originals', f.originalSheet)" data-testid="viewer-original">📊 原本 Excel を表示</a>
+            <a class="button" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(f.original, 'originals', f.originalSheet)" data-testid="viewer-original"><app-icon name="file-spreadsheet" />原本 Excel を表示</a>
           }
-          <a class="button" [href]="download(f)" download data-testid="viewer-download">⬇ ダウンロード</a>
+          <a class="button" [href]="download(f)" download data-testid="viewer-download"><app-icon name="download" />ダウンロード</a>
         </div>
       </header>
       <div class="viewer-body" [attr.data-kind]="f.kind">
         @switch (f.kind) {
           @case ('markdown') {
-            <app-markdown [content]="f.content ?? ''" [baseDir]="baseDir()" />
+            <app-markdown [content]="f.content ?? ''" [baseDir]="baseDir()" (renderComplete)="onRendered()" (anchorClick)="onAnchorClick($event)" />
           }
           @case ('text') {
-            <pre class="text-view" data-testid="text-view">{{ f.content }}</pre>
+            @switch (f.format) {
+              @case ('csv') {
+                <app-csv-view [content]="f.content ?? ''" delimiter="," />
+              }
+              @case ('tsv') {
+                <app-csv-view [content]="f.content ?? ''" delimiter="&#9;" />
+              }
+              @default {
+                <app-text-view [content]="f.content ?? ''" [format]="f.format ?? 'plain'" />
+              }
+            }
+          }
+          @case ('html') {
+            <app-html-view [file]="f" />
+          }
+          @case ('word') {
+            <app-office-view [file]="f" />
+          }
+          @case ('powerpoint') {
+            <app-office-view [file]="f" />
           }
           @case ('image') {
             <img class="image-view" [src]="f.rawUrl" [alt]="f.name" data-testid="image-view" />

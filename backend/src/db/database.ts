@@ -65,6 +65,11 @@ const MIGRATIONS: string[] = [
   ALTER TABLE chat_sessions ADD COLUMN model TEXT;
   ALTER TABLE messages ADD COLUMN model TEXT;
   `,
+  // v3: 回答で選んだ経路と、問い返し(確認)
+  `
+  ALTER TABLE messages ADD COLUMN routes TEXT;
+  ALTER TABLE messages ADD COLUMN clarify TEXT;
+  `,
 ];
 
 /** DB を開いてマイグレーションを適用する。file に ':memory:' を渡すとインメモリ */

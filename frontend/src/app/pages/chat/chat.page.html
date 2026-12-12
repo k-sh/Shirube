@@ -1,6 +1,6 @@
 <div class="chat-layout">
   <aside class="sidebar" aria-label="セッション一覧">
-    <button class="primary new-chat" type="button" (click)="newChat()" [disabled]="busy()" data-testid="new-chat">+ 新しいチャット</button>
+    <button class="primary new-chat" type="button" (click)="newChat()" [disabled]="busy()" data-testid="new-chat"><app-icon name="plus" />新しいチャット</button>
     <ul class="session-list" data-testid="session-list">
       @for (s of sessions(); track s.id) {
         <li [class.active]="s.id === currentId()" data-testid="session-item">
@@ -17,8 +17,8 @@
           } @else {
             <button type="button" class="session-title" (click)="select(s.id)" [title]="s.title">{{ s.title }}</button>
             <span class="session-actions">
-              <button type="button" class="icon" title="名前を変更" aria-label="名前を変更" (click)="startRename(s)" data-testid="rename-session">✎</button>
-              <button type="button" class="icon" title="削除" aria-label="削除" (click)="remove(s)" data-testid="delete-session">🗑</button>
+              <button type="button" class="icon" title="名前を変更" aria-label="名前を変更" (click)="startRename(s)" data-testid="rename-session"><app-icon name="pencil" /></button>
+              <button type="button" class="icon" title="削除" aria-label="削除" (click)="remove(s)" data-testid="delete-session"><app-icon name="trash" /></button>
             </span>
           }
         </li>
@@ -33,7 +33,7 @@
       <h2 data-testid="chat-title">{{ currentTitle() }}</h2>
       @if (modelChoices(); as mc) {
         <label class="model-select">
-          <span class="muted">モデル</span>
+          <span class="model-select-label">モデル</span>
           <select [ngModel]="selectedModel()" (ngModelChange)="changeModel($event)" [disabled]="busy()" aria-label="使用するモデル" data-testid="model-select">
             <option value="">{{ mc.defaultModel }}(既定)</option>
             @for (m of otherModels(); track m) {
@@ -49,35 +49,67 @@
         <div class="welcome">
           <h2>{{ auth.config().title }}</h2>
           <p>{{ auth.config().welcomeMessage }}</p>
+          @if (auth.config().systems?.length) {
+            <div class="welcome-systems" data-testid="welcome-systems">
+              <p class="welcome-systems-label">案内できるシステム</p>
+              <ul>
+                @for (s of auth.config().systems; track s) {
+                  <li class="welcome-system-chip">{{ s }}</li>
+                }
+              </ul>
+            </div>
+          }
         </div>
       }
       @for (m of messages(); track m.id) {
         <article [class]="'message ' + m.role + ' ' + m.status" [attr.data-testid]="'message-' + m.role">
-          <div class="avatar" aria-hidden="true">{{ m.role === 'user' ? '👤' : '🤖' }}</div>
+          @if (m.role !== 'user') {
+            <div class="avatar" aria-hidden="true"><app-icon name="signpost" /></div>
+          }
           <div class="bubble">
             @if (m.role === 'user') {
               <div class="user-text">{{ m.content }}</div>
             } @else {
               @if (m.status === 'blocked') {
-                <div class="status-label">⚠ ガードレールにより遮断されました</div>
+                <div class="status-label warning" role="note"><app-icon name="warning" />ガードレールにより遮断されました</div>
               }
               @if (m.status === 'error') {
-                <div class="status-label">⚠ エラー</div>
+                <div class="status-label danger" role="note"><app-icon name="warning" />エラー</div>
               }
-              <app-markdown [content]="m.content" />
-              @if (m.model) {
-                <div class="model-label muted" data-testid="answer-model">{{ m.model }}</div>
+              @if (m.routes?.length) {
+                <app-route-trail [routes]="m.routes ?? []" />
               }
+              @if (m.clarify; as c) {
+                <app-clarify-card [clarify]="c" [answered]="answeredOptions().get(m.id) ?? null" [disabled]="busy()" (choose)="chooseOption($event)" />
+              } @else {
+                <app-markdown [content]="m.content" />
+              }
+              <div class="answer-footer">
+                <button type="button" class="copy-button" [class.done]="copied()?.id === m.id && copied()?.ok" [class.failed]="copied()?.id === m.id && !copied()?.ok" (click)="copyMessage(m)" title="回答をコピー(Markdown)" aria-label="回答をコピー" data-testid="copy-answer">
+                  @if (copied()?.id === m.id) {
+                    @if (copied()?.ok) {
+                      <app-icon name="check" />コピーしました
+                    } @else {
+                      <app-icon name="warning" />コピーできませんでした
+                    }
+                  } @else {
+                    <app-icon name="copy" />コピー
+                  }
+                </button>
+                @if (m.model) {
+                  <span class="model-label" data-testid="answer-model">{{ m.model }}</span>
+                }
+              </div>
             }
             @if (m.files.length) {
               <ul class="file-list" data-testid="message-files">
                 @for (f of m.files; track f.id) {
                   <li>
                     @if (f.expired) {
-                      <span class="expired" title="保存期限切れ">📎 {{ f.name }}(期限切れ)</span>
+                      <span class="expired" title="保存期限切れ"><app-icon name="paperclip" />{{ f.name }}(期限切れ)</span>
                     } @else {
-                      <a [href]="f.url" download data-testid="file-link">📎 {{ f.name }}</a>
-                      <span class="muted">{{ formatBytes(f.size) }}</span>
+                      <a [href]="f.url" download data-testid="file-link"><app-icon name="paperclip" />{{ f.name }}</a>
+                      <span class="file-size">{{ formatBytes(f.size) }}</span>
                     }
                   </li>
                 }
@@ -88,11 +120,13 @@
                 <div class="citations-title">根拠</div>
                 <ul>
                   @for (c of m.citations; track c.path) {
-                    <li>
-                      <a [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(c.path)" data-testid="citation-link">📄 {{ c.path }}</a>
+                    <li class="citation-card">
+                      <a class="citation-path" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(c.path)" [title]="c.path" data-testid="citation-link"
+                        ><app-icon name="file-text" /><bdi>{{ c.path }}</bdi></a
+                      >
                       @if (c.original) {
-                        <a class="original-link" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(c.original, 'originals', c.originalSheet)" data-testid="original-link"
-                          >📊 原本 Excel</a
+                        <a class="original-link chip brand" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(c.original, 'originals', c.originalSheet)" data-testid="original-link"
+                          ><app-icon name="file-spreadsheet" />原本 Excel</a
                         >
                       }
                     </li>
@@ -104,43 +138,49 @@
         </article>
       }
       @if (progress()) {
-        <div class="progress" role="status" data-testid="progress"><span class="spinner" aria-hidden="true"></span>{{ progress() }}</div>
+        @if (busy()) {
+          <div class="progress-route"><app-route-trail [pending]="pendingAgents()" /></div>
+        }
+        <div class="progress" role="status" data-testid="progress"><span class="progress-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ progress() }}</div>
       }
     </div>
 
+    <div class="sr-only" aria-live="polite" data-testid="announce">{{ announce() }}</div>
+
     @if (error()) {
-      <p class="error banner" role="alert" data-testid="chat-error">{{ error() }}</p>
+      <p class="error banner chat-error" role="alert" data-testid="chat-error"><app-icon name="warning" />{{ error() }}</p>
     }
 
     <form class="composer" (ngSubmit)="send()">
       @if (pendingFiles().length) {
         <ul class="pending-files" data-testid="pending-files">
           @for (f of pendingFiles(); track f.id) {
-            <li>
-              📎 {{ f.name }}
-              <button type="button" class="icon" aria-label="添付を取り消す" (click)="removePending(f)">×</button>
+            <li class="attachment-chip">
+              <app-icon name="paperclip" />{{ f.name }}
+              <button type="button" class="icon" title="添付を取り消す" aria-label="添付を取り消す" (click)="removePending(f)"><app-icon name="x" [size]="14" /></button>
             </li>
           }
         </ul>
       }
       <div class="composer-row">
-        <label class="attach" title="ファイルを添付">
-          📎
+        <label class="attach" title="ファイルを添付" aria-label="ファイルを添付">
+          <app-icon name="paperclip" [size]="20" />
           <input type="file" multiple (change)="onFiles($event)" [disabled]="busy() || uploading()" data-testid="file-input" hidden />
         </label>
         <textarea
           name="input"
           [(ngModel)]="input"
           (keydown)="onKeydown($event)"
-          rows="2"
+          rows="1"
+          aria-label="質問"
           placeholder="質問を入力(Enter で送信 / Shift+Enter で改行)"
           [disabled]="busy()"
           data-testid="chat-input"
         ></textarea>
-        <button class="primary" type="submit" [disabled]="busy() || uploading() || !input.trim()" data-testid="send">送信</button>
+        <button class="primary send" type="submit" [disabled]="busy() || uploading() || !input.trim()" title="送信" aria-label="送信" data-testid="send"><app-icon name="arrow-up" [size]="18" /></button>
       </div>
       @if (uploading()) {
-        <p class="muted">アップロード中…</p>
+        <p class="uploading">アップロード中…</p>
       }
     </form>
   </section>

@@ -29,7 +29,7 @@ describe('SettingsService', () => {
   it('保存値に欠けたキーは既定値で補完、不正な保存値は既定値', () => {
     const { repo } = svc();
     repo.set('app', { app: { title: 'X' } });
-    expect(new SettingsService(repo, { allowMockAgent: false }).get().app).toEqual({ title: 'X', welcomeMessage: defaultSettings().app.welcomeMessage });
+    expect(new SettingsService(repo, { allowMockAgent: false }).get().app).toEqual({ title: 'X', welcomeMessage: defaultSettings().app.welcomeMessage, systems: [], formatRules: [] });
     repo.set('app', { history: { compressThreshold: -1 } });
     expect(new SettingsService(repo, { allowMockAgent: false }).get()).toEqual(defaultSettings());
   });
@@ -116,5 +116,56 @@ describe('SettingsService', () => {
 
   it('既定の禁止パターンはすべて正規表現として有効', () => {
     for (const p of defaultSettings().guardrail.blockedPatterns) expect(() => new RegExp(p, 'iu')).not.toThrow();
+  });
+});
+
+describe('表示形式の規則(app.formatRules)', () => {
+  const save = (formatRules: unknown) => svc().s.update({ app: { formatRules } });
+  const issues = (formatRules: unknown): string[] => {
+    try {
+      save(formatRules);
+      return [];
+    } catch (e) {
+      return (e as { details: { path: string }[] }).details.map((d) => d.path);
+    }
+  };
+
+  it('正規化して保存する', () => {
+    const s = save([
+      { type: 'ext', value: 'DDL', format: 'sql' },
+      { type: 'ext', value: '.Pc', format: 'c' },
+      { type: 'name', value: 'Jenkinsfile', format: 'plain' },
+      { type: 'dir', value: ' db/schema/ ', format: 'json' },
+      { type: 'dir', value: 'docs', format: 'markdown' },
+    ]);
+    expect(s.app.formatRules).toEqual([
+      { type: 'ext', value: '.ddl', format: 'sql' },
+      { type: 'ext', value: '.pc', format: 'c' },
+      { type: 'name', value: 'Jenkinsfile', format: 'plain' },
+      { type: 'dir', value: 'db/schema', format: 'json' },
+      { type: 'dir', value: 'docs', format: 'markdown' },
+    ]);
+  });
+
+  it('不正な値は項目を特定できるエラーになる', () => {
+    expect(issues([{ type: 'ext', value: '.a.b', format: 'sql' }])).toEqual(['app.formatRules.0.value']);
+    expect(issues([{ type: 'ext', value: 'x'.repeat(21), format: 'sql' }])).toEqual(['app.formatRules.0.value']);
+    expect(issues([{ type: 'name', value: 'a/b', format: 'sql' }])).toEqual(['app.formatRules.0.value']);
+    expect(issues([{ type: 'name', value: 'a\\b', format: 'sql' }])).toEqual(['app.formatRules.0.value']);
+    expect(issues([{ type: 'name', value: '..', format: 'sql' }])).toEqual(['app.formatRules.0.value']);
+    expect(issues([{ type: 'name', value: 'x'.repeat(101), format: 'sql' }])).toEqual(['app.formatRules.0.value']);
+    expect(issues([{ type: 'name', value: 'a\0', format: 'sql' }])).toEqual(['app.formatRules.0.value']);
+    for (const dir of ['/etc', '../x', 'a/../b', 'a/..', './a', '\\a', 'a\\b', '/', 'a//b']) {
+      expect(issues([{ type: 'dir', value: dir, format: 'json' }])).toEqual(['app.formatRules.0.value']);
+    }
+    expect(issues([{ type: 'ext', value: '.ddl', format: 'cobol' }])).toEqual(['app.formatRules.0.format']);
+    expect(issues([{ type: 'glob', value: '*', format: 'sql' }])).toEqual(['app.formatRules.0.type']);
+    expect(issues([{ type: 'ext', value: '', format: 'sql' }])).toEqual(['app.formatRules.0.value']);
+  });
+
+  it('100 件まで', () => {
+    const rule = { type: 'ext', value: '.ddl', format: 'sql' };
+    expect(save(Array(100).fill(rule)).app.formatRules).toHaveLength(100);
+    expect(issues(Array(101).fill(rule))).toEqual(['app.formatRules']);
   });
 });

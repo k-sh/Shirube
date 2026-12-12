@@ -29,6 +29,7 @@
             ],
             "allowedCommonJsDependencies": [
               "dayjs",
+              "jszip",
               "cytoscape",
               "cytoscape-fcose",
               "cytoscape-cose-bilkent",

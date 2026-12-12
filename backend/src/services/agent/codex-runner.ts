@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { AppSettings } from '../settings.service';
 import { AgentError, type AgentRunInput, type AgentRunner, type AgentRunResult } from './agent-runner';
 import type { AgentWorkspace } from './agent-workspace';
+import { skillFromCommand } from '../route.service';
 
 export type SpawnFn = (cmd: string, args: string[], opts: SpawnOptionsWithoutStdio) => ChildProcessWithoutNullStreams;
 
@@ -70,6 +71,7 @@ export class CodexRunner implements AgentRunner {
       let eventError = '';
       let settled = false;
       let timedOut = false;
+      const notified = new Set<string>();
 
       const finish = (err: Error | undefined, text?: string): void => {
         if (settled) return;
@@ -104,6 +106,13 @@ export class CodexRunner implements AgentRunner {
         }
         const itemType = ev.item?.type ?? '';
         if (ev.type === 'item.started' && PROGRESS[itemType]) input.onProgress(PROGRESS[itemType]);
+        if (ev.type === 'item.started' && itemType === 'command_execution' && ev.item?.command && input.onRoute) {
+          const skill = skillFromCommand(ev.item.command, input.skills ?? []);
+          if (skill && !notified.has(skill)) {
+            notified.add(skill);
+            input.onRoute(skill);
+          }
+        }
         if (ev.type === 'item.completed' && itemType === 'agent_message' && ev.item?.text) lastAgentMessage = ev.item.text;
         if (ev.type === 'error' || ev.type === 'turn.failed') eventError = ev.message ?? ev.error?.message ?? 'unknown error';
       };

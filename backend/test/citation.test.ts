@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { CitationService } from '../src/services/citation.service';
 import { KnowledgeService } from '../src/services/knowledge.service';
-import { makeKnowledge, tmpDir } from './helpers';
+import { makeKnowledge, tmpDir, write } from './helpers';
 
 describe('CitationService', () => {
   let svc: CitationService;
@@ -20,6 +20,18 @@ describe('CitationService', () => {
     expect(r.citations).toEqual([{ path: 'sys/手順.md', original: 'sys/手順書.xlsx', originalSheet: '2' }]);
   });
 
+  it('章の指定(#章)を残し、存在確認は # より前で行う。根拠一覧のパスには章を含めない', () => {
+    const r = svc.linkify(
+      'knowledge://sys/手順.md#概要 と [障害](knowledge://sys/障害.md#%E5%AF%BE%E5%BF%9C) と knowledge://none.md#x と [空](knowledge://note.txt#) と [壊](knowledge://note.txt#%E0%A4%A)',
+    );
+    expect(r.content).toBe(
+      `[手順.md](knowledge://${encodeURI('sys/手順.md')}#${encodeURIComponent('概要')}) と ` +
+        `[障害](knowledge://${encodeURI('sys/障害.md')}#${encodeURIComponent('対応')}) と knowledge://none.md#x と ` +
+        `[空](knowledge://note.txt) と [壊](knowledge://note.txt#${encodeURIComponent('%E0%A4%A')})`,
+    );
+    expect(r.citations.map((c) => c.path).sort()).toEqual(['note.txt', 'sys/手順.md', 'sys/障害.md'].sort());
+  });
+
   it('絶対パス・knowledge/ 相対・バッククォート囲みも変換し、重複は 1 件', () => {
     const text = `参照: ${path.join(kdir, 'sys/障害.md')} と \`knowledge/sys/障害.md\` と ./knowledge/note.txt`;
     const r = svc.linkify(text);
@@ -29,12 +41,60 @@ describe('CitationService', () => {
     expect(r.citations).toEqual([{ path: 'sys/障害.md', original: 'deep/障害.xlsx' }, { path: 'note.txt' }]);
   });
 
+  it('作業ディレクトリからの相対パスの Markdown リンクを根拠にする(./・..・<…>・%20・タイトル・画像・章)', () => {
+    write(kdir, 'sys/空白 あり.md', '# x');
+    const r = svc.linkify(
+      [
+        '[手順](knowledge/sys/手順.md#概要)',
+        '[同](./knowledge/sys/手順.md)',
+        '[戻り](tmp/../knowledge/sys/障害.md "タイトル")',
+        '[空白](<knowledge/sys/空白 あり.md>)',
+        '[エンコード](knowledge/sys/%E7%A9%BA%E7%99%BD%20%E3%81%82%E3%82%8A.md)',
+        '![図](knowledge/sys/img.png)',
+      ].join(' '),
+    );
+    expect(r.content).toBe(
+      [
+        `[手順](knowledge://${encodeURI('sys/手順.md')}#${encodeURIComponent('概要')})`,
+        `[同](knowledge://${encodeURI('sys/手順.md')})`,
+        `[戻り](knowledge://${encodeURI('sys/障害.md')})`,
+        `[空白](knowledge://${encodeURI('sys/空白 あり.md')})`,
+        `[エンコード](knowledge://${encodeURI('sys/空白 あり.md')})`,
+        `![図](/api/knowledge/raw?root=knowledge&path=${encodeURIComponent('sys/img.png')})`,
+      ].join(' '),
+    );
+    expect(r.citations.map((c) => c.path)).toEqual(['sys/手順.md', 'sys/障害.md', 'sys/空白 あり.md', 'sys/img.png']);
+  });
+
+  it('ナレッジ外・存在しない相対リンクは表示名だけを残し、URL・絶対 URL パス・# だけのリンクはそのまま', () => {
+    const r = svc.linkify(
+      [
+        '[設定](../AGENTS.md)',
+        '[指示](AGENTS.md)',
+        '[添付](attachments/a.txt)',
+        '[脱出](knowledge/../../etc/passwd)',
+        '[エンコード脱出](knowledge/%2e%2e/x.md)',
+        '[シンボリック](knowledge/escape/leak.md)',
+        '[無い](knowledge/none.md)',
+        '![無い画像](knowledge/none.png)',
+        '[外部](https://example.com/a.md)',
+        '[API](/api/files/1/content)',
+        '[章](#概要)',
+        '[空]()',
+      ].join(' '),
+    );
+    expect(r.content).toBe(
+      '設定 指示 添付 脱出 エンコード脱出 シンボリック 無い ![無い画像](knowledge/none.png) [外部](https://example.com/a.md) [API](/api/files/1/content) [章](#概要) [空]()',
+    );
+    expect(r.citations).toEqual([]);
+  });
+
   it('Markdown リンク/画像のターゲットを正規化、存在しない根拠はリンク解除', () => {
     const r = svc.linkify(
       '[手順](knowledge/sys/手順.md#sec) ![図](knowledge://sys/img.png) [無い](knowledge://none.md) ![無い画像](knowledge://none.png) [外部](https://example.com)',
     );
     expect(r.content).toBe(
-      `[手順](knowledge://${encodeURI('sys/手順.md')}) ![図](/api/knowledge/raw?root=knowledge&path=${encodeURIComponent('sys/img.png')}) 無い ![無い画像](knowledge://none.png) [外部](https://example.com)`,
+      `[手順](knowledge://${encodeURI('sys/手順.md')}#sec) ![図](/api/knowledge/raw?root=knowledge&path=${encodeURIComponent('sys/img.png')}) 無い ![無い画像](knowledge://none.png) [外部](https://example.com)`,
     );
   });
 

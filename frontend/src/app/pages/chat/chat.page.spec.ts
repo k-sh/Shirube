@@ -6,7 +6,7 @@ import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
 import type { ChatEvent, ChatSession, FileInfo, Message } from '../../core/models';
 import { MermaidService } from '../../shared/mermaid.service';
-import { ChatPage } from './chat.page';
+import { ChatPage, routeLabel } from './chat.page';
 
 const sess = (id: string, title = id, model: string | null = null): ChatSession => ({ id, title, model, createdAt: '', updatedAt: '' });
 const file = (id: string, extra: Partial<FileInfo> = {}): FileInfo => ({
@@ -263,7 +263,7 @@ describe('ChatPage', () => {
     expect(c.sessions()[0]).toMatchObject({ id: 'new', title: 't' });
     await f.whenStable();
     expect(el.textContent).toContain('ガードレールにより遮断されました');
-    expect(el.textContent).toContain('⚠ エラー');
+    expect(el.textContent).toContain('エラー');
 
     chat['ask'].mockRejectedValue(new Error('回答の生成中です'));
     c.input = 'q2';
@@ -342,6 +342,147 @@ describe('ChatPage', () => {
     expect(c.otherModels()).toEqual([]);
     expect(el.querySelector('[data-testid=model-select]')).toBeNull();
     expect(el.querySelector('[data-testid=answer-model]')?.textContent).toBe('fast');
+  });
+
+  it('回答のコピー: Markdown 本文をコピーし、結果を 2 秒表示する(失敗時も表示)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('isSecureContext', true);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    chat['messages'].mockResolvedValue({
+      messages: [msg(1, 'user'), msg(2, 'assistant', { content: '# 見出し\n\n- 項目' }), msg(3, 'assistant', { status: 'blocked', content: '遮断' })],
+      busy: false,
+    });
+    params.next(convertToParamMap({ id: 's1' }));
+    const { c, f, el } = await create();
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    vi.useFakeTimers();
+    try {
+      const buttons = el.querySelectorAll<HTMLButtonElement>('[data-testid=copy-answer]');
+      expect(buttons.length).toBe(2); // 利用者の質問にはコピーボタンを出さない
+      expect(buttons[0].textContent?.trim()).toBe('コピー');
+      buttons[0].click();
+      await vi.advanceTimersByTimeAsync(0);
+      f.detectChanges();
+      expect(writeText).toHaveBeenCalledWith('# 見出し\n\n- 項目');
+      expect(c.copied()).toEqual({ id: 2, ok: true });
+      expect(buttons[0].classList.contains('done')).toBe(true);
+      expect(buttons[0].textContent?.trim()).toBe('コピーしました');
+      expect(buttons[1].textContent?.trim()).toBe('コピー');
+
+      writeText.mockRejectedValue(new Error('denied'));
+      Object.defineProperty(document, 'execCommand', { value: () => false, configurable: true });
+      buttons[1].click();
+      await vi.advanceTimersByTimeAsync(1500);
+      f.detectChanges();
+      expect(c.copied()).toEqual({ id: 3, ok: false });
+      expect(buttons[1].classList.contains('failed')).toBe(true);
+      expect(buttons[1].textContent?.trim()).toBe('コピーできませんでした');
+      expect(buttons[0].textContent?.trim()).toBe('コピー');
+      await vi.advanceTimersByTimeAsync(400); // 最後のコピーから 1.9 秒: まだ表示中
+      expect(c.copied()).toEqual({ id: 3, ok: false });
+      await vi.advanceTimersByTimeAsync(100); // 2 秒で消える
+      f.detectChanges();
+      expect(c.copied()).toBeNull();
+      expect(buttons[1].textContent?.trim()).toBe('コピー');
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      delete (navigator as unknown as Record<string, unknown>)['clipboard'];
+      delete (document as unknown as Record<string, unknown>)['execCommand'];
+    }
+  });
+
+  it('経路: route イベントで途中の経路を出し、確定した経路で置き換えて読み上げる', async () => {
+    const { c, f, el } = await create();
+    c.currentId.set('s1');
+    vi.useFakeTimers();
+    try {
+      chat['ask'].mockImplementation(async (_id: string, _q: string, _ids: string[], on: (e: ChatEvent) => void) => {
+        on({ type: 'user_message', message: msg(1, 'user'), session: { id: 's1', title: 'one' } });
+        on({ type: 'progress', text: '検索中' });
+        f.detectChanges();
+        expect(el.querySelector('[data-testid=route-pending]')?.textContent).toContain('見極め中');
+        on({ type: 'route', agent: 'sys1-search' });
+        on({ type: 'route', agent: 'sys1-search' });
+        expect(c.pendingAgents()).toEqual(['sys1-search']);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(c.announce()).toBe('sys1-search を選びました');
+        f.detectChanges();
+        expect(el.querySelector('[data-testid=route-pending]')?.textContent).toContain('sys1-search');
+        on({
+          type: 'assistant_message',
+          message: msg(2, 'assistant', { routes: [{ system: 'system1', environment: '本番', agent: 'sys1-search', reason: '理由' }, { system: 'system2', agent: 'b' }] }),
+        });
+      });
+      c.input = '質問';
+      await c.send();
+      expect(c.pendingAgents()).toEqual([]);
+      expect(c.announce()).toBe('');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(c.announce()).toBe('system1・本番・sys1-search、system2・bを選びました');
+      f.detectChanges();
+      expect(el.querySelectorAll('[data-testid=route-line]').length).toBe(2);
+      expect(el.querySelector('[data-testid=route-pending]')).toBeNull();
+      expect(el.querySelector('[data-testid=announce]')?.getAttribute('aria-live')).toBe('polite');
+      // 経路のない回答には経路を出さない
+      c.messages.set([msg(3, 'assistant')]);
+      f.detectChanges();
+      expect(el.querySelector('[data-testid=route-trail]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('確認: 本文の代わりにカードを出し、選択肢を質問として送り、直後の質問が一致すれば回答済み', async () => {
+    const { c, f, el } = await create();
+    c.currentId.set('s1');
+    const clarify = { question: 'どちら?', reason: '両方', options: ['system1', 'system2'] };
+    vi.useFakeTimers();
+    try {
+      chat['ask'].mockImplementationOnce(async (_id: string, _q: string, _ids: string[], on: (e: ChatEvent) => void) => {
+        on({ type: 'assistant_message', message: msg(2, 'assistant', { content: 'どちら?\n\n両方', clarify }) });
+      });
+      c.input = 'バッチは?';
+      await c.send();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(c.announce()).toBe('確認があります: どちら?');
+      f.detectChanges();
+      expect(el.querySelector('[data-testid=clarify-card]')).not.toBeNull();
+      expect(el.querySelector('app-markdown')).toBeNull();
+      expect(c.answeredOptions().size).toBe(0);
+      chat['ask'].mockImplementationOnce(async (_id: string, q: string, _ids: string[], on: (e: ChatEvent) => void) => {
+        expect(c.busy()).toBe(true);
+        f.detectChanges();
+        expect(el.querySelector<HTMLButtonElement>('[data-testid=clarify-option]')?.disabled).toBe(true);
+        on({ type: 'user_message', message: msg(3, 'user', { content: q }), session: { id: 's1', title: 'one' } });
+      });
+      el.querySelectorAll<HTMLButtonElement>('[data-testid=clarify-option]')[1].click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(chat['ask']).toHaveBeenLastCalledWith('s1', 'system2', [], expect.any(Function));
+      expect(c.answeredOptions().get(2)).toBe('system2');
+      f.detectChanges();
+      expect(el.querySelector('.clarify-option.chosen')?.textContent).toContain('system2');
+      // 選択肢と一致しない質問・利用者以外が続く場合は未回答
+      c.messages.set([msg(2, 'assistant', { clarify }), msg(3, 'user', { content: '自由入力' }), msg(4, 'assistant', { clarify }), msg(5, 'assistant')]);
+      expect(c.answeredOptions().size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ウェルカムに案内できるシステムを表示する', async () => {
+    const auth = TestBed.inject(AuthService) as unknown as { config: ReturnType<typeof signal<{ title: string; welcomeMessage: string; systems?: string[] }>> };
+    auth.config.set({ title: 'QA', welcomeMessage: 'ようこそ', systems: ['system1', 'system2'] });
+    const { el } = await create();
+    expect(el.querySelectorAll('[data-testid=welcome-systems] li').length).toBe(2);
+    auth.config.set({ title: 'QA', welcomeMessage: 'ようこそ', systems: [] });
+    await TestBed.inject(Router).navigate([]);
+  });
+
+  it('routeLabel は環境がなければ省く', () => {
+    expect(routeLabel({ system: 'a', agent: 'c' })).toBe('a・c');
+    expect(routeLabel({ system: 'a', environment: 'b', agent: 'c' })).toBe('a・b・c');
   });
 
   it('スクロール対象が無くてもエラーにならない', async () => {

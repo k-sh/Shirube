@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { AgentError, Semaphore, type AgentRunInput } from '../src/services/agent/agent-runner';
-import { AgentWorkspace, DEFAULT_AGENTS_MD } from '../src/services/agent/agent-workspace';
+import { AgentWorkspace, DEFAULT_AGENTS_MD, SAMPLE_SKILL_MD } from '../src/services/agent/agent-workspace';
 import { CodexRunner, type SpawnFn } from '../src/services/agent/codex-runner';
 import { DirectRunner } from '../src/services/agent/direct-runner';
 import { extractQuestion, MockRunner } from '../src/services/agent/mock-runner';
@@ -35,6 +35,23 @@ describe('AgentWorkspace', () => {
     ws.setAgentsMd('K={{KNOWLEDGE_DIR}} O={{OUTPUT_DIR}}');
     expect(ws.renderAgentsMd()).toBe(`K=${kd} O=outputs/`);
     expect(ws.renderAgentsMd('x/')).toBe(`K=${kd} O=x/`);
+  });
+
+  it('{{SYSTEMS}} を案内できるシステムに置換する(未設定は「(未設定)」)', () => {
+    const { base, kd, ws } = workspace();
+    expect(ws.renderPlaceholders('[{{SYSTEMS}}]')).toBe('[(未設定)]');
+    let systems = ['system1', 'system2'];
+    const ws2 = new AgentWorkspace(path.join(base, 'data2'), kd, () => systems);
+    expect(ws2.renderPlaceholders('[{{SYSTEMS}}]')).toBe('[system1、system2]');
+    systems = [];
+    expect(ws2.renderPlaceholders('[{{SYSTEMS}}]')).toBe('[(未設定)]');
+    expect(DEFAULT_AGENTS_MD).toContain('{{SYSTEMS}}');
+    expect(DEFAULT_AGENTS_MD).toContain('```shirube');
+    // 根拠は作業ディレクトリからの相対パスの Markdown リンクで書かせる(knowledge:// は指示しない)
+    expect(DEFAULT_AGENTS_MD).toContain('[運用手順.md](knowledge/system1/運用手順.md)');
+    expect(DEFAULT_AGENTS_MD).not.toContain('knowledge://');
+    expect(SAMPLE_SKILL_MD).toContain('[運用手順.md](knowledge/system1/運用手順.md)');
+    expect(SAMPLE_SKILL_MD).not.toContain('knowledge://');
   });
 
   it('AGENTS.md サイズ上限', () => {
@@ -98,9 +115,10 @@ describe('AgentWorkspace', () => {
     expect(toml).toContain('network_access = false');
     expect(toml).toContain('model_reasoning_effort = "low"');
     write(ws.skillsDir, 'nomd2/readme.txt', 'x');
+    write(ws.skillsDir, 'ph/SKILL.md', '---\nname: ph\ndescription: d\n---\nK={{KNOWLEDGE_DIR}}\n');
     ws.sync(s);
     expect(fs.readFileSync(path.join(ws.codexHome, 'config.toml'), 'utf8')).toBe(toml);
-    expect(fs.readFileSync(path.join(ws.codexHome, 'skills/knowledge-search/SKILL.md'), 'utf8')).toContain(kd);
+    expect(fs.readFileSync(path.join(ws.codexHome, 'skills/ph/SKILL.md'), 'utf8')).toContain(`K=${kd}`);
     expect(fs.existsSync(path.join(ws.codexHome, 'skills/nomd2/readme.txt'))).toBe(true);
   });
 
@@ -176,6 +194,34 @@ describe('CodexRunner', () => {
     expect(Object.keys(calls[0].opts.env!).sort()).toEqual(['CODEX_HOME', 'HOME', 'LANG', 'PATH', 'QA_LLM_API_KEY']);
     expect(calls[0].opts.env).toMatchObject({ CODEX_HOME: ws.codexHome, HOME: ws.homeDir, QA_LLM_API_KEY: 'not-required' });
     expect(calls[0].opts.env!.JWT_SECRET).toBeUndefined();
+  });
+
+  it('登録済みスキルの SKILL.md を読んだら、そのエージェントを 1 回だけ途中通知する', async () => {
+    const { child, runner, runDir } = make();
+    const routes: string[] = [];
+    const p = runner.run(runInput(runDir, { skills: ['sys1-search'], onRoute: (a) => routes.push(a) }));
+    const ev = (o: object) => JSON.stringify(o) + '\n';
+    child.stdout.write(ev({ type: 'item.started', item: { type: 'command_execution', command: 'cat .github/skills/other/SKILL.md' } }));
+    child.stdout.write(ev({ type: 'item.started', item: { type: 'command_execution', command: 'sed -n 1,80p .github/skills/sys1-search/SKILL.md' } }));
+    child.stdout.write(ev({ type: 'item.started', item: { type: 'command_execution', command: 'cat .agents/skills/sys1-search/SKILL.md' } }));
+    child.stdout.write(ev({ type: 'item.started', item: { type: 'command_execution' } }));
+    child.stdout.write(ev({ type: 'item.completed', item: { type: 'agent_message', text: 'A' } }));
+    child.stdout.end();
+    child.emit('close', 0);
+    await p;
+    expect(routes).toEqual(['sys1-search']);
+  });
+
+  it('登録済みスキルが渡されなければ途中通知しない', async () => {
+    const { child, runner, runDir } = make();
+    const routes: string[] = [];
+    const p = runner.run(runInput(runDir, { onRoute: (a) => routes.push(a) }));
+    child.stdout.write(JSON.stringify({ type: 'item.started', item: { type: 'command_execution', command: 'cat skills/a/SKILL.md' } }) + '\n');
+    child.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'A' } }) + '\n');
+    child.stdout.end();
+    child.emit('close', 0);
+    await expect(p).resolves.toEqual({ text: 'A' });
+    expect(routes).toEqual([]);
   });
 
   it('API キーと LANG を渡す', () => {
@@ -313,11 +359,13 @@ describe('MockRunner', () => {
     expect(r.text).toContain('添付: a.txt(先頭: hello world)');
     expect(r.text).toContain('```mermaid');
     expect(r.text).toContain('outputs/result.csv');
-    expect(r.text).toContain('knowledge://b/障害.md');
+    expect(r.text).toContain('[障害.md](knowledge/b/障害.md)');
     expect(fs.existsSync(path.join(runDir, 'outputs/result.csv'))).toBe(true);
     const r2 = await new MockRunner(kd).run(runInput(runDir, { prompt: 'その他' }));
-    expect(r2.text).toContain('knowledge://a/x.md');
+    expect(r2.text).toContain('[x.md](knowledge/a/x.md)');
     expect(r2.text).toContain('コンテキスト要約: なし');
+    const r3 = await new MockRunner(kd).run(runInput(runDir, { prompt: '障害 の 章「対応 手順」' }));
+    expect(r3.text).toContain(`[障害.md](knowledge/b/障害.md#${encodeURIComponent('対応 手順')})`);
   });
 
   it('エラー指定とナレッジ不在', async () => {
@@ -329,13 +377,37 @@ describe('MockRunner', () => {
 
   it('レンダリング検証用のトリガ語', async () => {
     const { base } = workspace();
-    const r = await new MockRunner(base).run(runInput(base, { prompt: '画像 XSS 不正図 存在しない' }));
-    expect(r.text).toContain('![構成図](knowledge://system1/images/構成図.png)');
+    const r = await new MockRunner(base).run(runInput(base, { prompt: '画像 XSS 不正図 存在しない コード例' }));
+    expect(r.text).toContain('![構成図](knowledge/system1/images/構成図.png)');
     expect(r.text).toContain('<script>');
     expect(r.text).toContain('A[開始 --> ');
-    expect(r.text).toContain('knowledge://nope/none.md');
+    expect(r.text).toContain('```ts\nconst retry: number = 3;');
+    expect(r.text).toContain('[nope/none.md](knowledge/nope/none.md)');
+    expect(r.text).toContain('[AGENTS.md](../AGENTS.md)');
     expect(r.text).toContain('- AGENTS.md 先頭: (なし)');
     expect(r.text).toContain('- スキル: (なし)');
+  });
+
+  it('経路・確認を模擬する(先頭スキルを途中通知、システムは根拠の先頭ディレクトリ)', async () => {
+    const { kd, base } = workspace();
+    const routes: string[] = [];
+    const r = await new MockRunner(kd).run(runInput(base, { prompt: 'q', skills: ['s1', 's2'], onRoute: (a) => routes.push(a) }));
+    expect(routes).toEqual(['s1']);
+    expect(r.text).toContain('```shirube\n{"routes":[{"system":"a","environment":"本番","agent":"s1"');
+    // 根拠がない・ディレクトリ直下の根拠はシステム名 knowledge
+    const empty = await new MockRunner(path.join(base, 'empty')).run(runInput(base, { prompt: 'q', skills: ['s1'] }));
+    expect(empty.text).toContain('"system":"knowledge"');
+    const flatDir = path.join(base, 'flat');
+    write(flatDir, 'top.md', '#');
+    const flat = await new MockRunner(flatDir).run(runInput(base, { prompt: 'q', skills: ['s1'] }));
+    expect(flat.text).toContain('"system":"knowledge"');
+    const bad = await new MockRunner(kd).run(runInput(base, { prompt: '経路不正', skills: ['s1'] }));
+    expect(bad.text).toContain('```shirube\n{"routes": [\n```');
+    const none = await new MockRunner(kd).run(runInput(base, { prompt: 'q' }));
+    expect(none.text).not.toContain('shirube');
+    const clarify = await new MockRunner(kd).run(runInput(base, { prompt: 'どちらの手順?', skills: ['s1'] }));
+    expect(clarify.text).toContain('"clarify"');
+    expect(clarify.text).toContain('"options":["system1","system2","どちらも調べる"]');
   });
 
   it('実行ディレクトリの AGENTS.md とスキルを報告する', async () => {

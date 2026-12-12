@@ -14,6 +14,8 @@ export interface AppConfig {
   welcomeMessage: string;
   maxUploadMb: number;
   allowedExtensions: string[];
+  /** 案内できるシステム(ログイン済みのときだけ返る) */
+  systems?: string[];
 }
 
 export interface ChatSession {
@@ -44,6 +46,21 @@ export interface Citation {
   originalSheet?: string;
 }
 
+/** 回答で選んだ経路(システム › 環境 › エージェント) */
+export interface RouteStep {
+  system: string;
+  environment?: string;
+  agent: string;
+  reason?: string;
+}
+
+/** 対象を決めきれないときの問い返し */
+export interface Clarify {
+  question: string;
+  reason?: string;
+  options: string[];
+}
+
 export interface Message {
   id: number;
   role: 'user' | 'assistant';
@@ -52,6 +69,10 @@ export interface Message {
   citations: Citation[];
   /** 回答に使ったモデル */
   model: string | null;
+  /** 選んだ経路(経路がない回答では省略) */
+  routes?: RouteStep[];
+  /** 問い返し(確認のメッセージのみ) */
+  clarify?: Clarify;
   createdAt: string;
   files: FileInfo[];
 }
@@ -59,25 +80,85 @@ export interface Message {
 export type ChatEvent =
   | { type: 'user_message'; message: Message; session: { id: string; title: string } }
   | { type: 'progress'; text: string }
+  | { type: 'route'; agent: string }
   | { type: 'assistant_message'; message: Message }
   | { type: 'done' };
 
-export type KnowledgeKind = 'markdown' | 'text' | 'image' | 'excel' | 'other';
+export type KnowledgeKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'other';
 export type KnowledgeRoot = 'knowledge' | 'originals';
+
+/** テキストファイルの表示形式(knowledge-qa-system 要件 19) */
+export type TextFormat = 'plain' | 'c' | 'makefile' | 'typescript' | 'yaml' | 'json' | 'sql' | 'xml' | 'csv' | 'tsv';
+export type RuleFormat = TextFormat | 'markdown' | 'html';
+
+/** 表示形式の規則(上から評価し、最初の一致を使う) */
+export interface FormatRule {
+  type: 'ext' | 'name' | 'dir';
+  value: string;
+  format: RuleFormat;
+}
 
 export interface TreeEntry {
   name: string;
   path: string;
   type: 'dir' | 'file';
   kind?: KnowledgeKind;
+  /** kind が text のときの表示形式 */
+  format?: TextFormat;
   size?: number;
 }
 
+/** 結合範囲(表示範囲内の 0 始まり) */
+export interface MergeRange {
+  row: number;
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+}
+
+export type BorderStyle = 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted' | 'double';
+export type BorderSide = 'top' | 'right' | 'bottom' | 'left';
+
+/** セルの基本書式。色は '#rrggbb' */
+export interface CellStyle {
+  bold?: true;
+  italic?: true;
+  underline?: true;
+  strike?: true;
+  color?: string;
+  background?: string;
+  hAlign?: 'left' | 'center' | 'right' | 'justify';
+  vAlign?: 'top' | 'middle' | 'bottom';
+  wrap?: true;
+  border?: Partial<Record<BorderSide, { style: BorderStyle; color?: string }>>;
+}
+
+/** シートの画像。位置と大きさは表の左上(見出しを除く)からのピクセル */
+export interface SheetImage {
+  index: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** false: EMF / WMF などブラウザで表示できない形式 */
+  supported: boolean;
+  url?: string;
+}
+
+/** 表示用のシートデータ。座標は表示範囲内の 0 始まり、長さはピクセル */
 export interface SheetView {
   name: string;
   rows: string[][];
-  merges: string[];
   truncated: boolean;
+  /** 列幅。非表示の列は 0 */
+  colWidths: number[];
+  /** 行の高さ。非表示の行は 0 */
+  rowHeights: number[];
+  merges: MergeRange[];
+  /** rows と同じ形。styles の添字、-1 は書式なし */
+  styleIds: number[][];
+  styles: CellStyle[];
+  images: SheetImage[];
 }
 
 export interface KnowledgeFile {
@@ -85,10 +166,16 @@ export interface KnowledgeFile {
   path: string;
   name: string;
   kind: KnowledgeKind;
+  /** kind が text のときの表示形式 */
+  format?: TextFormat;
   size: number;
   content?: string;
   sheets?: SheetView[];
   rawUrl: string;
+  /** HTML の表示用 URL(kind が html のとき) */
+  htmlUrl?: string;
+  /** Word・PowerPoint を画面で表示できるか */
+  preview?: { ok: boolean; reason?: string };
   original?: string;
   originalSheet?: string;
 }
@@ -133,7 +220,7 @@ export interface AppSettings {
     blockMessage: string;
   };
   files: { retentionDays: number; maxUploadMb: number; allowedExtensions: string[]; cleanupIntervalMin: number };
-  app: { title: string; welcomeMessage: string };
+  app: { title: string; welcomeMessage: string; systems: string[]; formatRules: FormatRule[] };
 }
 
 export interface Skill {

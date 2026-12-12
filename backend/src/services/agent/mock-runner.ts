@@ -16,6 +16,8 @@ export function extractQuestion(prompt: string): string {
  * - 「画像」: ナレッジ画像と表を含める / 「XSS」: 危険な HTML を含める
  * - 「不正図」: 構文不正な mermaid を含める / 「存在しない」: 存在しない・ルート外の根拠を含める
  * - 常にナレッジ内の Markdown を 1 件根拠として示し、mermaid 図を含める
+ * - 「どちら」を含む質問: 確認(問い返し)を返す
+ * - それ以外: 登録済みの先頭スキルを途中通知し、経路(システムは根拠の先頭ディレクトリ)を末尾に書く。「経路不正」は不正な JSON
  */
 export class MockRunner implements AgentRunner {
   constructor(
@@ -26,8 +28,16 @@ export class MockRunner implements AgentRunner {
   async run(input: AgentRunInput): Promise<AgentRunResult> {
     const q = extractQuestion(input.prompt);
     input.onProgress('モック: ナレッジを検索しています…');
+    const agent = input.skills?.[0];
+    const clarifying = q.includes('どちら');
+    // 途中の経路を画面で確認できるよう、遅延より前に通知する
+    if (agent && !clarifying) input.onRoute?.(agent);
     if (q.includes('遅延')) await new Promise((r) => setTimeout(r, this.delayMs));
     if (q.includes('エラー')) throw new AgentError('モック: 意図的なエラー');
+    if (clarifying) {
+      const clarify = { question: 'どのシステムについての質問ですか?', reason: 'モック: 対象のシステムを決めきれませんでした', options: ['system1', 'system2', 'どちらも調べる'] };
+      return { text: ['確認させてください。', '', '```shirube', JSON.stringify({ clarify }), '```'].join('\n') };
+    }
 
     const lines = [`## モック回答`, '', `質問: ${q}`, ''];
     lines.push(`- コンテキスト要約: ${input.prompt.includes('## これまでの会話の要約') ? 'あり' : 'なし'}`);
@@ -49,19 +59,33 @@ export class MockRunner implements AgentRunner {
     lines.push('', '```mermaid', 'graph TD', '  Q[質問] --> S[ナレッジ検索]', '  S --> A[回答]', '```', '');
 
     if (q.includes('画像')) {
-      lines.push('![構成図](knowledge://system1/images/構成図.png)', '', '| 項目 | 値 |', '|---|---|', '| 表 | セル |', '');
+      lines.push('![構成図](knowledge/system1/images/構成図.png)', '', '| 項目 | 値 |', '|---|---|', '| 表 | セル |', '');
     }
     if (q.includes('XSS')) {
       lines.push('<script>window.__xss = 1</script>', '<img src="x" onerror="window.__xss = 2">', '[危険](javascript:window.__xss=3)', '');
     }
+    if (q.includes('コード例')) {
+      lines.push('```ts', 'const retry: number = 3; // 再試行', '```', '', '```cobol', 'MOVE 1 TO X.', '```', '');
+    }
     if (q.includes('不正図')) lines.push('```mermaid', 'graph TD', '  A[開始 --> ', '```', '');
-    if (q.includes('存在しない')) lines.push('参考: knowledge://nope/none.md と knowledge://../../etc/passwd', '');
+    if (q.includes('存在しない')) {
+      lines.push('参考: [nope/none.md](knowledge/nope/none.md) と [passwd](knowledge/../../etc/passwd) と [AGENTS.md](../AGENTS.md)', '');
+    }
     if (q.includes('ファイル')) {
       fs.writeFileSync(path.join(input.outputDir, 'result.csv'), 'id,name\n1,テスト\n');
       lines.push('作成したファイル: outputs/result.csv', '');
     }
     const cite = this.findMarkdown(q);
-    if (cite) lines.push('根拠:', `- knowledge://${cite}`);
+    // 「章「名前」」を含む質問は、根拠を章付きのリンクにする
+    const anchor = /章「([^」]+)」/.exec(q)?.[1];
+    if (cite) lines.push('根拠:', `- [${path.basename(cite)}](knowledge/${cite}${anchor ? `#${encodeURIComponent(anchor)}` : ''})`);
+    if (q.includes('経路不正')) {
+      lines.push('', '```shirube', '{"routes": [', '```');
+    } else if (agent) {
+      const system = cite?.includes('/') ? cite.split('/')[0] : 'knowledge';
+      const route = { system, environment: '本番', agent, reason: `モック: 質問の言葉から ${system} を選びました` };
+      lines.push('', '```shirube', JSON.stringify({ routes: [route] }), '```');
+    }
     return { text: lines.join('\n') };
   }
 

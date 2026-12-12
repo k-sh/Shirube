@@ -8,7 +8,7 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   /** undefined = 未確認, null = 未ログイン */
   readonly user = signal<User | null | undefined>(undefined);
-  readonly config = signal<AppConfig>({ title: 'ナレッジ QA', welcomeMessage: '', maxUploadMb: 20, allowedExtensions: [] });
+  readonly config = signal<AppConfig>({ title: 'Shirube', welcomeMessage: '', maxUploadMb: 20, allowedExtensions: [] });
   readonly isAdmin = computed(() => this.user()?.role === 'admin');
 
   async loadConfig(): Promise<void> {
@@ -35,6 +35,8 @@ export class AuthService {
   async login(username: string, password: string): Promise<User> {
     const res = await firstValueFrom(this.http.post<{ user: User }>('/api/auth/login', { username, password }));
     this.user.set(res.user);
+    // 案内できるシステムなど、ログイン済みにだけ返る設定を取り直す
+    void this.loadConfig();
     return res.user;
   }
 
@@ -42,7 +44,7 @@ export class AuthService {
     try {
       await firstValueFrom(this.http.post('/api/auth/logout', {}));
     } finally {
-      this.user.set(null);
+      this.clear();
     }
   }
 
@@ -53,5 +55,6 @@ export class AuthService {
   /** 401 を受けたときに状態をクリアする */
   clear(): void {
     this.user.set(null);
+    this.config.update(({ systems: _systems, ...rest }) => rest);
   }
 }

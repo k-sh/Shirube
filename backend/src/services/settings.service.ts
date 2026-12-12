@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AppError } from '../errors';
 import type { SettingsRepository } from '../repositories/settings.repository';
+import { RULE_FORMATS } from './text-format';
 
 export const SECRET_MASK = '********';
 
@@ -115,9 +116,45 @@ const filesSchema = z.object({
   cleanupIntervalMin: z.number().int().min(1).max(1440),
 });
 
+const BAD_SEGMENT = /(^|\/)\.\.?(\/|$)/;
+
+const formatRuleSchema = z
+  .object({
+    type: z.enum(['ext', 'name', 'dir']),
+    value: z.string().trim().min(1).max(200),
+    format: z.enum(RULE_FORMATS),
+  })
+  .transform((r, ctx) => {
+    const fail = (message: string): typeof z.NEVER => {
+      ctx.addIssue({ code: 'custom', path: ['value'], message });
+      return z.NEVER;
+    };
+    if (r.value.includes('\0')) return fail('使用できない文字が含まれています');
+    if (r.type === 'ext') {
+      if (!/^\.?[A-Za-z0-9_+-]{1,20}$/.test(r.value)) return fail('拡張子は英数字と _ + - の 20 文字以内で指定してください(例: .ddl)');
+      return { ...r, value: `.${r.value.replace(/^\./, '').toLowerCase()}` };
+    }
+    if (r.type === 'name') {
+      if (r.value.length > 100 || /[/\\]/.test(r.value) || r.value === '.' || r.value === '..') return fail('ファイル名は / を含まない 100 文字以内で指定してください');
+      return r;
+    }
+    const dir = r.value.replace(/\/+$/, '');
+    if (!dir || /^[/\\]/.test(r.value) || r.value.includes('\\') || BAD_SEGMENT.test(dir) || dir.includes('//')) {
+      return fail('ディレクトリはナレッジ内の相対パスで指定してください(先頭の /、.. は使えません)');
+    }
+    return { ...r, value: dir };
+  });
+
 const appSchema = z.object({
   title: z.string().min(1).max(100),
   welcomeMessage: z.string().max(2000),
+  /** 案内できるシステム(経路の照合とウェルカムの一覧に使う) */
+  systems: z
+    .array(z.string().trim().min(1).max(40))
+    .max(20)
+    .refine((a) => new Set(a).size === a.length, { message: '同じシステム名が重複しています' }),
+  /** 表示形式の規則(上から評価し、最初の一致を使う。要件 19) */
+  formatRules: z.array(formatRuleSchema).max(100),
 });
 
 export const settingsSchema = z.object({
@@ -164,7 +201,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       allowedExtensions: ['.txt', '.md', '.csv', '.json', '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.xlsx', '.docx', '.pptx', '.log'],
       cleanupIntervalMin: 60,
     },
-    app: { title: 'ナレッジ QA', welcomeMessage: 'ナレッジについて質問してください。' },
+    app: { title: 'Shirube', welcomeMessage: 'システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選んで答えます。', systems: [], formatRules: [] },
   };
 }
 

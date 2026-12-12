@@ -1,10 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AppError } from '../errors';
-import { readWorkbook, type SheetView } from './excel.service';
+import { readImage, readWorkbook, type SheetView } from './excel.service';
+import { checkOffice, type OfficePreview } from './office-check';
 import { isInside, realRoot, resolveWithin, toRel } from './safe-path';
+import { type FormatRule, formatByName, sniffFile, type TextFormat } from './text-format';
 
-export type FileKind = 'markdown' | 'text' | 'image' | 'excel' | 'other';
+/** 表示用データを作れる Excel(.xlsx / .xlsm)か */
+function isPreviewableExcel(file: string): boolean {
+  return ['.xlsx', '.xlsm'].includes(path.extname(file).toLowerCase());
+}
+
+export type FileKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'other';
 export type RootName = 'knowledge' | 'originals';
 
 export interface TreeEntry {
@@ -12,6 +19,8 @@ export interface TreeEntry {
   path: string;
   type: 'dir' | 'file';
   kind?: FileKind;
+  /** kind が text のときの表示形式 */
+  format?: TextFormat;
   size?: number;
 }
 
@@ -20,10 +29,16 @@ export interface FileView {
   path: string;
   name: string;
   kind: FileKind;
+  /** kind が text のときの表示形式 */
+  format?: TextFormat;
   size: number;
   content?: string;
   sheets?: SheetView[];
   rawUrl: string;
+  /** HTML の表示用 URL(パス形式。相対パスの資源を同じ配信口で解決する) */
+  htmlUrl?: string;
+  /** Word・PowerPoint を画面で表示できるか */
+  preview?: OfficePreview;
   original?: string;
   /** フロントマター sheet の値(数字なら 1 始まりのシート番号、それ以外はシート名) */
   originalSheet?: string;
@@ -35,17 +50,8 @@ export interface OriginalRef {
   sheet?: string;
 }
 
+/** 拡張子で決まる種類(画像・Excel・Word・PowerPoint は表示形式の規則の対象外) */
 const EXT_KIND: Record<string, FileKind> = {
-  '.md': 'markdown',
-  '.markdown': 'markdown',
-  '.txt': 'text',
-  '.csv': 'text',
-  '.tsv': 'text',
-  '.log': 'text',
-  '.json': 'text',
-  '.yaml': 'text',
-  '.yml': 'text',
-  '.xml': 'text',
   '.png': 'image',
   '.jpg': 'image',
   '.jpeg': 'image',
@@ -56,13 +62,48 @@ const EXT_KIND: Record<string, FileKind> = {
   '.xlsx': 'excel',
   '.xlsm': 'excel',
   '.xls': 'excel',
+  '.docx': 'word',
+  '.doc': 'word',
+  '.pptx': 'powerpoint',
+  '.ppt': 'powerpoint',
 };
 
 export const EXCEL_EXTS = ['.xlsx', '.xlsm', '.xls'];
 export const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 
+/** 名前だけで決まる種類(画像・Excel・既定の表。内容による判定と規則は使わない) */
+/** HTML の表示用 URL(パスの各部分をエンコードする) */
+export function htmlUrl(root: RootName, rel: string): string {
+  return `/api/knowledge/html/${root}/${rel.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/** HTML の表示用配信口で返す資源の Content-Type(HTML 以外) */
+const ASSET_MIME: Record<string, string> = {
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+  '.ico': 'image/x-icon',
+  '.svg': 'image/svg+xml',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mp3': 'audio/mpeg',
+};
+
 export function kindOf(name: string): FileKind {
-  return EXT_KIND[path.extname(name).toLowerCase()] ?? 'other';
+  return EXT_KIND[path.extname(name).toLowerCase()] ?? formatByName(name, '', [], false)?.kind ?? 'other';
+}
+
+interface Classified {
+  kind: FileKind;
+  format?: TextFormat;
 }
 
 /** Markdown のフロントマターから、指定キーのいずれかの値を取り出す(最初に一致した行) */
@@ -92,7 +133,18 @@ export class KnowledgeService {
     readonly knowledgeDir: string,
     readonly originalsDir: string | undefined,
     private readonly indexTtlMs = 60_000,
+    private readonly getRules: () => FormatRule[] = () => [],
   ) {}
+
+  /** 種類と表示形式を判定する(画像・Excel → 規則 → 既定 → 内容。要件 19) */
+  private classify(root: RootName, rel: string, full: string): Classified {
+    const name = path.basename(full);
+    const byExt = EXT_KIND[path.extname(name).toLowerCase()];
+    if (byExt) return { kind: byExt };
+    const hit = formatByName(name, rel, this.getRules(), root === 'knowledge');
+    if (hit) return hit;
+    return sniffFile(full) ? { kind: 'text', format: 'plain' } : { kind: 'other' };
+  }
 
   rootDir(root: RootName): string {
     if (root === 'knowledge') return this.knowledgeDir;
@@ -118,7 +170,7 @@ export class KnowledgeService {
       const st = fs.statSync(real);
       const p = toRel(root, full);
       if (st.isDirectory()) entries.push({ name: d.name, path: p, type: 'dir' });
-      else if (st.isFile()) entries.push({ name: d.name, path: p, type: 'file', kind: kindOf(d.name), size: st.size });
+      else if (st.isFile()) entries.push({ name: d.name, path: p, type: 'file', ...this.classify('knowledge', p, real), size: st.size });
     }
     const rank = (e: TreeEntry): number => (e.type === 'dir' ? 0 : 1);
     return entries.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ja'));
@@ -134,21 +186,33 @@ export class KnowledgeService {
   async read(root: RootName, rel: string): Promise<FileView> {
     const full = this.resolveFile(root, rel);
     const relNorm = toRel(realRoot(this.rootDir(root)), full);
-    const kind = kindOf(full);
+    const { kind, format } = this.classify(root, relNorm, full);
     const size = fs.statSync(full).size;
     const view: FileView = {
       root,
       path: relNorm,
       name: path.basename(full),
       kind,
+      ...(format ? { format } : {}),
       size,
       rawUrl: `/api/knowledge/raw?root=${root}&path=${encodeURIComponent(relNorm)}`,
     };
     if (kind === 'markdown' || kind === 'text') {
       if (size > MAX_TEXT_BYTES) throw new AppError('TOO_LARGE', 'ファイルが大きすぎてプレビューできません');
       view.content = fs.readFileSync(full, 'utf8');
-    } else if (kind === 'excel' && path.extname(full).toLowerCase() !== '.xls') {
-      view.sheets = await readWorkbook(full);
+    } else if (kind === 'html') {
+      // ソース表示用の内容は上限まで。表示は htmlUrl の枠で行う
+      if (size <= MAX_TEXT_BYTES) view.content = fs.readFileSync(full, 'utf8');
+      view.htmlUrl = htmlUrl(root, relNorm);
+    } else if (kind === 'word' || kind === 'powerpoint') {
+      view.preview = await checkOffice(full);
+    } else if (isPreviewableExcel(full)) {
+      const sheets = await readWorkbook(full);
+      const base = `/api/knowledge/excel-image?root=${root}&path=${encodeURIComponent(relNorm)}`;
+      sheets.forEach((sheet, s) => {
+        for (const img of sheet.images) if (img.supported) img.url = `${base}&sheet=${s}&image=${img.index}`;
+      });
+      view.sheets = sheets;
     }
     if (root === 'knowledge') {
       const ref = this.findOriginalRef(relNorm, view.content);
@@ -158,6 +222,21 @@ export class KnowledgeService {
       }
     }
     return view;
+  }
+
+  /** HTML の表示用配信口で返すファイルと Content-Type(HTML と判定されたものは text/html) */
+  htmlAsset(root: RootName, rel: string): { full: string; mime: string } {
+    const full = this.resolveFile(root, rel);
+    const relNorm = toRel(realRoot(this.rootDir(root)), full);
+    if (this.classify(root, relNorm, full).kind === 'html') return { full, mime: 'text/html; charset=utf-8' };
+    return { full, mime: ASSET_MIME[path.extname(full).toLowerCase()] ?? 'application/octet-stream' };
+  }
+
+  /** Excel 内の画像を返す(パスはナレッジ / 原本ディレクトリ内に限る) */
+  async readExcelImage(root: RootName, rel: string, sheet: number, image: number): Promise<{ mime: string; data: Buffer }> {
+    const full = this.resolveFile(root, rel);
+    if (!isPreviewableExcel(full)) throw new AppError('NOT_FOUND', '画像が見つかりません');
+    return readImage(full, sheet, image);
   }
 
   /** ナレッジ上の相対パスが実在するファイルか(ルート外は false) */

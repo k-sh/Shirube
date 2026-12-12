@@ -11,15 +11,65 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
 
   test('13.1 設定を保存すると即時反映される(タイトル)', async ({ page }) => {
     await page.getByTestId('tab-settings').click();
-    await page.getByTestId('app-title').fill('社内ナレッジ QA');
+    await page.getByTestId('app-title').fill('社内 Shirube');
     await page.getByTestId('save-settings').click();
     await expect(page.getByTestId('settings-saved')).toBeVisible();
     try {
       await page.getByTestId('nav-chat').click();
       await page.reload();
-      await expect(page.locator('header')).toContainText('社内ナレッジ QA');
+      await expect(page.locator('header')).toContainText('社内 Shirube');
     } finally {
-      await updateSettings({ app: { title: 'ナレッジ QA' } });
+      await updateSettings({ app: { title: 'Shirube' } });
+    }
+  });
+
+  test('admin-view 2.11 表示形式の規則を管理画面で保存すると、ナレッジ画面の表示形式に反映される', async ({ page }) => {
+    await page.getByTestId('tab-settings').click();
+    await page.getByTestId('rule-add').click();
+    await expect(page.getByTestId('format-rule')).toHaveCount(1);
+    const row = page.getByTestId('format-rule').first();
+    await row.getByTestId('rule-type').selectOption('ext');
+    await row.getByTestId('rule-value').fill('.ddl');
+    await row.getByTestId('rule-format').selectOption('sql');
+    await page.getByTestId('save-settings').click();
+    await expect(page.getByTestId('settings-saved')).toBeVisible();
+    try {
+      await page.goto('/knowledge?path=' + encodeURIComponent('code/sql/テーブル定義.ddl'));
+      await expect(page.getByTestId('viewer-format')).toHaveText('SQL');
+      // 再表示で同じ規則が戻り、不正な値は行にエラーが出る
+      await page.goto('/admin');
+      await page.getByTestId('tab-settings').click();
+      await expect(page.getByTestId('format-rule')).toHaveCount(1);
+      await expect(page.getByTestId('rule-value')).toHaveValue('.ddl');
+      await page.getByTestId('rule-add').click();
+      await expect(page.getByTestId('format-rule')).toHaveCount(2);
+      const bad = page.getByTestId('format-rule').nth(1);
+      await bad.getByTestId('rule-type').selectOption('dir');
+      await bad.getByTestId('rule-value').fill('../etc');
+      await page.getByTestId('save-settings').click();
+      await expect(bad.getByTestId('rule-error')).toBeVisible();
+      await expect(page.getByTestId('format-rule').first().getByTestId('rule-error')).toHaveCount(0);
+    } finally {
+      await updateSettings({ app: { formatRules: [] } });
+    }
+  });
+
+  test('admin-view 2.10 案内できるシステムを 1 行 1 件で保存すると、ログイン済みのアプリ設定に反映される', async ({ page }) => {
+    await page.getByTestId('tab-settings').click();
+    await page.getByTestId('app-systems').fill(' system1 \n\nsystem2\n');
+    await page.getByTestId('save-settings').click();
+    await expect(page.getByTestId('settings-saved')).toBeVisible();
+    try {
+      expect((await (await page.request.get('/api/config')).json()).systems).toEqual(['system1', 'system2']);
+      await page.reload();
+      await page.getByTestId('tab-settings').click();
+      await expect(page.getByTestId('app-systems')).toHaveValue('system1\nsystem2');
+      // 上限違反は保存されず、不正な項目が示される
+      await page.getByTestId('app-systems').fill('a\na');
+      await page.getByTestId('save-settings').click();
+      await expect(page.getByTestId('settings-error')).toContainText('app.systems');
+    } finally {
+      await updateSettings({ app: { systems: [] } });
     }
   });
 
@@ -147,7 +197,7 @@ test.describe('Requirement 7: エージェント実行基盤(画面から確認�
     await newChat(page);
     await ask(page, '運用手順 について');
     const answer = () => page.getByTestId('message-assistant').last();
-    await expect(answer()).toContainText('AGENTS.md 先頭: # ナレッジ QA エージェント');
+    await expect(answer()).toContainText('AGENTS.md 先頭: # Shirube ナレッジ検索エージェント');
     await expect(answer()).toContainText(/スキル: .*knowledge-search/);
 
     // 管理者が AGENTS.md と SKILL を変更

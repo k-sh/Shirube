@@ -1,5 +1,6 @@
 import type { Db } from '../db/database';
 import { nowIso } from '../db/database';
+import type { Clarify, RouteStep } from '../services/route.service';
 
 export type MessageRole = 'user' | 'assistant';
 export type MessageStatus = 'ok' | 'blocked' | 'error';
@@ -20,7 +21,16 @@ export interface MessageRow {
   citations: string | null;
   /** 回答に使ったモデル(アシスタントのメッセージのみ) */
   model: string | null;
+  /** 選んだ経路(RouteStep[] の JSON) */
+  routes: string | null;
+  /** 問い返し(Clarify の JSON) */
+  clarify: string | null;
   created_at: string;
+}
+
+export interface AssistantExtras {
+  routes?: RouteStep[];
+  clarify?: Clarify;
 }
 
 export interface MessageView {
@@ -30,6 +40,8 @@ export interface MessageView {
   status: MessageStatus;
   citations: Citation[];
   model: string | null;
+  routes?: RouteStep[];
+  clarify?: Clarify;
   createdAt: string;
 }
 
@@ -41,6 +53,8 @@ export function toMessageView(m: MessageRow): MessageView {
     status: m.status,
     citations: m.citations ? (JSON.parse(m.citations) as Citation[]) : [],
     model: m.model,
+    ...(m.routes ? { routes: JSON.parse(m.routes) as RouteStep[] } : {}),
+    ...(m.clarify ? { clarify: JSON.parse(m.clarify) as Clarify } : {}),
     createdAt: m.created_at,
   };
 }
@@ -55,10 +69,23 @@ export class MessageRepository {
     status: MessageStatus = 'ok',
     citations: Citation[] = [],
     model: string | null = null,
+    extras: AssistantExtras = {},
   ): MessageRow {
     const info = this.db
-      .prepare('INSERT INTO messages (session_id, role, content, status, citations, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(sessionId, role, content, status, citations.length ? JSON.stringify(citations) : null, model, nowIso());
+      .prepare(
+        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        sessionId,
+        role,
+        content,
+        status,
+        citations.length ? JSON.stringify(citations) : null,
+        model,
+        extras.routes?.length ? JSON.stringify(extras.routes) : null,
+        extras.clarify ? JSON.stringify(extras.clarify) : null,
+        nowIso(),
+      );
     return this.db.prepare('SELECT * FROM messages WHERE id = ?').get(Number(info.lastInsertRowid)) as MessageRow;
   }
 

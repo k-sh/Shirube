@@ -1,10 +1,12 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter, type ParamMap } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router, type ParamMap } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { KnowledgeService } from '../../core/knowledge.service';
 import type { KnowledgeFile, TreeEntry } from '../../core/models';
 import { MermaidService } from '../../shared/mermaid.service';
 import { KnowledgePage } from './knowledge.page';
+import { makeSheet } from '../../testing-sheet';
 
 const dir = (path: string): TreeEntry => ({ name: path.split('/').pop() as string, path, type: 'dir' });
 const fileE = (path: string, kind: TreeEntry['kind'] = 'markdown'): TreeEntry => ({ name: path.split('/').pop() as string, path, type: 'file', kind, size: 1 });
@@ -13,6 +15,7 @@ const view = (extra: Partial<KnowledgeFile>): KnowledgeFile => ({ root: 'knowled
 describe('KnowledgePage', () => {
   let svc: Record<string, ReturnType<typeof vi.fn>>;
   let query: BehaviorSubject<ParamMap>;
+  let fragment: BehaviorSubject<string | null>;
   const tree: Record<string, TreeEntry[]> = {
     '': [dir('a'), dir('z'), fileE('top.txt', 'text')],
     a: [dir('a/sub'), fileE('a/b.md')],
@@ -20,8 +23,12 @@ describe('KnowledgePage', () => {
     z: [],
   };
 
+  afterEach(() => vi.unstubAllGlobals());
   beforeEach(() => {
+    // jsdom には ResizeObserver が無い(HTML・Office の表示部品が使う)
+    vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} });
     query = new BehaviorSubject(convertToParamMap({}));
+    fragment = new BehaviorSubject<string | null>(null);
     svc = {
       tree: vi.fn(async (p: string) => tree[p]),
       file: vi.fn(async (root: string, path: string) => view({ root: root as 'knowledge', path })),
@@ -31,7 +38,7 @@ describe('KnowledgePage', () => {
       providers: [
         provideRouter([]),
         { provide: KnowledgeService, useValue: svc },
-        { provide: ActivatedRoute, useValue: { queryParamMap: query } },
+        { provide: ActivatedRoute, useValue: { queryParamMap: query, fragment } },
         { provide: MermaidService, useValue: { render: vi.fn() } },
       ],
     });
@@ -47,11 +54,13 @@ describe('KnowledgePage', () => {
 
   it('ルート一覧を表示し、ディレクトリを展開・折りたたみ', async () => {
     const { c, f, el } = await create();
-    expect(el.textContent).toContain('ナレッジブラウザ');
+    expect(el.textContent).toContain('左の一覧からファイルを選んでください。');
     expect(c.nodes().map((n) => n.path)).toEqual(['a', 'z', 'top.txt']);
-    expect(c.icon(c.nodes()[0])).toBe('📁');
-    expect(c.icon(c.nodes()[2])).toBe('📄');
-    expect(c.icon({ name: 'x', path: 'x', type: 'file' })).toBe('📦');
+    expect(c.icon(c.nodes()[0])).toBe('folder');
+    expect(c.icon({ ...c.nodes()[0], expanded: true })).toBe('folder-open');
+    expect(c.icon(c.nodes()[2])).toBe('file');
+    expect(c.icon({ name: 'x', path: 'x', type: 'file' })).toBe('file');
+    expect(c.icon({ name: 'x.xlsx', path: 'x.xlsx', type: 'file', kind: 'excel' })).toBe('file-spreadsheet');
     await c.toggle(c.nodes()[0]);
     await c.toggle(c.nodes()[1]);
     expect(c.nodes().map((n) => [n.path, n.depth])).toEqual([
@@ -118,7 +127,7 @@ describe('KnowledgePage', () => {
   });
 
   it('原本 Excel を root=originals で開く(ツリーは展開しない)', async () => {
-    svc['file'].mockResolvedValue(view({ root: 'originals', path: 'x/o.xlsx', name: 'o.xlsx', kind: 'excel', sheets: [{ name: 'S', rows: [['v']], merges: [], truncated: false }] }));
+    svc['file'].mockResolvedValue(view({ root: 'originals', path: 'x/o.xlsx', name: 'o.xlsx', kind: 'excel', sheets: [makeSheet('S', [['v']])] }));
     const { c, f, el } = await create();
     query.next(convertToParamMap({ root: 'originals', path: 'x/o.xlsx', sheet: '1' }));
     await new Promise((r) => setTimeout(r, 0));
@@ -135,7 +144,13 @@ describe('KnowledgePage', () => {
     [{ kind: 'markdown', content: '# 見出し', original: 'o/b.xlsx', originalSheet: '集計' }, 'app-markdown h1'],
     [{ kind: 'markdown', content: undefined }, 'app-markdown'],
     [{ kind: 'text', content: 'TEXT' }, '[data-testid=text-view]'],
+    [{ kind: 'text', format: 'c', content: 'int x;' }, 'app-text-view .text-view[data-format=c]'],
+    [{ kind: 'text', format: 'csv', content: 'a,b\n1,2\n' }, 'app-csv-view [data-testid=csv-table]'],
+    [{ kind: 'text', format: 'tsv', content: 'a\tb\n1\t2\n' }, 'app-csv-view [data-testid=csv-table]'],
     [{ kind: 'image' }, '[data-testid=image-view]'],
+    [{ kind: 'html', htmlUrl: '/api/knowledge/html/knowledge/a/b.html', content: '<p>x</p>' }, 'app-html-view iframe'],
+    [{ kind: 'word', preview: { ok: false, reason: '旧形式' } }, 'app-office-view [data-testid=office-error]'],
+    [{ kind: 'powerpoint', preview: { ok: false, reason: '旧形式' } }, 'app-office-view [data-testid=office-error]'],
     [{ kind: 'excel', sheets: undefined }, '.viewer-body p.muted'],
     [{ kind: 'other' }, '[data-testid=unsupported]'],
   ] as Array<[Partial<KnowledgeFile>, string]>)('種別ごとの表示 %o', async (extra, selector) => {
@@ -146,6 +161,33 @@ describe('KnowledgePage', () => {
     expect(el.querySelector(selector)).not.toBeNull();
     expect(!!el.querySelector('[data-testid=viewer-original]')).toBe(!!extra.original);
     if (extra.originalSheet) expect(el.querySelector('[data-testid=viewer-original]')?.getAttribute('href')).toContain(`sheet=${encodeURIComponent(extra.originalSheet)}`);
+  });
+
+  it('表示形式名を見出し情報に出し、TSV はタブで区切る', async () => {
+    svc['file'].mockResolvedValue(view({ kind: 'text', format: 'tsv', content: 'a\tb\n1\t2\n' }));
+    const { c, f, el } = await create();
+    await c.open('knowledge', 'a/b.tsv');
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=viewer-format]')?.textContent).toBe('TSV');
+    expect(Array.from(el.querySelectorAll('[data-testid=csv-table] th')).map((t) => t.textContent)).toEqual(['a', 'b']);
+    svc['file'].mockResolvedValue(view({ kind: 'text', content: 'x' }));
+    await c.open('knowledge', 'a/c.txt');
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=viewer-format]')).toBeNull();
+    expect(el.querySelector('app-text-view .text-view')?.getAttribute('data-format')).toBe('plain');
+  });
+
+  it.each([
+    [{ kind: 'html', htmlUrl: '/api/knowledge/html/knowledge/a/b.html' }, 'HTML'],
+    [{ kind: 'word', preview: { ok: false } }, 'Word'],
+    [{ kind: 'powerpoint', preview: { ok: false } }, 'PowerPoint'],
+    [{ kind: 'text', format: 'xml', content: '<a/>' }, 'XML'],
+  ] as Array<[Partial<KnowledgeFile>, string]>)('種類名・表示形式名 %o', async (extra, label) => {
+    svc['file'].mockResolvedValue(view(extra));
+    const { c, f, el } = await create();
+    await c.open('knowledge', 'a/b');
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=viewer-format]')?.textContent).toBe(label);
   });
 
   it('読み込み失敗・古い応答は無視', async () => {
@@ -167,5 +209,79 @@ describe('KnowledgePage', () => {
     resolve(view({}));
     await p2;
     expect(c.file()).toBeNull();
+  });
+
+  it('404 / 400 は「ファイルが見つかりません」、その他の HTTP エラーは API のメッセージを表示する', async () => {
+    const { c, f, el } = await create();
+    for (const status of [404, 400]) {
+      svc['file'].mockRejectedValueOnce(new HttpErrorResponse({ status, error: { error: { message: 'パスが不正です' } } }));
+      await c.open('knowledge', 'none.md');
+      expect(c.error()).toBe('ファイルが見つかりません');
+    }
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=viewer-error]')?.textContent).toContain('ファイルが見つかりません');
+    expect(el.querySelector('[data-testid=viewer-title]')).toBeNull();
+    svc['file'].mockRejectedValueOnce(new HttpErrorResponse({ status: 500, error: { error: { message: '内部エラー' } } }));
+    await c.open('knowledge', 'x.md');
+    expect(c.error()).toBe('内部エラー');
+  });
+
+  describe('章へのスクロール', () => {
+    let scroll: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      scroll = vi.fn();
+      Element.prototype.scrollIntoView = scroll as unknown as Element['scrollIntoView'];
+      svc['file'].mockImplementation(async (root: string, path: string) =>
+        view({ root: root as 'knowledge', path, content: '# 概要\n\n本文\n\n## 手順\n\n[同じ](#手順)' }),
+      );
+    });
+
+    async function openWith(f: { whenStable(): Promise<unknown> }, params: Record<string, string>, frag: string | null) {
+      fragment.next(frag);
+      query.next(convertToParamMap(params));
+      await new Promise((r) => setTimeout(r, 0));
+      await f.whenStable();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+
+    it('章付き URL で開くと描画完了後にその章へ、章が無い・見つからないときは先頭を表示する', async () => {
+      const { c, f } = await create();
+      await openWith(f, { path: 'a/b.md' }, '手順');
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect((scroll.mock.contexts[0] as HTMLElement).textContent).toBe('手順');
+      expect(c.fragment()).toBe('手順');
+
+      const viewer = f.nativeElement.querySelector('[data-testid=knowledge-viewer]') as HTMLElement;
+      viewer.scrollTop = 50;
+      fragment.next('無い章');
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(viewer.scrollTop).toBe(0);
+    });
+
+    it('章の指定だけが変わったときは開き直さずにスクロールし、ファイルが変わったときだけ開き直す', async () => {
+      const { f } = await create();
+      await openWith(f, { path: 'a/b.md' }, null);
+      expect(svc['file']).toHaveBeenCalledTimes(1);
+      expect(scroll).not.toHaveBeenCalled();
+      await openWith(f, { path: 'a/b.md' }, '概要');
+      expect(svc['file']).toHaveBeenCalledTimes(1);
+      expect((scroll.mock.contexts[0] as HTMLElement).tagName).toBe('H1');
+      await openWith(f, { path: 'a/other.md' }, '概要');
+      expect(svc['file']).toHaveBeenCalledTimes(2);
+      expect(scroll).toHaveBeenCalledTimes(2);
+    });
+
+    it('同じファイル内の章リンクは URL に章を残してスクロールする', async () => {
+      const { c, f } = await create();
+      await openWith(f, { path: 'a/b.md' }, null);
+      const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const link = f.nativeElement.querySelector('a[data-anchor-link]') as HTMLAnchorElement;
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(nav).toHaveBeenCalledWith([], expect.objectContaining({ queryParamsHandling: 'preserve', fragment: '手順' }));
+      expect((scroll.mock.contexts[0] as HTMLElement).textContent).toBe('手順');
+      expect(svc['file']).toHaveBeenCalledTimes(1);
+      void c;
+    });
   });
 });

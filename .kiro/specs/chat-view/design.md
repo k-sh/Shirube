@@ -1,0 +1,144 @@
+# Design Document
+
+## Overview
+**Purpose**: チャット画面(`/chat`、`/chat/<id>`)で、セッションの切替、質問の送信と回答の表示、回答のコピー、添付、根拠、モデル選択、
+経路の表示、確認(問い返し)への回答を提供する。
+**Users**: 質問する利用者。
+**Impact**: 既存実装(`ChatPage`)に、経路の表示(要件 7)・確認への回答(要件 8)・ウェルカムのシステム一覧(2.7)を加える。
+見た目は `DESIGN.md`(8.2、9.13、9.14)に従う。DESIGN.md による既存部分の見た目の変更は実装済み。
+
+### Goals
+- 画面での表示と操作を要件 1〜8 に対応付け、`knowledge-qa-system` の API との境界を明確にする
+- 経路と確認を、回答と同じ流れの中で静かに示す(選ばれたものだけを強調する)
+
+### Non-Goals
+- 回答本文の Markdown 表示の仕組み(`MarkdownComponent`)、根拠ファイルの表示(`knowledge-view`)
+- 経路の取り出しと検証(`knowledge-qa-system` 18)。画面は受け取った `routes` / `clarify` をそのまま表示する
+
+## Boundary Commitments
+
+### This Spec Owns
+- `ChatPage`(サイドバー、メッセージ一覧、入力欄、添付、根拠一覧、モデル選択、コピー表示、途中の経路、読み上げの文言の状態)
+- `RouteTrailComponent`(経路の表示)、`ClarifyCardComponent`(確認の表示と選択)
+- チャット画面のスタイル(`styles.css` のチャット部分)
+
+### Out of Boundary
+- セッション・メッセージ・ファイル・モデルの API と規則、SSE イベントの生成(`knowledge-qa-system`)
+- Markdown のレンダリングと `knowledge://` リンクの変換(`knowledge-qa-system` 9)
+
+### Allowed Dependencies
+- `core/chat.service.ts`(`list` / `create` / `rename` / `remove` / `messages` / `ask` / `upload` / `models` / `setModel`)、`core/sse.ts`
+- `core/auth.service.ts`(タイトル・ウェルカム)、`core/util.ts`(`errorMessage` / `formatBytes` / `knowledgeQuery` / `copyText`)
+- `shared/markdown.component.ts`、`shared/icon.component.ts`、Angular Router
+
+### Revalidation Triggers
+- SSE イベント(`user_message` / `progress` / `route` / `assistant_message` / `error`)の形、`Message`(`routes` / `clarify`)/ `ChatSession` / `ModelChoices` / `AppConfig.systems` の型の変更
+- `DESIGN.md` 9.13 / 9.14 の部品の変更
+- ナレッジ画面の URL 形式の変更(根拠・原本リンク)
+
+## Architecture
+- 単一のページコンポーネント。状態は signal(`sessions`、`currentId`、`messages`、`pendingFiles`、`busy`、`uploading`、`progress`、`error`、
+  `editingId`、`modelChoices`、`draftModel`、`copied`、`pendingAgents`、`announce`)と computed(`selectedModel`、`otherModels`、`currentTitle`、`answeredOptions`)
+- 経路と確認は表示専用の子コンポーネントに分ける(入力のみ、状態は持たない。確認の選択は出力で親に返す)
+- `/chat` と `/chat/:id` は同じルート(`chatMatcher`)でコンポーネントを再利用し、`paramMap` でセッションを切り替える
+- 送信時に作ったセッションへの URL 遷移では履歴を再読込しない(`skipLoadFor`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> 新規チャット
+  新規チャット --> 生成中: 送信(セッション作成 → ask)
+  セッション表示 --> 生成中: 送信(ask)
+  生成中 --> 生成中: route(途中の経路を表示)
+  生成中 --> セッション表示: assistant_message / error
+  生成中 --> 確認待ち: assistant_message(clarify 付き)
+  確認待ち --> 生成中: 選択肢を押す / 自由に送信
+  セッション表示 --> 新規チャット: 新しいチャット / 表示中を削除
+  セッション表示 --> セッション表示: 別セッションを選択
+```
+
+## File Structure Plan
+```
+frontend/src/app/pages/chat/
+├── chat.page.ts        # 状態と操作(ChatPage)
+├── chat.page.html      # サイドバー・メッセージ・入力欄・モデル選択
+├── chat.page.spec.ts
+├── route-trail.component.ts       # 経路の表示(新規、要件 7)
+├── clarify-card.component.ts      # 確認の表示と選択(新規、要件 8)
+└── chat-parts.spec.ts             # 上記 2 つの単体テスト(新規)
+```
+
+## Requirements Traceability
+| Req | Summary | Components |
+|---|---|---|
+| 1.1 | 一覧と新しいチャット | ChatPage(sessions, loadSessions) |
+| 1.2 | 最初の送信・添付でセッション作成 | ChatPage.ensureSession / newChat |
+| 1.3, 1.4 | 選択と URL | ChatPage.select / paramMap 購読 |
+| 1.5 | 自動タイトルの反映 | ChatPage.onEvent(assistant_message 後の一覧更新) |
+| 1.6 | 名前の変更 | ChatPage.startRename / commitRename |
+| 1.7 | 削除 | ChatPage.remove |
+| 1.8 | 生成中は切替不可 | ChatPage.select / newChat(busy) |
+| 1.9 | 取得失敗 | ChatPage(error) |
+| 2.1 | 送信と表示、Enter / Shift+Enter / IME | ChatPage.send / onKeydown / onEvent |
+| 2.2 | 進捗・順番待ち、入力無効 | ChatPage(progress, busy) |
+| 2.3 | 送信しない条件 | ChatPage.send |
+| 2.4, 2.5 | 遮断・エラー表示 | chat.page.html(status-label) |
+| 2.6 | 最新へスクロール | ChatPage.scrollToBottom(effect) |
+| 2.7 | ウェルカム・案内できるシステム | chat.page.html(welcome、`auth.config().systems` のチップ) |
+| 3.1〜3.4 | 回答のコピー | ChatPage.copyMessage(`copied`), copyText |
+| 4.1〜4.3 | 添付・アップロード中・拒否 | ChatPage.onFiles / removePending(uploading, error) |
+| 4.4 | ファイルリンク・期限切れ | chat.page.html(file-list) |
+| 5.1, 5.2 | 根拠一覧・原本 Excel | chat.page.html(citations, knowledgeQuery) |
+| 6.1〜6.7 | モデル選択 | ChatPage(modelChoices, selectedModel, otherModels, changeModel, loadModels) |
+| 7.1, 7.2 | 経路の行・選んだ理由の開閉 | RouteTrailComponent(`<details>` / `<summary>`) |
+| 7.3 | 生成中の途中の経路と「見極め中」 | ChatPage.onEvent(`route` → pendingAgents), RouteTrailComponent(pending) |
+| 7.4 | 経路がない回答では出さない | chat.page.html(`m.routes?.length`) |
+| 7.5 | 読み上げ | ChatPage(announce)+ `aria-live="polite"` の領域 |
+| 7.6 | 順序付きリスト・区切りを読まない | RouteTrailComponent(`<ol aria-label="選んだ経路">`、区切りは `aria-hidden`) |
+| 8.1 | 確認の表示 | ClarifyCardComponent |
+| 8.2 | 選択肢を送信・読み取り専用と印 | ChatPage.chooseOption, answeredOptions, ClarifyCardComponent(answered) |
+| 8.3 | 自由な質問も受け付ける | ChatPage.send(確認中も入力欄は有効) |
+| 8.4 | 生成中は押せない | ClarifyCardComponent(disabled = busy) |
+| 8.5 | 同じ重さで表示 | ClarifyCardComponent(すべて `clarify-option`、主ボタンを使わない) |
+
+## Components and Interfaces
+```typescript
+class ChatPage {
+  newChat(): void; select(id: string): Promise<void>;
+  startRename(s: ChatSession): void; commitRename(s: ChatSession): Promise<void>; remove(s: ChatSession): Promise<void>;
+  send(): Promise<void>; onKeydown(ev: KeyboardEvent): void; onEvent(e: ChatEvent): void;
+  onFiles(ev: Event): Promise<void>; removePending(f: FileInfo): void;
+  changeModel(value: string): Promise<void>;          // '' は既定のモデル
+  copyMessage(m: Message): Promise<void>;             // copied を 2 秒表示
+  chooseOption(option: string): Promise<void>;        // input に入れて send()
+  readonly pendingAgents: Signal<string[]>;           // 生成中に route で受け取ったエージェント(送信ごとに空にする)
+  readonly announce: Signal<string>;                  // 読み上げの文言(route / 経路付き回答 / 確認の受信時)
+  readonly answeredOptions: Signal<Map<number, string>>; // 確認のメッセージ ID → 直後の利用者の質問が選択肢と一致したらその文言
+}
+
+@Component({ selector: 'app-route-trail' })
+class RouteTrailComponent {
+  routes: InputSignal<RouteStep[]>;      // 確定した経路(最大 3)
+  pending: InputSignal<string[]>;        // 生成中のエージェント。routes が空のときだけ使う
+}
+
+@Component({ selector: 'app-clarify-card' })
+class ClarifyCardComponent {
+  clarify: InputSignal<Clarify>;
+  answered: InputSignal<string | null>;  // 選ばれた選択肢。null なら未回答
+  disabled: InputSignal<boolean>;
+  choose: OutputEmitterRef<string>;
+}
+```
+- 経路の行: 目印(8px の角丸四角)→ システム › 環境 › エージェント。環境がない段は省く。エージェントのチップだけ `route-step-agent`(DESIGN.md 9.13)
+- 生成中の表示: 確定前は「見極め中」の破線の段を先頭に置き、受け取ったエージェントを末尾に表示する。`assistant_message` で確定した `routes` に置き換える
+- 読み上げの文言: 経路は「system1・本番・運用手順を選びました」、確認は「確認があります: <問い>」。同じ文言の連続を避けるため、毎回いったん空にしてから入れる
+- 確認のメッセージでは回答の本文を出さず、カードだけを出す(コピーは問いと理由を写す)
+- 選択肢の文言は補間で表示し、HTML として解釈しない
+
+## Testing Strategy
+- Unit(`chat.page.spec.ts`): 一覧・選択・失敗表示、新規・送信中の無効、改名・削除、添付、Enter / IME、SSE の反映、遮断 / エラー表示、
+  送信しない条件、スクロール、モデル選択と失敗、回答のコピー(1.1〜6.7)、`route` イベントと途中の経路、読み上げの文言、確認の選択と自由入力、
+  回答済みの判定(2.7、7.3〜7.5、8.2〜8.4)
+- Unit(`chat-parts.spec.ts`): 経路の段・環境なし・理由の開閉・見極め中・区切りの `aria-hidden`、確認の選択肢・回答済み・無効(7.1、7.2、7.6、8.1、8.5)
+- E2E: `chat.spec.ts`(1.x、2.x)、`guardrail.spec.ts`(2.4)、`files.spec.ts`(4.x)、`knowledge.spec.ts`(5.x)、`models.spec.ts`(6.x、2.2 の順番待ち)、
+  `rendering.spec.ts`(3.x)、`routes.spec.ts`(新規。MockRunner の経路と確認で 7.x、8.x、2.7)

@@ -30,6 +30,8 @@ export function createApp(c: Container): Express {
           fontSrc: ["'self'", 'data:'],
           connectSrc: ["'self'"],
           objectSrc: ["'none'"],
+          // HTML の枠(ナレッジの HTML 表示)が外部サイトへ移動しないようにする
+          frameSrc: ["'self'"],
           frameAncestors: ["'none'"],
         },
       },
@@ -49,9 +51,16 @@ export function createApp(c: Container): Express {
   api.get('/health', (_req, res) => {
     res.json({ ok: true });
   });
-  api.get('/config', (_req, res) => {
+  api.get('/config', (req, res) => {
     const s = c.settings.get();
-    res.json({ title: s.app.title, welcomeMessage: s.app.welcomeMessage, maxUploadMb: s.files.maxUploadMb, allowedExtensions: s.files.allowedExtensions });
+    res.json({
+      title: s.app.title,
+      welcomeMessage: s.app.welcomeMessage,
+      maxUploadMb: s.files.maxUploadMb,
+      allowedExtensions: s.files.allowedExtensions,
+      // 案内できるシステムはログイン済みにだけ返す
+      ...(req.user ? { systems: s.app.systems } : {}),
+    });
   });
   // 利用者が選択できるモデル(ログイン済みのみ)
   api.get('/models', requireUser, (_req, res) => {

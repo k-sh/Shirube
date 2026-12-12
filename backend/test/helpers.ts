@@ -40,7 +40,7 @@ export async function makeKnowledge(base: string): Promise<{ knowledgeDir: strin
   write(knowledgeDir, 'sys/障害.md', '# 障害\nE100\n');
   write(knowledgeDir, 'sys/img.png', Buffer.from([137, 80, 78, 71]));
   write(knowledgeDir, 'note.txt', 'テキスト');
-  write(knowledgeDir, 'data.bin', 'xx');
+  write(knowledgeDir, 'data.bin', 'x\0x');
   write(knowledgeDir, '.secret/s.md', 'secret');
   write(knowledgeDir, 'old.xls', 'xls');
   await writeXlsx(path.join(knowledgeDir, 'book.xlsx'), [['a', 1]]);

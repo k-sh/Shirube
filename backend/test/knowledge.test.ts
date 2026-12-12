@@ -35,7 +35,7 @@ describe('excel', () => {
     big.getCell(1, MAX_COLS + 1).value = 'y';
     await wb.xlsx.writeFile(file);
     const sheets = await readWorkbook(file);
-    expect(sheets[0]).toMatchObject({ name: 'S1', rows: [['h1', 'h2'], ['merged', 'merged']], merges: ['A2:B2'], truncated: false });
+    expect(sheets[0]).toMatchObject({ name: 'S1', rows: [['h1', 'h2'], ['merged', 'merged']], merges: [{ row: 1, col: 0, rowSpan: 1, colSpan: 2 }], truncated: false });
     expect(sheets[1]).toMatchObject({ name: 'Empty', rows: [], truncated: false });
     expect(sheets[2].rows).toHaveLength(MAX_ROWS);
     expect(sheets[2].rows[0]).toHaveLength(MAX_COLS);

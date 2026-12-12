@@ -1,0 +1,105 @@
+import { Component, ElementRef, effect, inject, input } from '@angular/core';
+import {
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Download,
+  File,
+  FileCode,
+  FileType,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  Folder,
+  FolderOpen,
+  LogOut,
+  Paperclip,
+  Pencil,
+  Plus,
+  Presentation,
+  RefreshCw,
+  Signpost,
+  Trash2,
+  TriangleAlert,
+  X,
+  type IconNode,
+} from 'lucide';
+
+/** 画面で使う線のアイコン(Lucide、ISC ライセンス)。DESIGN.md 7 章 */
+export const ICONS = {
+  'arrow-up': ArrowUp,
+  check: Check,
+  'chevron-down': ChevronDown,
+  'chevron-right': ChevronRight,
+  copy: Copy,
+  download: Download,
+  file: File,
+  'file-code': FileCode,
+  'file-type': FileType,
+  presentation: Presentation,
+  'file-image': FileImage,
+  'file-spreadsheet': FileSpreadsheet,
+  'file-text': FileText,
+  folder: Folder,
+  'folder-open': FolderOpen,
+  'log-out': LogOut,
+  paperclip: Paperclip,
+  pencil: Pencil,
+  plus: Plus,
+  refresh: RefreshCw,
+  signpost: Signpost,
+  trash: Trash2,
+  warning: TriangleAlert,
+  x: X,
+} satisfies Record<string, IconNode>;
+
+export type IconName = keyof typeof ICONS;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** アイコンの SVG 要素を作る(線幅 1.5px、色は文字色を継承) */
+export function createIconSvg(doc: Document, node: IconNode, size: number): SVGSVGElement {
+  const svg = doc.createElementNS(SVG_NS, 'svg');
+  const attrs: Record<string, string> = {
+    width: String(size),
+    height: String(size),
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.5',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    focusable: 'false',
+  };
+  for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, v);
+  for (const [tag, childAttrs] of node) {
+    const child = doc.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(childAttrs)) child.setAttribute(k, String(v));
+    svg.appendChild(child);
+  }
+  return svg;
+}
+
+/**
+ * 装飾用のアイコン。読み上げは周りの文言かボタンの aria-label に任せる(aria-hidden)。
+ * SVG は DOM API で組み立てる(innerHTML を使わない)。
+ */
+@Component({
+  selector: 'app-icon',
+  template: '',
+  host: { class: 'icon', 'aria-hidden': 'true' },
+})
+export class IconComponent {
+  readonly name = input.required<IconName>();
+  readonly size = input(16);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    effect(() => {
+      const el = this.host.nativeElement;
+      el.replaceChildren(createIconSvg(el.ownerDocument, ICONS[this.name()], this.size()));
+    });
+  }
+}

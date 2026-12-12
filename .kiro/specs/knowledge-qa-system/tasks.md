@@ -1,74 +1,214 @@
 # Implementation Plan
 
+> 要件番号は spec 分割後の番号(`requirements.md`)で記載する。分割前に完了した画面の実装(チャット・ナレッジ・管理・ログイン・アカウント画面)は
+> 各画面 spec の `tasks.md` に記録する。
+
 - [x] 1. プロジェクト基盤
 - [x] 1.1 バックエンド雛形(Express 5 + TypeScript + jest)と設定読込(環境変数: PORT, DATA_DIR, KNOWLEDGE_DIR, ORIGINALS_DIR, JWT_SECRET, INITIAL_ADMIN_*)
   - `npm test` が通り、`npm run build` で dist が生成される
-  - _Requirements: 15.1_
+  - _Requirements: 16.1_
 - [x] 1.2 (P) フロントエンド雛形(Angular 22, standalone, zoneless)とルーティング・プロキシ設定
-  - _Requirements: 15.1_
+  - _Requirements: 16.1_
 - [x] 1.3 SQLite スキーマとマイグレーション(users, chat_sessions, messages, files, settings, audit_logs)
-  - _Requirements: 3.7_
+  - _Requirements: 3.6_
 
 - [x] 2. 認証とアカウント管理
-- [x] 2.1 AuthService(bcrypt, JWT Cookie)、auth ミドルウェア、CSRF(Double Submit)、ログイン rate limit
-  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 1.8, 14.3_
+- [x] 2.1 ログイン・JWT Cookie・認証ミドルウェア・CSRF・ログイン試行の制限
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.7, 1.8, 15.3, 15.4_
 - [x] 2.2 パスワード変更 API と初期管理者作成
   - _Requirements: 1.6, 2.8_
-- [x] 2.3 管理者ユーザ CRUD API(自己・最後の管理者の保護、関連データ削除)
+- [x] 2.3 管理者によるユーザ管理 API(自己・最後の管理者の保護、関連データ削除)
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7_
 
 - [x] 3. 設定と安全なファイルアクセス
-- [x] 3.1 safe-path(ルート外・隠し・シンボリックリンク脱出の拒否)
-  - _Requirements: 14.1, 14.2_
-- [x] 3.2 SettingsService(zod 検証、秘密値マスク、mock は環境変数許可時のみ)
-  - _Requirements: 13.1, 13.2, 13.6, 14.5_
+- [x] 3.1 ルート外・隠しファイル・シンボリックリンク脱出を拒否するパス解決
+  - _Requirements: 15.1, 15.2_
+- [x] 3.2 設定の検証・秘密値の伏せ字・モック方式の許可制御
+  - _Requirements: 14.1, 14.2, 14.6, 15.5_
 
 - [x] 4. チャット中核
-- [x] 4.1 セッション/メッセージ API(所有者チェック、タイトル自動設定)
+- [x] 4.1 セッション / メッセージ API(所有者チェック、タイトル自動設定)
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
-- [x] 4.2 (P) GuardrailService(長さ・正規表現・Embedding 類似度・fail-mode・監査ログ)
+- [x] 4.2 (P) ガードレール(長さ・正規表現・Embedding 類似度・fail-mode・監査ログ)
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6_
-- [x] 4.3 (P) Summarizer と ContextBuilder(閾値超過時の増分要約)
+- [x] 4.3 (P) 履歴の要約と、要約 + 直近履歴によるコンテキスト組み立て
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6_
-- [x] 4.4 AgentWorkspace(AGENTS.md, skills 同期, config.toml 生成)と CodexRunner / DirectRunner / MockRunner、同時実行制御・タイムアウト
+- [x] 4.4 エージェントのワークスペース生成と Codex / direct / モックの実行、同時実行制御・タイムアウト
   - _Requirements: 6.7, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
-- [x] 4.5 ChatService(SSE、二重送信防止、エラー保存、根拠リンク化、出力ファイル登録)
-  - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 9.3, 11.1, 11.4_
+- [x] 4.5 質問応答の SSE、二重送信防止、エラー保存、根拠リンク化、出力ファイル登録
+  - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 10.3, 12.1, 12.4_
 
 - [x] 5. ファイルとナレッジ
-- [x] 5.1 FileStore(アップロード検証、所有者限定ダウンロード、期限、クリーンアップジョブ)
-  - _Requirements: 9.1, 9.2, 9.4, 9.5, 10.1, 10.2, 10.3, 10.4_
-- [x] 5.2 KnowledgeService(ツリー、md/text/image/excel ビュー、原本 Excel 探索)と API
-  - _Requirements: 11.2, 11.3, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6_
+- [x] 5.1 添付の検証、所有者限定ダウンロード、保存期限とクリーンアップ
+  - _Requirements: 10.1, 10.2, 10.4, 10.5, 11.1, 11.2, 11.3, 11.4_
+- [x] 5.2 ナレッジのツリー・種類別データ・原本 Excel の対応付けと API
+  - _Requirements: 12.2, 12.3, 13.1, 13.2, 13.3, 13.4_
 
 - [x] 6. 管理 API
 - [x] 6.1 設定・接続テスト・AGENTS.md・SKILL・監査ログ・システム情報 API
-  - _Requirements: 13.1, 13.3, 13.4, 13.5, 13.7_
+  - _Requirements: 14.1, 14.3, 14.4, 14.5, 14.7_
 
-- [x] 7. フロントエンド
-- [x] 7.1 core(AuthService, ApiService, guards, interceptor)とログイン・アカウント画面
-  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.6_
-- [x] 7.2 チャット画面(サイドバー、SSE 受信、添付、根拠一覧、ダウンロード)
-  - _Requirements: 3.*, 4.*, 9.*, 11.1_
-- [x] 7.3 (P) MarkdownComponent(marked + DOMPurify + mermaid、knowledge:// 変換)
-  - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5_
-- [x] 7.4 (P) ナレッジ画面(ツリー、ビューア、Excel 表示、原本リンク)
-  - _Requirements: 11.2, 11.3, 12.*_
-- [x] 7.5 管理画面(ユーザ / 設定 / AGENTS.md / SKILL / 監査ログ / システム)
-  - _Requirements: 2.*, 13.*_
+- [x] 7. フロントエンド共通基盤
+- [x] 7.1 API クライアント・認証状態・ガード・インターセプタと画面共通の枠
+  - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6_
+- [x] 7.2 Markdown の表示(サニタイズ、mermaid、画像、`knowledge://` の変換、外部リンクの別タブ化)
+  - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.7_
 
-- [x] 8. テストと文書
-- [x] 8.1 バックエンド・フロントエンドのユニットテスト(カバレッジ 100% 目標)
-  - _Requirements: 15.1, 15.2_
-- [x] 8.2 Playwright E2E(受け入れ条件ベース)
-  - _Requirements: 15.1_
-- [x] 8.3 テスト仕様書、README、ライセンス確認スクリプト
-  - _Requirements: 15.2, 15.3_
+- [x] 8. テストと文書(初版)
+- [x] 8.1 バックエンド・フロントエンドのユニットテスト(カバレッジ 100% 目標)と Playwright E2E
+  - _Requirements: 16.1, 16.2_
+- [x] 8.2 テスト仕様書とライセンス確認スクリプト
+  - _Requirements: 16.2, 16.3_
 
-- [x] 9. レビュー指摘対応
-- [x] 9.1 セッション単位のモデル選択(設定: デフォルト + 選択可能モデル、DB マイグレーション v2、GET /api/models、チャット画面のモデル選択と回答モデル表示)
-  - _Requirements: 7.1, 16.1, 16.2, 16.3, 16.4, 16.5_
-- [x] 9.2 Wire API の自動入力、全体同時接続数・タイムアウトを LLM 設定へ移動(旧設定は自動移行)
-  - _Requirements: 7.5, 7.6, 13.1, 13.8_
-- [x] 9.3 フロントマター `sheet` による原本 Excel の対応シート表示
-  - _Requirements: 11.3_
+- [x] 9. 運用での改善
+- [x] 9.1 セッション単位のモデル選択(既定 + 選択可能モデル、マイグレーション v2、モデル一覧 API)
+  - _Requirements: 7.1, 17.1, 17.2, 17.3, 17.4, 17.5_
+- [x] 9.2 Wire API の自動決定、全体の同時接続数・タイムアウトを接続先設定へ移動(旧設定は自動移行)
+  - _Requirements: 7.5, 7.6, 14.1, 14.8_
+- [x] 9.3 フロントマター `sheet` による原本 Excel の対応シートの提供
+  - _Requirements: 12.3_
+- [x] 9.4 画面の見た目を DESIGN.md に合わせる(トークンと共通部品のスタイル、線のアイコン、ブランドの印とファビコン、mermaid の配色、フォーカス表示と動きを減らす設定)
+  - 全画面が DESIGN.md の色・文字・余白で表示され、絵文字のアイコンが残っていない。単体テスト・E2E が通る
+  - _Requirements: 8.7, 8.8, 8.9, 8.10_
+
+- [x] 10. 選択経路と問い返しの基盤
+- [x] 10.1 メッセージに経路と確認を保存できるようにする
+  - マイグレーション v3 で経路・確認の列を追加し、既存のメッセージは経路なしとして読める
+  - 経路・確認を付けて保存したメッセージが、メッセージ一覧 API でそのまま返る
+  - _Requirements: 18.1, 18.4_
+- [x] 10.2 (P) 回答の本文から経路・確認のブロックを取り出して検証する
+  - 最後のブロックを採用し、すべてのブロックを本文から除く。JSON 不正・ブロックなしは経路なしの本文を返す
+  - 未登録の SKILL・案内できるシステムにない経路を捨て、最大 3 件・文字数の上限で切り詰める(案内できるシステムが空なら照合しない)
+  - 確認は問い必須・選択肢 2〜4 件(各 40 文字以内、重複なし)を満たすときだけ有効にし、本文を問いと理由から作る
+  - 正常・各違反・境界値の単体テストが通る
+  - _Boundary: RouteService_
+  - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.7_
+- [x] 10.3 (P) 「案内できるシステム」の設定と画面への提供
+  - 0〜20 件・各 1〜40 文字・重複なしを検証し、違反は項目を特定できるエラーで拒否する
+  - アプリ設定の取得で、ログイン済みのときだけ一覧が返り、未ログインでは返らない
+  - _Boundary: SettingsService, app config route_
+  - _Requirements: 18.8, 14.1, 14.2_
+- [x] 10.4 既定の AGENTS.md に経路・確認の書き方を加え、案内できるシステムを埋め込めるようにする
+  - 新規環境の AGENTS.md に経路・確認の出力形式と「決めきれないときは確認を返す」指示が入る。保存済みの AGENTS.md は変わらない
+  - `{{SYSTEMS}}` が実行時に一覧(未設定なら「(未設定)」)へ置き換わる
+  - _Requirements: 18.1, 18.4_
+- [x] 10.5 エージェント実行中に選んだエージェントを通知する
+  - Codex のコマンド実行に登録済み SKILL の SKILL.md の読み取りが現れたら、そのエージェントを 1 回だけ通知する
+  - モックの実行が、経路付きの回答と(質問に「どちら」を含むとき)確認を返し、途中の通知も行う
+  - _Requirements: 18.6_
+- [x] 10.6 質問応答に経路・確認の取り出しと途中の通知を組み込む
+  - 根拠のリンク化の前に取り出しを行い、経路・確認付きで回答を保存する。形式不正でも回答はエラーにならない
+  - 生成中に SSE の route イベントが届き、完了時の assistant_message に経路または確認が入る
+  - 選択肢の文言を送ると通常の質問として処理され、確認の本文が履歴の文脈に含まれる
+  - _Depends: 10.1, 10.2, 10.3, 10.5_
+  - _Requirements: 18.1, 18.3, 18.4, 18.5, 18.6_
+- [x] 10.7 フロントエンドの型と SSE 受信を経路・確認に対応させる
+  - メッセージの経路・確認、route イベント、アプリ設定の案内できるシステムを画面 spec が型付きで受け取れる
+  - _Requirements: 18.6, 18.8_
+
+- [x] 11. 章付きリンクと Excel の表示用データ(knowledge-view のタスク 2・3 が依存)
+- [x] 11.1 (P) 根拠のリンク化で `knowledge://<パス>#<章>` の章を保持する
+  - 存在確認は `#` より前で行い、正規化後のリンクに章が残り、根拠一覧のパスには章が含まれない
+  - _Boundary: CitationService_
+  - _Requirements: 9.6, 12.1_
+- [x] 11.2 (P) Markdown の見出しに章の目印を付け、章付きリンクで移動できるようにする
+  - github-slugger(ISC)を導入し、見出しと `<a id>` / `<a name>` に章の名前の目印が付く(`id` 属性は付けない)
+  - `knowledge://` と相対リンクの章がナレッジ画面への移動(fragment 付き)になり、同じファイル内の章リンクは移動せず通知される
+  - 描画完了の通知と、章の名前から要素を探す機能が使え、日本語・記号・重複見出しの単体テストが通る
+  - _Boundary: MarkdownComponent_
+  - _Requirements: 9.6_
+- [x] 11.3 (P) Excel の列幅・行の高さ・非表示・結合・書式・画像の位置を表示用データに加える
+  - フィクスチャの Excel から、ピクセル換算の寸法、結合範囲、書式(テーマ色・インデックス色を含む)、画像の位置と表示可否が得られる
+  - 解析結果を最大 5 件キャッシュし、画像数・画像サイズの上限を超えた分は表示不可として扱う
+  - _Boundary: ExcelService_
+  - _Requirements: 13.3_
+- [x] 11.4 Excel 内の画像を返す API を追加する
+  - ログイン済みにだけ画像が返り、パス違反は 400 / 404、存在しない画像は 404。`nosniff`・キャッシュ・sandbox のヘッダが付く
+  - _Depends: 11.3_
+  - _Requirements: 15.6, 13.4_
+- [x] 11.5 フロントエンドの型を Excel の表示用データに対応させる
+  - 画面 spec が寸法・結合・書式・画像を型付きで受け取れ、ビルドが通る
+  - _Requirements: 13.3_
+
+- [x] 12. 検証
+- [x] 12.1 バックエンド・フロントエンドのカバレッジと E2E の回帰確認、テスト仕様書の更新
+  - バックエンド 100%、フロントエンドは既知の生成コード以外 100%。E2E がすべて通り、テスト仕様書が新しい番号とテストに追随している
+  - ライセンス確認スクリプトが許可リスト外を検出しない
+  - _Requirements: 16.1, 16.2, 16.3_
+
+- [x] 13. 根拠を作業ディレクトリからの相対パスの Markdown リンクで扱う
+- [x] 13.1 (P) 根拠の検出を、作業ディレクトリ起点の相対パスの Markdown リンクに対応させる
+  - `[x](knowledge/a.md)`・`./knowledge/…`・`x/../knowledge/…`・`<…>` で囲んだリンク先・`%20` を含むパス・画像記法が、ナレッジ内の実在ファイルなら根拠リンクと根拠一覧になる
+  - `../`・`AGENTS.md`・`attachments/` などナレッジ外を指すリンクと存在しないファイルへのリンクは、表示名だけが残る。`outputs/` は従来どおりダウンロード URL になる
+  - `#章` が保持され、`knowledge://`・絶対パス・裸のパスの互換と、コードブロックを変更しないことの単体テストが通り、カバレッジ 100% を保つ
+  - _Boundary: CitationService_
+  - _Requirements: 9.6, 12.1, 12.2, 12.6, 12.7_
+- [x] 13.2 (P) 既定の AGENTS.md・サンプル SKILL・模擬エージェントの根拠の書き方を相対パスの Markdown リンクにする
+  - 新しい環境の AGENTS.md とサンプル SKILL が「根拠は `[表示名](knowledge/<ナレッジ内のパス>)`、章は `#章`、空白を含むパスは `<…>`」と指示し、`knowledge://` を指示しない
+  - 模擬エージェントが根拠を相対パスの Markdown リンク(章の指定付きを含む)で書き、ナレッジ外を指すリンクを含む回答も模擬できる。単体テストが通る
+  - _Boundary: AgentWorkspace, MockRunner_
+  - _Requirements: 12.5_
+- [x] 13.3 根拠リンクの E2E と回帰確認、テスト仕様書の更新
+  - 相対パスの Markdown リンクの根拠がリンクと根拠一覧になり、章付きの根拠リンクからナレッジ画面の章が開き、ナレッジ外を指すリンクがリンクにならないことを E2E で確認できる
+  - 既存の E2E がすべて通り、バックエンド 100%・フロントエンドは既知の生成コード以外 100% で、テスト仕様書と README の根拠の説明が新しい書き方に追随している
+  - _Depends: 13.1, 13.2_
+  - _Requirements: 9.6, 12.1, 12.2, 12.5_
+
+- [x] 14. テキストファイルの表示形式とコードの色分け
+- [x] 14.1 (P) 表示形式の判定を追加し、一覧とファイルの表示用データに表示形式を付ける
+  - 既定の拡張子・ファイル名(C・Makefile・TypeScript・YAML・JSON・SQL・CSV・TSV・プレーンテキスト)で表示形式が決まり、一覧とファイルの表示用データに `format` が付く
+  - 規則(拡張子・ファイル名・ディレクトリ)が上から評価されて最初の一致が使われ、Markdown の指定で Markdown として表示される。画像・Excel は規則の対象外、ディレクトリの規則は原本では使わない
+  - どれにも当たらないファイルは先頭 4KB が UTF-8 で NUL を含まなければプレーンテキスト、それ以外はその他になり、途中で切れた多バイト文字で誤判定しない。単体テストが通り、カバレッジ 100% を保つ
+  - _Boundary: text-format, KnowledgeService_
+  - _Requirements: 13.2, 19.1, 19.2, 19.3, 19.4, 19.6_
+- [x] 14.2 (P) 管理設定「表示形式の規則」の検証と保存を追加する
+  - `app.formatRules` が既定で空、100 件まで保存でき、拡張子は `.` 付きの小文字に正規化される
+  - 不正な拡張子・`/` を含むファイル名・`..` や先頭 `/` を含むディレクトリ・一覧にない表示形式・101 件目が、項目を特定できる 400 で拒否される。単体テストが通る
+  - _Boundary: SettingsService_
+  - _Requirements: 19.2, 19.5_
+- [x] 14.3 (P) コードの色分けの共通部品を追加し、チャットの回答のコードブロックを色分けする
+  - highlight.js(コアと対応言語のみ)が初回の色分け時に読み込まれ、言語名の別名(`ts`・`yml`・`sh` など)が解決される
+  - チャットの回答・ナレッジの Markdown の言語名付きコードブロックが色分けされ、言語名なし・対応外・失敗・512KB 超は色分けせずに表示され、mermaid・shirube のブロックは変わらない
+  - 色分け済み HTML がサニタイズされてから挿入され、配色が DESIGN.md のトークンに従う。単体テストが通る
+  - _Boundary: HighlightService, MarkdownComponent, styles.css_
+  - _Requirements: 9.8, 9.9_
+- [x] 14.4 フロントエンドの型を表示形式と規則に対応させる
+  - `TextFormat`・`FormatRule`・`TreeEntry.format`・`KnowledgeFile.format`・`AppSettings.app.formatRules` が API の応答と一致し、ビルドが通る
+  - _Depends: 14.1, 14.2_
+  - _Requirements: 13.2, 19.2_
+- [x] 14.5 回帰確認とテスト仕様書・README の更新
+  - バックエンド 100%・フロントエンドは既知の生成コード以外 100% で、既存の E2E がすべて通り、ライセンスの確認(highlight.js を含む)が通る
+  - テスト仕様書・README・steering の技術一覧が表示形式・規則・色分けに追随している
+  - _Depends: 14.1, 14.2, 14.3, 14.4_
+  - _Requirements: 9.8, 19.1, 19.5_
+
+- [x] 15. XML・HTML・Word・PowerPoint の提供
+- [x] 15.1 (P) 種類と表示形式の判定に XML・HTML・Word・PowerPoint を加える
+  - `.xml` が XML、`.html` / `.htm` と規則の html が HTML(`kind: 'html'`、2MB までの `content` と `htmlUrl`)になる
+  - `.docx` / `.doc` が Word、`.pptx` / `.ppt` が PowerPoint になり、規則の対象外になる。規則の表示形式に xml・html を保存できる。単体テストが通り、カバレッジ 100% を保つ
+  - _Boundary: text-format, KnowledgeService, SettingsService_
+  - _Requirements: 13.2, 19.1, 19.5, 20.3_
+- [x] 15.2 (P) Word・PowerPoint の表示前の確認を追加する
+  - 50MB・展開後 300MB・エントリ 10,000 の上限、必須パーツの有無、壊れた ZIP を判定し、`preview: { ok, reason }` として返す。旧形式は `ok: false`
+  - 結果がパス・更新日時・サイズをキーにキャッシュされる。単体テストが通る
+  - _Boundary: office-check, KnowledgeService_
+  - _Requirements: 20.3, 20.5_
+- [x] 15.3 (P) HTML の表示用配信を追加する
+  - `GET /api/knowledge/html/:root/*path` がナレッジ・原本内のファイルを返し、相対パスの資源が同じ配信口で取得できる。未ログインは 401、ルート外・隠しファイル・存在しないパスは拒否される
+  - すべての応答に CSP(`sandbox allow-same-origin`、`default-src 'none'` ほか)・`X-Frame-Options: SAMEORIGIN`・nosniff が付き、画面の CSP に `frame-src 'self'` が明示される。単体テストが通る
+  - _Boundary: knowledge.routes, app_
+  - _Requirements: 20.1, 20.2_
+- [x] 15.4 (P) Word・PowerPoint を描画する共通部品を追加する
+  - docx-preview・pptx-renderer がファイルを開いたときに読み込まれ、外部メディアを読まない設定で描画される
+  - 描画後のリンクが http / https だけ新しいタブで開け、それ以外は無効になる。読み込み・描画の失敗で画面が壊れない。単体テストが通り、ライセンス確認が通る
+  - _Boundary: OfficeViewComponent_
+  - _Requirements: 20.4, 20.6_
+- [x] 15.5 フロントエンドの型と色分けを XML・HTML・Word・PowerPoint に対応させる
+  - `TextFormat` の xml、`kind` の html / word / powerpoint、`htmlUrl`・`preview`、規則の表示形式の選択肢(XML・HTML)が API と一致し、ビルドが通る
+  - _Depends: 15.1, 15.2, 15.3_
+  - _Requirements: 13.2, 19.5_
+- [x] 15.6 回帰確認とテスト仕様書・README の更新
+  - バックエンド 100%・フロントエンドは既知の生成コード以外 100% で、既存の E2E がすべて通り、ライセンスの確認が通る
+  - テスト仕様書・README・steering の技術一覧が追随している
+  - _Depends: 15.1, 15.2, 15.3, 15.4, 15.5_
+  - _Requirements: 16.1, 16.3, 20.1_

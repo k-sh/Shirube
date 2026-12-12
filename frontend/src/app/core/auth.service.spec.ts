@@ -46,11 +46,18 @@ describe('AuthService', () => {
     req.flush({ user });
     await p;
     expect(svc.user()).toEqual(user);
+    // ログイン後は設定を取り直し、ログイン済みにだけ返る案内できるシステムを受け取る
+    http.expectOne('/api/config').flush({ title: 'T', welcomeMessage: 'W', maxUploadMb: 1, allowedExtensions: [], systems: ['s1'] });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(svc.config().systems).toEqual(['s1']);
 
     p = svc.logout();
     http.expectOne('/api/auth/logout').flush({}, { status: 500, statusText: 'x' });
     await expect(p).rejects.toBeTruthy();
     expect(svc.user()).toBeNull();
+    expect(svc.config().systems).toBeUndefined();
+    expect(svc.config().title).toBe('T');
 
     p = svc.changePassword('a', 'b');
     const r = http.expectOne('/api/auth/password');

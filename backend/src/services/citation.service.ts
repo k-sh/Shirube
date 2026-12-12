@@ -1,8 +1,14 @@
+import path from 'node:path';
 import type { Citation } from '../repositories/message.repository';
 import type { KnowledgeService } from './knowledge.service';
 
 const PATH_CHARS = "[^\\s)\\]>\"'`<|*]+";
 const TRAILING = /[。、,.:;!?!?)]+$/;
+/** Markdown リンク / 画像。リンク先は `<…>` 囲み(空白可)か空白なし。後ろの "タイトル" は捨てる */
+const MD_LINK = /(!?)\[([^\]]*)\]\((<[^<>\n]*>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g;
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+/** 作業ディレクトリ内のナレッジの置き場所 */
+const KNOWLEDGE_MOUNT = 'knowledge/';
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -18,10 +24,19 @@ export interface LinkifyResult {
   citations: Citation[];
 }
 
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 /**
- * 回答本文中のナレッジファイル参照を `knowledge://<相対パス>` リンクに正規化し、根拠一覧を作る。
- * 対象: `knowledge://x`、ナレッジディレクトリの絶対パス、`knowledge/x`(ワークスペース内リンク名)。
- * 実在しない/ルート外のパスはリンク化しない。コードブロック内は変更しない。
+ * 回答本文中のナレッジファイル参照を内部形式 `knowledge://<相対パス>` のリンクに正規化し、根拠一覧を作る。
+ * 前提: AI は根拠を作業ディレクトリ(ナレッジは `knowledge/` に置かれる)からの相対パスで Markdown リンクとして書く。
+ * 相対リンクは作業ディレクトリ起点で解決し、ナレッジ外・実在しないものは表示名だけを残す。
+ * 互換: `knowledge://x`、ナレッジディレクトリの絶対パス、裸の `knowledge/x` 表記も扱う。コードブロック内は変更しない。
  * また `outputs/<name>` 参照は生成ファイルのダウンロード URL に置換する。
  */
 export class CitationService {
@@ -37,20 +52,29 @@ export class CitationService {
       .concat(['knowledge://', './knowledge/', 'knowledge/']);
     const alt = prefixAlternation(prefixes);
 
-    const resolve = (raw: string): string | undefined => {
-      let rel = raw;
-      for (const p of prefixes) {
-        if (rel.startsWith(p)) {
-          rel = rel.slice(p.length);
-          break;
-        }
-      }
-      try {
-        rel = decodeURIComponent(rel);
-      } catch {
-        /* そのまま */
-      }
-      rel = rel.split('#')[0];
+    /** `#章` を取り出す(存在確認の対象外。正規化後のリンクにそのまま残す) */
+    const splitAnchor = (raw: string): [string, string] => {
+      const i = raw.indexOf('#');
+      if (i < 0) return [raw, ''];
+      const anchor = safeDecode(raw.slice(i + 1));
+      return [raw.slice(0, i), anchor ? `#${encodeURIComponent(anchor)}` : ''];
+    };
+
+    /** 作業ディレクトリからの相対パス(デコード前)を、ナレッジ内の相対パスにする。ナレッジ外は undefined */
+    const fromWorkdir = (raw: string): string | undefined => {
+      const norm = path.posix.normalize(safeDecode(raw));
+      return norm.startsWith(KNOWLEDGE_MOUNT) ? norm.slice(KNOWLEDGE_MOUNT.length) : undefined;
+    };
+
+    /** 互換形式(`knowledge://`・絶対パス・`knowledge/`)のプレフィックスを外す(呼び出し側でいずれかに一致済み) */
+    const stripPrefix = (raw: string): string => {
+      const p = prefixes.find((x) => raw.startsWith(x)) as string;
+      return safeDecode(raw.slice(p.length));
+    };
+
+    /** ナレッジ内の相対パスの存在を確かめ、根拠一覧に加える */
+    const register = (rel: string | undefined): string | undefined => {
+      if (rel === undefined) return undefined;
       const hit = this.knowledge.exists(rel);
       if (hit && !found.has(hit)) {
         const original = this.knowledge.findOriginalRef(hit);
@@ -74,22 +98,29 @@ export class CitationService {
         s = s.replace(new RegExp(`\`?${ref}\`?`, 'g'), `[${name}](${url})`);
       }
       // Markdown リンク/画像 [text](target)
-      s = s.replace(/(!?)\[([^\]]*)\]\(([^)\s]+)\)/g, (m, bang: string, label: string, target: string) => {
-        const isKnowledgeRef = new RegExp(`^(?:${alt})`).test(target);
-        if (!isKnowledgeRef) return m;
-        const rel = resolve(target);
+      const compat = new RegExp(`^(?:${prefixAlternation(prefixes.slice(0, -2))})`);
+      s = s.replace(MD_LINK, (m, bang: string, label: string, rawTarget: string) => {
+        const target = rawTarget.startsWith('<') ? rawTarget.slice(1, -1).trim() : rawTarget;
+        const [file, anchor] = splitAnchor(target);
+        let rel: string | undefined;
+        if (compat.test(target)) rel = register(stripPrefix(file)); // knowledge:// ・絶対パス
+        else if (HAS_SCHEME.test(target) || target.startsWith('/') || target.startsWith('#') || target === '') return m;
+        else rel = register(fromWorkdir(file)); // 作業ディレクトリからの相対パス
         if (!rel) return bang ? m : label; // 存在しない根拠はリンクにしない
-        return bang ? `![${label}](/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(rel)})` : `[${label}](knowledge://${encodeURI(rel)})`;
+        return bang
+          ? `![${label}](/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(rel)})`
+          : `[${label}](knowledge://${encodeURI(rel)}${anchor})`;
       });
       // 裸のパス(バッククォート囲みも含む)
       const bare = new RegExp(`(?<![(\\[/\\w])\`?((?:${alt})${PATH_CHARS})\`?`, 'g');
       s = s.replace(bare, (m, raw: string) => {
         const trail = TRAILING.exec(raw)?.[0] ?? '';
         const core = trail ? raw.slice(0, raw.length - trail.length) : raw;
-        const rel = resolve(core);
+        const [file, anchor] = splitAnchor(core);
+        const rel = register(stripPrefix(file));
         if (!rel) return m;
         const name = rel.split('/').pop() as string;
-        return `[${name}](knowledge://${encodeURI(rel)})${trail}`;
+        return `[${name}](knowledge://${encodeURI(rel)}${anchor})${trail}`;
       });
       return s;
     };

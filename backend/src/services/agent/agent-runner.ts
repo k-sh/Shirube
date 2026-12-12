@@ -9,6 +9,10 @@ export interface AgentRunInput {
   attachments: string[];
   signal: AbortSignal;
   onProgress: (text: string) => void;
+  /** 登録済みスキルの SKILL.md を読んだとき(選んだエージェントの途中通知) */
+  onRoute?: (agent: string) => void;
+  /** 登録済みのスキル名(途中通知の照合に使う) */
+  skills?: string[];
 }
 
 export interface AgentRunResult {

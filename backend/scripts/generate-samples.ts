@@ -57,6 +57,89 @@ async function workbook(file: string, sheets: Record<string, (string | number)[]
   await wb.xlsx.writeFile(file);
 }
 
+/** 列幅・行の高さ・非表示・結合・書式・画像(PNG / EMF)を含む手順書(Excel 表示の再現性の確認用) */
+async function illustratedWorkbook(file: string): Promise<void> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('手順');
+  ws.getColumn(1).width = 20; // 140px
+  ws.getColumn(2).hidden = true;
+  ws.getColumn(3).width = 30; // 210px
+  ws.getColumn(4).width = 10; // 70px
+  ws.getCell('A1').value = '見出し';
+  ws.getCell('A1').style = { font: { bold: true }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } } };
+  ws.getCell('B1').value = '隠し列';
+  ws.getCell('C1').value = '説明';
+  ws.getCell('A2').value = '画面';
+  ws.getRow(2).height = 60; // 80px
+  ws.getCell('A3').value = '隠し行';
+  ws.getRow(3).hidden = true;
+  ws.getCell('A4').value = '手順 1';
+  ws.mergeCells('A5:C6');
+  ws.getCell('A5').value = '結合セル';
+  ws.getCell('A5').style = { alignment: { horizontal: 'center', vertical: 'middle' }, border: { top: { style: 'thin' }, bottom: { style: 'thin' } } };
+  ws.getCell('A8').value = '旧形式の図';
+  // PNG は C2:D3(C 列 210 + D 列 70 = 280px、行 2 の 80px。行 3 は非表示)
+  const pngId = wb.addImage({ buffer: png(140, 40, [90, 160, 90]) as unknown as ExcelJS.Buffer, extension: 'png' });
+  ws.addImage(pngId, 'C2:D3');
+  // EMF はブラウザで表示できない形式(exceljs は拡張子をそのまま書き出す)
+  const emfId = wb.addImage({ buffer: Buffer.from('EMF sample') as unknown as ExcelJS.Buffer, extension: 'emf' as 'png' });
+  ws.addImage(emfId, 'C8:C10');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  await wb.xlsx.writeFile(file);
+}
+
+/** 章リンクの確認用に、見出しの間を十分に離す段落 */
+function filler(label: string, n = 40): string {
+  return Array.from({ length: n }, (_, i) => `${label}の説明 ${i + 1}。`).join('\n\n');
+}
+
+/** Word のサンプル(見出し・段落・番号付き箇条書き・表・画像) */
+async function wordSample(file: string): Promise<void> {
+  const { Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } = await import('docx');
+  const cell = (text: string): InstanceType<typeof TableCell> => new TableCell({ children: [new Paragraph(text)], width: { size: 50, type: WidthType.PERCENTAGE } });
+  const doc = new Document({
+    numbering: { config: [{ reference: 'steps', levels: [{ level: 0, format: 'decimal', text: '%1.', alignment: 'left' }] }] },
+    sections: [
+      {
+        children: [
+          new Paragraph({ text: 'システム2 操作手順書', heading: HeadingLevel.TITLE }),
+          new Paragraph({ text: '1. 概要', heading: HeadingLevel.HEADING_1 }),
+          new Paragraph({ children: [new TextRun('本書はシステム2の画面操作を説明します。'), new TextRun({ text: '重要', bold: true })] }),
+          new Paragraph({ text: 'ログインする', numbering: { reference: 'steps', level: 0 } }),
+          new Paragraph({ text: 'メニューを開く', numbering: { reference: 'steps', level: 0 } }),
+          new Paragraph({ text: '2. 設定値', heading: HeadingLevel.HEADING_1 }),
+          new Table({ rows: [new TableRow({ children: [cell('キー'), cell('値')] }), new TableRow({ children: [cell('timeout'), cell('30')] }), new TableRow({ children: [cell('retry'), cell('3')] })], width: { size: 100, type: WidthType.PERCENTAGE } }),
+          new Paragraph({ text: '3. 画面', heading: HeadingLevel.HEADING_1 }),
+          new Paragraph({ children: [new ImageRun({ type: 'png', data: png(200, 100, [70, 130, 200]), transformation: { width: 200, height: 100 } })] }),
+        ],
+      },
+    ],
+  });
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, await Packer.toBuffer(doc));
+}
+
+/** PowerPoint のサンプル(タイトル・図形と矢印・箇条書き・表、3 枚) */
+async function pptSample(file: string): Promise<void> {
+  const { default: PptxGenJS } = await import('pptxgenjs');
+  const pres = new PptxGenJS();
+  pres.layout = 'LAYOUT_WIDE';
+  const s1 = pres.addSlide();
+  s1.addText('システム1 運用説明', { x: 0.8, y: 2.5, w: 11.5, h: 1.2, fontSize: 40, bold: true });
+  const s2 = pres.addSlide();
+  s2.addText('日次バッチの流れ', { x: 0.6, y: 0.4, w: 10, h: 0.8, fontSize: 28 });
+  ['受付', '集計', '帳票出力'].forEach((t, i) => {
+    s2.addText(t, { shape: pres.ShapeType.roundRect, x: 0.8 + i * 4, y: 2.2, w: 3, h: 1.4, fill: { color: ['4682C8', '8C2341', '50A05A'][i] }, color: 'FFFFFF', fontSize: 20, align: 'center' });
+    if (i < 2) s2.addShape(pres.ShapeType.rightArrow, { x: 3.9 + i * 4, y: 2.65, w: 0.8, h: 0.5, fill: { color: '8A817C' } });
+  });
+  s2.addText([{ text: '02:00 売上集計(自動)', options: { bullet: true, breakLine: true } }, { text: '06:00 帳票出力(運用チーム)', options: { bullet: true } }], { x: 0.8, y: 4.3, w: 10, h: 1.2, fontSize: 18 });
+  const s3 = pres.addSlide();
+  s3.addText('設定値', { x: 0.6, y: 0.4, w: 10, h: 0.8, fontSize: 28 });
+  s3.addTable([[{ text: '項目' }, { text: '値' }], [{ text: 'timeout' }, { text: '30' }], [{ text: 'retry' }, { text: '3' }]], { x: 0.8, y: 1.6, w: 6, fontSize: 16, border: { type: 'solid', color: '8A817C', pt: 1 } });
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, (await pres.write({ outputType: 'nodebuffer' })) as Buffer);
+}
+
 async function main(): Promise<void> {
   const out = path.resolve(process.argv[2] ?? 'samples');
   const k = path.join(out, 'knowledge');
@@ -75,11 +158,53 @@ async function main(): Promise<void> {
   w('system1/障害対応.md', `# システム1 障害対応\n\n- エラーコード E100: DB 接続断。DB サービスを再起動する。\n- エラーコード E200: ディスクフル。ログを退避する。\n`);
   w('system2/FAQ.md', `# システム2 FAQ\n\n## パスワードを忘れた場合\nヘルプデスク(内線 1234)へ連絡してください。\n`);
   w('system2/設定値一覧.md', `# システム2 設定値一覧\n\n(原本 Excel から変換。原本は同名の Excel)\n\n| キー | 値 |\n|---|---|\n| timeout | 30 |\n| retry | 3 |\n`);
+  w(
+    'system2/画面操作.md',
+    `# 画面操作\n\n` +
+      `- [手順へ](#手順)\n- [手順へ(エンコード済み)](#${encodeURIComponent('手順')})\n- [画面一覧へ](./画面一覧.md)\n` +
+      `- [画面一覧の後半へ](./画面一覧.md#後半)\n- [存在しない章へ](./画面一覧.md#存在しない章)\n\n` +
+      `## 概要\n\n${filler('概要')}\n\n## 手順\n\n手順の本文です。\n\n${filler('手順')}\n`,
+  );
+  w('system2/画面一覧.md', `# 画面一覧\n\n${filler('前半')}\n\n## 後半\n\n後半の本文です。\n\n${filler('後半')}\n`);
   w('manual/リリースノート.txt', 'v1.0 初版\nv1.1 不具合修正\n');
   w('manual/logo.png', png(64, 64, [220, 80, 80]));
+  // テキストファイルの表示形式(knowledge-qa-system 19、knowledge-view 5)
+  w('code/src/main.c', '#include <stdio.h>\n#include "config.h"\n\n/* エントリポイント */\nint main(void) {\n    printf("retry=%d\\n", RETRY_MAX);\n    return 0;\n}\n');
+  w('code/src/config.h', '#ifndef CONFIG_H\n#define CONFIG_H\n\n#define RETRY_MAX 3\n\n#endif\n');
+  w('code/Makefile', 'CC = cc\nCFLAGS = -O2 -Wall\n\n# 実行ファイルを作る\nall: main\n\nmain: src/main.c\n\t$(CC) $(CFLAGS) -o $@ $<\n\nclean:\n\trm -f main\n');
+  w('code/web/client.ts', "export interface Job {\n  id: number;\n  name: string;\n}\n\n// ジョブ一覧を取得する\nexport async function listJobs(): Promise<Job[]> {\n  const res = await fetch('/api/jobs');\n  return (await res.json()) as Job[];\n}\n");
+  w('code/config/app.yaml', '# アプリ設定\nserver:\n  port: 8080\n  host: "0.0.0.0"\nretry: 3\nenabled: true\n');
+  w('code/config/app.json', '{\n  "server": { "port": 8080, "host": "0.0.0.0" },\n  "retry": 3,\n  "enabled": true\n}\n');
+  w('code/sql/集計.sql', "-- 日次の売上集計\nSELECT shop_id, SUM(amount) AS total\nFROM sales\nWHERE sold_at >= DATE '2026-01-01'\nGROUP BY shop_id;\n");
+  w('code/sql/テーブル定義.ddl', 'CREATE TABLE sales (\n  id INTEGER PRIMARY KEY,\n  shop_id INTEGER NOT NULL,\n  amount NUMERIC(10, 2)\n);\n');
+  w('code/settings/server.conf', '{"timeout": 30, "retry": 3}\n');
+  w('code/README', 'このディレクトリはサンプルのソースコードです。\n');
+  w('code/作業メモ.memo', '1. ビルドする\n2. テストする\n');
+  w('code/data/店舗.csv', '店舗ID,店舗名,備考\n1,本店,"住所: 東京都千代田区1-1, 3F"\n2,支店,"営業時間:\n9時〜18時"\n3,"引用""テスト""",\n');
+  w('code/data/店舗.tsv', '店舗ID\t店舗名\t地域\n1\t本店\t関東\n2\t支店\t関西\n');
   w('manual/data.bin', Buffer.from([0, 1, 2, 3]));
   w('.hidden/secret.md', '# 秘密\nこれは表示されてはいけない\n');
 
+  // XML・HTML・Word・PowerPoint(knowledge-qa-system 20、knowledge-view 6・7)
+  w('code/config/app.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<!-- アプリ設定 -->\n<config>\n  <server port="8080" host="0.0.0.0"/>\n  <retry>3</retry>\n</config>\n');
+  w('web/css/manual.css', 'body { font-family: sans-serif; }\n.note { color: rgb(140, 35, 65); font-weight: bold; }\n');
+  w('web/img/logo.png', png(120, 40, [140, 35, 65]));
+  w(
+    'web/docs/手順書.html',
+    '<!doctype html>\n<html lang="ja"><head><meta charset="utf-8"><title>手順書</title><link rel="stylesheet" href="../css/manual.css"></head>\n<body>\n' +
+      '<h1>HTML の手順書</h1>\n<p class="note">注意: 作業前にバックアップを取ること</p>\n<img id="logo" src="../img/logo.png" alt="ロゴ">\n' +
+      '<img id="external" src="https://example.com/tracker.png" alt="外部">\n' +
+      '<script>window.parent.__htmlXss = 1; document.body.setAttribute("data-script", "ran");</script>\n' +
+      '<form action="https://example.com/post" method="post"><button id="send" type="submit">送信</button></form>\n' +
+      '<p><a id="to-other" href="別ページ.html#後半">別ページの後半へ</a> / <a id="to-ext" href="https://example.com/">外部サイト</a> / <a id="to-js" href="javascript:window.parent.__htmlXss=2">危険</a></p>\n' +
+      `${'<p>本文の行です。</p>\n'.repeat(60)}</body></html>\n`,
+  );
+  w('web/docs/別ページ.html', `<!doctype html><html><head><meta charset="utf-8"></head><body><h1>別ページ</h1>${'<p>前半</p>'.repeat(80)}<h2 id="後半">後半</h2><p>後半の本文</p>${'<p>…</p>'.repeat(40)}</body></html>\n`);
+  w('office/旧形式.doc', Buffer.from([0xd0, 0xcf, 0x11, 0xe0]));
+  w('office/壊れた.pptx', 'not a zip');
+  await wordSample(path.join(k, 'office/操作手順書.docx'));
+  await pptSample(path.join(k, 'office/運用説明.pptx'));
+  await illustratedWorkbook(path.join(k, 'manual/図入り手順書.xlsx'));
   await workbook(path.join(k, 'manual/料金表.xlsx'), { 料金: [['プラン', '月額'], ['ベーシック', 1000], ['プロ', 3000]] });
   await workbook(
     path.join(o, 'system1/運用手順書.xlsx'),

@@ -8,7 +8,17 @@ import { contentDisposition } from './files.routes';
 
 const treeQuery = z.object({ path: z.string().max(1000).default('') });
 const fileQuery = z.object({ root: z.enum(['knowledge', 'originals']).default('knowledge'), path: z.string().min(1).max(1000) });
+const imageQuery = fileQuery.extend({
+  sheet: z.coerce.number().int().min(0).max(1000),
+  image: z.coerce.number().int().min(0).max(10000),
+});
 const RAW_INLINE = /^image\//;
+const htmlParams = z.object({ root: z.enum(['knowledge', 'originals']), path: z.array(z.string().min(1)).min(1).max(100) });
+
+/** HTML の表示用配信口の CSP(スクリプト・フォーム・外部通信を止め、同じ配信口の資源だけを許可する。knowledge-qa-system 20.1、20.2) */
+export const HTML_VIEW_CSP =
+  "sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
+  "media-src 'self'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'";
 
 export function knowledgeRoutes(c: Container): Router {
   const r = Router();
@@ -37,6 +47,29 @@ export function knowledgeRoutes(c: Container): Router {
     res.setHeader('Cache-Control', 'private, max-age=60');
     // パスは resolveWithin で検証済み。配置先の親パスにドットディレクトリがあっても配信できるよう dotfiles を許可する
     res.sendFile(full, { dotfiles: 'allow' });
+  });
+
+  r.get('/html/:root/*path', (req, res) => {
+    const p = parse(htmlParams, req.params);
+    const asset = c.knowledge.htmlAsset(p.root, p.path.join('/'));
+    res.setHeader('Content-Type', asset.mime);
+    res.setHeader('Content-Security-Policy', HTML_VIEW_CSP);
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    res.sendFile(asset.full, { dotfiles: 'allow' });
+  });
+
+  r.get('/excel-image', async (req, res) => {
+    const q = parse(imageQuery, req.query);
+    const img = await c.knowledge.readExcelImage(q.root, q.path, q.sheet, q.image);
+    res.setHeader('Content-Type', img.mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(img.data);
   });
 
   return r;

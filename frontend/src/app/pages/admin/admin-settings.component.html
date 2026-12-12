@@ -98,11 +98,20 @@
       <legend>画面</legend>
       <label>タイトル <input name="title" [(ngModel)]="f.app.title" data-testid="app-title" /></label>
       <label>ウェルカムメッセージ <textarea name="welcomeMessage" rows="2" [(ngModel)]="f.app.welcomeMessage"></textarea></label>
+      <label>案内できるシステム(1 行 1 件、20 件まで。回答の経路の照合とチャットのウェルカムに使う)
+        <textarea name="systems" rows="4" [(ngModel)]="lists.systems" data-testid="app-systems"></textarea>
+      </label>
+      <div class="field">
+        <span class="field-label" id="format-rules-label">表示形式の規則(100 件まで。ナレッジのテキストファイルの表示に使う)</span>
+        <app-format-rules [(rules)]="formatRules" [errors]="ruleErrors()" aria-labelledby="format-rules-label" />
+      </div>
     </fieldset>
 
-    @if (message()) {
-      <p class="success" role="status" data-testid="settings-saved">{{ message() }}</p>
-    }
-    <button class="primary" type="submit" data-testid="save-settings">保存</button>
+    <div class="save-bar">
+      @if (message()) {
+        <p class="success" role="status" data-testid="settings-saved">{{ message() }}</p>
+      }
+      <button class="primary" type="submit" data-testid="save-settings">保存</button>
+    </div>
   </form>
 }

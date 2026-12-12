@@ -23,6 +23,13 @@ AI 推論はバックエンドから Codex CLI をサブプロセス起動(`code
 | Markdown | marked | MIT |
 | サニタイズ | dompurify | MPL-2.0 OR Apache-2.0 |
 | 図 | mermaid | MIT |
+| アイコン | lucide | ISC |
+| 見出しの章の名前 | github-slugger | ISC |
+| コードの色分け | highlight.js(コアと対応言語のみ遅延ロード) | BSD-3-Clause |
+| Word の表示 | docx-preview(遅延ロード) | Apache-2.0 |
+| PowerPoint の表示 | @aiden0z/pptx-renderer(遅延ロード。依存: echarts・zrender・jszip・mtx-decompressor) | Apache-2.0(依存は Apache-2.0 / BSD-3-Clause / MIT / MPL-2.0) |
+| Office の事前確認 | jszip(バックエンド) | MIT(MIT / GPL-3.0 のデュアルライセンスから MIT を選択) |
+| サンプル生成(開発のみ) | docx・pptxgenjs | MIT |
 | テスト | jest, ts-jest, supertest, @playwright/test, vitest(Angular 標準) | MIT / Apache-2.0 |
 
 `scripts/check-licenses.mjs` で許可リスト外ライセンスの混入を検出する。
@@ -45,6 +52,9 @@ AI 推論はバックエンドから Codex CLI をサブプロセス起動(`code
 - Codex への会話履歴は「要約 + 直近 N 件」をプロンプトに埋め込んで毎回ステートレスに渡す(`--ephemeral`)
 - 要約・ガードレールは超軽量モデル前提:要約は chat モデル未設定時に Embedding による抽出型要約へフォールバック
 - ナレッジ・原本ディレクトリは環境変数でのみ指定(管理画面から変更不可 = ルート外公開事故の防止)
+- Codex の `wire_api` は `responses` 固定(Codex CLI 0.177 系は `chat` を拒否する)。接続先種別から自動決定し、画面では編集させない
+- LLM の同時接続数・タイムアウトはソフト全体(全アカウント合計)の 1 つの値として LLM 設定に持つ。モデルはセッション単位で選択し、許可リスト外・削除済みはデフォルトへフォールバック
+- 社内では HTTP で運用される可能性があるため、安全なコンテキスト限定のブラウザ API(Clipboard API など)には代替手段を用意する
 
 ---
 _Document standards and patterns, not every dependency_

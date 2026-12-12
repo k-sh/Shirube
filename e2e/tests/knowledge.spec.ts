@@ -13,7 +13,7 @@ test.describe('Requirement 11: 根拠ファイルのリンクと原本 Excel', (
     await newChat(page);
   });
 
-  test('11.1〜11.3 根拠はリンク化され、内容と原本 Excel(フロントマター指定)をシート指定で表示できる', async ({ page }) => {
+  test('11.1〜11.3 / 12.1 作業ディレクトリからの相対パスの Markdown リンクの根拠はリンク化され、内容と原本 Excel(フロントマター指定)をシート指定で表示できる', async ({ page }) => {
     await ask(page, '運用手順 を教えて');
     const answer = page.getByTestId('message-assistant').last();
     // 本文中の knowledge:// 参照がリンクになる
@@ -49,12 +49,15 @@ test.describe('Requirement 11: 根拠ファイルのリンクと原本 Excel', (
     await expect(page.locator('.sheet-table')).toContainText('timeout');
   });
 
-  test('11.4 存在しない・ルート外のパスはリンク化しない', async ({ page }) => {
+  test('11.4 / 12.2 存在しない・ナレッジ外のパスはリンク化しない', async ({ page }) => {
     await ask(page, '存在しない ファイルを参照して');
     const answer = page.getByTestId('message-assistant').last();
     await expect(answer).toContainText('nope/none.md');
     await expect(answer.locator('a', { hasText: 'none.md' })).toHaveCount(0);
     await expect(answer.locator('a', { hasText: 'passwd' })).toHaveCount(0);
+    // ナレッジ外(作業ディレクトリの AGENTS.md など)を指す相対リンクは表示名だけを残す
+    await expect(answer).toContainText('AGENTS.md');
+    await expect(answer.locator('a', { hasText: 'AGENTS.md' })).toHaveCount(0);
     await expect(answer.getByTestId('citation-link')).not.toContainText('none.md');
   });
 });
@@ -69,7 +72,7 @@ test.describe('Requirement 12: ナレッジブラウザ', () => {
 
   test('12.1 ツリー表示(ディレクトリ優先・隠しファイル除外)', async ({ page }) => {
     const tree = page.getByTestId('knowledge-tree');
-    await expect(page.getByTestId('tree-dir')).toHaveText([/manual/, /system1/, /system2/]);
+    await expect(page.getByTestId('tree-dir')).toHaveText([/code/, /manual/, /office/, /system1/, /system2/, /web/]);
     await expect(tree).not.toContainText('.hidden');
     await openDir(page, 'system1');
     await expect(page.getByTestId('tree-dir').filter({ hasText: 'images' })).toBeVisible();

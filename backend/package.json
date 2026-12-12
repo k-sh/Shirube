@@ -1,7 +1,7 @@
 {
-  "name": "knowledge-qa-backend",
+  "name": "shirube-backend",
   "version": "1.0.0",
-  "description": "Knowledge QA system backend",
+  "description": "Shirube backend",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -21,6 +21,7 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
+    "jszip": "^3.10.2",
     "multer": "^2.5.0",
     "zod": "^4.6.7"
   },
@@ -33,7 +34,9 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^22.20.8",
     "@types/supertest": "^7.2.1",
+    "docx": "^9.16.2",
     "jest": "^30.5.2",
+    "pptxgenjs": "^4.0.1",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",
     "tsx": "^4.23.15",

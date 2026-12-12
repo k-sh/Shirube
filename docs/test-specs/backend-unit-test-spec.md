@@ -26,19 +26,23 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | テストファイル | 対象 | 主な観点 | 対応要件 | 件数 |
 |---|---|---|---|---|
-| `agent.test.ts` | エージェント | AGENTS.md / SKILL の配置と検証、config.toml 生成と同期、Codex 起動引数・最小環境変数、タイムアウト・中断、direct 方式、同時実行数、モック | 6.7, 7.1〜7.7, 13.3〜13.5 | 23 |
+| `agent.test.ts` | エージェント | AGENTS.md / SKILL の配置と検証、config.toml 生成と同期、Codex 起動引数・最小環境変数、タイムアウト・中断、direct 方式、同時実行数、モック | 6.7, 7.1〜7.7, 13.3〜13.5 | 27 |
 | `api-auth.test.ts` | 認証・アカウント API | ログイン/ログアウト、Cookie 属性、CSRF、停止ユーザ、レート制限(429)、パスワード変更、管理者による CRUD と自己操作・最後の管理者の保護、一般ユーザの 403 | 1.1〜1.8, 2.1〜2.8, 14.3 | 16 |
 | `api-chat.test.ts` | セッション・チャット API | セッション CRUD と他ユーザ 404、SSE イベント、自動タイトル、同時送信 409、モデル一覧 API・セッションのモデル指定と検証・既定モデルへのフォールバック、全体同時接続数による順番待ち、ガードレール遮断と監査ログ、エラー保存、添付と生成ファイル | 3.1〜3.7, 4.1〜4.5, 6.6, 7.6, 9.1〜9.4, 16.1〜16.5 | 16 |
 | `api-knowledge-admin.test.ts` | ナレッジ・管理 API / 配信 | ナレッジ API のパス検証、生ファイルのヘッダ、管理設定・AGENTS.md・SKILL・監査・クリーンアップ API、静的配信の範囲とセキュリティヘッダ | 11, 12, 13.1〜13.7, 14.1〜14.5 | 22 |
-| `citation.test.ts` | 根拠リンク化 | knowledge:// ・絶対パス・相対表記のリンク化、存在しない/ルート外の非リンク化、コードブロック除外、outputs/ のダウンロード URL 化 | 9.3, 11.1, 11.4 | 6 |
+| `citation.test.ts` | 根拠リンク化 | 作業ディレクトリからの相対パスの Markdown リンク(`./`・`..`・`<…>`・`%20`・タイトル・画像)の解決、ナレッジ外(`../AGENTS.md`・`attachments/` など)と存在しないファイルの非リンク化、互換形式(knowledge:// ・絶対パス・裸のパス)、コードブロック除外、章の指定(`#章`)の保持と存在確認の範囲、outputs/ のダウンロード URL 化 | 9.3, 9.6, 11.1, 11.4 | 9 |
 | `coverage-extra.test.ts` | 例外系の補完 | 通常の操作では発生しにくい分岐(FIFO・ディレクトリを Excel とみなすケース・スキル内のシンボリックリンク・引数省略時の既定値など) | 各要件の異常系 | 10 |
+| `excel.test.ts` | Excel の表示用データと画像 API | 列幅・行の高さの換算、非表示の行・列、結合(範囲外の切り詰め)、書式(ARGB・テーマ色と tint・インデックス色・罫線・配置)、画像の位置と大きさ・表示可否(EMF・画像数と画像サイズの上限)、画像だけのシート、解析結果のキャッシュ(件数上限・更新時の読み直し)、画像 API の権限・ヘッダ・パス検証 | 13.3, 15.6 | 17 |
 | `env-db.test.ts` | 設定読込・DB | 環境変数の既定値と反映、JWT 秘密鍵の生成・永続化、エージェント方式の選択制限、マイグレーション(冪等)、エラーコードと HTTP ステータス | 2.8, 14.5 | 9 |
 | `file-store.test.ts` | 一時ファイル | 拡張子・サイズ検証、有効期限の記録、所有者チェック、期限切れ 404、定期クリーンアップ | 9.2, 9.4, 9.5, 10.1〜10.4 | 9 |
 | `guardrail.test.ts` | ガードレール | 最大文字数、禁止パターン(NFKC 正規化)、Embedding 類似度、キャッシュ、fail-open / fail-closed | 6.1〜6.5 | 18 |
+| `text-format.test.ts` | テキストファイルの表示形式 | 既定の拡張子・ファイル名、規則(上から評価・既定より優先・ディレクトリはパス区切り単位・原本では使わない・Markdown 指定)、内容による判定(UTF-8・NUL・Shift_JIS・末尾で切れた多バイト文字・先頭 4KB)、一覧と表示の `format`、画像は規則の対象外 | 13.2, 19.1〜19.4, 19.6 | 26 |
+| `office-html.test.ts` | HTML・Word・PowerPoint | XML・HTML の判定(既定・規則)、HTML の表示用 URL、Word・PowerPoint の事前確認(正常・必須パーツなし・壊れた ZIP・旧形式・サイズ・エントリ数・展開後サイズの上限・キャッシュ)、一覧と表示用データ、HTML の配信口(Content-Type・CSP・X-Frame-Options・相対パスの資源・未ログイン・ルート外・隠しファイル)、画面の CSP の frame-src | 13.2, 19.1, 20.1〜20.3, 20.5 | 10 |
 | `knowledge.test.ts` | ナレッジ | ツリー(隠しファイル除外・並び順)、種別ごとの読込、Excel 変換、原本 Excel の探索(フロントマター/同一パス/同名)、フロントマター `sheet` | 11.3, 12.1〜12.6, 14.1 | 12 |
 | `llm-client.test.ts` | LLM クライアント | Embedding / chat / 疎通確認の呼び出し、認証ヘッダ、応答形式不正・HTTP エラー、URL 結合、コサイン類似度 | 6.3, 5.5, 13.7 | 9 |
+| `route.test.ts` | 経路と確認 | 経路ブロックの取り出し(最後のブロック・本文からの除去・不正 JSON・件数と長さの上限・SKILL とシステムの照合)、コマンドからの SKILL 検出、保存と取得、SSE の順序、確認の選択肢を次の質問として送信、ログイン時のみの案内できるシステム、設定の検証 | 18.1〜18.8 | 12 |
 | `safe-path.test.ts` | パス検証 | `..`・絶対パス・NUL・ドットセグメント・シンボリックリンクによるルート外参照の拒否 | 14.1, 14.2 | 13 |
-| `settings.test.ts` | 設定サービス | 既定値とのマージ、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件、選択可能モデルの検証・正規化、Wire API の自動決定、旧設定(エージェント側の同時実行数・タイムアウト)の移行 | 13.1, 13.2, 13.6, 13.8, 16.4, 16.5 | 15 |
+| `settings.test.ts` | 設定サービス | 既定値とのマージ、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件、選択可能モデルの検証・正規化、Wire API の自動決定、旧設定(エージェント側の同時実行数・タイムアウト)の移行、表示形式の規則の正規化・検証(拡張子・ファイル名・ディレクトリ・表示形式・100 件) | 13.1, 13.2, 13.6, 13.8, 16.4, 16.5, 19.5 | 18 |
 | `summarizer-context.test.ts` | 要約・コンテキスト構築 | 閾値以下はそのまま、超過時の要約と増分更新、要約の文字数上限、chat→Embedding→先頭抽出のフォールバック、他セッションを含めない | 4.1, 4.5, 5.1〜5.6 | 10 |
 
 テスト環境の工夫:
@@ -49,7 +53,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 188 件中 188 件合格 |
+| テストケース | 263 件中 263 件合格 |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -69,27 +73,31 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 |---|---|---|
 | 1 | AgentWorkspace > 既定の AGENTS.md とサンプルスキルを配置する(既存なら上書きしない) | 合格 |
 | 2 | AgentWorkspace > プレースホルダを置換する | 合格 |
-| 3 | AgentWorkspace > AGENTS.md サイズ上限 | 合格 |
-| 4 | AgentWorkspace > スキルの作成・ファイル編集・削除 | 合格 |
-| 5 | AgentWorkspace > スキル名・パス・サイズ・件数の検証 | 合格 |
-| 6 | AgentWorkspace > 一覧は不正名ディレクトリ・隠しファイルを無視し、SKILL.md 無しも扱う | 合格 |
-| 7 | AgentWorkspace > config.toml を生成し、skills を同期する | 合格 |
-| 8 | AgentWorkspace > prepareRun: AGENTS.md / skills(2 形式)/ attachments / outputs / knowledge リンク | 合格 |
-| 9 | CodexRunner > 引数・最小環境変数で起動し、JSONL から進捗と最終メッセージを得る | 合格 |
-| 10 | CodexRunner > API キーと LANG を渡す | 合格 |
-| 11 | CodexRunner > -o ファイルの内容を優先する | 合格 |
-| 12 | CodexRunner > 失敗時はイベントのエラー、stderr、終了コードの順で理由を示す | 合格 |
-| 13 | CodexRunner > 起動失敗(同期例外・error イベント) | 合格 |
-| 14 | CodexRunner > タイムアウトで SIGTERM→SIGKILL | 合格 |
-| 15 | CodexRunner > 中断シグナルで停止 | 合格 |
-| 16 | CodexRunner > 既定の spawn を使える | 合格 |
-| 17 | DirectRunner > AGENTS.md をシステムプロンプトにし、テキスト添付を同梱する | 合格 |
-| 18 | MockRunner > extractQuestion | 合格 |
-| 19 | MockRunner > 根拠・mermaid・履歴数・添付・ファイル生成を模擬する | 合格 |
-| 20 | MockRunner > エラー指定とナレッジ不在 | 合格 |
-| 21 | MockRunner > レンダリング検証用のトリガ語 | 合格 |
-| 22 | MockRunner > 実行ディレクトリの AGENTS.md とスキルを報告する | 合格 |
-| 23 | Semaphore > 上限を超えると待機し、解放で次を実行する(二重解放は無視) | 合格 |
+| 3 | AgentWorkspace > {{SYSTEMS}} を案内できるシステムに置換する(未設定は「(未設定)」) | 合格 |
+| 4 | AgentWorkspace > AGENTS.md サイズ上限 | 合格 |
+| 5 | AgentWorkspace > スキルの作成・ファイル編集・削除 | 合格 |
+| 6 | AgentWorkspace > スキル名・パス・サイズ・件数の検証 | 合格 |
+| 7 | AgentWorkspace > 一覧は不正名ディレクトリ・隠しファイルを無視し、SKILL.md 無しも扱う | 合格 |
+| 8 | AgentWorkspace > config.toml を生成し、skills を同期する | 合格 |
+| 9 | AgentWorkspace > prepareRun: AGENTS.md / skills(2 形式)/ attachments / outputs / knowledge リンク | 合格 |
+| 10 | CodexRunner > 引数・最小環境変数で起動し、JSONL から進捗と最終メッセージを得る | 合格 |
+| 11 | CodexRunner > 登録済みスキルの SKILL.md を読んだら、そのエージェントを 1 回だけ途中通知する | 合格 |
+| 12 | CodexRunner > 登録済みスキルが渡されなければ途中通知しない | 合格 |
+| 13 | CodexRunner > API キーと LANG を渡す | 合格 |
+| 14 | CodexRunner > -o ファイルの内容を優先する | 合格 |
+| 15 | CodexRunner > 失敗時はイベントのエラー、stderr、終了コードの順で理由を示す | 合格 |
+| 16 | CodexRunner > 起動失敗(同期例外・error イベント) | 合格 |
+| 17 | CodexRunner > タイムアウトで SIGTERM→SIGKILL | 合格 |
+| 18 | CodexRunner > 中断シグナルで停止 | 合格 |
+| 19 | CodexRunner > 既定の spawn を使える | 合格 |
+| 20 | DirectRunner > AGENTS.md をシステムプロンプトにし、テキスト添付を同梱する | 合格 |
+| 21 | MockRunner > extractQuestion | 合格 |
+| 22 | MockRunner > 根拠・mermaid・履歴数・添付・ファイル生成を模擬する | 合格 |
+| 23 | MockRunner > エラー指定とナレッジ不在 | 合格 |
+| 24 | MockRunner > レンダリング検証用のトリガ語 | 合格 |
+| 25 | MockRunner > 経路・確認を模擬する(先頭スキルを途中通知、システムは根拠の先頭ディレクトリ) | 合格 |
+| 26 | MockRunner > 実行ディレクトリの AGENTS.md とスキルを報告する | 合格 |
+| 27 | Semaphore > 上限を超えると待機し、解放で次を実行する(二重解放は無視) | 合格 |
 
 ### api-auth.test.ts
 
@@ -165,11 +173,14 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | No | テストケース(describe > it) | 結果 |
 |---|---|---|
 | 1 | CitationService > knowledge:// 形式を検出し、原本付きの根拠一覧を作る | 合格 |
-| 2 | CitationService > 絶対パス・knowledge/ 相対・バッククォート囲みも変換し、重複は 1 件 | 合格 |
-| 3 | CitationService > Markdown リンク/画像のターゲットを正規化、存在しない根拠はリンク解除 | 合格 |
-| 4 | CitationService > ルート外・存在しないパスはリンク化しない / URL エンコード済みも解決 | 合格 |
-| 5 | CitationService > コードブロック内は変更しない | 合格 |
-| 6 | CitationService > outputs/ 参照をダウンロードリンクに置換する | 合格 |
+| 2 | CitationService > 章の指定(#章)を残し、存在確認は # より前で行う。根拠一覧のパスには章を含めない | 合格 |
+| 3 | CitationService > 絶対パス・knowledge/ 相対・バッククォート囲みも変換し、重複は 1 件 | 合格 |
+| 4 | CitationService > 作業ディレクトリからの相対パスの Markdown リンクを根拠にする(./・..・<…>・%20・タイトル・画像・章) | 合格 |
+| 5 | CitationService > ナレッジ外・存在しない相対リンクは表示名だけを残し、URL・絶対 URL パス・# だけのリンクはそのまま | 合格 |
+| 6 | CitationService > Markdown リンク/画像のターゲットを正規化、存在しない根拠はリンク解除 | 合格 |
+| 7 | CitationService > ルート外・存在しないパスはリンク化しない / URL エンコード済みも解決 | 合格 |
+| 8 | CitationService > コードブロック内は変更しない | 合格 |
+| 9 | CitationService > outputs/ 参照をダウンロードリンクに置換する | 合格 |
 
 ### coverage-extra.test.ts
 
@@ -305,6 +316,9 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 13 | SettingsService > 値の検証エラーは details 付き | 合格 |
 | 14 | SettingsService > mock ランナーは許可時のみ | 合格 |
 | 15 | SettingsService > 既定の禁止パターンはすべて正規表現として有効 | 合格 |
+| 16 | 表示形式の規則(app.formatRules) > 正規化して保存する | 合格 |
+| 17 | 表示形式の規則(app.formatRules) > 不正な値は項目を特定できるエラーになる | 合格 |
+| 18 | 表示形式の規則(app.formatRules) > 100 件まで | 合格 |
 
 ### summarizer-context.test.ts
 
@@ -320,3 +334,88 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 8 | ContextBuilder > 閾値以下は全履歴をそのまま(ブロック・エラー・今回の質問は除外) | 合格 |
 | 9 | ContextBuilder > 閾値超過で古い履歴を要約し、再超過時は増分のみ要約する | 合格 |
 | 10 | ContextBuilder > renderPrompt | 合格 |
+
+### route.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | extractRoute > 経路を取り出して本文から除く | 合格 |
+| 2 | extractRoute > 未登録のスキル・システム、形式違反を捨て、最大 3 件・文字数で切り詰める | 合格 |
+| 3 | extractRoute > 案内できるシステムが空なら照合しない(長すぎる名前は捨てる) | 合格 |
+| 4 | extractRoute > ブロックなし・不正 JSON・JSON がオブジェクトでない・routes が配列でない場合は経路なし | 合格 |
+| 5 | extractRoute > 複数のブロックは最後を採用し、すべて本文から除く | 合格 |
+| 6 | extractRoute > 確認: 有効なら本文を問いと理由から作り、経路は付けない | 合格 |
+| 7 | extractRoute > 確認の違反(選択肢 1 件・5 件・重複・長すぎる・問いなし)は通常の回答として扱う | 合格 |
+| 8 | skillFromCommand > 登録済みスキルの SKILL.md だけを返す | 合格 |
+| 9 | MessageRepository の経路・確認 > 保存して読み出せ、なしは NULL | 合格 |
+| 10 | 質問応答の経路と確認 > 途中の route イベントを送り、経路付きで保存する(根拠の検出対象にしない) | 合格 |
+| 11 | 質問応答の経路と確認 > 確認を保存し、選択肢の文言は通常の質問として履歴付きで処理する | 合格 |
+| 12 | 質問応答の経路と確認 > アプリ設定の systems はログイン済みにだけ返す。設定は検証する | 合格 |
+
+### excel.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | ExcelService: 表示用データ > 寸法の換算 | 合格 |
+| 2 | ExcelService: 表示用データ > 列幅・行の高さ(非表示は 0)、結合、書式、画像の位置と表示可否 | 合格 |
+| 3 | ExcelService: 表示用データ > readImage は MIME とデータを返し、表示できない・存在しない画像は 404。解析はキャッシュされる | 合格 |
+| 4 | ExcelService: 表示用データ > キャッシュは最大 5 件で、ファイルが変わると読み直す | 合格 |
+| 5 | ExcelService: 表示用データ > 上限: 画像数・画像サイズの超過は表示不可、表示範囲外の画像は除外、範囲外にはみ出す結合は収める | 合格 |
+| 6 | ExcelService: 変換関数 > toHexColor: ARGB・テーマ色(tint)・インデックス色・不正値 | 合格 |
+| 7 | ExcelService: 変換関数 > toCellStyle: 書式なし・各項目の対応づけ | 合格 |
+| 8 | ExcelService: 変換関数 > toMergeRange: 範囲外・1 セル・不正な指定・逆順 | 合格 |
+| 9 | Excel 画像 API > ファイルの表示用データに画像 API の URL が付く(表示できない画像には付かない) | 合格 |
+| 10 | Excel 画像 API > ログイン済みにだけ画像を返し、nosniff・キャッシュ・sandbox のヘッダを付ける | 合格 |
+| 11 | Excel 画像 API > root=originals&path=img%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=0&image=1 → 404 | 合格 |
+| 12 | Excel 画像 API > root=originals&path=img%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=5&image=0 → 404 | 合格 |
+| 13 | Excel 画像 API > root=originals&path=img%2F%E7%84%A1%E3%81%84.xlsx&sheet=0&image=0 → 404 | 合格 |
+| 14 | Excel 画像 API > root=knowledge&path=note.txt&sheet=0&image=0 → 404 | 合格 |
+| 15 | Excel 画像 API > root=knowledge&path=..%2Fx.xlsx&sheet=0&image=0 → 400 | 合格 |
+| 16 | Excel 画像 API > root=originals&path=img%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=-1&image=0 → 400 | 合格 |
+| 17 | Excel 画像 API > root=originals&path=img%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=0 → 400 | 合格 |
+
+### text-format.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | formatByName(既定の表) > a.c → c | 合格 |
+| 2 | formatByName(既定の表) > a.H → c | 合格 |
+| 3 | formatByName(既定の表) > rules.mk → makefile | 合格 |
+| 4 | formatByName(既定の表) > Makefile → makefile | 合格 |
+| 5 | formatByName(既定の表) > makefile → makefile | 合格 |
+| 6 | formatByName(既定の表) > GNUmakefile → makefile | 合格 |
+| 7 | formatByName(既定の表) > a.ts → typescript | 合格 |
+| 8 | formatByName(既定の表) > a.tsx → typescript | 合格 |
+| 9 | formatByName(既定の表) > a.mts → typescript | 合格 |
+| 10 | formatByName(既定の表) > a.cts → typescript | 合格 |
+| 11 | formatByName(既定の表) > a.yaml → yaml | 合格 |
+| 12 | formatByName(既定の表) > a.yml → yaml | 合格 |
+| 13 | formatByName(既定の表) > a.json → json | 合格 |
+| 14 | formatByName(既定の表) > a.sql → sql | 合格 |
+| 15 | formatByName(既定の表) > a.csv → csv | 合格 |
+| 16 | formatByName(既定の表) > a.tsv → tsv | 合格 |
+| 17 | formatByName(既定の表) > a.txt → plain | 合格 |
+| 18 | formatByName(既定の表) > a.log → plain | 合格 |
+| 19 | formatByName(既定の表) > Markdown と未知の名前 | 合格 |
+| 20 | formatByName(規則) > 上から評価して最初の一致を使い、既定より優先する | 合格 |
+| 21 | formatByName(規則) > ディレクトリはパスの区切り単位で一致し、useDir が false なら使わない | 合格 |
+| 22 | looksLikeText / sniffFile > UTF-8 と NUL・不正なバイト列 | 合格 |
+| 23 | looksLikeText / sniffFile > 末尾で切れた多バイト文字は除いて判定する | 合格 |
+| 24 | looksLikeText / sniffFile > 先頭 SNIFF_BYTES だけを読む | 合格 |
+| 25 | KnowledgeService の表示形式 > 一覧に表示形式が付き、内容による判定でプレーンテキスト・その他になる | 合格 |
+| 26 | KnowledgeService の表示形式 > 規則が一覧と表示に反映され、画像は規則の対象外、原本ではディレクトリの規則を使わない | 合格 |
+
+### office-html.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | XML・HTML の判定 > 既定と規則 | 合格 |
+| 2 | XML・HTML の判定 > htmlUrl はパスの各部分をエンコードする | 合格 |
+| 3 | checkOffice > 正常な Word・PowerPoint は ok、必須パーツが無い・壊れた ZIP・旧形式は理由付きで ng | 合格 |
+| 4 | checkOffice > 上限(サイズ・エントリ数・展開後のサイズ) | 合格 |
+| 5 | checkOffice > 同じファイルは結果をキャッシュし、更新されたら確認し直す。件数の上限を超えると古いものを捨てる | 合格 |
+| 6 | KnowledgeService の HTML・Word・PowerPoint > 一覧と表示用データ | 合格 |
+| 7 | KnowledgeService の HTML・Word・PowerPoint > htmlAsset の Content-Type | 合格 |
+| 8 | HTML の表示用配信口 > HTML と相対パスの資源を、隔離のヘッダ付きで返す | 合格 |
+| 9 | HTML の表示用配信口 > 未ログイン・不正なルート・ルート外・隠しファイル・存在しないパスは拒否する | 合格 |
+| 10 | HTML の表示用配信口 > 画面の CSP は frame-src を自分自身に限る | 合格 |

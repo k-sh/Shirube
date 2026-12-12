@@ -1,7 +1,7 @@
 @if (auth.user(); as user) {
   <header class="topbar">
-    <a class="brand" routerLink="/chat">{{ auth.config().title }}</a>
-    <nav>
+    <a class="brand" routerLink="/chat"><span class="brand-mark" aria-hidden="true">S</span><span class="brand-name">{{ auth.config().title }}</span></a>
+    <nav aria-label="画面の切替">
       <a routerLink="/chat" routerLinkActive="active" data-testid="nav-chat">チャット</a>
       <a routerLink="/knowledge" routerLinkActive="active" data-testid="nav-knowledge">ナレッジ</a>
       @if (auth.isAdmin()) {
@@ -9,8 +9,8 @@
       }
     </nav>
     <div class="user-menu">
-      <a routerLink="/account" data-testid="nav-account">{{ user.displayName }}</a>
-      <button type="button" (click)="logout()" data-testid="logout">ログアウト</button>
+      <a class="user-name" routerLink="/account" data-testid="nav-account">{{ user.displayName }}</a>
+      <button type="button" class="subtle" (click)="logout()" data-testid="logout"><app-icon name="log-out" />ログアウト</button>
     </div>
   </header>
 }

@@ -11,8 +11,8 @@ export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'audit';
   selector: 'app-admin-page',
   imports: [AdminUsersComponent, AdminSettingsComponent, AdminAgentsComponent, AdminSkillsComponent, AdminAuditComponent],
   template: `
-    <div class="page">
-      <h2>管理</h2>
+    <div class="page admin">
+      <h2 class="page-title">管理</h2>
       <nav class="tabs" role="tablist">
         @for (t of tabs; track t.id) {
           <button type="button" role="tab" [class.active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" (click)="tab.set(t.id)" [attr.data-testid]="'tab-' + t.id">

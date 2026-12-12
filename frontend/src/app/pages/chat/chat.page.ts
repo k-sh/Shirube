@@ -3,13 +3,16 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
-import type { ChatEvent, ChatSession, FileInfo, Message, ModelChoices } from '../../core/models';
-import { errorMessage, formatBytes, knowledgeQuery } from '../../core/util';
+import type { ChatEvent, ChatSession, FileInfo, Message, ModelChoices, RouteStep } from '../../core/models';
+import { copyText, errorMessage, formatBytes, knowledgeQuery } from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
+import { IconComponent } from '../../shared/icon.component';
+import { ClarifyCardComponent } from './clarify-card.component';
+import { RouteTrailComponent } from './route-trail.component';
 
 @Component({
   selector: 'app-chat-page',
-  imports: [FormsModule, RouterLink, MarkdownComponent],
+  imports: [FormsModule, RouterLink, MarkdownComponent, IconComponent, RouteTrailComponent, ClarifyCardComponent],
   templateUrl: './chat.page.html',
 })
 export class ChatPage {
@@ -29,6 +32,9 @@ export class ChatPage {
   readonly error = signal('');
   readonly editingId = signal<string | null>(null);
   readonly modelChoices = signal<ModelChoices | null>(null);
+  /** コピー結果を表示中のメッセージ(ok=成功 / ng=失敗) */
+  readonly copied = signal<{ id: number; ok: boolean } | null>(null);
+  private copiedTimer: ReturnType<typeof setTimeout> | undefined;
   /** セッション作成前(新しいチャット)に選んだモデル。null は既定のモデル */
   readonly draftModel = signal<string | null>(null);
   /** 選択欄に表示する値(''=既定のモデル。管理者が選択肢から外したモデルも既定扱い) */
@@ -42,6 +48,20 @@ export class ChatPage {
   readonly otherModels = computed(() => {
     const c = this.modelChoices();
     return c ? c.models.filter((m) => m !== c.defaultModel) : [];
+  });
+  /** 生成中に route イベントで受け取ったエージェント */
+  readonly pendingAgents = signal<string[]>([]);
+  /** 読み上げ用の領域に入れる文言(経路が決まったとき・確認を受けたとき) */
+  readonly announce = signal('');
+  /** 確認のメッセージ ID → 直後の利用者の質問が選択肢と一致したらその文言 */
+  readonly answeredOptions = computed(() => {
+    const map = new Map<number, string>();
+    const list = this.messages();
+    list.forEach((m, i) => {
+      const next = list[i + 1];
+      if (m.clarify && next?.role === 'user' && m.clarify.options.includes(next.content)) map.set(m.id, next.content);
+    });
+    return map;
   });
   readonly currentTitle = computed(() => this.sessions().find((s) => s.id === this.currentId())?.title ?? '新しいチャット');
   input = '';
@@ -131,6 +151,14 @@ export class ChatPage {
     await this.router.navigate(['/chat', id]);
   }
 
+  /** 回答の本文(Markdown)をコピーする */
+  async copyMessage(m: Message): Promise<void> {
+    const ok = await copyText(m.content);
+    this.copied.set({ id: m.id, ok });
+    clearTimeout(this.copiedTimer);
+    this.copiedTimer = setTimeout(() => this.copied.set(null), 2000);
+  }
+
   startRename(s: ChatSession): void {
     this.editingId.set(s.id);
     this.editTitle = s.title;
@@ -207,6 +235,7 @@ export class ChatPage {
     if (!content || this.busy() || this.uploading()) return;
     this.busy.set(true);
     this.error.set('');
+    this.pendingAgents.set([]);
     this.progress.set('送信しています…');
     try {
       const id = await this.ensureSession();
@@ -235,17 +264,43 @@ export class ChatPage {
       case 'progress':
         this.progress.set(e.text);
         break;
+      case 'route':
+        if (!this.pendingAgents().includes(e.agent)) {
+          this.pendingAgents.update((l) => [...l, e.agent]);
+          this.speak(`${e.agent} を選びました`);
+        }
+        break;
       case 'assistant_message':
         this.messages.update((l) => [...l, e.message]);
         this.progress.set('');
+        this.pendingAgents.set([]);
+        if (e.message.clarify) this.speak(`確認があります: ${e.message.clarify.question}`);
+        else if (e.message.routes?.length) this.speak(`${e.message.routes.map(routeLabel).join('、')}を選びました`);
         break;
       default:
         break;
     }
   }
 
+  /** 確認の選択肢を質問として送る */
+  async chooseOption(option: string): Promise<void> {
+    this.input = option;
+    await this.send();
+  }
+
+  /** 同じ文言でも読み上げられるよう、いったん空にしてから入れる */
+  private speak(text: string): void {
+    this.announce.set('');
+    setTimeout(() => this.announce.set(text), 0);
+  }
+
   private scrollToBottom(): void {
     const el = this.scroller()?.nativeElement;
     if (el) el.scrollTop = el.scrollHeight;
   }
+}
+
+/** 経路の読み上げ用の表記(例: system1・本番・運用手順) */
+export function routeLabel(r: RouteStep): string {
+  return [r.system, r.environment, r.agent].filter(Boolean).join('・');
 }

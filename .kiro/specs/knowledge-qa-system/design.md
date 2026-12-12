@@ -2,44 +2,66 @@
 
 ## Overview
 **Purpose**: 社内ナレッジを根拠に回答するウェブ QA システムを、Angular SPA + Node.js(Express/TypeScript)+ SQLite + Codex CLI で提供する。
+本 spec はシステム全体の規則(API・データ・AI 実行・セキュリティ・品質)と、全画面に共通する UI(画面共通の枠・Markdown の表示)を設計する。
+各画面の UI は画面ごとの spec(`login-view` / `account-view` / `chat-view` / `knowledge-view` / `admin-view`)が設計し、本 spec の API と共通部品に依存する。
+
 **Users**: 一般利用者(質問・ナレッジ閲覧)と管理者(アカウント・AI 設定・AGENTS.md・SKILL 管理)。
-**Impact**: 新規システム。既存資産は「Copilot 用ナレッジ検索 SKILL」と「Excel から変換したナレッジファイル群」。
+**Impact**: 既存システムの spec 分割に伴う再構成。新たに Excel の表示用レイアウト情報と画像 API、章付きリンク、作業ディレクトリからの相対パスで書いた Markdown リンクによる根拠(要件 12)、
+選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
 
 ### Goals
 - 履歴付き対話を、要約圧縮でコンテキスト量を一定に保ちつつ実現する
 - 推論前ガードレール + Codex サンドボックスの二重防御で任意コマンド実行を防ぐ
-- 根拠ファイル・原本 Excel をワンクリックで確認できる
+- 画面ごとの spec が依存できる、安定した API と共通部品の契約を定める
+- どのシステム・環境・エージェントを選んで答えたか(経路)を、AI の出力から検証付きで取り出して保存・通知する
 
 ### Non-Goals
 - トークン単位のストリーミング表示(Codex `exec` の JSONL はアイテム単位のため、進捗イベントのみ SSE で通知)
 - SSO / LDAP 連携、マルチテナント
 - ナレッジファイルの編集・アップロード
+- 各画面のレイアウトと操作(画面ごとの spec)
+- 経路の正しさの保証(AI の自己申告を登録名と照合するだけで、判断が妥当かは検証しない)
+- 根拠カードのシステム名チップ(`DESIGN.md` 9.8。要件外のため対象外)
 
 ## Boundary Commitments
 
 ### This Spec Owns
-- 認証・ユーザ・セッション・メッセージ・一時ファイル・設定・監査ログの永続化(SQLite)
-- Codex 用ワークスペース(AGENTS.md / skills / config.toml)の生成と同期
-- ナレッジ/原本ディレクトリの読み取り専用公開 API
+- 認証・ユーザ・セッション・メッセージ・一時ファイル・設定・監査ログの永続化(SQLite)とその REST / SSE API
+- Codex 用ワークスペース(AGENTS.md / skills / config.toml)の生成と同期、AI 実行、ガードレール、履歴圧縮
+- ナレッジ / 原本ディレクトリの読み取り専用公開 API(Excel の表示用データと画像 API を含む)
+- フロントエンドの共通基盤: `core/`(API クライアント・認証状態・ガード・インターセプタ・共通関数・型)、画面共通の枠(`app.*`)、
+  `MarkdownComponent` / `MermaidService` / `HighlightService`(コードの色分け)/ `IconComponent`、全体のスタイル(`styles.css` のトークンと共通部品)、ファビコン
+- テキストファイルの表示形式の判定(既定・管理設定の規則・内容による判定)と、`TreeEntry` / `FileView` の `format`
+- 経路と確認の出力形式(AGENTS.md の既定文面)、`RouteService` による取り出しと検証、メッセージへの保存と SSE の `route` イベント
 
 ### Out of Boundary
+- 各画面のコンポーネントとテンプレート(`pages/**`、`shared/excel-view.component.ts`)→ 画面ごとの spec
 - ナレッジ検索 SKILL の中身(管理画面から登録された内容をそのまま使う)
-- LLM サーバの可用性。接続不可時はエラー表示のみ
+- LLM サーバの可用性。接続不可時はエラーを返すのみ
 
 ### Allowed Dependencies
 - Codex CLI(`codex exec`)、OpenAI 互換 HTTP API(Ollama / LiteLLM)
 - ローカルファイルシステム(`DATA_DIR`, `KNOWLEDGE_DIR`, `ORIGINALS_DIR`)
+- フロントエンド: marked、DOMPurify、mermaid、github-slugger(見出しの章の名前。ISC)、lucide(線のアイコン。ISC)、highlight.js(コードの色分け。BSD-3-Clause)、docx-preview(Word の表示。Apache-2.0)、@aiden0z/pptx-renderer(PowerPoint の表示。Apache-2.0)
+- 見た目の正本: プロジェクト直下の `DESIGN.md`(YAML のトークンと規則)
+- 画面ごとの spec は本 spec の `core/` と共通部品に依存してよい。本 spec から `pages/**` へは依存しない
 
 ### Revalidation Triggers
-- Codex CLI のフラグ・JSONL イベント形式・skills 探索パスの変更
+- Codex CLI のフラグ・JSONL イベント形式・skills 探索パス・wire_api の対応の変更
 - Agent Skills(SKILL.md)仕様の変更
+- REST API / SSE イベント / `core/models.ts` の型(特に `SheetView`、`Message`、`ChatSession`、`RouteStep`、`Clarify`)の変更 → 依存する画面 spec を再確認
+- 経路・確認の出力形式(` ```shirube ` ブロックの JSON)の変更 → 既存の AGENTS.md を使っている環境の案内(README)と `chat-view` を再確認
+- `DESIGN.md` のトークン名の変更 → `styles.css` と各画面のクラスを再確認
+- `MarkdownComponent` の入出力(`content` / `baseDir` / `renderComplete` / `anchorClick` / `findAnchor`)と章の名前の規則の変更 → `chat-view`、`knowledge-view` を再確認
 
 ## Architecture
 
 ```mermaid
 flowchart LR
   subgraph Browser
-    UI[Angular SPA<br/>chat / knowledge / admin]
+    SHELL[画面共通の枠 app.*] --> VIEWS[画面 spec の pages/**]
+    VIEWS --> CORE[core/ API クライアント・認証状態]
+    VIEWS --> MD[MarkdownComponent]
   end
   subgraph Server[Node.js Express]
     R[Routes + Auth/CSRF] --> CS[ChatService]
@@ -50,11 +72,15 @@ flowchart LR
     AR --> CX[CodexRunner]
     AR --> DR[DirectRunner]
     AR --> MR[MockRunner<br/>テスト専用]
+    CS --> CT[CitationService]
+    CS --> RT[RouteService]
     R --> KS[KnowledgeService] --> SP[safe-path]
+    KS --> XS[ExcelService]
     R --> FS[FileStore] --> CL[Cleanup Job]
     R --> ADM[Admin: Users/Settings/Workspace]
     CS --> DB[(SQLite)]
   end
+  CORE --> R
   GR --> EMB[(Embeddings API)]
   SM --> EMB
   SM --> LCHAT[(軽量 chat API 任意)]
@@ -64,17 +90,77 @@ flowchart LR
   DR --> LLM
 ```
 
-- **Pattern**: レイヤード(routes → services → repositories)+ AgentRunner の Strategy パターン
-- **Steering 準拠**: 依存は `createApp(deps)` で注入し、テストで外部境界を差し替える
+- **Pattern**: レイヤード(routes → services → repositories)+ AgentRunner の Strategy パターン。フロントエンドは「共通基盤(本 spec)← 画面(画面 spec)」の一方向依存
+- **Steering 準拠**: 依存は `createApp(deps)` で注入し、テストで外部境界を差し替える。画面の状態は signal で保持する(zoneless)
 
 ### Technology Stack
 | Layer | Choice | Role |
 |---|---|---|
-| Frontend | Angular 22 / marked / DOMPurify / mermaid | SPA、Markdown・図のレンダリング |
+| Frontend | Angular 22 / marked / DOMPurify / mermaid / github-slugger / lucide / highlight.js / docx-preview / @aiden0z/pptx-renderer | SPA、Markdown・図のレンダリング、見出しの章の名前、アイコン、コードの色分け、Word・PowerPoint の表示 |
 | Backend | Express 5 / zod / multer / exceljs | API、検証、アップロード、Excel 解析 |
 | Data | SQLite (better-sqlite3, WAL) | 永続化 |
 | AI | Codex CLI + Ollama / LiteLLM | SKILL 実行・推論 |
 | Test | jest + supertest / Angular unit-test(vitest)/ Playwright | 各層テスト |
+
+## File Structure Plan
+
+### Directory Structure
+```
+backend/src/
+├── app.ts / container.ts / index.ts   # アプリ構成・依存注入・起動
+├── config/env.ts                      # 環境変数
+├── db/database.ts                     # スキーマとマイグレーション
+├── middleware/                        # auth / validate / error-handler
+├── repositories/                      # user / session / message / file / settings / audit
+├── routes/                            # auth / sessions / files / knowledge / admin
+└── services/
+    ├── agent/                         # agent-runner(契約)/ codex-runner / direct-runner / mock-runner / agent-workspace
+    ├── auth / chat / context-builder / summarizer / guardrail / llm-client
+    ├── citation.service.ts            # 根拠のリンク化
+    ├── route.service.ts               # 経路・確認の取り出しと検証(要件 18)
+    ├── knowledge.service.ts           # ツリー・ファイル読込・原本の対応付け
+    ├── excel.service.ts               # Excel の表示用データと画像
+    ├── file-store.service.ts / safe-path.ts / settings.service.ts
+frontend/src/app/
+├── app.ts / app.html / app.routes.ts / app.config.ts   # 画面共通の枠とルーティング
+├── core/                              # API クライアント・認証状態・ガード・インターセプタ・SSE・共通関数・型
+├── shared/
+│   ├── markdown.component.ts          # Markdown の表示(画面共通)
+│   ├── mermaid.service.ts             # mermaid の遅延ロードと配色(DESIGN.md 9.11)
+│   └── icon.component.ts              # 線のアイコン(Lucide)
+frontend/src/styles.css                # DESIGN.md のトークンと共通部品
+frontend/public/favicon.svg            # ブランドの印
+```
+
+### Modified Files(今回の変更)
+- `backend/src/services/excel.service.ts` — `SheetView` に寸法・結合・書式・画像を追加、`readImage` とキャッシュを追加
+- `backend/src/routes/knowledge.routes.ts` — `GET /api/knowledge/excel-image` を追加
+- `backend/src/services/citation.service.ts` — 作業ディレクトリからの相対パスで書いた Markdown リンクを根拠として解決(`<…>`・パーセントエンコード・`#章`)、ナレッジ外を指すリンクの解除、`knowledge://` などの互換形式
+- `backend/src/services/agent/agent-workspace.ts` — 既定 AGENTS.md とサンプル SKILL の根拠の書き方を相対パスの Markdown リンクに変更
+- `backend/src/services/agent/mock-runner.ts` — 根拠を相対パスの Markdown リンクで書く
+- `frontend/src/app/core/models.ts` — `SheetView` 関連の型を追加
+- `frontend/src/app/shared/markdown.component.ts` — 見出しへの章の目印、章付きリンク、出力 `renderComplete` / `anchorClick`、`findAnchor`
+- `frontend/package.json` — `github-slugger`、`highlight.js` を追加
+- `backend/src/services/office-check.ts`(新規)— Word・PowerPoint の ZIP の中身の上限確認(要件 20.5)
+- `backend/src/routes/knowledge.routes.ts` — HTML の表示用配信 `GET /api/knowledge/html/:root/*path`(要件 20.1、20.2)
+- `backend/src/app.ts` — 画面の CSP に `frame-src 'self'` を明示(HTML の枠が外部へ移動しないようにする)
+- `backend/package.json` — `jszip` を直接の依存に(exceljs 経由で導入済み)。サンプル生成用に `docx`・`pptxgenjs`(MIT、開発依存)
+- `backend/src/services/text-format.ts`(新規)— 表示形式の既定の判定・規則の適用・内容による判定(要件 19)
+- `backend/src/services/knowledge.service.ts` — 一覧とファイルの表示用データに `format` を付ける。規則に一致した独自拡張子・拡張子なしのファイルもテキストとして読む
+- `backend/src/services/settings.service.ts` — `app.formatRules` の検証と既定値(空)
+- `frontend/src/app/shared/highlight.service.ts`(新規)— highlight.js の遅延ロードと言語名の対応
+- `frontend/src/app/shared/markdown.component.ts` — 言語名付きコードブロックの色分け(9.8、9.9)
+- `frontend/src/styles.css`・`DESIGN.md` — コードの色分けのトークン(`--code-string` ほか)
+- `frontend/src/app/core/models.ts` — `TextFormat`、`FormatRule`、`TreeEntry.format` / `KnowledgeFile.format`、`AppSettings.app.formatRules`
+- `backend/src/services/route.service.ts`(新規)— ` ```shirube ` ブロックの取り出し・検証・本文からの除去
+- `backend/src/db/database.ts` — マイグレーション v3: `messages.routes` / `messages.clarify` 列を追加
+- `backend/src/repositories/message.repository.ts` — 経路・確認の保存と読み出し
+- `backend/src/services/chat.service.ts` — `RouteService` の適用、SSE `route` イベント
+- `backend/src/services/agent/agent-runner.ts` / `codex-runner.ts` / `mock-runner.ts` — `onRoute`、SKILL.md の読み取りからエージェントを検出、模擬の経路・確認
+- `backend/src/services/agent/agent-workspace.ts` — 既定 AGENTS.md に経路・確認の書き方、`{{SYSTEMS}}` の置換
+- `backend/src/services/settings.service.ts` / `app.ts` — `app.systems` の検証、`GET /api/config` でログイン済みに `systems` を返す
+- `frontend/src/app/core/models.ts` — `RouteStep` / `Clarify`、`Message.routes` / `Message.clarify`、`ChatEvent` の `route`、`AppConfig.systems`
+- (実装済み)`frontend/src/styles.css`、`shared/icon.component.ts`、`public/favicon.svg`、`shared/mermaid.service.ts`、`app.html` — DESIGN.md の反映(8.7〜8.10)
 
 ## System Flows
 
@@ -100,9 +186,11 @@ sequenceDiagram
     API->>A: run(prompt, attachments, outputDir)
     A-->>API: progress events
     API-->>U: event progress
+    A-->>API: onRoute(agent)(SKILL.md の読み取りを検出)
+    API-->>U: event route
     A-->>API: final text
-    API->>API: 根拠リンク化・出力ファイル登録・保存
-    API-->>U: event assistant_message
+    API->>API: 経路・確認の取り出し(RouteService)・根拠リンク化・出力ファイル登録・保存
+    API-->>U: event assistant_message(routes / clarify 付き)
   end
 ```
 
@@ -115,24 +203,123 @@ sequenceDiagram
 - 要約器: `summaryModel` 設定あり → chat API。なし → Embedding による抽出型(文の重心類似度上位を原順で連結)。
   Embedding 失敗 → 各発言の先頭文を連結。いずれも `maxSummaryChars` で切り詰め
 
+
+### 根拠のリンク(要件 12)
+- AI は根拠を、作業ディレクトリ(質問ごとの `runDir`)からの相対パスで書いた Markdown リンクで示す。ナレッジは `runDir/knowledge` にある。
+  ```markdown
+  [運用手順](knowledge/system1/運用手順.md) [日次バッチ](knowledge/system1/運用手順.md#日次バッチ) [空白入り](<knowledge/system 1/a b.md>)
+  ```
+- CitationService は、リンク先がスキームを持たない相対パスのリンク(画像を含む)を `runDir` 起点で解決する。
+  `<…>` を外し、`#` より前をパーセントデコードし、`posix.normalize` した結果が `knowledge/` 配下ならナレッジ内の相対パスとして存在確認する
+  (`./knowledge/…`、`x/../knowledge/…` も同じ扱い)。存在しない・`knowledge/` の外(`../`、`AGENTS.md`、`attachments/` など)を指すリンクは表示名だけを残す(12.2)。
+  `outputs/<file>` は従来どおり生成ファイルのダウンロード URL に置き換える(要件 10)
+- 正規化後の本文では、ナレッジへのリンクを内部形式 `[表示名](knowledge://<rel>#<章>)` で保存する。内部形式は画面との受け渡しのためのもので、AI には書かせない。
+  画像は `/api/knowledge/raw?root=knowledge&path=<rel>` にする
+- 互換(12.7): `knowledge://<rel>`、`KNOWLEDGE_DIR` の絶対パス、Markdown リンクでないパスの表記(`knowledge/<rel>` など)も同じ規則で解決する
+- 既定 AGENTS.md・サンプル SKILL の指示を「根拠は作業ディレクトリからの相対パスで `[表示名](knowledge/<ナレッジ内のパス>)` の形で書く。
+  章は `#章` を付ける。空白を含むパスは `<…>` で囲む」に変える(12.5)。保存済みの AGENTS.md は書き換えない(12.7 で互換)
+
+### 章付きリンク(9.6)
+- `MarkdownComponent` は `knowledge://<rel>#<章>`(根拠の内部形式。ナレッジ表示時は相対リンク `<rel>#<章>` も)を `/knowledge?path=<rel>#<章>` に変換し、
+  クリック時に `router.navigate(['/knowledge'], { queryParams: { path }, fragment: 章 })` で移動する。スクロールは `knowledge-view` が行う
+- 見出しの目印: レンダリング後、`h1`〜`h6` に github-slugger(描画ごとに新しいインスタンス)で作った章の名前を `data-anchor` 属性として付ける。
+  Markdown 中の `<a id>` / `<a name>` は値を `data-anchor` に写す。`id` 属性は DOM clobbering を避けるため付けない
+- 同一ファイル内の `#章` リンク(ナレッジ表示時)は `data-anchor-link` を付け、クリック時に出力 `anchorClick` を発行する(移動しない)
+
+### テキストファイルの表示形式(要件 19)
+- 表示形式 `TextFormat` = `plain` | `c` | `makefile` | `typescript` | `yaml` | `json` | `sql` | `xml` | `csv` | `tsv`。規則では `markdown`・`html` も選べる(`html` は `kind: 'html'`)
+- 判定の順序(`formatOf(root, rel, full)`):
+  1. 画像・Excel・Word(`.docx` `.doc`)・PowerPoint(`.pptx` `.ppt`)は拡張子で判定し、規則の対象外とする(`image` / `excel` / `word` / `powerpoint`)
+  2. 管理設定 `app.formatRules` を上から評価し、最初に一致した規則を使う。
+     `ext`: 拡張子(小文字・先頭 `.` に正規化)の一致。`name`: ファイル名の完全一致(大文字小文字を区別しない)。
+     `dir`: `root === 'knowledge'` で、ナレッジ内の相対パスが `<値>/` で始まる(パスの区切り単位)。`markdown` は `kind: 'markdown'`、それ以外は `kind: 'text'` + `format`
+  3. 既定の表(要件 19.1 の拡張子・ファイル名。`.xml` → `xml`、`.html` `.htm` → `html`)と従来の `.md`
+  4. 内容による判定: 先頭 4KB を読み、NUL を含まず `TextDecoder('utf-8', { fatal: true })` で読めれば `plain`、それ以外は `other`。
+     途中で切れた多バイト文字は末尾 3 バイトまで除いて判定する
+- 一覧(ツリー)でも同じ判定を使う(19.6)。内容による判定は一覧の各ファイルで先頭 4KB だけを読む
+- 根拠のリンク化は種類に依存しない(存在確認のみ)ため、規則の変更で根拠の扱いは変わらない
+
+### HTML・Word・PowerPoint の提供(要件 20)
+- **HTML**: `FileView` は `kind: 'html'`、`content`(2MB まで。ソース表示用。超える場合は省略)と `htmlUrl` を返す
+  - `htmlUrl` = `/api/knowledge/html/<root>/<エンコードしたパス>`。パス形式にすることで、HTML 内の相対 URL(`img/a.png`、`../css/s.css`)が
+    同じ配信口の別ファイルとして解決される。配信口はナレッジ・原本内の任意のファイル(safe-path で検証、隠しファイル不可)を返し、ログイン済みに限る(Cookie で認証)
+  - この配信口のすべての応答に次のヘッダを付ける(helmet の既定を上書き):
+    `Content-Security-Policy: sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'`、
+    `X-Frame-Options: SAMEORIGIN`、`X-Content-Type-Options: nosniff`、`Cache-Control: private, no-cache`、`Content-Type` は拡張子から決める(不明は `application/octet-stream`)
+  - `sandbox`(allow-scripts なし)により、URL を直接開いた場合もスクリプトは動かない。`allow-same-origin` は、画面が枠の中の文書の高さを測りリンクの押下を受け取るため。
+    スクリプトが動かないので、同一オリジンでもアプリの Cookie・画面には触れられない(20.2)。外部の画像・CSS は `'self'` 以外として遮断される
+  - 画面の CSP に `frame-src 'self'` を明示し、HTML 内のリンクや meta refresh で枠が外部サイトへ移動するのを防ぐ
+  - 検証済み(Chromium、2026-12-12): 枠の中の相対パスの画像・CSS の読み込み、スクリプトの停止(枠の中と直接表示)、外部画像の遮断、親からの高さの取得とリンクの押下の受け取り
+- **Word・PowerPoint**: `kind: 'word' | 'powerpoint'`(`.docx` / `.pptx`。`.doc` / `.ppt` も種類は同じだが `preview: false`)。
+  表示は画面側で行い(下記ライブラリ)、サーバは `rawUrl` と、表示できるかの事前確認の結果 `preview: { ok: boolean; reason?: string }` を返す
+  - `checkOffice(full)`(`office-check.ts`): ファイルサイズ 50MB 以下、JSZip で中央ディレクトリだけを読み、エントリ数 10,000 以下・展開後の合計 300MB 以下、
+    必須パーツ(Word: `word/document.xml`、PowerPoint: `ppt/presentation.xml`)があること。満たさなければ `ok: false` と理由(「ファイルが大きすぎます」「ファイルが壊れているか対応外の形式です」)
+  - 結果はパス・更新日時・サイズをキーに最大 50 件キャッシュする(一覧表示ではチェックしない)
+- **画面側の表示**(`OfficeViewComponent`、knowledge-view が使う共通部品): `docx-preview` の `renderAsync` / `@aiden0z/pptx-renderer` の `PptxViewer.open`
+  (`zipLimits: RECOMMENDED_ZIP_LIMITS`、`externalMedia: 'block'`)を、ファイルを開いたときに動的 import する(20.6)。
+  描画後、コンテナ内の `a[href]` を走査し、http / https 以外(`javascript:` など)は `href` を外し、http / https は `target="_blank" rel="noopener noreferrer"` にする。
+  クリックはコンテナで捕まえ、同じ規則で処理する(20.4)。docx-preview は文書に埋め込まれた画像だけを blob URL で表示する(画面の CSP `img-src blob:` は既存)
+- 種類名 `KIND_LABELS`: HTML / Word / PowerPoint(knowledge-view 7.6)
+
+### 経路と確認の取り出し(要件 18)
+- AI は回答の末尾に、言語名 `shirube` のコードブロックで JSON を 1 つ書く(既定 AGENTS.md で指示)。
+  ```
+  {"routes":[{"system":"system1","environment":"本番","agent":"system1-search","reason":"『本番』『夜間バッチ』から選んだ"}]}
+  {"clarify":{"question":"どのシステムについての質問ですか?","reason":"『夜間バッチ』は system1 と system3 にあります","options":["system1","system3","どちらも調べる"]}}
+  ```
+- `RouteService.extract(text)` は最後の ` ```shirube ` ブロックを取り出して本文から除き、zod で検証する。複数あれば最後を採用し、残りも本文から除く
+- 経路の検証(18.2): `agent` は登録済み SKILL 名と完全一致、`system` は `app.systems` と完全一致(`app.systems` が空のときは照合せず受け入れる)。
+  `environment` は任意。一致しない経路は捨て、最大 3 件。`reason` は 200 文字で切り詰め
+- 確認の検証(18.4): `question` 必須(200 文字以内)、`reason` 任意(200 文字)、`options` 2〜4 件(各 40 文字以内、重複なし)。
+  不正なら確認として扱わず、ブロックを除いた本文を通常の回答にする。確認が有効なら本文は `question` と `reason` から作る(履歴の文脈とコピーに使う)
+- JSON の解析失敗・ブロックなし(18.3): 経路なしで本文を保存する。エラーにはしない
+- 途中の通知(18.6): CodexRunner は `command_execution` の開始時、コマンド文字列に `skills/<name>/SKILL.md` が含まれ `<name>` が登録済みなら
+  `onRoute(name)` を呼ぶ(同じ名前は 1 回)。ChatService は SSE `{type:'route', agent}` を送る。最終的な経路は `assistant_message` の `routes` が正
+- 選択肢への回答(18.5): 画面は選んだ文言を通常の質問として送る。サーバに特別な処理はない(履歴に確認の本文が残るため、AI は文脈を理解できる)
+- 表示の安全(18.7): 経路・理由・確認はプレーンテキストとして JSON で返し、画面は補間(テキスト)でのみ表示する
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
-| 1 | 認証 | AuthService, auth.routes, authMiddleware, LoginPage |
-| 2 | アカウント管理 | UserRepository, admin.routes, AdminUsersComponent |
-| 3 | セッション | SessionRepository, sessions.routes, ChatPage(sidebar) |
-| 4 | 質問応答 | ChatService, AgentRunner, ChatPage |
-| 5 | 履歴圧縮 | ContextBuilder, Summarizer |
-| 6 | ガードレール | GuardrailService, AuditRepository, CodexRunner(sandbox) |
-| 7 | エージェント | AgentWorkspace, CodexRunner, DirectRunner, Semaphore(全体共通、`llm.maxConcurrent`) |
-| 8 | レンダリング | MarkdownComponent |
-| 9, 10 | ファイル | FileStore, files.routes, cleanup job |
-| 11 | 根拠 | CitationService, KnowledgeService.findOriginal, CitationList |
-| 12 | ナレッジ | KnowledgeService, knowledge.routes, KnowledgePage, ExcelViewComponent |
-| 13 | 管理設定 | SettingsService, AgentWorkspace, AdminPage |
-| 14 | セキュリティ | safe-path, csrf middleware, helmet |
-| 15 | 品質 | テスト一式, check-licenses |
-| 16 | モデル選択 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models, ChatPage(model-select) |
+| 1.1〜1.8 | 認証とアクセス制御 | AuthService(backend), auth.routes, middleware/auth, UserRepository |
+| 2.1〜2.8 | アカウント管理の規則 | UserRepository, admin.routes |
+| 3.1〜3.6 | セッションと会話履歴の保存 | SessionRepository, MessageRepository, sessions.routes |
+| 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
+| 5.1〜5.6 | 会話履歴の圧縮 | ContextBuilder, Summarizer |
+| 6.1〜6.7 | ガードレール | GuardrailService, AuditRepository, CodexRunner(sandbox) |
+| 7.1〜7.7 | AI エージェント実行基盤 | AgentWorkspace, CodexRunner, DirectRunner, Semaphore(全体共通、`llm.maxConcurrent`) |
+| 8.1〜8.6 | 画面共通の枠とアクセス制御 | App(app.ts / app.html), authGuard, adminGuard, authInterceptor, AuthService(frontend) |
+| 8.7 | DESIGN.md のトークンと規則 | `styles.css`, MermaidService(`MERMAID_THEME`) |
+| 8.8 | 線のアイコン | IconComponent(lucide) |
+| 8.9 | ブランドの印 | App(`.brand-mark`), `public/favicon.svg`, `index.html` |
+| 8.10 | フォーカス表示・動きを減らす | `styles.css`(`:focus-visible`、`prefers-reduced-motion`) |
+| 9.1〜9.5 | Markdown の表示 | MarkdownComponent, MermaidService |
+| 9.6 | 根拠リンク・ナレッジ内の相対リンクの章付きリンク | MarkdownComponent, CitationService |
+| 9.8, 9.9 | コードブロックの色分けと失敗時の表示 | MarkdownComponent, HighlightService |
+| 9.7 | 外部リンクは別タブ | MarkdownComponent |
+| 10.1〜10.5 | ファイル添付と生成ファイル | FileStore, files.routes, ChatService |
+| 11.1〜11.4 | 一時ファイルの期限削除 | FileStore.cleanup, cleanup job, SettingsService |
+| 12.1, 12.2, 12.6, 12.7 | 相対パスの Markdown リンクの解決、ナレッジ外の解除、エンコード、互換形式 | CitationService |
+| 12.3, 12.4 | 原本 Excel の対応付け | KnowledgeService.findOriginalRef |
+| 12.5 | 根拠の書き方の指示 | AgentWorkspace(既定 AGENTS.md・サンプル SKILL) |
+| 13.1, 13.2 | ナレッジのツリーと種類別データ(表示形式付き) | KnowledgeService, knowledge.routes, text-format |
+| 19.1〜19.4, 19.6 | 表示形式の既定・規則・内容による判定、一覧と表示での適用 | text-format(formatOf), KnowledgeService |
+| 19.5 | 規則の検証 | SettingsService(`app.formatRules`) |
+| 20.1, 20.2 | HTML の表示用配信(相対パスの資源、スクリプト・外部通信の停止、Cookie・画面の保護) | knowledge.routes(html), helmet(`frame-src 'self'`) |
+| 20.3, 20.5 | Word・PowerPoint の種類判定と表示前の確認 | KnowledgeService, office-check |
+| 20.4, 20.6 | 外部メディアの遮断・リンクの制限・遅延ロード | OfficeViewComponent |
+| 13.3 | Excel の表示用データ | ExcelService.readWorkbook |
+| 13.4 | 元データのダウンロード | knowledge.routes(raw) |
+| 14.1〜14.8 | 管理設定の検証と反映 | SettingsService, AgentWorkspace, admin.routes |
+| 15.1〜15.5 | セキュリティ | safe-path, csrf middleware, helmet, env |
+| 15.6 | Excel 内の画像の権限 | knowledge.routes(excel-image, requireUser + safe-path), ExcelService.readImage |
+| 16.1〜16.3 | 品質とライセンス | テスト一式, check-licenses |
+| 18.1〜18.4 | 経路の保存と検証、確認 | RouteService, ChatService, MessageRepository, AgentWorkspace(既定 AGENTS.md) |
+| 18.5 | 選択肢を次の質問として扱う | ChatService(通常の質問として処理) |
+| 18.6 | 経路の途中通知 | CodexRunner(onRoute), ChatService(SSE `route`) |
+| 18.7 | テキストとして扱う | RouteService(長さ制限), REST の JSON |
+| 18.8 | 案内できるシステムの提供 | SettingsService(`app.systems`), `GET /api/config` |
+| 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
 
 ## Components and Interfaces
 
@@ -156,7 +343,10 @@ interface AppSettings {
   guardrail: { enabled: boolean; maxQuestionChars: number; blockedPatterns: string[]; useEmbedding: boolean;
                blockedExamples: string[]; similarityThreshold: number; failMode: 'open' | 'closed'; blockMessage: string };
   files: { retentionDays: number; maxUploadMb: number; allowedExtensions: string[]; cleanupIntervalMin: number };
-  app: { title: string; welcomeMessage: string };
+  app: {
+    title: string; welcomeMessage: string; systems: string[] /* 案内できるシステム 0-20 件、各 1-40 文字、重複なし */;
+    formatRules: FormatRule[]; // 表示形式の規則 0-100 件(上から評価)
+  };
 }
 get(): AppSettings; getPublic(): AppSettings /* apiKey はマスク */; update(patch): AppSettings /* zod 検証 */
 ```
@@ -170,26 +360,39 @@ check(text: string): Promise<{ allowed: boolean; reason?: 'length'|'pattern'|'si
 
 #### AgentRunner
 ```typescript
-interface AgentRunInput { prompt: string; runDir: string; outputDir: string; attachments: { name: string; path: string }[];
-  signal: AbortSignal; onProgress(text: string): void }
+interface AgentRunInput { prompt: string; model: string /* セッションのモデル(resolveModel 済み) */; runDir: string; outputDir: string; attachments: { name: string; path: string }[];
+  signal: AbortSignal; onProgress(text: string): void; onRoute?(agent: string): void /* 18.6 */ }
 interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
 ```
 - **CodexRunner**: `codex exec --json --ephemeral --skip-git-repo-check -s <sandbox> -C <runDir> -o <last.txt> -`
   にプロンプトを stdin で渡す。環境変数は `PATH, HOME, CODEX_HOME, LANG, QA_LLM_API_KEY` のみ。
   `runDir` には AGENTS.md・`.agents/skills`・`.github/skills` を複製し、`attachments/`・`outputs/` を用意
 - **DirectRunner**: OpenAI 互換 `/chat/completions` に AGENTS.md + プロンプトを送る(SKILL なし)
-- **MockRunner**: 決定的応答(E2E 用)。根拠パス・mermaid・出力ファイル生成を模擬
+- **MockRunner**: 決定的応答(E2E 用)。根拠パス・mermaid・出力ファイル生成を模擬。質問に「どちら」を含むと確認、それ以外は経路付きの回答を返し、`onRoute` も呼ぶ
 
 #### AgentWorkspace
 - 保持: `DATA_DIR/agent/AGENTS.md`, `DATA_DIR/agent/skills/<name>/**`(Copilot 互換 `.github/skills/<name>/SKILL.md` と同構成)
 - 生成: `DATA_DIR/agent/codex-home/config.toml`(model_provider, approval_policy="never", sandbox, web_search 無効, extra TOML)、
   `codex-home/skills/` へ同期
-- AGENTS.md 中の `{{KNOWLEDGE_DIR}}`, `{{OUTPUT_DIR}}` を実行時に置換
+- AGENTS.md 中の `{{KNOWLEDGE_DIR}}`, `{{OUTPUT_DIR}}`, `{{SYSTEMS}}`(案内できるシステムを読点区切り。未設定は「(未設定)」)を実行時に置換
+- 既定 AGENTS.md に「経路と確認の書き方」の節を加える(上記の JSON 形式、決めきれないときは確認を返すこと)。保存済みの AGENTS.md は書き換えない
 
 #### CitationService
-- 回答中の `knowledge://<rel>`、`KNOWLEDGE_DIR` 絶対パス、`knowledge/<rel>` 形式を検出し、存在確認後
-  `[name](knowledge://<rel>)` に正規化。`outputs/<file>` 参照は登録済みファイル URL `/api/files/<id>/content` に置換
+- 作業ディレクトリからの相対パスで書いた Markdown リンク(画像を含む)を `runDir` 起点で解決し、`knowledge/` 配下の実在ファイルだけを
+  `[表示名](knowledge://<rel>)` に正規化する(上記「根拠のリンク」)。ナレッジ外・存在しないものは表示名だけを残す
+- 互換: `knowledge://<rel>`、`KNOWLEDGE_DIR` 絶対パス、裸の `knowledge/<rel>` 表記も同じ規則で解決する。
+  `outputs/<file>` 参照は登録済みファイル URL `/api/files/<id>/content` に置換
 - 戻り値 `citations: { path: string; original?: string; originalSheet?: string }[]`
+- 根拠リンク(相対パス・`knowledge://` とも)の `#` 以降は存在確認の対象外とし、正規化後のリンクにそのまま残す(根拠一覧の `path` には含めない)(9.6)
+
+#### RouteService(要件 18)
+```typescript
+interface RouteStep { system: string; environment?: string; agent: string; reason?: string }
+interface Clarify { question: string; reason?: string; options: string[] }
+interface Extracted { content: string; routes: RouteStep[]; clarify?: Clarify }
+extract(text: string, known: { skills: string[]; systems: string[] }): Extracted;
+```
+- 純粋関数として実装し、ChatService が根拠のリンク化の前に呼ぶ(` ```shirube ` ブロックを根拠の検出対象にしないため)
 
 #### KnowledgeService
 ```typescript
@@ -197,11 +400,62 @@ list(rel: string): Entry[];         // { name, path, type: 'dir'|'file', kind, s
 read(root: 'knowledge'|'originals', rel: string): FileView; // markdown/text: content, excel: sheets, image: url
 findOriginal(rel: string): string | undefined;
 ```
-- `kind`: markdown(.md) / text(.txt .csv .log .json .yaml .yml .xml) / image(.png .jpg .jpeg .gif .webp .svg) / excel(.xlsx .xlsm) / other
+- `kind`: markdown / text / html / image(.png .jpg .jpeg .gif .webp .svg) / excel(.xlsx .xlsm) / word(.docx .doc) / powerpoint(.pptx .ppt) / other。markdown・text・html と `format` は「テキストファイルの表示形式」の判定による
+```typescript
+type TextFormat = 'plain' | 'c' | 'makefile' | 'typescript' | 'yaml' | 'json' | 'sql' | 'xml' | 'csv' | 'tsv';
+interface FormatRule { type: 'ext' | 'name' | 'dir'; value: string; format: TextFormat | 'markdown' | 'html' }
+// FileView に htmlUrl?: string(html)、preview?: { ok: boolean; reason?: string }(word / powerpoint)を加える
+// TreeEntry / FileView に format?: TextFormat(kind === 'text' のとき)を加える
+```
+- 規則の検証(zod): 100 件まで。`ext` は `^\.?[A-Za-z0-9_+-]{1,20}$`(保存時に `.` 付きの小文字へ正規化)、`name` は 1〜100 文字で `/`・`\\`・NUL を含まず `.`・`..` でない、
+  `dir` はナレッジ内の相対パス(先頭 `/`・`\\`・`..` のセグメント・NUL を含まない。末尾の `/` は除く)、`format` は列挙値。違反は項目を特定できる 400
 - 原本探索: ① Markdown フロントマター `original:` / `source_excel:`(ORIGINALS_DIR 相対)② ORIGINALS_DIR 内の同一相対パスで拡張子違い ③ ORIGINALS_DIR 全体の同名(拡張子違い)を索引から検索
 - フロントマター `sheet:` を `originalSheet` として返す。画面は `sheet` クエリで受け取り、数値は 1 始まりの番号、それ以外はシート名として初期選択(同名シート優先)
-- Excel は exceljs で読み、シートごと最大 `500 行 × 50 列` を文字列化(結合セル情報付き)
+- Excel は `ExcelService` で読む(下記)
 - SVG は `Content-Security-Policy: sandbox` + `Content-Disposition: inline` で配信し、`<img>` でのみ表示
+
+#### ExcelService(13.3、15.6)
+```typescript
+/** 表示用のシートデータ。座標はすべて表示範囲内の 0 始まり、長さはピクセル */
+interface SheetView {
+  name: string;
+  rows: string[][];                 // セルの表示文字列(最大 MAX_ROWS × MAX_COLS)
+  truncated: boolean;
+  colWidths: number[];              // 列幅(px)。非表示列は 0
+  rowHeights: number[];             // 行の高さ(px)。非表示行は 0
+  merges: MergeRange[];
+  styleIds: number[][];             // rows と同じ形。styles の添字、-1 は書式なし
+  styles: CellStyle[];              // 重複を除いた書式の一覧
+  images: SheetImage[];
+}
+interface MergeRange { row: number; col: number; rowSpan: number; colSpan: number }
+interface CellStyle {
+  bold?: true; italic?: true; underline?: true; strike?: true;
+  color?: string; background?: string;                       // '#rrggbb'
+  hAlign?: 'left' | 'center' | 'right' | 'justify'; vAlign?: 'top' | 'middle' | 'bottom'; wrap?: true;
+  border?: Partial<Record<'top' | 'right' | 'bottom' | 'left', { style: BorderStyle; color?: string }>>;
+}
+type BorderStyle = 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted' | 'double';
+interface SheetImage {
+  index: number;                                             // シート内の画像番号(画像 API の image)
+  left: number; top: number; width: number; height: number; // 表の左上(行見出し・列見出しを除く)からの位置と大きさ(px)
+  supported: boolean;                                        // false: EMF/WMF などブラウザで表示できない形式
+  url?: string;                                              // supported のとき画像 API の URL(サーバが組み立てる)
+}
+function readWorkbook(file: string): Promise<SheetView[]>;
+function readImage(file: string, sheetIndex: number, imageIndex: number): Promise<{ mime: string; data: Buffer }>;
+```
+- 寸法: 列幅(文字数)は `px = trunc(((256 × w + trunc(128 / 7)) / 256) × 7)`(標準フォントの最大文字幅 7px)、未設定は `defaultColWidth`、なければ 9.140625(表示上の 8.43 文字)。
+  行の高さ(pt)は `px = round(pt × 96 / 72)`、未設定は `defaultRowHeight`、なければ 15pt
+- 非表示: 列 / 行の `hidden` は寸法 0 とし、表示文字列は保持する(画面側が描画しない)
+- 結合: `ws.model.merges`(例 `A5:B6`)を表示範囲で切り詰めて `MergeRange` にする。範囲外にはみ出す結合は範囲内に収める
+- 書式: font(bold / italic / underline / strike / color)、fill(`pattern: 'solid'` の fgColor)、border(上記 6 種。その他の線種は thin に寄せる)、
+  alignment(horizontal / vertical / wrapText)。色は ARGB をそのまま、テーマ色は Office 標準テーマのパレット + tint で `#rrggbb` に変換、
+  インデックス色は標準 64 色パレットで変換する。条件付き書式は対象外
+- 画像: `ws.getImages()` のアンカー(`tl` / `br` の nativeCol・nativeRow と EMU オフセット、または `ext`)から、上記寸法で位置と大きさを計算する
+  (1px = 9525 EMU)。左上が表示範囲外の画像は除外する。`wb.getImage(id).extension` が png / jpeg / gif / bmp / webp 以外なら `supported: false`
+- キャッシュ: 解析結果を「絶対パス + mtime + サイズ」をキーに最大 5 件保持する(画像 API がシート解析をやり直さないため)
+- 上限: 1 シートの画像は最大 200 件、1 画像は最大 20MB(超過分は `supported: false`)
 
 #### FileStore
 - 保存先 `DATA_DIR/files/<uuid>`(元ファイル名は DB のみ)。`expires_at = created_at + retentionDays`
@@ -214,17 +468,18 @@ findOriginal(rel: string): string | undefined;
 | POST | /api/auth/logout | ログアウト | user |
 | GET | /api/auth/me | 自分の情報 | user |
 | POST | /api/auth/password | パスワード変更 | user |
-| GET | /api/config | アプリ名・ウェルカム文 | - |
+| GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` も) | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
 | PATCH/DELETE | /api/sessions/:id | 名称・モデル変更(`{title?, model?}`)/ 削除 | owner |
 | GET | /api/models | 選択可能モデルとデフォルトモデル | user |
 | GET | /api/sessions/:id/messages | メッセージ(+ファイル) | owner |
-| POST | /api/sessions/:id/messages | 質問(SSE: user_message / progress / assistant_message / error) | owner |
+| POST | /api/sessions/:id/messages | 質問(SSE: user_message / progress / route / assistant_message / error) | owner |
 | POST | /api/sessions/:id/files | 添付アップロード(multipart `file`) | owner |
 | GET | /api/files/:id/content | ダウンロード(`?inline=1`) | owner |
 | GET | /api/knowledge/tree?path= | ディレクトリ一覧 | user |
 | GET | /api/knowledge/file?root=&path= | ビュー用データ | user |
 | GET | /api/knowledge/raw?root=&path= | 生ファイル | user |
+| GET | /api/knowledge/excel-image?root=&path=&sheet=&image= | Excel 内の画像(`sheet` は 0 始まりのシート番号、`image` は `SheetImage.index`) | user |
 | * | /api/admin/users[/:id[/password]] | ユーザ CRUD | admin |
 | GET/PUT | /api/admin/settings | 設定 | admin |
 | POST | /api/admin/settings/test | 接続テスト | admin |
@@ -236,18 +491,40 @@ findOriginal(rel: string): string | undefined;
 
 エラー形式: `{ "error": { "code": "VALIDATION", "message": "...", "details"?: [...] } }`
 
-### Frontend
-| Component | 責務 |
-|---|---|
-| LoginPage | ログインフォーム |
-| ChatPage | サイドバー(セッション一覧・新規・改名・削除)、メッセージ一覧、入力欄、添付、SSE 受信 |
-| MarkdownComponent | marked → DOMPurify → mermaid 描画、`knowledge://` と相対画像のリンク変換 |
-| KnowledgePage | 遅延展開ツリー + ビューア(md / image / text / excel / 原本リンク) |
-| ExcelViewComponent | シートタブ + 表 |
-| AdminPage | タブ: ユーザ / 設定 / AGENTS.md / SKILL / 監査ログ / システム |
-| AccountPage | パスワード変更 |
-- 認証状態は `AuthService`(signal)。`authGuard` / `adminGuard`。401 インターセプタでログインへ
+### Frontend 共通基盤
+| Component | 責務 | Req |
+|---|---|---|
+| App(`app.ts` / `app.html`) | 画面上部の枠(タイトル、チャット / ナレッジ / 管理(管理者のみ)の切替、表示名、ログアウト) | 8.1, 8.2, 8.5 |
+| authGuard / adminGuard(`core/guards.ts`) | 未ログインはログイン画面へ(`returnUrl` を付与)、一般ユーザは管理画面を拒否 | 8.3, 8.4 |
+| authInterceptor(`core/auth.interceptor.ts`) | API の 401 でログイン状態を破棄しログイン画面へ | 8.6 |
+| AuthService / ChatService / KnowledgeService / AdminService(`core/`) | API クライアントと認証状態(signal)。SSE 送信は `core/sse.ts` | 画面 spec 全般 |
+| `core/util.ts` | エラー整形、Cookie、バイト表記、`knowledgeQuery`、`copyText` | 画面 spec 全般 |
+| IconComponent(`shared/icon.component.ts`) | Lucide の線のアイコンを DOM API で SVG に組み立てる(`aria-hidden`、線幅 1.5px、`currentColor`) | 8.8 |
+| `styles.css` | `DESIGN.md` のデザイントークン(色・文字・余白・角丸・影・動き)と部品の見た目。`prefers-reduced-motion` で装飾的な動きを止める | 8.7, 8.10 |
+| HighlightService(`shared/highlight.service.ts`) | highlight.js のコアと対応言語だけを遅延ロードし、言語名の別名を解決して色分け済み HTML を返す | 9.8, 9.9 |
+| MarkdownComponent | marked → DOMPurify → mermaid 描画・コードブロックの色分け、`knowledge://`・相対リンク / 画像の変換、章の目印、外部リンクの別タブ化 | 9.1〜9.7 |
+
+```typescript
+// MarkdownComponent の契約(画面 spec が依存する)
+@Component({ selector: 'app-markdown' })
+class MarkdownComponent {
+  content: InputSignal<string>;
+  baseDir: InputSignal<string | null>;          // ナレッジ表示時のディレクトリ。null はチャットの回答
+  renderComplete: OutputEmitterRef<void>;        // 描画(mermaid を含む)完了ごとに発行(既存の rendered: Promise はテスト用に残す)
+  anchorClick: OutputEmitterRef<string>;         // 同一ファイル内の章リンク(デコード済みの章の名前)
+  findAnchor(name: string): HTMLElement | null;  // data-anchor が一致する要素(パーセントデコード後に比較)
+}
+```
 - CSRF は Angular 標準の XSRF(Cookie `XSRF-TOKEN` → Header `X-XSRF-TOKEN`)。SSE 用 fetch には手動付与
+- 見た目は `DESIGN.md` に従い、コンポーネントに色コードを直書きしない。ブランドの印は `.brand-mark`(頭文字「S」)、ファビコンは `public/favicon.svg`、mermaid の配色は `MERMAID_THEME`(DESIGN.md 9.11)
+- `IconComponent` は `ICONS` に登録した名前だけを受け付け、SVG を DOM API で組み立てる(innerHTML を使わない)。8.7〜8.10 は実装済み
+- `HighlightService`: `highlight(code, lang): Promise<string | null>`。言語名は小文字にして別名を解決する
+  (`c`・`h` → c、`makefile`・`make`・`mk` → makefile、`typescript`・`ts`・`tsx` → typescript、`yaml`・`yml`、`json`、`sql`、`bash`・`sh`・`shell`・`zsh` → bash、
+  `javascript`・`js` → javascript、`python`・`py` → python、`xml`・`html` → xml)。対応外・失敗は `null`。512KB を超える入力は色分けしない(`null`)。
+  出力は highlight.js がエスケープ済みの `span` のみだが、DOMPurify(`span` と `class` だけ許可)を通してから挿入する
+- `MarkdownComponent`: サニタイズ後の `pre > code[class*="language-"]`(mermaid を除く)を色分けし、`code` に `hljs` を付ける。`rendered` / `renderComplete` は色分けの完了後
+- 色分けの配色は `DESIGN.md` のトークン(`--code-accent`(キーワード)/ `--code-string` / `--code-number` / `--code-title` / `--code-type` / `--code-attr`、既存の `--code-comment`)を `.hljs-*` に割り当てる
+- `copyText` は Clipboard API が使えない・拒否された場合に一時 textarea + `execCommand('copy')` で代替する(社内 HTTP 運用を考慮)
 
 ## Data Models
 ```mermaid
@@ -258,11 +535,13 @@ erDiagram
   messages ||--o{ files : "attached/output"
   users { int id PK; text username UK; text display_name; text password_hash; text role; int is_active; text created_at }
   chat_sessions { text id PK; int user_id FK; text title; text model; text summary; int summarized_count; text created_at; text updated_at }
-  messages { int id PK; text session_id FK; text role; text content; text status; text citations; text model; text created_at }
+  messages { int id PK; text session_id FK; text role; text content; text status; text citations; text model; text routes; text clarify; text created_at }
   files { text id PK; int user_id FK; text session_id; int message_id; text kind; text original_name; text mime; int size; text created_at; text expires_at }
   settings { text key PK; text value }
   audit_logs { int id PK; int user_id; text action; text detail; text created_at }
 ```
+- `routes`(`RouteStep[]` の JSON)と `clarify`(`Clarify` の JSON)はマイグレーション v3 で追加し、既存行は NULL(経路なし)
+- `Message`(API・画面の型)に `routes?: RouteStep[]` と `clarify?: Clarify` を加える。確認のメッセージも `status` は `ok`
 - 外部キーは `ON DELETE CASCADE`(ユーザ削除 → セッション・メッセージ・ファイル行)。ファイル実体は削除処理で併せて消す
 
 ## Error Handling
@@ -284,9 +563,31 @@ erDiagram
 - Codex: `approval_policy="never"`、サンドボックス(既定 workspace-write、ネットワーク無効)、`web_search="disabled"`、
   最小限の環境変数、AGENTS.md で SKILL 以外の操作禁止を明示。**注意**: Codex の read-only サンドボックスでもファイル読取は
   ホスト全体に及ぶため、本番は専用 OS ユーザ / コンテナで実行することを推奨(README に記載)
+- Excel 内の画像(`/api/knowledge/excel-image`)は `requireUser` と safe-path を通し、`X-Content-Type-Options: nosniff`、`Cache-Control: private, max-age=300`、
+  `Content-Security-Policy: sandbox` を付けて配信する。表示は `<img>` のみ(15.6)
 
 ## Testing Strategy
 - Backend Unit(jest): 各 service・repository・route を supertest + テンポラリ DATA_DIR で検証。外部(fetch, spawn)はモック
-- Frontend Unit(Angular `ng test`): 各 component / service / guard / interceptor を HttpTestingController で検証
-- E2E(Playwright): `AGENT_RUNNER=mock`、Embedding 無効、テスト用ナレッジで受け入れ条件ごとにシナリオ化
-- 詳細は `docs/test-specs/*.md`
+  - ExcelService: exceljs で生成したフィクスチャ(列幅・行の高さ・非表示・結合・書式・テーマ色・PNG / EMF 画像・上限超過)から、
+    `SheetView` の寸法・書式・画像位置と `readImage` の MIME・キャッシュ再利用を検証(13.3)
+  - excel-image API: 未ログイン 401、パス違反 400 / 404、存在しない画像 404、`nosniff` とキャッシュヘッダ(15.6)
+  - CitationService: `[x](knowledge/a.md)`・`./knowledge/`・`x/../knowledge/`・`<…>`・`%20` の解決、`../`・`AGENTS.md`・`attachments/` などナレッジ外と存在しないファイルの解除、
+    画像記法、`#章` の保持(存在確認は `#` より前)、`knowledge://`・絶対パス・裸のパスの互換、コードブロック除外(9.6、12.1、12.2、12.6、12.7)
+  - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
+  - text-format / KnowledgeService: 既定の拡張子・ファイル名、規則(ext / name / dir、順序、markdown 指定、画像・Excel は対象外、originals では dir を使わない)、
+    独自拡張子・拡張子なしの内容判定(UTF-8・NUL・途中で切れた多バイト文字)、一覧と表示での `format`(19.1〜19.4、19.6)
+  - SettingsService: `app.formatRules` の件数・各種の値・正規化・エラー項目(19.5)
+  - text-format / KnowledgeService: `.xml` → xml、`.html` / `.htm` と規則の html → `kind: 'html'` と `htmlUrl`、Word・PowerPoint(新旧の拡張子、規則の対象外)
+  - office-check: サイズ・エントリ数・展開後サイズの上限、必須パーツ、壊れた ZIP、キャッシュ(20.5)
+  - html 配信口: ヘッダ(CSP・X-Frame-Options・nosniff)、相対パスの資源、未ログイン 401、ルート外・隠しファイル・存在しないパスの拒否(20.1、20.2)
+  - RouteService: 正常な経路・確認、未登録の SKILL / システムの除外、`systems` が空のとき、4 件以上の切り捨て、不正 JSON・ブロックなし・複数ブロック、
+    選択肢の件数・長さ違反、本文からの除去(18.1〜18.4、18.7)
+  - ChatService / CodexRunner: SKILL.md の読み取りで `route` イベントを 1 回だけ送る、`routes` / `clarify` の保存と再取得、`/api/config` の `systems` はログイン時のみ(18.6、18.8)
+- Frontend Unit(Angular `ng test`): core / App / MarkdownComponent を HttpTestingController とテストホストで検証
+  - IconComponent: SVG の属性・名前と大きさの変更への追従(8.8)。MermaidService: 配色の指定(8.7)
+  - MarkdownComponent: 見出しの章の名前(日本語・記号・重複)、`<a id>` / `<a name>`、章付きリンクの変換と `router.navigate` の fragment、
+    `anchorClick`、`rendered`、パーセントエンコードの扱い(9.6)
+  - OfficeViewComponent: ライブラリの遅延ロード(差し替え可能なローダ)、リンクの処理(http / https 以外の除去・新しいタブ)、失敗時の表示(20.4、20.6)
+  - HighlightService / MarkdownComponent: 別名の解決、対応外・失敗・512KB 超で null、色分け済み HTML のサニタイズ、言語名付きコードブロックの色分けと mermaid の除外(9.8、9.9)
+- E2E(Playwright): `AGENT_RUNNER=mock`、Embedding 無効、テスト用ナレッジで受け入れ条件ごとにシナリオ化。画面ごとの観点は各画面 spec に記載
+- 詳細は `docs/test-specs/*.md`(spec 分割後の番号で対応表を更新する)

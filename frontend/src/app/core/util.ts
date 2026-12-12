@@ -33,3 +33,34 @@ export function knowledgeQuery(path: string, root: 'knowledge' | 'originals' = '
   if (sheet) q['sheet'] = sheet;
   return q;
 }
+
+/**
+ * テキストをクリップボードへコピーする。
+ * Clipboard API は安全なコンテキスト(HTTPS / localhost)でしか使えないため、
+ * 社内の HTTP 運用でも動くよう、使えない・失敗した場合は選択範囲 + execCommand で代替する。
+ */
+export async function copyText(text: string, doc: Document = document): Promise<boolean> {
+  const clipboard = doc.defaultView?.isSecureContext ? doc.defaultView.navigator.clipboard : undefined;
+  if (clipboard) {
+    try {
+      await clipboard.writeText(text);
+      return true;
+    } catch {
+      // 権限拒否などは代替手段へ
+    }
+  }
+  const ta = doc.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  doc.body.appendChild(ta);
+  ta.select();
+  try {
+    return doc.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    ta.remove();
+  }
+}

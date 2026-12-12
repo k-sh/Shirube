@@ -17,6 +17,11 @@ export class KnowledgeService {
     return (await firstValueFrom(this.http.get<{ file: KnowledgeFile }>('/api/knowledge/file', { params }))).file;
   }
 
+  /** 元データをバイト列で取得する(Word・PowerPoint の表示用) */
+  async rawBuffer(url: string): Promise<ArrayBuffer> {
+    return firstValueFrom(this.http.get(url, { responseType: 'arraybuffer' }));
+  }
+
   rawUrl(root: KnowledgeRoot, path: string, download = false): string {
     return `/api/knowledge/raw?root=${root}&path=${encodeURIComponent(path)}${download ? '&download=1' : ''}`;
   }

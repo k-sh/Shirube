@@ -50,8 +50,8 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const auth = new AuthService(repos.users, repos.audit, env.jwtSecret);
   const fileStore = new FileStore(env.dataDir, repos.files, repos.audit, getSettings, overrides.now);
   const userAdmin = new UserAdminService(repos.users, repos.files, fileStore, auth, repos.audit);
-  const knowledge = new KnowledgeService(env.knowledgeDir, env.originalsDir);
-  const workspace = new AgentWorkspace(env.dataDir, env.knowledgeDir);
+  const knowledge = new KnowledgeService(env.knowledgeDir, env.originalsDir, undefined, () => getSettings().app.formatRules);
+  const workspace = new AgentWorkspace(env.dataDir, env.knowledgeDir, () => getSettings().app.systems);
   const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);
   const prefixes = [env.knowledgeDir];

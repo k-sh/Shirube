@@ -8,6 +8,8 @@ import { AdminAuditComponent } from './admin-audit.component';
 import { AdminSettingsComponent, fromLines, PROVIDER_DEFAULTS, toLines } from './admin-settings.component';
 import { AdminSkillsComponent } from './admin-skills.component';
 import { AdminUsersComponent } from './admin-users.component';
+import { FormatRulesComponent, ruleErrors } from './format-rules.component';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AdminPage } from './admin.page';
 
 const user = (id: number, username: string, extra: Partial<User> = {}): User => ({
@@ -36,7 +38,7 @@ const settings = (): AppSettings => ({
     blockMessage: 'no',
   },
   files: { retentionDays: 7, maxUploadMb: 20, allowedExtensions: ['.txt'], cleanupIntervalMin: 60 },
-  app: { title: 'T', welcomeMessage: 'W' },
+  app: { title: 'T', welcomeMessage: 'W', systems: ['sys1', 'sys2'], formatRules: [{ type: 'ext', value: '.ddl', format: 'sql' }] },
 });
 
 describe('管理画面', () => {
@@ -150,6 +152,9 @@ describe('管理画面', () => {
       c.lists.allowedExtensions = '.md';
       expect(c.lists.models).toBe('m2');
       c.lists.models = ' m2 \n\nm3';
+      expect(c.lists.systems).toBe('sys1\nsys2');
+      c.lists.systems = ' system1 \n\nsystem2\n';
+      expect(el.querySelector('[data-testid=app-systems]')).not.toBeNull();
       c.form()!.history.compressThreshold = 20;
       await c.save();
       const patch = admin['saveSettings'].mock.calls[0][0] as AppSettings;
@@ -157,6 +162,7 @@ describe('管理画面', () => {
       expect(patch.guardrail.blockedExamples).toEqual(['ex']);
       expect(patch.files.allowedExtensions).toEqual(['.md']);
       expect(patch.llm.models).toEqual(['m2', 'm3']);
+      expect(patch.app.systems).toEqual(['system1', 'system2']);
       expect(patch.history.compressThreshold).toBe(20);
       expect(c.message()).toBe('設定を保存しました');
       await f.whenStable();
@@ -175,6 +181,75 @@ describe('管理画面', () => {
       admin['settings'].mockRejectedValue(new Error('x'));
       await c.load();
       expect(c.error()).toBe('x');
+    });
+
+    it('表示形式の規則: 追加・削除・並べ替え・保存・行ごとのエラー', async () => {
+      const { c, f, el } = await create(AdminSettingsComponent);
+      const rows = () => Array.from(el.querySelectorAll('[data-testid=format-rule]'));
+      expect(rows()).toHaveLength(1);
+      expect((rows()[0].querySelector('[data-testid=rule-value]') as HTMLInputElement).value).toBe('.ddl');
+      const btn = (id: string, i = 0) => rows()[i].querySelector(`[data-testid=${id}]`) as HTMLButtonElement;
+      expect(btn('rule-up').disabled).toBe(true);
+      expect(btn('rule-down').disabled).toBe(true);
+      (el.querySelector('[data-testid=rule-add]') as HTMLButtonElement).click();
+      await f.whenStable();
+      expect(rows()).toHaveLength(2);
+      const value = rows()[1].querySelector('[data-testid=rule-value]') as HTMLInputElement;
+      expect(value.placeholder).toBe('.ddl');
+      const type = rows()[1].querySelector('[data-testid=rule-type]') as HTMLSelectElement;
+      type.value = 'dir';
+      type.dispatchEvent(new Event('change'));
+      value.value = ' system1/sql ';
+      value.dispatchEvent(new Event('input'));
+      const format = rows()[1].querySelector('[data-testid=rule-format]') as HTMLSelectElement;
+      format.value = 'json';
+      format.dispatchEvent(new Event('change'));
+      await f.whenStable();
+      expect(value.placeholder).toBe('system1/sql');
+      btn('rule-up', 1).click();
+      await f.whenStable();
+      expect(c.formatRules().map((r) => r.type)).toEqual(['dir', 'ext']);
+      btn('rule-down', 0).click();
+      await f.whenStable();
+      expect(c.formatRules().map((r) => r.type)).toEqual(['ext', 'dir']);
+      await c.save();
+      const patch = admin['saveSettings'].mock.calls[0][0] as AppSettings;
+      expect(patch.app.formatRules).toEqual([
+        { type: 'ext', value: '.ddl', format: 'sql' },
+        { type: 'dir', value: 'system1/sql', format: 'json' },
+      ]);
+      // 検証エラーは該当する行に出す
+      admin['saveSettings'].mockRejectedValue(
+        new HttpErrorResponse({ status: 400, error: { error: { message: '設定値が不正です', details: [{ path: 'app.formatRules.1.value', message: '相対パスで指定してください' }, { path: 'app.title', message: 'x' }] } } }),
+      );
+      await c.save();
+      await f.whenStable();
+      expect(c.ruleErrors()).toEqual({ 1: '相対パスで指定してください' });
+      expect(rows()[1].querySelector('[data-testid=rule-error]')?.textContent).toContain('相対パス');
+      expect(rows()[1].querySelector('[data-testid=rule-value]')?.getAttribute('aria-invalid')).toBe('true');
+      expect(rows()[0].querySelector('[data-testid=rule-error]')).toBeNull();
+      btn('rule-remove', 0).click();
+      btn('rule-remove', 0).click();
+      await f.whenStable();
+      expect(el.querySelector('[data-testid=format-rules-empty]')).not.toBeNull();
+      // HTTP 以外の失敗では行のエラーを出さない
+      admin['saveSettings'].mockRejectedValue(new Error('x'));
+      await c.save();
+      expect(c.ruleErrors()).toEqual({});
+    });
+
+    it('表示形式の規則は 100 件まで追加でき、ruleErrors は最初のメッセージを使う', async () => {
+      const f = TestBed.createComponent(FormatRulesComponent);
+      f.componentRef.setInput('rules', Array.from({ length: 99 }, () => ({ type: 'name', value: 'a', format: 'plain' })));
+      await f.whenStable();
+      const add = f.nativeElement.querySelector('[data-testid=rule-add]') as HTMLButtonElement;
+      expect(add.disabled).toBe(false);
+      add.click();
+      await f.whenStable();
+      expect(f.componentInstance.rules()).toHaveLength(100);
+      expect(add.disabled).toBe(true);
+      expect(ruleErrors(undefined)).toEqual({});
+      expect(ruleErrors([{ path: 'app.formatRules.0.value', message: 'a' }, { path: 'app.formatRules.0.format', message: 'b' }, { path: 'app.formatRules', message: 'c' }])).toEqual({ 0: 'a' });
     });
 
     it('接続先種別の変更で API 形式とベース URL(空・既定値のとき)を自動入力する', async () => {

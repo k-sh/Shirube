@@ -114,7 +114,7 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
   });
 
   it('AGENTS.md の取得・保存', async () => {
-    expect((await a.agent.get('/api/admin/agents-md')).body.content).toContain('ナレッジ QA エージェント');
+    expect((await a.agent.get('/api/admin/agents-md')).body.content).toContain('Shirube ナレッジ検索エージェント');
     await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# new' }).expect(200);
     expect((await a.agent.get('/api/admin/agents-md')).body.content).toBe('# new');
     expect((await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({})).status).toBe(400);
@@ -188,7 +188,7 @@ describe('アプリ全般', () => {
     expect((await request(app).get('/main.js')).text).toBe('js');
     expect((await request(app).get('/chat/abc')).text).toContain('APP');
     expect((await request(app).get('/.env')).text).not.toContain('SECRET');
-    expect((await request(app).get('/../package.json')).text).not.toContain('knowledge-qa-backend');
+    expect((await request(app).get('/../package.json')).text).not.toContain('shirube-backend');
     expect((await request(app).get('/api/unknown')).status).toBe(404);
   });
 
