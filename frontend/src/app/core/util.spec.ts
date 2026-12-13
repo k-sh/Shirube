@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { copyText, errorMessage, formatBytes, knowledgeQuery, readCookie } from './util';
+import { copyText, errorMessage, formatBytes, knowledgeQuery, readCookie, splitKnowledgePath } from './util';
 
 describe('util', () => {
   it('errorMessage: API エラー本文・詳細・接続不可・その他', () => {
@@ -25,6 +25,15 @@ describe('util', () => {
     expect(formatBytes(10)).toBe('10 B');
     expect(formatBytes(2048)).toBe('2.0 KB');
     expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MB');
+  });
+
+  it('splitKnowledgePath: 単一構成はそのまま、複数構成は先頭をナレッジの名前に', () => {
+    expect(splitKnowledgePath('sys/a.md', { names: ['default'], nested: false })).toEqual({ kb: null, rel: 'sys/a.md' });
+    expect(splitKnowledgePath('sys/a.md')).toEqual({ kb: null, rel: 'sys/a.md' });
+    const nested = { names: ['sys', 'b'], nested: true };
+    expect(splitKnowledgePath('sys/dir/a.md', nested)).toEqual({ kb: 'sys', rel: 'dir/a.md' });
+    expect(splitKnowledgePath('b', nested)).toEqual({ kb: 'b', rel: '' });
+    expect(splitKnowledgePath('', nested)).toEqual({ kb: null, rel: '' });
   });
 
   it('knowledgeQuery', () => {

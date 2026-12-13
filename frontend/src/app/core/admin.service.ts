@@ -50,6 +50,16 @@ export class AdminService {
   async deleteSkill(name: string): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/admin/skills/${name}`));
   }
+  /**
+   * スキルが参照するナレッジを設定・解除する。
+   *
+   * @param name - スキル名
+   * @param knowledge - ナレッジの名前。null ならすべてのナレッジ
+   * @returns 更新後のスキルの一覧
+   */
+  async setSkillKnowledge(name: string, knowledge: string | null): Promise<Skill[]> {
+    return (await firstValueFrom(this.http.put<{ skills: Skill[] }>(`/api/admin/skills/${name}/knowledge`, { knowledge }))).skills;
+  }
   async skillFile(name: string, path: string): Promise<string> {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     return (await firstValueFrom(this.http.get<{ content: string }>(`/api/admin/skills/${name}/files`, { params }))).content;

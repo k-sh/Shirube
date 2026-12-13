@@ -59,7 +59,14 @@ describe('KnowledgeService', () => {
     expect(req.request.params.get('dir')).toBe('本番$');
     expect(req.request.params.get('case')).toBe('1');
     expect(req.request.params.get('dirRegex')).toBe('1');
+    expect(req.request.params.has('kb')).toBe(false);
     req.flush({ files: [1] });
+    await p;
+    // 複数構成では検索するナレッジを kb で送る
+    p = svc.search({ ...base, kb: 'sys-1' });
+    req = http.expectOne((r) => r.url === '/api/knowledge/search');
+    expect(req.request.params.get('kb')).toBe('sys-1');
+    req.flush({ files: [] });
     await p;
     // 中止すると要求を切断し、AbortError で終える
     const ac = new AbortController();
@@ -123,6 +130,10 @@ describe('AdminService', () => {
       await call(svc.createSkill('n', 'd'), 'POST', '/api/admin/skills', { skills: [2] }, (b) => expect(b).toEqual({ name: 'n', description: 'd' })),
     ).toEqual([2]);
     await call(svc.deleteSkill('n'), 'DELETE', '/api/admin/skills/n', {});
+    expect(
+      await call(svc.setSkillKnowledge('n', 'sys1'), 'PUT', '/api/admin/skills/n/knowledge', { skills: [3] }, (b) => expect(b).toEqual({ knowledge: 'sys1' })),
+    ).toEqual([3]);
+    await call(svc.setSkillKnowledge('n', null), 'PUT', '/api/admin/skills/n/knowledge', { skills: [] }, (b) => expect(b).toEqual({ knowledge: null }));
     expect(
       await call(svc.skillFile('n', 'SKILL.md'), 'GET', '/api/admin/skills/n/files', { content: 'c' }, (_b, p) => expect(p.toString()).toBe('path=SKILL.md')),
     ).toBe('c');

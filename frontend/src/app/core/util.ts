@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import type { KnowledgeConfig } from './models';
 
 /**
  * API のエラーから、画面に出すメッセージを取り出す。
@@ -30,6 +31,20 @@ export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/**
+ * ナレッジパスを、ナレッジの名前とナレッジ内の相対パスに分ける。
+ *
+ * @param path - ナレッジパス(複数構成では先頭がナレッジの名前)
+ * @param knowledge - 登録されたナレッジ(`/api/config` の `knowledge`)。なければ単一構成として扱う
+ * @returns 複数構成では先頭の名前と残り。単一構成・空のパスでは名前は null
+ */
+export function splitKnowledgePath(path: string, knowledge?: KnowledgeConfig): { kb: string | null; rel: string } {
+  if (!knowledge?.nested) return { kb: null, rel: path };
+  if (!path) return { kb: null, rel: '' };
+  const i = path.indexOf('/');
+  return i < 0 ? { kb: path, rel: '' } : { kb: path.slice(0, i), rel: path.slice(i + 1) };
 }
 
 /**

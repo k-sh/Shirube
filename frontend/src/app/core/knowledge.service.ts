@@ -39,6 +39,7 @@ export class KnowledgeService {
       .set('case', flag(p.caseSensitive))
       .set('dirRegex', flag(p.dirRegex));
     if (p.dir) params = params.set('dir', p.dir);
+    if (p.kb) params = params.set('kb', p.kb);
     return new Promise<SearchResult>((resolve, reject) => {
       const sub = this.http.get<SearchResult>('/api/knowledge/search', { params }).subscribe({ next: resolve, error: reject });
       signal?.addEventListener(

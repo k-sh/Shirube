@@ -108,6 +108,14 @@ describe('ナレッジ API(複数構成)', () => {
     agent = (await login(t.app)).agent;
   });
 
+  it('画面への提供: /api/config の knowledge と /api/admin/system の knowledgeBases', async () => {
+    expect((await agent.get('/api/config')).body.knowledge).toEqual({ names: ['a', 'b'], nested: true });
+    expect((await agent.get('/api/admin/system')).body.knowledgeBases).toEqual([
+      { name: 'a', dir: bases.get('a')!.dir, originalsDir: bases.get('a')!.originalsDir },
+      { name: 'b', dir: bases.get('b')!.dir, originalsDir: null },
+    ]);
+  });
+
   it('ツリー・ファイル・生ファイル・HTML 配信口をナレッジパスで扱う', async () => {
     expect((await agent.get('/api/knowledge/tree')).body.entries.map((e: { path: string }) => e.path)).toEqual(['a', 'b']);
     expect((await agent.get('/api/knowledge/tree?path=b')).body.entries.map((e: { path: string }) => e.path)).toEqual(['b/sub', 'b/b.md']);

@@ -58,8 +58,8 @@ export function createApp(c: Container): Express {
       welcomeMessage: s.app.welcomeMessage,
       maxUploadMb: s.files.maxUploadMb,
       allowedExtensions: s.files.allowedExtensions,
-      // 案内できるシステムはログイン済みにだけ返す
-      ...(req.user ? { systems: s.app.systems } : {}),
+      // 案内できるシステムとナレッジの名前はログイン済みにだけ返す
+      ...(req.user ? { systems: s.app.systems, knowledge: { names: c.knowledge.bases.list().map((b) => b.name), nested: c.knowledge.bases.nested } } : {}),
     });
   });
   // 利用者が選択できるモデル(ログイン済みのみ)

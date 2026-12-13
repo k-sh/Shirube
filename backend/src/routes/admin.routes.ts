@@ -169,6 +169,7 @@ export function adminRoutes(c: Container): Router {
     res.json({
       knowledgeDir: c.env.knowledgeDir,
       originalsDir: c.env.originalsDir ?? null,
+      knowledgeBases: c.knowledge.bases.list().map((b) => ({ name: b.name, dir: b.dir, originalsDir: b.originalsDir ?? null })),
       codexHome: c.workspace.codexHome,
       runningAgents: c.semaphore.running,
       waitingAgents: c.semaphore.waiting,

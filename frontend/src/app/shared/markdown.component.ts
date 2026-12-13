@@ -86,18 +86,21 @@ function isRelative(url: string): boolean {
 }
 
 /**
- * ディレクトリからの相対パスを、ルートからのパスにする(".." はルートより上に出さない)。
+ * ディレクトリからの相対パスを、ルートからのパスにする(".." は rootDir より上に出さない)。
  *
  * @param baseDir - 基準のディレクトリ(ルートからのパス。ルートは空文字)
  * @param rel - 相対パス
+ * @param rootDir - ".." で出られない上限のディレクトリ(baseDir はこの中にある。複数構成ではナレッジの名前)
  * @returns 正規化したルートからのパス
  */
-export function joinPath(baseDir: string, rel: string): string {
+export function joinPath(baseDir: string, rel: string, rootDir = ''): string {
   const out: string[] = baseDir ? baseDir.split('/') : [];
+  const floor = rootDir ? rootDir.split('/').length : 0;
   for (const seg of rel.split('/')) {
     if (seg === '' || seg === '.') continue;
-    if (seg === '..') out.pop();
-    else out.push(seg);
+    if (seg === '..') {
+      if (out.length > floor) out.pop();
+    } else out.push(seg);
   }
   return out.join('/');
 }
@@ -131,6 +134,8 @@ export class MarkdownComponent {
   readonly content = input('');
   /** ナレッジファイル表示時のディレクトリ(相対パス解決用) */
   readonly baseDir = input<string | null>(null);
+  /** 相対リンク・相対画像の ".." で出られない上限のディレクトリ(複数構成ではナレッジの名前。単一構成では空) */
+  readonly rootDir = input('');
   /** 描画(mermaid を含む)が完了するたびに発行する */
   readonly renderComplete = output<void>();
   /** 同じファイル内の章リンクが押された(デコード済みの章の名前) */
@@ -147,13 +152,13 @@ export class MarkdownComponent {
   constructor() {
     effect(() => {
       const seq = ++this.renderSeq;
-      this.rendered = this.render(this.content(), this.baseDir()).then(() => {
+      this.rendered = this.render(this.content(), this.baseDir(), this.rootDir()).then(() => {
         if (seq === this.renderSeq) this.renderComplete.emit();
       });
     });
   }
 
-  private async render(md: string, baseDir: string | null): Promise<void> {
+  private async render(md: string, baseDir: string | null, rootDir: string): Promise<void> {
     const host = this.el.nativeElement;
     const body = md.replace(FRONT_MATTER, '');
     const html = marked.parse(body, { ...MARKED_OPTIONS, async: false });
@@ -169,7 +174,7 @@ export class MarkdownComponent {
         a.setAttribute('data-anchor-link', safeDecode(href.slice(1)));
       } else if (baseDir !== null && isRelative(href)) {
         const [path, anchor] = splitFragment(href);
-        this.markKnowledge(a, joinPath(baseDir, safeDecode(path)), anchor);
+        this.markKnowledge(a, joinPath(baseDir, safeDecode(path), rootDir), anchor);
       } else if (/^https?:/i.test(href)) {
         a.setAttribute('target', '_blank');
         a.setAttribute('rel', 'noopener noreferrer');
@@ -180,7 +185,7 @@ export class MarkdownComponent {
       if (src.startsWith('knowledge://')) {
         img.setAttribute('src', `/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(safeDecode(src.slice(12)))}`);
       } else if (baseDir !== null && isRelative(src)) {
-        img.setAttribute('src', `/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(joinPath(baseDir, safeDecode(src)))}`);
+        img.setAttribute('src', `/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(joinPath(baseDir, safeDecode(src), rootDir))}`);
       }
       img.setAttribute('loading', 'lazy');
     });

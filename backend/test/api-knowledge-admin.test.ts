@@ -173,13 +173,16 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect((await a.agent.get('/api/admin/audit-logs?limit=abc')).body.logs.length).toBeGreaterThan(0);
     const sys = await a.agent.get('/api/admin/system');
     expect(sys.body).toMatchObject({ knowledgeDir: t.c.env.knowledgeDir, originalsDir: t.c.env.originalsDir, runningAgents: 0 });
+    expect(sys.body.knowledgeBases).toEqual([{ name: 'default', dir: t.c.env.knowledgeDir, originalsDir: t.c.env.originalsDir }]);
     expect((await a.agent.post('/api/admin/cleanup').set('x-xsrf-token', a.xsrf)).body).toEqual({ files: 0, runs: 0 });
   });
 
   it('原本ディレクトリ未設定時は null', async () => {
     const t2 = await setup({ originalsDir: undefined });
     const a2 = await login(t2.app);
-    expect((await a2.agent.get('/api/admin/system')).body.originalsDir).toBeNull();
+    const sys = (await a2.agent.get('/api/admin/system')).body;
+    expect(sys.originalsDir).toBeNull();
+    expect(sys.knowledgeBases[0].originalsDir).toBeNull();
   });
 });
 

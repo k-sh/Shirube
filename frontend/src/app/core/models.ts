@@ -16,6 +16,15 @@ export interface AppConfig {
   allowedExtensions: string[];
   /** 案内できるシステム(ログイン済みのときだけ返る) */
   systems?: string[];
+  /** 登録されたナレッジ(ログイン済みのときだけ返る) */
+  knowledge?: KnowledgeConfig;
+}
+
+/** 登録されたナレッジの名前(登録順)と、複数構成かどうか */
+export interface KnowledgeConfig {
+  names: string[];
+  /** 複数構成(`KNOWLEDGE_DIRS`)なら true。ナレッジパスの先頭がナレッジの名前になる */
+  nested: boolean;
 }
 
 export interface ChatSession {
@@ -184,6 +193,8 @@ export interface KnowledgeFile {
 export type SearchMode = 'content' | 'name';
 
 export interface SearchParams {
+  /** 検索するナレッジの名前(複数構成では必須) */
+  kb?: string;
   q: string;
   mode: SearchMode;
   regex: boolean;
@@ -274,6 +285,10 @@ export interface Skill {
   name: string;
   description: string;
   files: string[];
+  /** 参照するナレッジの名前(null はすべてのナレッジ) */
+  knowledge: string | null;
+  /** 設定されたナレッジが登録されていないとき true */
+  knowledgeMissing: boolean;
 }
 
 export interface AuditLog {
@@ -288,6 +303,8 @@ export interface AuditLog {
 export interface SystemInfo {
   knowledgeDir: string;
   originalsDir: string | null;
+  /** 登録されたナレッジ(単一構成では名前 `default` の 1 件) */
+  knowledgeBases: { name: string; dir: string; originalsDir: string | null }[];
   codexHome: string;
   runningAgents: number;
   waitingAgents: number;

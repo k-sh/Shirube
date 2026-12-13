@@ -181,8 +181,10 @@ describe('質問応答の経路と確認', () => {
   it('アプリ設定の systems はログイン済みにだけ返す。設定は検証する', async () => {
     const anon = await request(t.app).get('/api/config');
     expect(anon.body.systems).toBeUndefined();
+    expect(anon.body.knowledge).toBeUndefined();
     const a = await login(t.app);
     expect((await a.agent.get('/api/config')).body.systems).toEqual(['sys']);
+    expect((await a.agent.get('/api/config')).body.knowledge).toEqual({ names: ['default'], nested: false });
     const dup = await a.agent
       .put('/api/admin/settings')
       .set('x-xsrf-token', a.xsrf)

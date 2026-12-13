@@ -274,7 +274,7 @@
   - _Depends: 18.1_
   - _Boundary: AgentWorkspace, SettingsService, admin.routes, MockRunner_
   - _Requirements: 22.4, 22.8, 22.9, 22.10, 22.11_
-- [ ] 18.5 画面への提供とフロントエンドの共通部分を対応させる
+- [x] 18.5 画面への提供とフロントエンドの共通部分を対応させる
   - `/api/config`(ログイン時)が `knowledge: { names, nested }` を、`/api/admin/system` が `knowledgeBases` を返す
   - フロントエンドの型・`KnowledgeService.search` の `kb`・`AdminService.setSkillKnowledge`・`splitKnowledgePath` が API と一致し、`MarkdownComponent` の `rootDir` で相対リンクの `..` が止まる。単体テストが通る
   - _Depends: 18.2, 18.4_
