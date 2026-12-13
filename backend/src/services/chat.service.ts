@@ -64,7 +64,9 @@ export class ChatService {
    * @param content - 質問の本文
    * @param fileIds - 添付するファイルの ID
    * @returns 実行に必要な情報をまとめたもの
-   * @throws AppError セッションがない・本文が空・回答の生成中・添付が不正のとき
+   * @throws AppError(NOT_FOUND) セッションがない、または添付ファイルがない・他人のもの・保存期限切れのとき
+   * @throws AppError(VALIDATION) 本文が空のとき、または添付ファイルがこのセッションで送る前のアップロードでないとき
+   * @throws AppError(CONFLICT) このセッションで回答の生成中のとき
    */
   prepare(user: UserRow, sessionId: string, content: string, fileIds: string[]): PreparedQuestion {
     const session = this.d.repos.sessions.findOwned(sessionId, user.id);

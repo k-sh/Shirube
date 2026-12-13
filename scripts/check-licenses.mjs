@@ -68,6 +68,7 @@ function licenseOf(pkg) {
  * node_modules 配下の package.json を列挙する(スコープ・ネストを含む)。
  *
  * @param {string} nodeModules - node_modules ディレクトリのパス
+ * @yields {string} package.json のパス
  */
 function* walk(nodeModules) {
   if (!fs.existsSync(nodeModules)) return;

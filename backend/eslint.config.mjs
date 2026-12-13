@@ -17,7 +17,7 @@ export default tseslint.config(
     },
   },
   // 文書コメントの書き方(テスト以外)
-  { files: ['src/**/*.ts', 'scripts/**/*.ts'], plugins: { jsdoc }, rules: tsdocRules({ typescript: true }) },
+  { files: ['src/**/*.ts', 'scripts/**/*.ts'], ignores: ['**/*.spec.ts', '**/*.test.ts'], plugins: { jsdoc }, rules: tsdocRules({ typescript: true }) },
   { files: ['test/**/*.ts'], languageOptions: { globals: globals.jest } },
   { files: ['**/*.js'], extends: [js.configs.recommended, prettier], languageOptions: { globals: globals.node, sourceType: 'commonjs' } },
   { files: ['**/*.mjs'], extends: [js.configs.recommended, prettier], languageOptions: { globals: globals.node, sourceType: 'module' } },

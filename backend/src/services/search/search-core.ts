@@ -86,7 +86,10 @@ export const SEARCH_LIMITS = {
   maxFileBytes: MAX_TEXT_BYTES,
   /** 1 回の検索で調べるファイルの最大数(条件に合わないファイルも数える) */
   maxScanFiles: 20_000,
-  /** 辿るディレクトリの最大の深さ(ナレッジの直下を 0 とする)。超えた階層は辿らず、その旨を返す */
+  /**
+   * 辿るディレクトリの最大の深さ(ナレッジのルートを 0、その直下のディレクトリを 1 とする)。
+   * この深さのディレクトリの中のファイルまでを調べ、それより深いディレクトリは辿らず、その旨を返す
+   */
   maxDepth: 20,
   /** 結果に返す 1 行の最大の長さ(文字数)。長い行は最初の一致の周辺だけを返す */
   lineMaxChars: 240,
@@ -234,11 +237,11 @@ interface WalkedFile {
  *
  * @param rootReal - ナレッジの実パス
  * @param dir - 辿るディレクトリ(論理パス)
- * @param depth - dir の深さ(ナレッジの直下を 0 とする)
- * @param maxDepth - 辿る最大の深さ
+ * @param depth - dir の深さ(ナレッジのルートを 0 とする)
+ * @param maxDepth - 辿る最大の深さ(この深さのディレクトリの中のファイルまで返す)
  * @param ancestors - 辿っている途中の上位ディレクトリの実パス(循環の検出に使う)
  * @param skipped - 深さの上限で辿らなかったディレクトリがあれば deep を true にする(この関数が書き換える)
- * @returns ファイルを 1 つずつ返すジェネレータ
+ * @yields 見つけたファイル
  */
 function* walk(rootReal: string, dir: string, depth: number, maxDepth: number, ancestors: Set<string>, skipped: { deep: boolean }): Generator<WalkedFile> {
   let entries: fs.Dirent[];

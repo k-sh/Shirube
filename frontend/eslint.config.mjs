@@ -19,7 +19,7 @@ export default tseslint.config(
     },
   },
   // 文書コメントの書き方(テスト以外)
-  { files: ['src/**/*.ts'], ignores: ['**/*.spec.ts'], plugins: { jsdoc }, rules: tsdocRules({ typescript: true }) },
+  { files: ['src/**/*.ts'], ignores: ['**/*.spec.ts', '**/*.test.ts'], plugins: { jsdoc }, rules: tsdocRules({ typescript: true }) },
   {
     files: ['**/*.html'],
     extends: [...angular.configs.templateRecommended, ...angular.configs.templateAccessibility],

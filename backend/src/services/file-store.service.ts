@@ -39,7 +39,8 @@ export function mimeOf(name: string): string {
  * ファイル名から危険な文字を除去する(DB への保存と Content-Disposition に使う)。
  *
  * @param name - 元のファイル名
- * @returns ディレクトリ部分を除き、制御文字・パスに使えない記号・先頭の `.` を `_` に置き換えたファイル名
+ * @returns ディレクトリ部分を除き、制御文字・パスに使えない記号を 1 文字ずつ `_` に、先頭に続く `.` をまとめて 1 つの `_` に
+ *   置き換え、200 文字までに切ったファイル名。空になったときは `file`
  */
 export function sanitizeFileName(name: string): string {
   const base = path.basename(name.replace(/\\/g, '/'));

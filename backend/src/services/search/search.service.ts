@@ -80,9 +80,12 @@ export class SearchService {
    * @param userId - 検索する利用者の ID。渡すと、同じ利用者の実行中の検索を中止して置き換える(1 人が同時に使う枠は 1 つ)
    * @param signal - 要求元の切断などで中止されたら、Worker を止めて枠を空ける
    * @returns 検索の結果(上限や時間で打ち切ったときは途中までの結果と、打ち切った理由)
-   * @throws AppError(CONFLICT) 始める前に中止されたとき、または同じ利用者の新しい検索で置き換えられたとき
-   * @throws AppError(RATE_LIMITED) 全体の同時実行数を超えるとき
-   * @throws AppError(INTERNAL) Worker が異常終了したとき
+   * @throws AppError(VALIDATION) 検索語・検索範囲が不正なとき(正規表現の誤りなど)。呼び出した時点で投げる
+   * @throws AppError(CONFLICT) 始める前に中止されたとき(呼び出した時点で投げる)。
+   *   検索中に中止されたとき、同じ利用者の新しい検索で置き換えられたとき(Promise が reject される)
+   * @throws AppError(NOT_FOUND) ナレッジのディレクトリがないとき。呼び出した時点で投げる
+   * @throws AppError(RATE_LIMITED) 全体の同時実行数を超えるとき。呼び出した時点で投げる
+   * @throws AppError(INTERNAL) Worker を起動できないとき(呼び出した時点で投げる)、異常終了したとき(reject される)
    */
   search(p: SearchParams, userId?: number, signal?: AbortSignal): Promise<SearchResult> {
     this.compile(p);

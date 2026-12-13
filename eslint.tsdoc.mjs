@@ -1,6 +1,6 @@
 // @ts-check
 // 文書コメント(TSDoc)の書き方の規則。backend / frontend / e2e / scripts の ESLint 設定から読み込む。
-// 文書コメントを書いた関数・メソッドでは、引数を @param、戻り値を @returns で説明する。
+// 文書コメントを書いた関数・メソッドでは、引数を @param、戻り値を @returns(ジェネレータは @yields)で説明する。
 // 規約は .kiro/steering/tech.md の「コメントの書き方」を参照。
 
 /** TypeScript で使う TSDoc のタグ(eslint-plugin-jsdoc が既定で知らないもの) */
@@ -28,6 +28,8 @@ export function tsdocRules({ typescript }) {
     'jsdoc/require-returns': ['error', { checkGetters: false }],
     'jsdoc/require-returns-check': 'error',
     'jsdoc/require-returns-description': 'error',
+    'jsdoc/require-yields': 'error',
+    'jsdoc/require-yields-check': 'error',
     'jsdoc/no-types': typescript ? 'error' : 'off',
   };
 }

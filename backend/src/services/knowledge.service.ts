@@ -200,7 +200,8 @@ export class KnowledgeService {
    * @param root - ナレッジか原本か
    * @param rel - root からの相対パス
    * @returns 実パス
-   * @throws AppError パスが規則に違反する(BAD_PATH)・存在しない(NOT_FOUND)・ファイルでない(BAD_PATH)とき
+   * @throws AppError(BAD_PATH) パスが規則に違反する(絶対パス・`..`・不正な文字など)、またはファイルでないとき
+   * @throws AppError(NOT_FOUND) ファイルが存在しない、またはルート外・隠しファイルを指すとき
    */
   resolveFile(root: RootName, rel: string): string {
     const full = resolveWithin(this.rootDir(root), rel);
@@ -273,6 +274,8 @@ export class KnowledgeService {
    * @param root - ナレッジか原本か
    * @param rel - root からの相対パス
    * @returns 実パスと Content-Type。HTML と判定されたものは text/html、それ以外は拡張子で決める
+   * @throws AppError(BAD_PATH) パスが規則に違反する、またはファイルでないとき
+   * @throws AppError(NOT_FOUND) ファイルが存在しない、またはルート外・隠しファイルを指すとき
    */
   htmlAsset(root: RootName, rel: string): { full: string; mime: string } {
     const full = this.resolveFile(root, rel);
@@ -290,7 +293,8 @@ export class KnowledgeService {
    * @param sheet - シートの番号(0 始まり)
    * @param image - シート内の画像の番号(0 始まり)
    * @returns 画像の MIME タイプとデータ
-   * @throws AppError(NOT_FOUND) 表示できる Excel でない・画像がないとき
+   * @throws AppError(BAD_PATH) パスが規則に違反する、またはファイルでないとき
+   * @throws AppError(NOT_FOUND) ファイルが存在しない・表示できる Excel でない・画像がないとき
    */
   async readExcelImage(root: RootName, rel: string, sheet: number, image: number): Promise<{ mime: string; data: Buffer }> {
     const full = this.resolveFile(root, rel);
