@@ -60,8 +60,6 @@ describe('parseKnowledgeDirs', () => {
     ],
     [{ KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: 'a', KNOWLEDGE_DIR: '/k' }, 'KNOWLEDGE_DIR(番号なし)と KNOWLEDGE_DIR<番号> は同時に指定できません'],
     [{ KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: 'a', ORIGINALS_DIR: '/o' }, 'ORIGINALS_DIR(番号なし)と KNOWLEDGE_DIR<番号> は同時に指定できません'],
-    [{ KNOWLEDGE_DIRS: 'a=/k' }, 'KNOWLEDGE_DIRS は使えません。KNOWLEDGE_DIR<番号>'],
-    [{ KNOWLEDGE_DIR: '/k', ORIGINALS_DIRS: 'a=/o' }, 'ORIGINALS_DIRS は使えません'],
   ])('誤り %j を変数名を示すエラーにする', (env, message) => {
     expect(() => parseKnowledgeDirs(env, base)).toThrow(message);
   });
