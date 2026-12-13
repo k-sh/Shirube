@@ -245,7 +245,7 @@
 
 > 番号 17 は、接続先のモデル一覧の spec(ブランチ `feature/per-question-model`)が使うため空けておく。
 
-- [ ] 18. 複数のナレッジディレクトリ
+- [x] 18. 複数のナレッジディレクトリ
 - [x] 18.1 環境変数からナレッジを読み込み、起動時に検証する
   - `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` を「名前=パス」の並びとして読み、登録順の `knowledgeBases` と `knowledgeNested` を返す。従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR` だけなら名前 `default` の 1 件になる
   - 名前の規則違反・重複・空のパス・新旧の併用・未登録の名前の原本・`KNOWLEDGE_DIRS` なしの原本で、項目を示すエラーになり起動しない
