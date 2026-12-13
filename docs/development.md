@@ -1,6 +1,7 @@
 # 開発者ガイド
 
 Shirube の開発に加わる人向けに、リポジトリの構成、開発時の起動、テスト、整形とリンタ、ライセンス確認を説明します。
+Shirube 自身のライセンスは Apache License 2.0 です(ルートの [`LICENSE`](../LICENSE))。
 製品の概要は [README](../README.md)、運用時の設定は [運用・管理ガイド](admin-guide.md) を参照してください。
 
 ## 関連資料

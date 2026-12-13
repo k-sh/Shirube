@@ -119,3 +119,8 @@ npm start
 | [`DESIGN.md`](DESIGN.md) | 開発者 | デザインシステム |
 | [`.kiro/specs/`](.kiro/specs/) | 開発者 | 仕様(要件・設計・タスク) |
 | [`docs/test-specs/`](docs/test-specs/) | 開発者 | テスト仕様書 |
+
+## ライセンス
+
+Shirube は [Apache License 2.0](LICENSE) で提供します。
+依存ライブラリと外部ツールのライセンスは、[開発者ガイドの「ライセンス確認」](docs/development.md#ライセンス確認) を参照してください。
