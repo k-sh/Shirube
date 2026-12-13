@@ -56,15 +56,11 @@ Skills are located in `.claude/skills/kiro-*/SKILL.md`
 - 3-phase approval workflow: Requirements → Design → Tasks → Implementation
 - Human review required each phase; use `-y` only for intentional fast-track
 - Keep steering current and verify alignment with `/kiro-spec-status`
-- **Pre-commit review gate (mandatory)**: after modifying source code (backend / frontend / e2e / scripts), and before every `git commit`, run both `/code-review` and `/security-review` on the uncommitted changes. This applies to every commit path, including manual commits and the per-task commits of `/kiro-impl`.
-  - Report the findings to the user in Japanese and follow their decision on which to fix. After fixing, re-run the affected checks (tests, type check, build) before committing. If the fixes change source code, run both reviews again on the new diff.
-  - If a review command cannot run (e.g. `/security-review` needs an `origin` remote, which this repository does not have), perform the same review manually on `git diff` / untracked files using that command's criteria, and tell the user that the manual fallback was used.
-  - Changes that touch only documentation (Markdown under `.kiro/`, `docs/`, README) do not require the gate.
-  - Never skip the gate silently. If the user explicitly says to skip it for a commit, state in the report that it was skipped.
+- **Post-implementation review (mandatory)**: after source changes (backend / frontend / e2e / scripts), run `/code-review` and `/security-review` as the closing step of the work — as an extension of `/kiro-impl` after all tasks and final validation, or at the end of a series of changes outside it. Follow `.kiro/steering/review.md` for timing, scope, manual fallback and how to handle findings.
 - Follow the user's instructions precisely, and within that scope act autonomously: gather the necessary context and complete the requested work end-to-end in this run, asking questions only when essential information is missing or the instructions are critically ambiguous.
 
 ## Steering Configuration
 - For spec and implementation work, load the core steering files below from `.kiro/steering/`. Reuse current context rather than rereading unchanged files.
 - Load additional steering only when required by project rules or relevant to the task.
-- Default files: `product.md`, `tech.md`, `structure.md`
+- Default files: `product.md`, `tech.md`, `structure.md`, `review.md`
 - Custom files are supported (managed via `/kiro-steering-custom`)

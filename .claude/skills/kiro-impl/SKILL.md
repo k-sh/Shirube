@@ -136,7 +136,6 @@ For each task (one at a time):
   - **REJECTED (round 3)** → dispatch debug subagent (see section below)
 
 **e) Commit** (parent-only, selective staging):
-- **Pre-commit review gate (mandatory, see CLAUDE.md)**: before committing, run `/code-review` and `/security-review` on the task's uncommitted changes (manual fallback with the same criteria if a command cannot run, e.g. no `origin` remote). Report the findings to the user in Japanese and fix those the user approves; re-run the tests for any fix, and re-run both reviews if the fix changes source code. Do NOT commit until the gate has completed for the current diff
 - Stage only the files actually changed for this task, plus tasks.md
 - **NEVER** use `git add -A` or `git add .`
 - Use `git add <file1> <file2> ...` with explicit file paths
