@@ -12,6 +12,11 @@ export interface ChatMessage {
 
 export type FetchFn = typeof fetch;
 
+/** モデル一覧で返すモデル ID の最大件数 */
+export const MODEL_LIST_MAX = 1000;
+/** モデル一覧で返すモデル ID の最大の長さ(文字数)。超えるものは除く */
+export const MODEL_ID_MAX_LENGTH = 200;
+
 export class LlmClient {
   constructor(
     private readonly fetchFn: FetchFn = fetch,
@@ -38,19 +43,35 @@ export class LlmClient {
   }
 
   /**
-   * 接続を確かめる(OpenAI 互換 API のモデル一覧を取得する)。
+   * OpenAI 互換 API のモデル一覧(`GET <ベース URL>/models`)を取得する。接続テストにも使う。
+   *
+   * 前後の空白を除いた ID から、空のもの・{@link MODEL_ID_MAX_LENGTH} 文字を超えるもの・重複を除き、名前順に並べて
+   * 先頭の {@link MODEL_LIST_MAX} 件を返す。
    *
    * @param ep - 接続先のベース URL と API キー
-   * @returns 接続先が返したモデル ID の一覧
+   * @returns モデル ID の一覧
+   * @throws Error 接続できない・時間切れ・HTTP エラー、または応答に `data` の配列がない・`id` が文字列でない項目があるとき
    */
-  async ping(ep: Pick<Endpoint, 'baseUrl' | 'apiKey'>): Promise<string[]> {
+  async listModels(ep: Pick<Endpoint, 'baseUrl' | 'apiKey'>): Promise<string[]> {
     const res = await this.fetchFn(joinUrl(ep.baseUrl, '/models'), {
       headers: headers(ep.apiKey),
       signal: AbortSignal.timeout(this.defaultTimeoutMs),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = (await res.json()) as { data?: Array<{ id: string }> };
-    return (json.data ?? []).map((m) => m.id);
+    const invalid = new Error('モデル一覧の応答形式が不正です');
+    const json: unknown = await res.json().catch(() => {
+      throw invalid;
+    });
+    const data = (json as { data?: unknown } | null)?.data;
+    if (!Array.isArray(data)) throw invalid;
+    const ids = new Set<string>();
+    for (const m of data as unknown[]) {
+      const id = (m as { id?: unknown } | null)?.id;
+      if (typeof id !== 'string') throw invalid;
+      const t = id.trim();
+      if (t && t.length <= MODEL_ID_MAX_LENGTH) ids.add(t);
+    }
+    return [...ids].sort().slice(0, MODEL_LIST_MAX);
   }
 
   private async post(ep: Endpoint, path: string, body: unknown, opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<unknown> {

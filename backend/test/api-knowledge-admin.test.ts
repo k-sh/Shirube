@@ -119,11 +119,22 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect((await test('summary')).body).toEqual({ ok: true, message: '接続成功: chat-response' });
     t.c.settings.update({ lightModel: { embeddingModel: '' } });
     expect((await test('embedding')).body).toEqual({ ok: false, message: 'Embedding モデルが設定されていません' });
-    t.llm.pingImpl = () => {
+    t.llm.listModelsImpl = () => {
       throw new Error('ECONNREFUSED');
     };
     expect((await test('llm')).body).toEqual({ ok: false, message: 'ECONNREFUSED' });
     expect((await test('bogus')).status).toBe(400);
+  });
+
+  it('接続先のモデル一覧: 保存済みの接続先から取得し、失敗は ok: false', async () => {
+    t.llm.listModelsImpl = () => ['a', 'b'];
+    expect((await a.agent.get('/api/admin/llm/models')).body).toEqual({ ok: true, models: ['a', 'b'] });
+    t.llm.listModelsImpl = () => {
+      throw new Error('HTTP 401');
+    };
+    const before = t.c.settings.get();
+    expect((await a.agent.get('/api/admin/llm/models')).body).toEqual({ ok: false, message: 'HTTP 401' });
+    expect(t.c.settings.get()).toEqual(before);
   });
 
   it('AGENTS.md の取得・保存', async () => {
