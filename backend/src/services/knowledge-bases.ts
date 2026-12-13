@@ -2,6 +2,8 @@ import { AppError } from '../errors';
 
 /** 登録された 1 つのナレッジ(名前を付けたナレッジディレクトリと、その原本ディレクトリ) */
 export interface KnowledgeBase {
+  /** 番号(環境変数 `KNOWLEDGE_DIR<番号>` の番号。単一構成では 1) */
+  index: number;
   /** ナレッジの名前(英小文字・数字・ハイフン。単一構成では `default`) */
   name: string;
   /** ナレッジディレクトリの絶対パス */
@@ -24,7 +26,7 @@ export const SINGLE_KNOWLEDGE_NAME = 'default';
 export class KnowledgeBases {
   /**
    * @param bases - 登録順のナレッジ
-   * @param nested - 複数構成(`KNOWLEDGE_DIRS`)なら true。作業ディレクトリでは各ナレッジを `knowledge/<名前>/` に置く
+   * @param nested - 複数構成(`KNOWLEDGE_DIR<番号>`)なら true。作業ディレクトリでは各ナレッジを `knowledge/<名前>/` に置く
    * @throws Error ナレッジが 1 つもない、または単一構成でナレッジが 1 つでないとき
    */
   constructor(
@@ -52,6 +54,16 @@ export class KnowledgeBases {
    */
   get(name: string): KnowledgeBase | undefined {
     return this.bases.find((b) => b.name === name);
+  }
+
+  /**
+   * 番号でナレッジを探す。
+   *
+   * @param index - ナレッジの番号
+   * @returns ナレッジ。登録されていなければ undefined
+   */
+  byIndex(index: number): KnowledgeBase | undefined {
+    return this.bases.find((b) => b.index === index);
   }
 
   /**

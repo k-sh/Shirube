@@ -7,70 +7,91 @@ import { tmpDir } from './helpers';
 const base = '/base';
 
 describe('parseKnowledgeDirs', () => {
-  it('従来の指定だけなら名前 default の 1 件(単一構成)にする', () => {
+  it('従来の指定だけなら番号 1・名前 default の 1 件(単一構成)にする', () => {
     expect(parseKnowledgeDirs({ KNOWLEDGE_DIR: 'k', ORIGINALS_DIR: 'o' }, base)).toEqual({
       nested: false,
-      bases: [{ name: 'default', dir: path.join(base, 'k'), originalsDir: path.join(base, 'o') }],
+      bases: [{ index: 1, name: 'default', dir: path.join(base, 'k'), originalsDir: path.join(base, 'o') }],
     });
-    expect(parseKnowledgeDirs({}, base)).toEqual({ nested: false, bases: [{ name: 'default', dir: path.join(base, 'knowledge') }] });
+    expect(parseKnowledgeDirs({}, base)).toEqual({ nested: false, bases: [{ index: 1, name: 'default', dir: path.join(base, 'knowledge') }] });
   });
 
-  it('名前=パスの並びを登録順に読み、原本を名前で対応付ける(空白・空の項目は無視)', () => {
-    const r = parseKnowledgeDirs({ KNOWLEDGE_DIRS: ' system2 = /k/s2 ,, system1=k/s1=x,', ORIGINALS_DIRS: 'system1=/o/s1' }, base);
+  it('番号付きの指定を番号の小さい順に読み、原本を番号で対応付ける(番号の飛び・前後の空白・空の値は指定なし)', () => {
+    const r = parseKnowledgeDirs(
+      {
+        KNOWLEDGE_DIR10: ' /k/s10 ',
+        KNOWLEDGE_NAME10: ' system10 ',
+        KNOWLEDGE_DIR2: 'k/s2',
+        KNOWLEDGE_NAME2: 'system2',
+        ORIGINALS_DIR2: '/o/s2',
+        KNOWLEDGE_DIR3: '',
+        KNOWLEDGE_NAME3: ' ',
+        KNOWLEDGE_DIR: '',
+        ORIGINALS_DIR: '',
+        OTHER1: 'x',
+      },
+      base,
+    );
     expect(r).toEqual({
       nested: true,
       bases: [
-        { name: 'system2', dir: '/k/s2' },
-        { name: 'system1', dir: path.join(base, 'k/s1=x'), originalsDir: '/o/s1' },
+        { index: 2, name: 'system2', dir: path.join(base, 'k/s2'), originalsDir: '/o/s2' },
+        { index: 10, name: 'system10', dir: '/k/s10' },
       ],
     });
   });
 
-  it.each([
-    [{ KNOWLEDGE_DIRS: 'System1=/k' }, 'KNOWLEDGE_DIRS: ナレッジの名前「System1」'],
-    [{ KNOWLEDGE_DIRS: '-a=/k' }, 'ナレッジの名前「-a」'],
-    [{ KNOWLEDGE_DIRS: `${'a'.repeat(65)}=/k` }, 'ナレッジの名前'],
-    [{ KNOWLEDGE_DIRS: 'a=/k,a=/l' }, 'ナレッジの名前「a」が重複'],
-    [{ KNOWLEDGE_DIRS: 'a' }, '「a」は「名前=パス」'],
-    [{ KNOWLEDGE_DIRS: 'a= ' }, '「a」のパスが空'],
-    [{ KNOWLEDGE_DIRS: ' , ' }, 'KNOWLEDGE_DIRS にナレッジが 1 つもありません'],
-    [{ KNOWLEDGE_DIRS: 'a=/k', KNOWLEDGE_DIR: '/k' }, 'KNOWLEDGE_DIRS と KNOWLEDGE_DIR は同時に指定できません'],
-    [{ KNOWLEDGE_DIRS: 'a=/k', ORIGINALS_DIR: '/o' }, 'ORIGINALS_DIRS と ORIGINALS_DIR は同時に指定できません'],
-    [{ ORIGINALS_DIRS: 'a=/o' }, 'ORIGINALS_DIRS は KNOWLEDGE_DIRS と組で指定します'],
-    [{ KNOWLEDGE_DIRS: 'a=/k', ORIGINALS_DIRS: 'b=/o' }, 'ORIGINALS_DIRS: 「b」は KNOWLEDGE_DIRS に登録されていません'],
-    [{ KNOWLEDGE_DIRS: 'a=/k', ORIGINALS_DIRS: 'a=/o,a=/p' }, 'ORIGINALS_DIRS: ナレッジの名前「a」が重複'],
-  ])('誤り %j を項目を示すエラーにする', (env, message) => {
-    expect(() => parseKnowledgeDirs(env, base)).toThrow(message);
+  it('番号付きのナレッジが 1 つでも複数構成にする', () => {
+    expect(parseKnowledgeDirs({ KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: 'a' }, base)).toEqual({ nested: true, bases: [{ index: 1, name: 'a', dir: '/k' }] });
   });
 
-  it('空の従来の指定は指定なしとして扱う', () => {
-    expect(parseKnowledgeDirs({ KNOWLEDGE_DIRS: 'a=/k', KNOWLEDGE_DIR: '', ORIGINALS_DIR: '' }, base).nested).toBe(true);
-    expect(parseKnowledgeDirs({ ORIGINALS_DIRS: '' }, base).nested).toBe(false);
+  it.each([
+    [{ KNOWLEDGE_DIR0: '/k', KNOWLEDGE_NAME0: 'a' }, 'KNOWLEDGE_DIR0: 番号は 1〜99'],
+    [{ KNOWLEDGE_DIR01: '/k' }, 'KNOWLEDGE_DIR01: 番号は 1〜99'],
+    [{ KNOWLEDGE_NAME100: 'a' }, 'KNOWLEDGE_NAME100: 番号は 1〜99'],
+    [{ KNOWLEDGE_DIR1: '/k' }, 'KNOWLEDGE_DIR1: ナレッジの名前を KNOWLEDGE_NAME1 で指定してください'],
+    [{ KNOWLEDGE_NAME1: 'a' }, 'KNOWLEDGE_NAME1: 対応する KNOWLEDGE_DIR1 が指定されていません'],
+    [{ KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: 'a', ORIGINALS_DIR2: '/o' }, 'ORIGINALS_DIR2: 対応する KNOWLEDGE_DIR2 が指定されていません'],
+    [{ KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: 'System1' }, 'KNOWLEDGE_NAME1: ナレッジの名前「System1」'],
+    [{ KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: '-a' }, 'ナレッジの名前「-a」'],
+    [{ KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: 'a'.repeat(65) }, 'ナレッジの名前'],
+    [
+      { KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: 'a', KNOWLEDGE_DIR2: '/l', KNOWLEDGE_NAME2: 'a' },
+      'KNOWLEDGE_NAME2: ナレッジの名前「a」が KNOWLEDGE_NAME1 と重複',
+    ],
+    [{ KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: 'a', KNOWLEDGE_DIR: '/k' }, 'KNOWLEDGE_DIR(番号なし)と KNOWLEDGE_DIR<番号> は同時に指定できません'],
+    [{ KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: 'a', ORIGINALS_DIR: '/o' }, 'ORIGINALS_DIR(番号なし)と KNOWLEDGE_DIR<番号> は同時に指定できません'],
+  ])('誤り %j を変数名を示すエラーにする', (env, message) => {
+    expect(() => parseKnowledgeDirs(env, base)).toThrow(message);
   });
 
   it('loadEnv が登録されたナレッジを返し、誤りでは起動しない', () => {
     const dir = tmpDir();
-    const env = loadEnv({ JWT_SECRET: 'x', KNOWLEDGE_DIRS: 'a=/k/a,b=/k/b', ORIGINALS_DIRS: 'b=/o/b' }, dir);
+    const env = loadEnv(
+      { JWT_SECRET: 'x', KNOWLEDGE_DIR1: '/k/a', KNOWLEDGE_NAME1: 'a', KNOWLEDGE_DIR2: '/k/b', KNOWLEDGE_NAME2: 'b', ORIGINALS_DIR2: '/o/b' },
+      dir,
+    );
     expect(env.knowledgeNested).toBe(true);
     expect(env.knowledgeBases).toEqual([
-      { name: 'a', dir: '/k/a' },
-      { name: 'b', dir: '/k/b', originalsDir: '/o/b' },
+      { index: 1, name: 'a', dir: '/k/a' },
+      { index: 2, name: 'b', dir: '/k/b', originalsDir: '/o/b' },
     ]);
-    expect(() => loadEnv({ JWT_SECRET: 'x', KNOWLEDGE_DIRS: 'A=/k' }, dir)).toThrow('ナレッジの名前');
+    expect(() => loadEnv({ JWT_SECRET: 'x', KNOWLEDGE_DIR1: '/k', KNOWLEDGE_NAME1: 'A' }, dir)).toThrow('ナレッジの名前');
   });
 });
 
 describe('KnowledgeBases', () => {
-  const a = { name: 'a', dir: '/k/a' };
-  const b = { name: 'b', dir: '/k/b', originalsDir: '/o/b' };
+  const a = { index: 1, name: 'a', dir: '/k/a' };
+  const b = { index: 2, name: 'b', dir: '/k/b', originalsDir: '/o/b' };
   const nested = new KnowledgeBases([a, b], true);
-  const single = new KnowledgeBases([{ name: 'default', dir: '/k' }], false);
+  const single = new KnowledgeBases([{ index: 1, name: 'default', dir: '/k' }], false);
 
   it('登録順の一覧と名前での取得', () => {
     expect(nested.list()).toEqual([a, b]);
     expect(nested.nested).toBe(true);
     expect(nested.get('b')).toBe(b);
     expect(nested.get('c')).toBeUndefined();
+    expect(nested.byIndex(2)).toBe(b);
+    expect(nested.byIndex(3)).toBeUndefined();
   });
 
   it('複数構成ではナレッジパスの先頭をナレッジの名前とする', () => {

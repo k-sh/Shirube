@@ -287,7 +287,7 @@
   - _Requirements: 16.1, 16.3, 22.1, 22.10_
   - `EnvConfig.knowledgeDir` / `originalsDir`(最初のナレッジ)を使う箇所がなくなったことを確かめ、型から除く
 
-- [ ] 18.7 ナレッジを番号付きの環境変数で読み込む
+- [x] 18.7 ナレッジを番号付きの環境変数で読み込む
   - `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` を番号の小さい順に読み、`KnowledgeBase.index` を持つ複数構成になる(1 つだけでも複数構成)。値が空の変数は指定なし。`KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` の読み込みは除く
   - 番号の規則違反・名前のない番号・ディレクトリのない名前や原本・名前の規則違反と重複・従来の指定との併用で、変数名を示すエラーになり起動しない。従来の指定だけなら番号 1・名前 `default` の単一構成。100% で通る
   - _Boundary: config/env, KnowledgeBases_

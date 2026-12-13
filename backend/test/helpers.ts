@@ -41,7 +41,7 @@ export async function writeXlsx(file: string, rows: (string | number)[][], sheet
  * @returns 名前 default の 1 件だけのナレッジ
  */
 export function single(dir: string, originalsDir?: string): KnowledgeBases {
-  return new KnowledgeBases([{ name: 'default', dir, ...(originalsDir ? { originalsDir } : {}) }], false);
+  return new KnowledgeBases([{ index: 1, name: 'default', dir, ...(originalsDir ? { originalsDir } : {}) }], false);
 }
 
 /** テスト用ナレッジ・原本ディレクトリを作る */
@@ -80,7 +80,7 @@ export function makeEnv(base: string, extra: TestEnvExtra = {}): EnvConfig {
     defaultRunner: 'mock',
     loginRateLimit: 100,
     ...rest,
-    knowledgeBases: extra.knowledgeBases ?? [{ name: 'default', dir: knowledgeDir ?? path.join(base, 'knowledge'), ...originals(extra, base) }],
+    knowledgeBases: extra.knowledgeBases ?? [{ index: 1, name: 'default', dir: knowledgeDir ?? path.join(base, 'knowledge'), ...originals(extra, base) }],
     knowledgeNested: extra.knowledgeNested ?? false,
   };
 }

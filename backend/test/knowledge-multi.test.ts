@@ -24,8 +24,8 @@ async function makeMulti(base: string): Promise<KnowledgeBases> {
   await writeXlsx(path.join(oa, 'deep/障害.xlsx'), [['原本2', 2]]);
   return new KnowledgeBases(
     [
-      { name: 'a', dir: ka, originalsDir: oa },
-      { name: 'b', dir: kb },
+      { index: 1, name: 'a', dir: ka, originalsDir: oa },
+      { index: 2, name: 'b', dir: kb },
     ],
     true,
   );
@@ -206,7 +206,7 @@ describe('AgentWorkspace(複数構成)', () => {
   it('作業ディレクトリに knowledge/<名前> のリンクを置く(存在しないナレッジは置かない)', async () => {
     const base = tmpDir();
     const bases = await makeMulti(base);
-    const withMissing = new KnowledgeBases([...bases.list(), { name: 'gone', dir: path.join(base, 'none') }], true);
+    const withMissing = new KnowledgeBases([...bases.list(), { index: 3, name: 'gone', dir: path.join(base, 'none') }], true);
     const ws = new AgentWorkspace(path.join(base, 'data'), withMissing);
     const run = path.join(base, 'run');
     ws.prepareRun(run);
