@@ -59,6 +59,6 @@ export class AuthService {
   /** 401 を受けたときに状態をクリアする */
   clear(): void {
     this.user.set(null);
-    this.config.update(({ systems: _systems, ...rest }) => rest);
+    this.config.update(({ systems: _systems, knowledge: _knowledge, ...rest }) => rest);
   }
 }

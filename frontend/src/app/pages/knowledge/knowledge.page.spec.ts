@@ -1,10 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router, type ParamMap } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { AuthService } from '../../core/auth.service';
 import { KnowledgeService } from '../../core/knowledge.service';
-import type { KnowledgeFile, TreeEntry } from '../../core/models';
+import type { AppConfig, KnowledgeConfig, KnowledgeFile, TreeEntry } from '../../core/models';
 import { MermaidService } from '../../shared/mermaid.service';
 import { KnowledgeSearchComponent } from './knowledge-search.component';
 import { KnowledgePage } from './knowledge.page';
@@ -26,11 +28,14 @@ describe('KnowledgePage', () => {
   let svc: Record<string, ReturnType<typeof vi.fn>>;
   let query: BehaviorSubject<ParamMap>;
   let fragment: BehaviorSubject<string | null>;
+  let config: ReturnType<typeof signal<AppConfig>>;
   const tree: Record<string, TreeEntry[]> = {
     '': [dir('a'), dir('z'), fileE('top.txt', 'text')],
     a: [dir('a/sub'), fileE('a/b.md')],
     'a/sub': [fileE('a/sub/c.png', 'image')],
     z: [],
+    k2: [dir('k2/d'), fileE('k2/b.md')],
+    'k2/d': [fileE('k2/d/x.md')],
   };
 
   afterEach(() => vi.unstubAllGlobals());
@@ -45,6 +50,7 @@ describe('KnowledgePage', () => {
     );
     query = new BehaviorSubject(convertToParamMap({}));
     fragment = new BehaviorSubject<string | null>(null);
+    config = signal<AppConfig>({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [], knowledge: { names: ['default'], nested: false } });
     svc = {
       tree: vi.fn(async (p: string) => tree[p]),
       file: vi.fn(async (root: string, path: string) => view({ root: root as 'knowledge', path })),
@@ -57,6 +63,7 @@ describe('KnowledgePage', () => {
         { provide: KnowledgeService, useValue: svc },
         { provide: ActivatedRoute, useValue: { queryParamMap: query, fragment } },
         { provide: MermaidService, useValue: { render: vi.fn() } },
+        { provide: AuthService, useValue: { config } },
       ],
     });
   });
@@ -481,6 +488,124 @@ describe('KnowledgePage', () => {
       expect((scroll.mock.contexts[0] as HTMLElement).textContent).toBe('手順');
       expect(svc['file']).toHaveBeenCalledTimes(1);
       void c;
+    });
+  });
+
+  describe('複数構成(ナレッジの切替)', () => {
+    const nested: KnowledgeConfig = { names: ['a', 'k2'], nested: true };
+    const setNested = (): void => config.update((c) => ({ ...c, knowledge: nested }));
+    const select = (el: HTMLElement): HTMLSelectElement | null => el.querySelector('[data-testid="kb-select"]');
+    const settle = async (f: { whenStable(): Promise<unknown> }): Promise<void> => {
+      await f.whenStable();
+      await new Promise((r) => setTimeout(r, 0));
+      await f.whenStable();
+    };
+
+    it('単一構成では選択欄を出さず、ルートの一覧を読む', async () => {
+      const { c, el } = await create();
+      expect(select(el)).toBeNull();
+      expect(svc['tree']).toHaveBeenCalledWith('');
+      expect(c.kb()).toBeNull();
+      expect(c.rootDir()).toBe('');
+    });
+
+    it('URL にナレッジがなければ最初のナレッジを表示し、選択欄で選ぶと ?kb=<名前> に移る', async () => {
+      setNested();
+      const { c, f, el } = await create();
+      expect(svc['tree']).toHaveBeenCalledWith('a');
+      expect(svc['tree']).not.toHaveBeenCalledWith('');
+      expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/b.md']);
+      const sel = select(el) as HTMLSelectElement;
+      expect([...sel.options].map((o) => o.value)).toEqual(['a', 'k2']);
+      expect(sel.value).toBe('a');
+      expect(el.querySelector('label[for="kb-select"]')?.textContent).toContain('ナレッジ');
+      const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      sel.value = 'k2';
+      sel.dispatchEvent(new Event('change'));
+      expect(nav).toHaveBeenCalledWith(['/knowledge'], { queryParams: { kb: 'k2' } });
+      query.next(convertToParamMap({ kb: 'k2' }));
+      await settle(f);
+      expect(c.kb()).toBe('k2');
+      expect(c.nodes().map((n) => n.path)).toEqual(['k2/d', 'k2/b.md']);
+      expect(select(el)?.value).toBe('k2');
+    });
+
+    it('ファイルの URL ではそのファイルのナレッジを選び、名前とナレッジ内の相対パスを出す', async () => {
+      setNested();
+      query.next(convertToParamMap({ path: 'k2/d/x.md' }));
+      const { c, f, el } = await create();
+      await settle(f);
+      expect(c.kb()).toBe('k2');
+      expect(c.rootDir()).toBe('k2');
+      expect(svc['tree']).not.toHaveBeenCalledWith('a');
+      expect(c.nodes().map((n) => n.path)).toEqual(['k2/d', 'k2/d/x.md', 'k2/b.md']);
+      expect(el.querySelector('.viewer-meta')?.textContent).toContain('ナレッジ: k2 ・ d/x.md');
+      expect(el.querySelector('app-markdown')).not.toBeNull();
+      // 原本もナレッジパスで、先頭がナレッジの名前
+      query.next(convertToParamMap({ root: 'originals', path: 'a/o.xlsx' }));
+      await settle(f);
+      expect(c.kb()).toBe('a');
+      expect(el.querySelector('.viewer-meta')?.textContent).toContain('原本: a ・ o.xlsx');
+    });
+
+    it('未登録のナレッジは「ナレッジが見つかりません」と選択欄を出し、ツリー・ファイルを読まない', async () => {
+      setNested();
+      query.next(convertToParamMap({ kb: 'zzz' }));
+      const { c, f, el } = await create();
+      expect(c.kbMissing()).toBe(true);
+      expect(el.querySelector('[data-testid="kb-missing"]')?.textContent).toContain('ナレッジが見つかりません');
+      expect(select(el)).not.toBeNull();
+      expect(svc['tree']).not.toHaveBeenCalled();
+      expect(el.textContent).not.toContain('左の一覧からファイルを選んでください。');
+      expect(el.querySelector('[data-testid="tree-file"], app-knowledge-search')).toBeNull();
+      query.next(convertToParamMap({ path: 'zzz/a.md' }));
+      await settle(f);
+      expect(svc['file']).not.toHaveBeenCalled();
+      expect(c.kbMissing()).toBe(true);
+      // 登録済みのナレッジに戻すとツリーを読む
+      query.next(convertToParamMap({ kb: 'k2' }));
+      await settle(f);
+      expect(c.kbMissing()).toBe(false);
+      expect(c.nodes().map((n) => n.path)).toEqual(['k2/d', 'k2/b.md']);
+    });
+
+    it('ログイン後に設定が届いたら、選択中のナレッジのツリーに読み直し、開いているファイルを示す', async () => {
+      config.update(({ knowledge: _k, ...rest }) => rest);
+      query.next(convertToParamMap({ path: 'k2/d/x.md' }));
+      const { c, f } = await create();
+      expect(svc['tree']).toHaveBeenCalledWith('');
+      expect(c.kbNames()).toEqual([]);
+      setNested();
+      await settle(f);
+      expect(svc['tree']).toHaveBeenCalledWith('k2');
+      expect(c.nodes().map((n) => n.path)).toEqual(['k2/d', 'k2/d/x.md', 'k2/b.md']);
+    });
+
+    it('切り替える前のナレッジのツリーの結果(成功・失敗)は使わない', async () => {
+      setNested();
+      const pending: Array<{ resolve: (v: TreeEntry[]) => void; reject: (e: unknown) => void }> = [];
+      svc['tree'].mockImplementation(() => new Promise((resolve, reject) => pending.push({ resolve, reject })));
+      const { c, f } = await create();
+      query.next(convertToParamMap({ kb: 'k2' }));
+      await settle(f);
+      query.next(convertToParamMap({ kb: 'a' }));
+      await settle(f);
+      expect(pending).toHaveLength(3);
+      pending[0].resolve(tree['a']);
+      pending[1].reject(new Error('x'));
+      await settle(f);
+      expect(c.nodes()).toEqual([]);
+      expect(c.treeError()).toBe('');
+      pending[2].resolve(tree['a']);
+      await settle(f);
+      expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/b.md']);
+    });
+
+    it('ツリーの読み込みに失敗したらエラーを出す', async () => {
+      setNested();
+      svc['tree'].mockRejectedValueOnce(new Error('x'));
+      const { c } = await create();
+      expect(c.treeError()).not.toBe('');
     });
   });
 });

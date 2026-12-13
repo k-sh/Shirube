@@ -47,7 +47,9 @@ describe('AuthService', () => {
     await p;
     expect(svc.user()).toEqual(user);
     // ログイン後は設定を取り直し、ログイン済みにだけ返る案内できるシステムを受け取る
-    http.expectOne('/api/config').flush({ title: 'T', welcomeMessage: 'W', maxUploadMb: 1, allowedExtensions: [], systems: ['s1'] });
+    http
+      .expectOne('/api/config')
+      .flush({ title: 'T', welcomeMessage: 'W', maxUploadMb: 1, allowedExtensions: [], systems: ['s1'], knowledge: { names: ['a'], nested: true } });
     await Promise.resolve();
     await Promise.resolve();
     expect(svc.config().systems).toEqual(['s1']);
@@ -57,6 +59,7 @@ describe('AuthService', () => {
     await expect(p).rejects.toBeTruthy();
     expect(svc.user()).toBeNull();
     expect(svc.config().systems).toBeUndefined();
+    expect(svc.config().knowledge).toBeUndefined();
     expect(svc.config().title).toBe('T');
 
     p = svc.changePassword('a', 'b');

@@ -1,5 +1,19 @@
 <div class="knowledge-layout">
   <aside class="sidebar tree" aria-label="ナレッジ一覧" data-testid="knowledge-tree">
+    @if (nested()) {
+      <div class="kb-select">
+        <label for="kb-select">ナレッジ</label>
+        <select id="kb-select" data-testid="kb-select" (change)="selectKb($any($event.target).value)">
+          @if (kbMissing()) {
+            <option value="" selected disabled>(見つからないナレッジ)</option>
+          }
+          @for (name of kbNames(); track name) {
+            <option [value]="name" [selected]="name === kb()">{{ name }}</option>
+          }
+        </select>
+      </div>
+    }
+    @if (!kbMissing()) {
     <app-knowledge-search #search [selected]="selected()" (jump)="rejump($event)" />
     <div class="tree-body" [hidden]="search.active()">
       <div class="tree-title">ナレッジ</div>
@@ -26,10 +40,15 @@
         }
       </ul>
     </div>
+    }
   </aside>
 
   <section class="viewer" data-testid="knowledge-viewer" #viewer>
-    @if (!selected()) {
+    @if (kbMissing()) {
+      <p class="error banner" role="alert" data-testid="kb-missing">
+        <app-icon name="warning" />ナレッジが見つかりません。上の「ナレッジ」で別のナレッジを選んでください。
+      </p>
+    } @else if (!selected()) {
       <div class="empty-state">
         <app-icon name="folder-open" [size]="32" />
         <p>左の一覧からファイルを選んでください。</p>
@@ -46,7 +65,7 @@
         <div>
           <h2 data-testid="viewer-title">{{ f.name }}</h2>
           <div class="viewer-meta">
-            {{ f.root === 'originals' ? '原本' : 'ナレッジ' }}: {{ f.path }} ・ {{ formatBytes(f.size) }}@if (f.kind === 'text' && f.format) { ・ <span data-testid="viewer-format">{{ formatLabels[f.format] }}</span>}@if (kindLabels[f.kind]; as label) { ・ <span data-testid="viewer-format">{{ label }}</span>}
+            {{ f.root === 'originals' ? '原本' : 'ナレッジ' }}: {{ fileLocation(f) }} ・ {{ formatBytes(f.size) }}@if (f.kind === 'text' && f.format) { ・ <span data-testid="viewer-format">{{ formatLabels[f.format] }}</span>}@if (kindLabels[f.kind]; as label) { ・ <span data-testid="viewer-format">{{ label }}</span>}
           </div>
         </div>
         <div class="viewer-actions">
@@ -59,7 +78,7 @@
       <div class="viewer-body" [attr.data-kind]="f.kind">
         @switch (f.kind) {
           @case ('markdown') {
-            <app-markdown [content]="f.content ?? ''" [baseDir]="baseDir()" (renderComplete)="onRendered()" (anchorClick)="onAnchorClick($event)" />
+            <app-markdown [content]="f.content ?? ''" [baseDir]="baseDir()" [rootDir]="rootDir()" (renderComplete)="onRendered()" (anchorClick)="onAnchorClick($event)" />
           }
           @case ('text') {
             @switch (f.format) {
