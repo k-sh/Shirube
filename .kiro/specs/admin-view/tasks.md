@@ -37,7 +37,7 @@
 
 - [ ] 5. 複数のナレッジディレクトリ
   > 前提: `knowledge-qa-system` のタスク 18.4(スキルの参照ナレッジ API)・18.5(`/api/config` の `knowledge`、`knowledgeBases`、`setSkillKnowledge`)。
-- [ ] 5.1 SKILL タブにスキルごとの参照するナレッジを加える
+- [x] 5.1 SKILL タブにスキルごとの参照するナレッジを加える
   - 各スキルに「すべてのナレッジ」と登録順の名前の選択欄が出て、選ぶとその場で保存されて完了メッセージが出る。失敗するとエラーが出て選択が元に戻る
   - 見つからないナレッジのスキルに警告が出る。単一構成では選択欄が無効になる。`{{KNOWLEDGE_DIR}}` の置き換えの説明が出る。単体テストが通る
   - _Boundary: AdminSkillsComponent_

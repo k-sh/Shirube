@@ -265,6 +265,8 @@ export interface AppSettings {
     codexPath: string;
     sandbox: 'read-only' | 'workspace-write';
     extraConfigToml: string;
+    /** スキル名 → 参照するナレッジの名前(SKILL タブで 1 件ずつ変える。設定の保存では変わらない) */
+    skillKnowledge: Record<string, string>;
   };
   history: { compressThreshold: number; keepRecent: number; maxSummaryChars: number; maxCharsPerMessage: number };
   guardrail: {

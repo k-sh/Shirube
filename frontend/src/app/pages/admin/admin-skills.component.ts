@@ -1,6 +1,7 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
+import { AuthService } from '../../core/auth.service';
 import type { Skill } from '../../core/models';
 import { errorMessage } from '../../core/util';
 
@@ -9,6 +10,10 @@ import { errorMessage } from '../../core/util';
   imports: [FormsModule],
   template: `
     <p class="muted">GitHub Copilot 互換の Agent Skills 形式(<code>&lt;スキル名&gt;/SKILL.md</code>)で管理します。保存すると Codex に同期されます。</p>
+    <p class="muted">
+      SKILL のファイルの <code>{{ '{{KNOWLEDGE_DIR}}' }}</code> は、参照するナレッジの場所(例 <code>knowledge/system1/</code>。すべてのナレッジなら
+      <code>knowledge/</code>)に置き換わります。
+    </p>
     @if (error()) {
       <p class="error" role="alert" data-testid="skills-error">{{ error() }}</p>
     }
@@ -27,6 +32,18 @@ import { errorMessage } from '../../core/util';
             <li>
               <div class="skill-name">{{ s.name }}</div>
               <div class="muted small">{{ s.description }}</div>
+              <div class="skill-knowledge">
+                <label [for]="'skill-knowledge-' + s.name">参照するナレッジ</label>
+                <select [id]="'skill-knowledge-' + s.name" [disabled]="!nested()" (change)="setKnowledge(s, $any($event.target))" data-testid="skill-knowledge">
+                  <option value="" [selected]="s.knowledge === null">すべてのナレッジ</option>
+                  @for (n of kbNames(); track n) {
+                    <option [value]="n" [selected]="s.knowledge === n">{{ n }}</option>
+                  }
+                </select>
+              </div>
+              @if (s.knowledgeMissing) {
+                <p class="skill-knowledge-missing small" data-testid="skill-knowledge-missing">設定されたナレッジが見つからないため、すべてのナレッジとして扱っています</p>
+              }
               <ul>
                 @for (p of s.files; track p) {
                   <li>
@@ -63,6 +80,14 @@ import { errorMessage } from '../../core/util';
 })
 export class AdminSkillsComponent {
   private readonly admin = inject(AdminService);
+  private readonly auth = inject(AuthService);
+  /** 複数構成なら true(単一構成ではスキルごとに選び分ける意味がないため、選択欄を無効にする) */
+  readonly nested = computed(() => !!this.auth.config().knowledge?.nested);
+  /** 選択欄に出すナレッジの名前(登録順。単一構成では出さない) */
+  readonly kbNames = computed(() => {
+    const k = this.auth.config().knowledge;
+    return k?.nested ? k.names : [];
+  });
   readonly skills = signal<Skill[]>([]);
   readonly selected = signal<{ skill: string; path: string } | null>(null);
   readonly error = signal('');
@@ -105,6 +130,22 @@ export class AdminSkillsComponent {
     this.newName = this.newDesc = '';
     await this.load();
     await this.open(name, 'SKILL.md');
+  }
+
+  /**
+   * スキルが参照するナレッジをその場で保存する。失敗したら選択を元に戻す。
+   *
+   * @param s - スキル
+   * @param select - 選んだ選択欄(値が空なら「すべてのナレッジ」)
+   */
+  async setKnowledge(s: Skill, select: HTMLSelectElement): Promise<void> {
+    const knowledge = select.value || null;
+    const label = knowledge ?? 'すべてのナレッジ';
+    const ok = await this.run(
+      async () => this.skills.set(await this.admin.setSkillKnowledge(s.name, knowledge)),
+      `スキル ${s.name} の参照するナレッジを「${label}」にしました`,
+    );
+    if (!ok) select.value = s.knowledge ?? '';
   }
 
   async open(skill: string, path: string): Promise<void> {
