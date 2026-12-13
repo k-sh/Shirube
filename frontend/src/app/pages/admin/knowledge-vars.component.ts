@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import type { KnowledgeBaseInfo } from '../../core/models';
 
-/** ナレッジのプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`)と、環境変数・ナレッジの名前・置き換え後の値の表(AGENTS.md・SKILL タブ) */
+/** ナレッジのプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_ROOT}}`)と、環境変数・ナレッジの名前・置き換え後の値の表(AGENTS.md・SKILL タブ) */
 @Component({
   selector: 'app-knowledge-vars',
   template: `
@@ -32,6 +32,14 @@ import type { KnowledgeBaseInfo } from '../../core/models';
             <td><code>{{ b.workspacePath }}</code></td>
           </tr>
         }
+        <tr data-testid="knowledge-root">
+          <td><code>{{ '{{KNOWLEDGE_ROOT}}' }}</code></td>
+          <td>—</td>
+          @if (nested()) {
+            <td>すべてのナレッジ</td>
+          }
+          <td><code>knowledge/</code></td>
+        </tr>
       </tbody>
     </table>
   `,

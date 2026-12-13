@@ -10,7 +10,7 @@ import { KnowledgeVarsComponent } from './knowledge-vars.component';
   imports: [FormsModule, KnowledgeVarsComponent],
   template: `
     <p class="muted">
-      エージェントへの共通指示です。<code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> はその番号のナレッジの場所(下の表)、
+      エージェントへの共通指示です。<code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> はその番号のナレッジの場所(下の表)、<code>{{ '{{KNOWLEDGE_ROOT}}' }}</code> はすべてのナレッジ、
       <code>{{ '{{KNOWLEDGE_LIST}}' }}</code> はナレッジの一覧と、それぞれを参照するスキル、<code>{{ '{{SYSTEMS}}' }}</code> は案内できるシステム、
       <code>{{ '{{OUTPUT_DIR}}' }}</code> は出力先に置換されます。設定されていない番号のプレースホルダは保存できません。
     </p>

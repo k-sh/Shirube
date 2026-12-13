@@ -359,6 +359,7 @@ describe('管理画面', () => {
       const { el } = await create(AdminAgentsComponent);
       expect(el.textContent).toContain('{{KNOWLEDGE_LIST}}');
       expect(el.textContent).toContain('{{KNOWLEDGE_DIR<番号>}}');
+      expect(el.textContent).toContain('{{KNOWLEDGE_ROOT}} はすべてのナレッジ');
       expect(el.textContent).toContain('ナレッジの一覧と、それぞれを参照するスキル');
       const rows = [...el.querySelectorAll('[data-testid=knowledge-vars] tbody tr')].map((tr) =>
         [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim()),
@@ -366,6 +367,7 @@ describe('管理画面', () => {
       expect(rows).toEqual([
         ['{{KNOWLEDGE_DIR1}}({{KNOWLEDGE_DIR}} も同じ)', 'KNOWLEDGE_DIR1', 'sys1', 'knowledge/sys1/'],
         ['{{KNOWLEDGE_DIR3}}', 'KNOWLEDGE_DIR3', 'sys2', 'knowledge/sys2/'],
+        ['{{KNOWLEDGE_ROOT}}', '—', 'すべてのナレッジ', 'knowledge/'],
       ]);
       expect([...el.querySelectorAll('[data-testid=knowledge-vars] th')].map((th) => th.textContent)).toEqual([
         'プレースホルダ',
@@ -383,6 +385,9 @@ describe('管理画面', () => {
       expect([...el.querySelectorAll('[data-testid=knowledge-vars] td')].map((td) => td.textContent?.trim())).toEqual([
         '{{KNOWLEDGE_DIR1}}({{KNOWLEDGE_DIR}} も同じ)',
         'KNOWLEDGE_DIR',
+        'knowledge/',
+        '{{KNOWLEDGE_ROOT}}',
+        '—',
         'knowledge/',
       ]);
       admin['system'].mockRejectedValueOnce(new Error('x'));
@@ -540,7 +545,7 @@ describe('管理画面', () => {
       const warnings = el.querySelectorAll('[data-testid=skill-knowledge-missing]');
       expect(warnings.length).toBe(1);
       expect(warnings[0].textContent).toContain('環境変数 KNOWLEDGE_DIR2、KNOWLEDGE_DIR4 が設定されていないため、このスキルは AI に渡されません');
-      expect(el.querySelectorAll('[data-testid=knowledge-vars] tbody tr').length).toBe(2);
+      expect(el.querySelectorAll('[data-testid=knowledge-vars] tbody tr').length).toBe(3);
       expect(el.querySelector('select')).toBeNull();
     });
 

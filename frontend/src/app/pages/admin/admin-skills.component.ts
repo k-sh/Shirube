@@ -11,8 +11,8 @@ import { KnowledgeVarsComponent } from './knowledge-vars.component';
   template: `
     <p class="muted">GitHub Copilot 互換の Agent Skills 形式(<code>&lt;スキル名&gt;/SKILL.md</code>)で管理します。保存すると Codex に同期されます。</p>
     <p class="muted">
-      SKILL のファイルの <code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> は、その番号のナレッジの場所(下の表)に置き換わります。
-      書いた番号のナレッジが、そのスキルの参照するナレッジになります。設定されていない番号のプレースホルダは保存できません。
+      SKILL のファイルの <code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> は、その番号のナレッジの場所(下の表)、<code>{{ '{{KNOWLEDGE_ROOT}}' }}</code> はすべてのナレッジに置き換わります。
+      書いた番号のナレッジ(<code>{{ '{{KNOWLEDGE_ROOT}}' }}</code> ならすべて)が、そのスキルの参照するナレッジになります。設定されていない番号のプレースホルダは保存できません。
     </p>
     @if (bases().length) {
       <app-knowledge-vars [bases]="bases()" />
