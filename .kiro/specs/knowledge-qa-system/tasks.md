@@ -247,8 +247,8 @@
 
 - [x] 18. 複数のナレッジディレクトリ
 - [x] 18.1 環境変数からナレッジを読み込み、起動時に検証する
-  - `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` を「名前=パス」の並びとして読み、登録順の `knowledgeBases` と `knowledgeNested` を返す。従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR` だけなら名前 `default` の 1 件になる
-  - 名前の規則違反・重複・空のパス・新旧の併用・未登録の名前の原本・`KNOWLEDGE_DIRS` なしの原本で、項目を示すエラーになり起動しない
+  - 環境変数から複数のナレッジ(名前・ディレクトリ・原本ディレクトリ)を読み、`knowledgeBases` と `knowledgeNested` を返す。従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR` だけなら名前 `default` の 1 件になる
+  - 名前の規則違反・重複・空のパス・新旧の併用・ナレッジのない原本で、項目を示すエラーになり起動しない
   - `KnowledgeBases` がナレッジパスを名前と相対パスに分け、未登録の名前・名前だけのパスを NOT_FOUND にする。単体テストが 100% で通る
   - _Boundary: config/env, KnowledgeBases_
   - _Requirements: 22.1, 22.2, 22.3, 22.5_
@@ -281,14 +281,14 @@
   - _Boundary: app.ts, admin.routes, core/models, core/knowledge.service, core/admin.service, core/util, MarkdownComponent_
   - _Requirements: 22.5, 22.8_
 - [x] 18.6 E2E の複数構成とドキュメントを整え、回帰を確認する
-  - サンプルのナレッジを 2 つに分けた `KNOWLEDGE_DIRS` のサーバと Playwright のプロジェクト `multi` が動き、既存の E2E(単一構成)がすべて通る
+  - サンプルのナレッジを 2 つに分けた複数構成のサーバと Playwright のプロジェクト `multi` が動き、既存の E2E(単一構成)がすべて通る
   - `docs/admin-guide.md`(環境変数・移行の手順・`{{KNOWLEDGE_DIR}}` と `{{KNOWLEDGE_LIST}}`)、`CHANGELOG.md`(追加・変更・更新時の作業)、テスト仕様書が追随し、バックエンド 100%・ライセンスの確認が通る
   - _Depends: 18.3, 18.5_
   - _Requirements: 16.1, 16.3, 22.1, 22.10_
   - `EnvConfig.knowledgeDir` / `originalsDir`(最初のナレッジ)を使う箇所がなくなったことを確かめ、型から除く
 
 - [x] 18.7 ナレッジを番号付きの環境変数で読み込む
-  - `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` を番号の小さい順に読み、`KnowledgeBase.index` を持つ複数構成になる(1 つだけでも複数構成)。値が空の変数は指定なし。`KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` の読み込みは除く
+  - `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` を番号の小さい順に読み、`KnowledgeBase.index` を持つ複数構成になる(1 つだけでも複数構成)。値が空の変数は指定なし
   - 番号の規則違反・名前のない番号・ディレクトリのない名前や原本・名前の規則違反と重複・従来の指定との併用で、変数名を示すエラーになり起動しない。従来の指定だけなら番号 1・名前 `default` の単一構成。100% で通る
   - _Boundary: config/env, KnowledgeBases_
   - _Requirements: 22.1, 22.2, 22.3_
@@ -312,7 +312,6 @@
   - _Requirements: 16.1, 16.3, 22.1, 22.8_
 
 - [x] 18.11 レビューの指摘を直す(2 回目)
-  - 開発中に使っていた 1 つの変数にまとめる書き方は完全に廃止し、読み込みも検出もしない(18.1 の書き方)
   - `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ。`knowledge/`)を使え、参照するナレッジ・`{{KNOWLEDGE_LIST}}` ではすべてのナレッジを参照する。サンプルスキルが `{{KNOWLEDGE_ROOT}}` を使う
   - `prepareRun` がスキルのファイルを 1 回だけ読み、AI に渡したスキルの名前を返す。起動時に未設定の番号を含む AGENTS.md・スキルをログで警告する
   - E2E の再ビルドの指定は 1 回の実行で 1 回だけ、どちらのサーバが先でも行われる。100% で通る
