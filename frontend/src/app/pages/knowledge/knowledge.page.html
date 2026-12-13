@@ -5,7 +5,7 @@
         <label for="kb-select">ナレッジ</label>
         <select id="kb-select" data-testid="kb-select" (change)="selectKb($any($event.target).value)">
           @if (kbMissing()) {
-            <option value="" selected disabled>(見つからないナレッジ)</option>
+            <option value="" selected disabled>(未登録)</option>
           }
           @for (name of kbNames(); track name) {
             <option [value]="name" [selected]="name === kb()">{{ name }}</option>
@@ -46,7 +46,7 @@
   <section class="viewer" data-testid="knowledge-viewer" #viewer>
     @if (kbMissing()) {
       <p class="error banner" role="alert" data-testid="kb-missing">
-        <app-icon name="warning" />ナレッジが見つかりません。上の「ナレッジ」で別のナレッジを選んでください。
+        <app-icon name="warning" />ナレッジが見つかりません。左の「ナレッジ」で別のナレッジを選んでください。
       </p>
     } @else if (!selected()) {
       <div class="empty-state">
