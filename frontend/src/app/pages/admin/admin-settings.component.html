@@ -17,11 +17,12 @@
         <input name="wireApi" [value]="wireApiLabel(f.llm.wireApi)" readonly data-testid="llm-wireapi" />
       </label>
       <label>API キー <input name="llmApiKey" type="password" [(ngModel)]="f.llm.apiKey" autocomplete="off" /></label>
-      <label>既定のモデル(利用者が選ばなかった場合に使用) <input name="llmModel" [(ngModel)]="f.llm.model" data-testid="llm-model" /></label>
-      <label>利用者が選択できるモデル(1 行 1 件。既定のモデルは常に選択可能)
-        <textarea name="llmModels" rows="3" [(ngModel)]="lists.models" data-testid="llm-models"></textarea>
-      </label>
-      <app-provider-models [(defaultModel)]="f.llm.model" [(selectedText)]="lists.models" />
+      <div class="field-group" role="group" aria-labelledby="llm-models-heading">
+        <p class="field-group-title" id="llm-models-heading">
+          モデル(既定のモデルは利用者が選ばなかった場合に使用し、常に選択可能。選択可能にしたモデルを利用者が選べます)
+        </p>
+        <app-provider-models [(defaultModel)]="f.llm.model" [(selected)]="f.llm.models" />
+      </div>
       <label>同時接続数(システム全体・全アカウント合計。超えた質問は順番待ち)
         <input name="maxConcurrent" type="number" min="1" [(ngModel)]="f.llm.maxConcurrent" data-testid="llm-max-concurrent" />
       </label>

@@ -430,6 +430,36 @@ input[aria-invalid='true'] {
   text-align: center;
 }
 
+.field-group-title {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--text-ui);
+  color: var(--fg-secondary);
+}
+.provider-model-status {
+  white-space: nowrap;
+  color: var(--muted);
+}
+tr[data-status='found'] .provider-model-status {
+  color: var(--success);
+}
+tr[data-status='missing'] .provider-model-status {
+  color: var(--warning);
+}
+.provider-models-add {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.provider-models-add input {
+  flex: 1;
+}
+.provider-models-add button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
 /* ---------- 文字・状態 ---------- */
 .muted {
   color: var(--muted);

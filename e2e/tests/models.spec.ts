@@ -86,7 +86,10 @@ test.describe('Requirement 13 / 7: LLM 接続設定', () => {
     await page.getByTestId('llm-provider').selectOption('litellm');
     await expect(page.getByTestId('llm-baseurl')).toHaveValue('http://127.0.0.1:4000/v1');
     await expect(wireApi).toHaveValue('Responses API');
-    await page.getByTestId('llm-models').fill('model-a\nmodel-b');
+    for (const m of ['model-a', 'model-b']) {
+      await page.getByTestId('provider-model-new').fill(m);
+      await page.getByTestId('provider-model-add').click();
+    }
     await page.getByTestId('llm-max-concurrent').fill('3');
     await page.getByTestId('llm-timeout').fill('120');
     await page.getByTestId('save-settings').click();
@@ -159,34 +162,41 @@ test.describe('admin-view Requirement 2.12〜2.16: 接続先のモデル一覧�
     await new Promise((r) => server.close(r));
   });
 
-  test('2.12〜2.15 保存済みの接続先からモデルを取得し、一覧から選んで保存すると利用者の選択肢に反映される', async ({ page }) => {
+  test('2.12〜2.15 モデルの表で保存済みの行を確かめ、接続先から取得した行から選んで保存すると利用者の選択肢に反映される', async ({ page }) => {
     await loginUi(page, ADMIN.username, ADMIN.password);
     await page.goto('/admin');
     await page.getByTestId('tab-settings').click();
+    // 入れ口は表だけで、保存済みの既定のモデルが未確認の行として出る
+    await expect(page.getByTestId('llm-model')).toHaveCount(0);
+    await expect(page.getByTestId('llm-models')).toHaveCount(0);
+    const rows = page.getByTestId('provider-model');
+    await expect(rows.locator('code')).toHaveText(['gpt-oss:20b']);
+    await expect(rows.first()).toHaveAttribute('data-status', 'unknown');
     await expect(page.getByTestId('provider-models')).toContainText('保存済みの接続先から取得します');
     await page.getByTestId('provider-models-fetch').click();
 
-    const rows = page.getByTestId('provider-model');
-    // 重複を除き、名前順
-    await expect(rows.locator('code')).toHaveText(['llama3.1:8b', 'phi4', 'qwen3:8b']);
+    // 接続先にない既定のモデルが先頭、取得した行は重複を除いて名前順
+    await expect(rows.locator('code')).toHaveText(['gpt-oss:20b', 'llama3.1:8b', 'phi4', 'qwen3:8b']);
     expect(auth.at(-1)).toBe('Bearer e2e-key');
-    // 既定のモデルが接続先にない
+    const row = (m: string) => rows.filter({ has: page.locator('code', { hasText: m }) });
+    await expect(row('gpt-oss:20b')).toHaveAttribute('data-status', 'missing');
+    await expect(row('gpt-oss:20b').getByTestId('provider-model-status')).toContainText('接続先に見つかりません');
+    await expect(row('phi4')).toHaveAttribute('data-status', 'found');
     await expect(page.getByTestId('provider-models-missing')).toHaveText('接続先に見つからないモデル: gpt-oss:20b');
 
     // 絞り込み
     await page.getByTestId('provider-models-filter').fill('QWEN');
     await expect(rows.locator('code')).toHaveText(['qwen3:8b']);
-    await expect(page.getByTestId('provider-models-count')).toHaveText('3 件中 1 件を表示');
+    await expect(page.getByTestId('provider-models-count')).toHaveText('4 件中 1 件を表示');
     await page.getByTestId('provider-model-selectable').check();
     await page.getByTestId('provider-models-filter').fill('');
 
-    // 既定のモデルを選ぶと入力欄に反映され、見つからない表示が消える
-    const row = (m: string) => rows.filter({ has: page.locator('code', { hasText: m }) });
+    // 既定のモデルを接続先にあるものに変えると、見つからない警告が消え、前の既定の行は削除できる
     await row('llama3.1:8b').getByTestId('provider-model-default').check();
-    await expect(page.getByTestId('llm-model')).toHaveValue('llama3.1:8b');
-    await expect(page.getByTestId('llm-models')).toHaveValue('qwen3:8b');
     await expect(row('llama3.1:8b').getByTestId('provider-model-selectable')).toBeDisabled();
     await expect(page.getByTestId('provider-models-missing')).toHaveCount(0);
+    await row('gpt-oss:20b').getByTestId('provider-model-remove').click();
+    await expect(rows.locator('code')).toHaveText(['llama3.1:8b', 'phi4', 'qwen3:8b']);
     await page.getByTestId('save-settings').click();
     await expect(page.getByTestId('settings-saved')).toBeVisible();
 
@@ -203,16 +213,21 @@ test.describe('admin-view Requirement 2.12〜2.16: 接続先のモデル一覧�
     }
   });
 
-  test('2.16 取得できないときは理由を表示し、手入力で保存できる', async ({ page }) => {
+  test('2.14 / 2.16 取得できないときは理由を表示し、行を追加して保存できる', async ({ page }) => {
     fail = true;
+    await updateSettings({ llm: { model: 'gpt-oss:20b', models: [] } });
     try {
       await loginUi(page, ADMIN.username, ADMIN.password);
       await page.goto('/admin');
       await page.getByTestId('tab-settings').click();
       await page.getByTestId('provider-models-fetch').click();
       await expect(page.getByTestId('provider-models-error')).toContainText('HTTP 500');
-      await expect(page.getByTestId('provider-model')).toHaveCount(0);
-      await page.getByTestId('llm-models').fill('manual-model');
+      await page.getByTestId('provider-model-new').fill('manual-model');
+      await page.getByTestId('provider-model-new').press('Enter');
+      const added = page.getByTestId('provider-model').filter({ has: page.locator('code', { hasText: 'manual-model' }) });
+      await expect(added).toHaveAttribute('data-status', 'unknown');
+      await expect(added.getByTestId('provider-model-selectable')).toBeChecked();
+      await expect(page.getByTestId('settings-saved')).toHaveCount(0);
       await page.getByTestId('save-settings').click();
       await expect(page.getByTestId('settings-saved')).toBeVisible();
       const s = (await (await page.request.get('/api/admin/settings')).json()).settings;

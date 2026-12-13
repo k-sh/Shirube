@@ -12,7 +12,7 @@ import { FormatRulesComponent, ruleErrors } from './format-rules.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AdminPage } from './admin.page';
 import { By } from '@angular/platform-browser';
-import { ProviderModelsComponent } from './provider-models.component';
+import { MODEL_NAME_MAX_LENGTH, ProviderModelsComponent } from './provider-models.component';
 
 const user = (id: number, username: string, extra: Partial<User> = {}): User => ({
   id,
@@ -188,98 +188,193 @@ describe('管理画面', () => {
     });
   });
 
-  describe('ProviderModelsComponent(設定タブの AI 接続先)', () => {
+  describe('ProviderModelsComponent(設定タブの AI 接続先のモデルの表)', () => {
     const q = (el: HTMLElement, id: string) => el.querySelector(`[data-testid=${id}]`) as HTMLElement;
     const rows = (el: HTMLElement) => [...el.querySelectorAll('[data-testid=provider-model]')] as HTMLElement[];
+    const names = (el: HTMLElement) => rows(el).map((r) => r.querySelector('code')!.textContent);
+    const statuses = (el: HTMLElement) => rows(el).map((r) => `${r.querySelector('code')!.textContent}:${r.dataset['status']}`);
     const row = (el: HTMLElement, m: string) => rows(el).find((r) => r.querySelector('code')!.textContent === m)!;
-    async function fetched() {
+    const def = (el: HTMLElement, m: string) => row(el, m).querySelector('[data-testid=provider-model-default]') as HTMLInputElement;
+    const sel = (el: HTMLElement, m: string) => row(el, m).querySelector('[data-testid=provider-model-selectable]') as HTMLInputElement;
+    const del = (el: HTMLElement, m: string) => row(el, m).querySelector('[data-testid=provider-model-remove]') as HTMLButtonElement | null;
+    const statusText = (el: HTMLElement, m: string) => row(el, m).querySelector('[data-testid=provider-model-status]')!.textContent;
+    async function opened() {
       const r = await create(AdminSettingsComponent);
-      expect(rows(r.el)).toHaveLength(0);
       const pm = r.f.debugElement.query(By.directive(ProviderModelsComponent)).componentInstance as ProviderModelsComponent;
-      expect(pm.available()).toBeNull();
-      expect(pm.shown()).toEqual([]);
-      expect(admin['providerModels']).not.toHaveBeenCalled();
-      expect(q(r.el, 'provider-models').textContent).toContain('保存済みの接続先から取得します');
+      return { ...r, pm };
+    }
+    async function fetched() {
+      const r = await opened();
       q(r.el, 'provider-models-fetch').click();
       await r.f.whenStable();
       return r;
     }
+    async function addModel(r: { f: { whenStable(): Promise<unknown> }; el: HTMLElement }, name: string) {
+      const input = q(r.el, 'provider-model-new') as HTMLInputElement;
+      input.value = name;
+      input.dispatchEvent(new Event('input'));
+      await r.f.whenStable();
+      q(r.el, 'provider-model-add').click();
+      await r.f.whenStable();
+    }
 
-    it('押したときだけ取得し、既定と選択可能の状態で一覧を出す', async () => {
+    it('入力欄はなく、保存済みの既定・選択可能モデルの行を未確認で出す(取得は押したときだけ)', async () => {
+      const { el } = await opened();
+      expect(q(el, 'llm-model')).toBeNull();
+      expect(q(el, 'llm-models')).toBeNull();
+      expect(admin['providerModels']).not.toHaveBeenCalled();
+      expect(q(el, 'provider-models').textContent).toContain('保存済みの接続先から取得します');
+      expect(statuses(el)).toEqual(['m:unknown', 'm2:unknown']);
+      expect(def(el, 'm').checked).toBe(true);
+      expect(sel(el, 'm').disabled).toBe(true);
+      expect(sel(el, 'm2').checked).toBe(true);
+      expect(statusText(el, 'm2')).toContain('未確認');
+      // 既定の行は削除できず、未確認の行は削除できる
+      expect(del(el, 'm')).toBeNull();
+      expect(del(el, 'm2')).not.toBeNull();
+      expect(q(el, 'provider-models-count').textContent).toBe('2 件中 2 件を表示');
+    });
+
+    it('取得した行を加え、接続先にある行に印を付ける', async () => {
       const { el } = await fetched();
       expect(admin['providerModels']).toHaveBeenCalledTimes(1);
-      expect(rows(el).map((r) => r.querySelector('code')!.textContent)).toEqual(['m', 'm2', 'llama3', 'Qwen2']);
-      expect(q(el, 'provider-models-count').textContent).toBe('4 件中 4 件を表示');
-      const def = (m: string) => row(el, m).querySelector('[data-testid=provider-model-default]') as HTMLInputElement;
-      const sel = (m: string) => row(el, m).querySelector('[data-testid=provider-model-selectable]') as HTMLInputElement;
-      expect(def('m').checked).toBe(true);
-      // 既定のモデルは常に選択可能(切り替えられない)
-      expect(sel('m').checked).toBe(true);
-      expect(sel('m').disabled).toBe(true);
-      expect(sel('m2').checked).toBe(true);
-      expect(sel('llama3').checked).toBe(false);
+      expect(statuses(el)).toEqual(['m:found', 'm2:found', 'llama3:found', 'Qwen2:found']);
+      expect(row(el, 'm').querySelector('app-icon')).not.toBeNull();
+      expect(statusText(el, 'm')).toContain('接続先にあります');
+      expect(sel(el, 'llama3').checked).toBe(false);
+      // 接続先にある行は削除しない(選択可能を外すだけ)
+      expect(del(el, 'llama3')).toBeNull();
       expect(q(el, 'provider-models-missing')).toBeNull();
     });
 
-    it('一覧で選ぶと入力欄に反映し、保存で設定に入る(既定は選択可能に重ねない)', async () => {
+    it('表で選ぶと設定に反映し、保存で設定に入る(既定は選択可能に重ねない)', async () => {
       const { c, f, el } = await fetched();
-      const def = (m: string) => row(el, m).querySelector('[data-testid=provider-model-default]') as HTMLInputElement;
-      const sel = (m: string) => row(el, m).querySelector('[data-testid=provider-model-selectable]') as HTMLInputElement;
-      sel('llama3').click();
+      sel(el, 'llama3').click();
       await f.whenStable();
-      expect(c.lists.models).toBe('m2\nllama3');
-      sel('llama3').click();
+      expect(c.form()!.llm.models).toEqual(['m2', 'llama3']);
+      sel(el, 'llama3').click();
       await f.whenStable();
-      expect(c.lists.models).toBe('m2');
-      sel('Qwen2').click();
-      def('m2').click();
+      expect(c.form()!.llm.models).toEqual(['m2']);
+      sel(el, 'Qwen2').click();
+      def(el, 'm2').click();
       await f.whenStable();
       expect(c.form()!.llm.model).toBe('m2');
-      expect(c.lists.models).toBe('Qwen2');
-      expect((q(el, 'llm-model') as HTMLInputElement).value).toBe('m2');
-      expect((q(el, 'llm-models') as HTMLTextAreaElement).value).toBe('Qwen2');
-      // もう一度加えても重ならない。既定でないモデルに既定を移すと、前の既定は選択可能から外れたまま
-      c.lists.models = 'Qwen2\nQwen2';
-      def('llama3').click();
+      expect(c.form()!.llm.models).toEqual(['Qwen2']);
+      // 前の既定 m は接続先にあるので行は残り、選択可能ではない
+      expect(sel(el, 'm').checked).toBe(false);
+      def(el, 'llama3').click();
       await f.whenStable();
-      expect(c.lists.models).toBe('Qwen2\nQwen2');
       await c.save();
       const patch = admin['saveSettings'].mock.calls[0][0] as AppSettings;
       expect(patch.llm.model).toBe('llama3');
-      expect(patch.llm.models).toEqual(['Qwen2', 'Qwen2']);
+      expect(patch.llm.models).toEqual(['Qwen2']);
     });
 
-    it('選択可能に既にある行は重ねて加えず、押したあとはチェックの表示を一覧にそろえる', async () => {
-      const { c, f, el } = await fetched();
-      const sel = row(el, 'llama3').querySelector('[data-testid=provider-model-selectable]') as HTMLInputElement;
-      const typeModels = async (v: string) => {
-        const ta = q(el, 'llm-models') as HTMLTextAreaElement;
-        ta.value = v;
-        ta.dispatchEvent(new Event('input'));
-        await f.whenStable();
-      };
-      await typeModels('m2\nllama3');
-      expect(sel.checked).toBe(true);
-      sel.checked = true;
-      sel.dispatchEvent(new Event('change'));
-      expect(c.lists.models).toBe('m2\nllama3');
-      // 一覧にないのに外す操作が来ても、表示は外れたまま
-      await typeModels('m2');
-      expect(sel.checked).toBe(false);
-      sel.checked = false;
-      sel.dispatchEvent(new Event('change'));
-      expect(c.lists.models).toBe('m2');
-      expect(sel.checked).toBe(false);
-      // 一覧にあるのに表示が外れていたら、押したあと一覧の状態(チェックあり)にそろえる
-      await typeModels('m2\nllama3');
-      sel.checked = false;
-      sel.dispatchEvent(new Event('change'));
-      expect(c.lists.models).toBe('m2');
-      expect(sel.checked).toBe(false);
-      sel.checked = true;
-      sel.dispatchEvent(new Event('change'));
-      expect(c.lists.models).toBe('m2\nllama3');
-      expect(sel.checked).toBe(true);
+    it('押したあとはチェックの表示を一覧の状態にそろえる', async () => {
+      const { pm, f, el } = await fetched();
+      const box = sel(el, 'llama3');
+      pm.selected.set(['m2', 'llama3']);
+      await f.whenStable();
+      box.checked = true;
+      box.dispatchEvent(new Event('change'));
+      expect(pm.selected()).toEqual(['m2', 'llama3']);
+      expect(box.checked).toBe(true);
+      pm.selected.set(['m2']);
+      await f.whenStable();
+      box.checked = false;
+      box.dispatchEvent(new Event('change'));
+      expect(pm.selected()).toEqual(['m2']);
+      expect(box.checked).toBe(false);
+    });
+
+    it('取得した一覧にない既定・選択可能モデルを見つからない印と警告で示す', async () => {
+      admin['providerModels'].mockResolvedValueOnce({ ok: true, models: ['m2', 'zeta'], truncated: false });
+      const { pm, f, el } = await fetched();
+      expect(statuses(el)).toEqual(['m:missing', 'm2:found', 'zeta:found']);
+      expect(statusText(el, 'm')).toContain('接続先に見つかりません');
+      expect(q(el, 'provider-models-missing').textContent).toBe('接続先に見つからないモデル: m');
+      pm.selected.set(['m2', 'old']);
+      await f.whenStable();
+      expect(q(el, 'provider-models-missing').textContent).toBe('接続先に見つからないモデル: m、old');
+      // 見つからない行は削除できる(既定の行は除く)
+      expect(del(el, 'm')).toBeNull();
+      del(el, 'old')!.click();
+      await f.whenStable();
+      expect(pm.selected()).toEqual(['m2']);
+      expect(names(el)).toEqual(['m', 'm2', 'zeta']);
+      // 既定を変えても、前の既定の行は選択可能でない行として残り、削除できる
+      def(el, 'zeta').click();
+      await f.whenStable();
+      expect(statuses(el)).toEqual(['m:missing', 'm2:found', 'zeta:found']);
+      expect(sel(el, 'm').checked).toBe(false);
+      expect(q(el, 'provider-models-missing')).toBeNull();
+      def(el, 'm').click();
+      def(el, 'zeta').click();
+      await f.whenStable();
+      expect(pm.extra()).toEqual(['m', 'zeta']);
+      del(el, 'm')!.click();
+      await f.whenStable();
+      expect(names(el)).toEqual(['m2', 'zeta']);
+    });
+
+    it('モデル名を入力して行を追加でき、選択可能になる。削除するまで行は残る', async () => {
+      const r = await opened();
+      const { c, pm, f, el } = r;
+      expect((q(el, 'provider-model-add') as HTMLButtonElement).disabled).toBe(true);
+      await addModel(r, '  manual-1  ');
+      expect(names(el)).toEqual(['m', 'm2', 'manual-1']);
+      expect(c.form()!.llm.models).toEqual(['m2', 'manual-1']);
+      expect((q(el, 'provider-model-new') as HTMLInputElement).value).toBe('');
+      // 選択可能を外しても行は残り、削除すると消える
+      sel(el, 'manual-1').click();
+      await f.whenStable();
+      expect(c.form()!.llm.models).toEqual(['m2']);
+      expect(names(el)).toEqual(['m', 'm2', 'manual-1']);
+      del(el, 'manual-1')!.click();
+      await f.whenStable();
+      expect(names(el)).toEqual(['m', 'm2']);
+      // 既にある行は選択可能にするだけ。既定の名前は重ねない
+      pm.selected.set([]);
+      await f.whenStable();
+      await addModel(r, 'm2');
+      expect(pm.selected()).toEqual(['m2']);
+      await addModel(r, 'm');
+      expect(pm.selected()).toEqual(['m2']);
+      expect(names(el)).toEqual(['m', 'm2']);
+      // Enter でも追加し、設定のフォームは保存しない
+      const input = q(el, 'provider-model-new') as HTMLInputElement;
+      input.value = 'by-enter';
+      input.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true });
+      input.dispatchEvent(ev);
+      await f.whenStable();
+      expect(ev.defaultPrevented).toBe(true);
+      expect(pm.selected()).toEqual(['m2', 'by-enter']);
+      expect(admin['saveSettings']).not.toHaveBeenCalled();
+      // 空白だけ・長すぎる名前は追加しない
+      pm.newName.set('   ');
+      pm.add();
+      pm.newName.set('x'.repeat(MODEL_NAME_MAX_LENGTH + 1));
+      pm.add();
+      expect(pm.selected()).toEqual(['m2', 'by-enter']);
+      // 削除の操作は、既定の行には効かない
+      pm.remove('m');
+      expect(pm.defaultModel()).toBe('m');
+      await c.save();
+      expect((admin['saveSettings'].mock.calls[0][0] as AppSettings).llm.models).toEqual(['m2', 'by-enter']);
+    });
+
+    it('追加した行も、取得すると接続先での状態が付く。接続先にある行は削除の操作が効かない', async () => {
+      admin['providerModels'].mockResolvedValueOnce({ ok: true, models: ['m', 'm2', 'listed'], truncated: false });
+      const r = await opened();
+      await addModel(r, 'listed');
+      await addModel(r, 'gone');
+      q(r.el, 'provider-models-fetch').click();
+      await r.f.whenStable();
+      expect(statuses(r.el)).toEqual(['gone:missing', 'm:found', 'm2:found', 'listed:found']);
+      r.pm.remove('listed');
+      expect(r.pm.selected()).toContain('listed');
     });
 
     it('絞り込み欄の Enter で設定を保存しない', async () => {
@@ -290,10 +385,11 @@ describe('管理画面', () => {
       expect(admin['saveSettings']).not.toHaveBeenCalled();
     });
 
-    it('一覧が一部だけ(上限・長すぎる名前)なら知らせ、見つからないモデルの確認はしない', async () => {
+    it('一覧が一部だけ(上限・長すぎる名前)なら知らせ、一覧にない行は未確認にする', async () => {
       admin['providerModels'].mockResolvedValueOnce({ ok: true, models: ['m2'], truncated: true });
       const { f, el } = await fetched();
       expect(q(el, 'provider-models-truncated').textContent).toContain('一部を表示していません');
+      expect(statuses(el)).toEqual(['m:unknown', 'm2:found']);
       expect(q(el, 'provider-models-missing')).toBeNull();
       admin['providerModels'].mockResolvedValueOnce({ ok: false, message: 'x' });
       q(el, 'provider-models-fetch').click();
@@ -314,7 +410,7 @@ describe('管理画面', () => {
       input.value = 'QW';
       input.dispatchEvent(new Event('input'));
       await f.whenStable();
-      expect(rows(el).map((r) => r.querySelector('code')!.textContent)).toEqual(['Qwen2']);
+      expect(names(el)).toEqual(['Qwen2']);
       expect(q(el, 'provider-models-count').textContent).toBe('4 件中 1 件を表示');
       input.value = 'zzz';
       input.dispatchEvent(new Event('input'));
@@ -323,40 +419,22 @@ describe('管理画面', () => {
       expect(el.querySelector('.provider-models-list')).toBeNull();
     });
 
-    it('取得した一覧にない既定・選択可能モデルを示す', async () => {
-      admin['providerModels'].mockResolvedValueOnce({ ok: true, models: ['m2'], truncated: false });
-      const { c, f, el } = await fetched();
-      expect(q(el, 'provider-models-missing').textContent).toBe('接続先に見つからないモデル: m');
-      c.lists.models = 'm2\nold\nm';
-      // 入力欄の変更(ngModel)を通して反映させる
-      const ta = q(el, 'llm-models') as HTMLTextAreaElement;
-      ta.value = 'm2\nold\nm';
-      ta.dispatchEvent(new Event('input'));
-      await f.whenStable();
-      expect(q(el, 'provider-models-missing').textContent).toBe('接続先に見つからないモデル: m、old');
-      const model = q(el, 'llm-model') as HTMLInputElement;
-      model.value = ' ';
-      model.dispatchEvent(new Event('input'));
-      await f.whenStable();
-      expect(q(el, 'provider-models-missing').textContent).toBe('接続先に見つからないモデル: old、m');
-    });
-
-    it('取得に失敗したら理由を出し、前の一覧を消して手入力はそのまま使える', async () => {
-      const { c, f, el } = await fetched();
+    it('取得に失敗したら理由を出し、行は未確認に戻る。行の追加で設定を続けられる', async () => {
+      const r = await fetched();
+      const { c, f, el } = r;
       admin['providerModels'].mockResolvedValueOnce({ ok: false, message: 'HTTP 401' });
       q(el, 'provider-models-fetch').click();
       await f.whenStable();
       expect(q(el, 'provider-models-error').textContent).toContain('HTTP 401');
-      expect(rows(el)).toHaveLength(0);
-      expect(q(el, 'provider-models-missing')).toBeNull();
+      expect(statuses(el)).toEqual(['m:unknown', 'm2:unknown']);
       admin['providerModels'].mockRejectedValueOnce(new Error('network'));
       q(el, 'provider-models-fetch').click();
       await f.whenStable();
       expect(q(el, 'provider-models-error').textContent).toContain('network');
       expect((q(el, 'provider-models-fetch') as HTMLButtonElement).disabled).toBe(false);
-      c.lists.models = 'manual';
+      await addModel(r, 'manual');
       await c.save();
-      expect((admin['saveSettings'].mock.calls[0][0] as AppSettings).llm.models).toEqual(['manual']);
+      expect((admin['saveSettings'].mock.calls[0][0] as AppSettings).llm.models).toEqual(['m2', 'manual']);
       // 次に成功したらエラーを消す
       q(el, 'provider-models-fetch').click();
       await f.whenStable();
@@ -364,7 +442,7 @@ describe('管理画面', () => {
     });
 
     it('取得中はボタンを無効にする', async () => {
-      const { f, el } = await create(AdminSettingsComponent);
+      const { f, el } = await opened();
       let resolve!: (v: unknown) => void;
       admin['providerModels'].mockImplementationOnce(() => new Promise((r) => (resolve = r)));
       q(el, 'provider-models-fetch').click();
@@ -375,7 +453,7 @@ describe('管理画面', () => {
       await new Promise((r) => setTimeout(r, 0));
       await f.whenStable();
       expect((q(el, 'provider-models-fetch') as HTMLButtonElement).disabled).toBe(false);
-      expect(q(el, 'provider-models-count').textContent).toBe('0 件中 0 件を表示');
+      expect(statuses(el)).toEqual(['m:missing', 'm2:missing']);
     });
   });
 
@@ -391,8 +469,6 @@ describe('管理画面', () => {
       expect(el.querySelector('option[value=mock]')).not.toBeNull();
       c.lists.blockedPatterns = 'x\n\ny';
       c.lists.allowedExtensions = '.md';
-      expect(c.lists.models).toBe('m2');
-      c.lists.models = ' m2 \n\nm3';
       expect(c.lists.systems).toBe('sys1\nsys2');
       c.lists.systems = ' system1 \n\nsystem2\n';
       expect(el.querySelector('[data-testid=app-systems]')).not.toBeNull();
@@ -402,7 +478,7 @@ describe('管理画面', () => {
       expect(patch.guardrail.blockedPatterns).toEqual(['x', 'y']);
       expect(patch.guardrail.blockedExamples).toEqual(['ex']);
       expect(patch.files.allowedExtensions).toEqual(['.md']);
-      expect(patch.llm.models).toEqual(['m2', 'm3']);
+      expect(patch.llm.models).toEqual(['m2']);
       expect(patch.app.systems).toEqual(['system1', 'system2']);
       expect(patch.history.compressThreshold).toBe(20);
       expect(c.message()).toBe('設定を保存しました');

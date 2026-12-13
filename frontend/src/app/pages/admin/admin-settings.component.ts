@@ -7,7 +7,7 @@ import { errorMessage, fromLines, toLines } from '../../core/util';
 import { FormatRulesComponent, ruleErrors } from './format-rules.component';
 import { ProviderModelsComponent } from './provider-models.component';
 
-type ListField = 'blockedPatterns' | 'blockedExamples' | 'allowedExtensions' | 'models' | 'systems';
+type ListField = 'blockedPatterns' | 'blockedExamples' | 'allowedExtensions' | 'systems';
 
 /** 接続先種別ごとの既定値(バックエンドの WIRE_API_BY_PROVIDER と一致させる) */
 export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string; wireApi: AppSettings['llm']['wireApi'] }> = {
@@ -33,7 +33,7 @@ export class AdminSettingsComponent {
   /** 表示形式の規則(行の並べ替えのため form とは別に持つ) */
   readonly formatRules = signal<FormatRule[]>([]);
   readonly ruleErrors = signal<Record<number, string>>({});
-  lists: Record<ListField, string> = { blockedPatterns: '', blockedExamples: '', allowedExtensions: '', models: '', systems: '' };
+  lists: Record<ListField, string> = { blockedPatterns: '', blockedExamples: '', allowedExtensions: '', systems: '' };
 
   constructor() {
     void this.load();
@@ -49,7 +49,6 @@ export class AdminSettingsComponent {
         blockedPatterns: toLines(res.settings.guardrail.blockedPatterns),
         blockedExamples: toLines(res.settings.guardrail.blockedExamples),
         allowedExtensions: toLines(res.settings.files.allowedExtensions),
-        models: toLines(res.settings.llm.models),
         systems: toLines(res.settings.app.systems),
       };
     } catch (e) {
@@ -64,7 +63,6 @@ export class AdminSettingsComponent {
     this.ruleErrors.set({});
     const patch: AppSettings = {
       ...f,
-      llm: { ...f.llm, models: fromLines(this.lists.models) },
       guardrail: { ...f.guardrail, blockedPatterns: fromLines(this.lists.blockedPatterns), blockedExamples: fromLines(this.lists.blockedExamples) },
       files: { ...f.files, allowedExtensions: fromLines(this.lists.allowedExtensions) },
       app: { ...f.app, systems: fromLines(this.lists.systems), formatRules: this.formatRules().map((r) => ({ ...r, value: r.value.trim() })) },
