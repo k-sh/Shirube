@@ -93,7 +93,7 @@ function fieldErrorsOf(e: unknown): { q?: string; dir?: string } {
           [attr.aria-describedby]="fieldErrors().q ? 'search-q-error' : null"
           data-testid="search-q"
         />
-        <button type="submit" class="primary search-submit" aria-label="検索" data-testid="search-run"><app-icon name="search" /></button>
+        <button type="submit" class="primary search-submit" aria-label="検索" [disabled]="!ready()" data-testid="search-run"><app-icon name="search" /></button>
       </div>
       @if (fieldErrors().q; as msg) {
         <p class="field-error" id="search-q-error" role="alert" data-testid="search-q-error">{{ msg }}</p>
@@ -203,6 +203,8 @@ export class KnowledgeSearchComponent {
   readonly selected = input<{ root: KnowledgeRoot; path: string } | null>(null);
   /** 検索するナレッジの名前(複数構成で選択中のナレッジ。単一構成では null) */
   readonly kb = input<string | null>(null);
+  /** 画面の設定(ナレッジの一覧)を読み込んだか。読み込むまでは検索を始めない(複数構成でナレッジを指定しない検索を送らないため) */
+  readonly ready = input(true);
   /** 一致した行を選んだ(同じ行を選び直したとき、URL が変わらなくても移動し直すため) */
   readonly jump = output<{ path: string; line: number }>();
 
@@ -230,12 +232,13 @@ export class KnowledgeSearchComponent {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.abortPending());
-    // ナレッジを切り替えたら、前のナレッジの結果・検索中の要求を閉じる(入力した条件は残す)
-    let first = true;
+    // ナレッジを切り替えたら、前のナレッジの結果・検索中の要求を閉じる(入力した条件は残す)。
+    // 設定が遅れて届き、未定(null)から最初のナレッジに決まったときは切り替えではないので閉じない
+    let prev: string | null = null;
     effect(() => {
-      this.kb();
-      if (first) first = false;
-      else untracked(() => this.clear());
+      const kb = this.kb();
+      if (prev !== null && prev !== kb) untracked(() => this.clear());
+      prev = kb;
     });
   }
 
@@ -247,7 +250,7 @@ export class KnowledgeSearchComponent {
   async run(): Promise<void> {
     const q = this.q();
     const kb = this.kb();
-    if (!q.trim()) return;
+    if (!q.trim() || !this.ready()) return;
     const seq = ++this.seq;
     this.abortPending();
     const pending = new AbortController();

@@ -67,6 +67,8 @@ export class KnowledgePage {
   });
   /** 登録されたナレッジ(`/api/config`。ログイン直後はまだ届いていないことがある) */
   private readonly knowledgeConfig = computed(() => this.auth.config().knowledge);
+  /** 画面の設定(ナレッジの一覧)を読み込んだか(読み込むまで検索を始めない) */
+  readonly configReady = computed(() => this.knowledgeConfig() !== undefined);
   /** 複数構成なら true(選択欄を出し、ナレッジパスの先頭をナレッジの名前とする) */
   readonly nested = computed(() => !!this.knowledgeConfig()?.nested);
   readonly kbNames = computed(() => this.knowledgeConfig()?.names ?? []);

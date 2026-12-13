@@ -446,4 +446,32 @@ describe('KnowledgeSearchComponent', () => {
     expect(c.result()).toBeNull();
     expect(c.q()).toBe('E1');
   });
+
+  it('ナレッジが未定から決まったときは結果を閉じない', async () => {
+    const { f, c, type, submit } = await create();
+    await type('search-q', 'E1');
+    await submit();
+    expect(c.active()).toBe(true);
+    // 設定が遅れて届き、未定(null)から最初のナレッジに決まった
+    f.componentRef.setInput('kb', 'a');
+    await f.whenStable();
+    expect(c.active()).toBe(true);
+    expect(c.result()).not.toBeNull();
+  });
+
+  it('画面の設定を読み込むまでは検索を始めない(ボタンも無効)', async () => {
+    const { f, c, el, type, submit } = await create();
+    f.componentRef.setInput('ready', false);
+    await f.whenStable();
+    expect((el.querySelector('[data-testid=search-run]') as HTMLButtonElement).disabled).toBe(true);
+    await type('search-q', 'E1');
+    await submit();
+    await c.run();
+    expect(search).not.toHaveBeenCalled();
+    f.componentRef.setInput('ready', true);
+    await f.whenStable();
+    expect((el.querySelector('[data-testid=search-run]') as HTMLButtonElement).disabled).toBe(false);
+    await c.run();
+    expect(search).toHaveBeenCalledTimes(1);
+  });
 });
