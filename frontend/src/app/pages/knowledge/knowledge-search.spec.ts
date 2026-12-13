@@ -459,6 +459,25 @@ describe('KnowledgeSearchComponent', () => {
     expect(c.result()).not.toBeNull();
   });
 
+  it('未定(null)を挟んで別のナレッジになったら結果を閉じ、同じナレッジに戻ったら閉じない', async () => {
+    const { f, c, type, submit } = await create();
+    f.componentRef.setInput('kb', 'a');
+    await f.whenStable();
+    await type('search-q', 'E1');
+    await submit();
+    f.componentRef.setInput('kb', null);
+    await f.whenStable();
+    f.componentRef.setInput('kb', 'a');
+    await f.whenStable();
+    expect(c.active()).toBe(true);
+    f.componentRef.setInput('kb', null);
+    await f.whenStable();
+    f.componentRef.setInput('kb', 'b');
+    await f.whenStable();
+    expect(c.active()).toBe(false);
+    expect(c.result()).toBeNull();
+  });
+
   it('画面の設定を読み込むまでは検索を始めない(ボタンも無効)', async () => {
     const { f, c, el, type, submit } = await create();
     f.componentRef.setInput('ready', false);

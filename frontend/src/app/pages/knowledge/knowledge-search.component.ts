@@ -233,12 +233,14 @@ export class KnowledgeSearchComponent {
   constructor() {
     inject(DestroyRef).onDestroy(() => this.abortPending());
     // ナレッジを切り替えたら、前のナレッジの結果・検索中の要求を閉じる(入力した条件は残す)。
-    // 設定が遅れて届き、未定(null)から最初のナレッジに決まったときは切り替えではないので閉じない
-    let prev: string | null = null;
+    // 設定が遅れて届き、未定(null)から最初のナレッジに決まったときは切り替えではないので閉じない。
+    // 途中で未定(null)を挟んでも(a → null → b)、最後に決まっていたナレッジと比べる
+    let last: string | null = null;
     effect(() => {
       const kb = this.kb();
-      if (prev !== null && prev !== kb) untracked(() => this.clear());
-      prev = kb;
+      if (kb === null) return;
+      if (last !== null && last !== kb) untracked(() => this.clear());
+      last = kb;
     });
   }
 
