@@ -86,3 +86,14 @@
   - `multi` プロジェクトで、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表、システム情報の変数名を確認できる。既存の E2E がすべて通る
   - _Depends: 6.1, 6.2_
   - _Requirements: 3.4, 4.8, 4.11, 5.1_
+
+- [ ] 7. AGENTS.md の自動生成
+  > 前提: `knowledge-qa-system` のタスク 19.1(`GET /api/admin/agents-md/generated`)。
+- [ ] 7.1 AGENTS.md タブに「設定から自動生成」ボタンを加える
+  - 押すと生成した内容が編集欄に入り、案内のメッセージが出る。保存はされない。編集欄が空でなければ確認が出て、取り消すと編集欄は変わらない。失敗するとエラーが出て編集欄は変わらない。単体テストが通る
+  - _Boundary: AdminAgentsComponent, AdminService_
+  - _Requirements: 3.6, 3.7, 3.8_
+- [ ] 7.2 E2E を追加する
+  - 自動生成した内容が編集欄に入り、保存するまで AGENTS.md が変わらず、保存すると反映されることを確認できる。既存の E2E がすべて通る
+  - _Depends: 7.1_
+  - _Requirements: 3.6, 3.7_
