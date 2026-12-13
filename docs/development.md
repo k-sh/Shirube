@@ -19,6 +19,7 @@ Shirube 自身のライセンスは Apache License 2.0 です(ルートの [`LIC
 | `frontend/` | Angular 22(standalone / zoneless / signals、Vitest で単体テスト) |
 | `e2e/` | Playwright による E2E テスト |
 | `scripts/check-licenses.mjs` | 依存ライブラリのライセンス確認 |
+| `scripts/coverage-badge.mjs` | カバレッジのバッジ用の JSON を作る |
 | `docs/test-specs/` | テスト仕様書(バックエンド / フロントエンド / E2E) |
 | `deploy/` | サービスとして起動する設定の例(systemd・launchd・環境変数ファイル) |
 
@@ -55,6 +56,16 @@ npm run test:e2e        # Playwright(フロントエンドをビルドし、モ�
 
 - E2E はサンプルナレッジを `e2e/.work/` に生成し、`ALLOW_MOCK_AGENT=1`・`AGENT_RUNNER=mock` でバックエンドを起動します(LLM は不要)。フロントエンドを作り直すときは `E2E_REBUILD=1` を付けます。
 - テスト観点・ケース・カバレッジ結果・未達理由は [`test-specs/`](test-specs/) を参照してください。
+
+### カバレッジのバッジ
+
+README の先頭のバッジは、`develop` の最新のコミットでの、backend と frontend の命令網羅率(statements)です。
+
+- `develop` に push されるたびに、GitHub Actions のワークフロー([`.github/workflows/coverage.yml`](../.github/workflows/coverage.yml))が単体テストをカバレッジ付きで実行します。
+- [`scripts/coverage-badge.mjs`](../scripts/coverage-badge.mjs) が `coverage-summary.json` からバッジ用の JSON(shields.io の endpoint 形式)を作り、ワークフローが `badges` ブランチに置きます。値が変わらなければ何もしません。
+- バッジの画像は shields.io がその JSON から作ります。値は小数第 1 位で切り捨て、色は 95% 以上が緑で、下がるほど黄・橙・赤になります。
+- `badges` ブランチはワークフロー専用です。手で変更しないでください(毎回 1 つのコミットだけを持つ形で上書きされます)。
+- テストが失敗した実行では、バッジは更新されません。反映まで、GitHub と shields.io のキャッシュで数分かかることがあります。
 
 ## 整形とリンタ
 

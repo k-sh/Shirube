@@ -29,6 +29,7 @@
 - `CHANGELOG.md` : バージョンごとの変更と更新時の作業(番号はリポジトリ全体で 1 つ。全 `package.json` で揃える)
 
 ### GitHub (`.github/`)
+- `workflows/coverage.yml` : `develop` への push で単体テストのカバレッジを測り、README のバッジ用の JSON を `badges` ブランチに置く
 - `workflows/release.yml` : `main` への push で、`package.json` の番号のタグがなければ確認を通してタグとリリースを作る
 
 ### Deploy (`deploy/`)
