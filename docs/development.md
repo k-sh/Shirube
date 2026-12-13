@@ -73,14 +73,72 @@ npm run check           # 整形の確認 + ESLint
 
 ## ブランチの運用
 
-| ブランチ | 役割 |
-|---|---|
-| `develop` | 開発用。ふだんの変更はすべてここにコミットする |
-| `main` | リリース用。リリースした状態だけを置く。直接コミットしない |
+### ブランチの役割
 
-- 変更は `develop` にコミットし、push します。大きな変更は `develop` から作業用のブランチ(例: `feature/<内容>`)を切り、終わったら `develop` へ取り込みます。
-- `main` を更新するのはリリースのときだけで、`develop` から `main` へのプルリクエストをマージして行います(下の「リリースの手順」)。
-- リリース後に見つかった不具合も、`develop` で直して次のリリース(パッチバージョン)として出します。
+| ブランチ | 役割 | 直接のコミット |
+|---|---|---|
+| `develop` | 開発の本流。次のリリースに入る変更が集まる | 小さな変更なら可 |
+| 作業用ブランチ(`feature/…` など) | 1 つの変更(機能・修正)を進める。`develop` から切り、`develop` へ戻す | 可 |
+| `main` | リリース用。リリースした状態だけを置く。マージされるたびに Release ワークフローが動く | **不可**(保護されていて、プルリクエストでしか変えられない) |
+
+- GitHub の既定のブランチ(Default branch)は `main` です。リポジトリのトップページと `git clone` の直後は、リリース済みの状態になります。
+- 開発を始めるときは、必ず `develop` に切り替えてください。
+
+  ```bash
+  git clone https://github.com/k-sh/Shirube.git && cd Shirube
+  git switch develop
+  ```
+
+### 作業用ブランチの名前
+
+`develop` から切り、`<種類>/<内容>` の形で、内容は英小文字とハイフンで短く書きます。
+
+| 種類 | 使いどころ | 例 |
+|---|---|---|
+| `feature/` | 機能の追加・変更 | `feature/knowledge-search-history` |
+| `fix/` | 不具合の修正 | `fix/excel-merged-cell` |
+| `docs/` | ドキュメントだけの変更 | `docs/admin-guide-backup` |
+| `chore/` | 依存の更新・ツールの設定など、動作に関わらない変更 | `chore/update-angular` |
+
+ドキュメントの誤字の修正など、小さな変更は作業用ブランチを作らず、`develop` に直接コミットして push して構いません。
+それ以外は作業用ブランチで進め、プルリクエストで `develop` に取り込みます。
+
+### `develop` へのプルリクエスト
+
+1. `develop` を最新にしてから作業用ブランチを切る
+
+   ```bash
+   git switch develop && git pull
+   git switch -c feature/<内容>
+   ```
+
+2. 変更してコミットする。コミットするときは pre-commit フックが整形と ESLint を行う(「整形とリンタ」)
+3. プルリクエストを出す前に、次を済ませる
+   - `npm run check` と、関係するテスト(「テスト」)を通す
+   - ソースコード(backend / frontend / e2e / scripts)を変えたときは、[`.kiro/steering/review.md`](../.kiro/steering/review.md) に従ってコードレビューとセキュリティレビューを行い、指摘に対応する
+   - 利用者・管理者から見える変更は、`CHANGELOG.md` の `[Unreleased]` に書く。既存の環境の更新で管理者の作業が要る変更は「更新時の作業」に書く
+   - 使い方・設定・運用が変わるときは、README・`docs/` のガイド・`.kiro/` の仕様を合わせて直す
+4. ブランチを push し、**マージ先(base)を `develop` にして**プルリクエストを作る。既定のブランチが `main` のため、GitHub の画面ではマージ先が `main` になっています。必ず `develop` に変えてください
+
+   ```bash
+   git push -u origin feature/<内容>
+   gh pr create --base develop --title "<変更の要約>" --body "<本文>"
+   ```
+
+   - 題名: 何をしたかを 1 行で書く(例: 「ナレッジ検索に検索履歴を追加」)
+   - 本文: 「目的」「変更内容」「確認したこと(実行したテスト・レビューの結果)」「更新時の作業(あれば)」を書く。関係する Issue があれば `Refs #<番号>` を書く(Issue は `main` に入ったときではなく、自分で閉じる)
+5. 内容を確かめ、**「Squash and merge」**でマージする。1 つの変更が `develop` 上で 1 つのコミットになる。マージしたら作業用ブランチは消す
+
+### `main` へのプルリクエスト(リリース)
+
+`main` へのプルリクエストは、リリースのときに `develop` から出すものだけです。作業用ブランチから `main` へ直接出してはいけません。
+手順は下の「リリースの手順」にあります。マージは必ず**「Create a merge commit」**で行います。
+「Squash and merge」や「Rebase and merge」を使うと、`main` に `develop` と別のコミットができ、次のリリースのプルリクエストで同じ変更がぶつかります。
+マージ後に `main` を `develop` へ取り込み直す必要はありません。
+
+### リリース後に見つかった不具合
+
+`main` で直接直さず、`fix/…` ブランチで直して `develop` に取り込み、パッチバージョン(例: 0.1.0 → 0.1.1)としてリリースします。
 
 ## バージョンとリリース
 
@@ -108,7 +166,13 @@ npm run check           # 整形の確認 + ESLint
    ```
 
 3. 手元で全テスト(`npm test`。E2E を含む)を通す
-4. 「Release vx.y.z」として `develop` にコミットして push し、`develop` から `main` へのプルリクエスト(題名「Release vx.y.z」)を作ってマージする。マージは「Create a merge commit」で行う。タグとリリースは、マージで `main` が更新されたときにワークフローが作る(手元でタグを打たない)
+4. 「Release vx.y.z」として `develop` にコミットして push し、`develop` から `main` へのプルリクエストを作る。本文にはその版の CHANGELOG の節を貼る
+
+   ```bash
+   gh pr create --base main --head develop --title "Release vx.y.z" --body "<CHANGELOG の節>"
+   ```
+
+   差分が `develop` の変更どおりであることを確かめ、「Create a merge commit」でマージする。タグとリリースは、マージで `main` が更新されたときにワークフローが作る(手元でタグを打たない)
 5. Actions の「Release」の実行が成功し、GitHub の Releases に `vx.y.z` ができたことを確かめる。手元には `git fetch --tags` で取り込む
 
 ワークフローがタグを push するには、リポジトリの Settings → Actions → General → Workflow permissions が「Read and write permissions」である必要があります(ワークフローは `permissions: contents: write` を求めます)。
