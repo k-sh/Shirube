@@ -245,7 +245,7 @@
 
 > 番号 17 は、接続先のモデル一覧の spec(ブランチ `feature/per-question-model`)が使うため空けておく。
 
-- [ ] 18. 複数のナレッジディレクトリ
+- [x] 18. 複数のナレッジディレクトリ
 - [x] 18.1 環境変数からナレッジを読み込み、起動時に検証する
   - `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` を「名前=パス」の並びとして読み、登録順の `knowledgeBases` と `knowledgeNested` を返す。従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR` だけなら名前 `default` の 1 件になる
   - 名前の規則違反・重複・空のパス・新旧の併用・未登録の名前の原本・`KNOWLEDGE_DIRS` なしの原本で、項目を示すエラーになり起動しない
@@ -311,7 +311,7 @@
   - _Depends: 18.8, 18.9_
   - _Requirements: 16.1, 16.3, 22.1, 22.8_
 
-- [ ] 18.11 レビューの指摘を直す(2 回目)
+- [x] 18.11 レビューの指摘を直す(2 回目)
   - `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` が残っていたら、番号付きで書くよう示すエラーで起動しない
   - `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ。`knowledge/`)を使え、参照するナレッジ・`{{KNOWLEDGE_LIST}}` ではすべてのナレッジを参照する。サンプルスキルが `{{KNOWLEDGE_ROOT}}` を使う
   - `prepareRun` がスキルのファイルを 1 回だけ読み、AI に渡したスキルの名前を返す。起動時に未設定の番号を含む AGENTS.md・スキルをログで警告する
