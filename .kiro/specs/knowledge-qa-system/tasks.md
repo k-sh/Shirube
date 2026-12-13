@@ -246,7 +246,7 @@
 > 番号 17 は、接続先のモデル一覧の spec(ブランチ `feature/per-question-model`)が使うため空けておく。
 
 - [ ] 18. 複数のナレッジディレクトリ
-- [ ] 18.1 環境変数からナレッジを読み込み、起動時に検証する
+- [x] 18.1 環境変数からナレッジを読み込み、起動時に検証する
   - `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` を「名前=パス」の並びとして読み、登録順の `knowledgeBases` と `knowledgeNested` を返す。従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR` だけなら名前 `default` の 1 件になる
   - 名前の規則違反・重複・空のパス・新旧の併用・未登録の名前の原本・`KNOWLEDGE_DIRS` なしの原本で、項目を示すエラーになり起動しない
   - `KnowledgeBases` がナレッジパスを名前と相対パスに分け、未登録の名前・名前だけのパスを NOT_FOUND にする。単体テストが 100% で通る
@@ -285,3 +285,7 @@
   - `docs/admin-guide.md`(環境変数・移行の手順・`{{KNOWLEDGE_DIR}}` と `{{KNOWLEDGE_LIST}}`)、`CHANGELOG.md`(追加・変更・更新時の作業)、テスト仕様書が追随し、バックエンド 100%・ライセンスの確認が通る
   - _Depends: 18.3, 18.5_
   - _Requirements: 16.1, 16.3, 22.1, 22.10_
+  - `EnvConfig.knowledgeDir` / `originalsDir`(最初のナレッジ)を使う箇所がなくなったことを確かめ、型から除く
+
+## Implementation Notes
+- 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る

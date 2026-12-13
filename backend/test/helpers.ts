@@ -69,7 +69,15 @@ export function makeEnv(base: string, extra: Partial<EnvConfig> = {}): EnvConfig
     defaultRunner: 'mock',
     loginRateLimit: 100,
     ...extra,
+    knowledgeBases: extra.knowledgeBases ?? [{ name: 'default', dir: extra.knowledgeDir ?? path.join(base, 'knowledge'), ...originals(extra, base) }],
+    knowledgeNested: extra.knowledgeNested ?? false,
   };
+}
+
+/** makeEnv の単一構成のナレッジの原本(extra で originalsDir が undefined なら原本なし) */
+function originals(extra: Partial<EnvConfig>, base: string): { originalsDir?: string } {
+  const dir = 'originalsDir' in extra ? extra.originalsDir : path.join(base, 'originals');
+  return dir ? { originalsDir: dir } : {};
 }
 
 /** 外部 LLM のフェイク */

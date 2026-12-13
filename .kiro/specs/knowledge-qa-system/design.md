@@ -350,7 +350,7 @@ sequenceDiagram
 - **ナレッジパス**: AI が作業ディレクトリの `knowledge/` の下に見るパスを、ナレッジ・原本を指す共通の識別子とする。
   根拠の内部形式 `knowledge://<ナレッジパス>`、API の `path`、画面の URL の `path` はすべてナレッジパスで、単一構成ではこれまでと同じ値になる。
   このため、保存済みの回答・根拠一覧・URL は変換しない。複数構成で以前の回答を使い続けるには、以前の `knowledge/` の直下のディレクトリと同じ名前でナレッジを登録する(`docs/admin-guide.md` に記載)
-- **解決**(`KnowledgeBases.resolve`): 複数構成では先頭のセグメントをナレッジの名前、残りをナレッジ内の相対パスとする。未登録の名前・名前だけのパスは NOT_FOUND(22.5)。
+- **解決**(`KnowledgeBases.resolve`): 複数構成では先頭のセグメントをナレッジの名前、残りをナレッジ内の相対パスとする(名前だけなら空文字で、ツリーのナレッジの直下に使う)。未登録の名前・空のパスは NOT_FOUND(22.5)。
   原本(`root=originals`)も同じ形で、ナレッジの原本ディレクトリの中の相対パスとする。単一構成ではナレッジは 1 つ(名前 `default`。画面には出さない)で、パス全体がナレッジ内の相対パス
 - **提供・検索**(22.5): ツリー・ファイル・生ファイル・HTML 配信口・Excel 画像は、解決したナレッジのディレクトリを `safe-path` のルートにして読む(ナレッジ間の `..` も、ナレッジの外として拒否する)。
   ツリーは `path` が空のとき、複数構成ではナレッジの一覧(`type: 'dir'`、名前の順ではなく登録順)を返す。
@@ -526,11 +526,11 @@ class KnowledgeBases {
   readonly nested: boolean;
   list(): KnowledgeBase[];                       // 登録順
   get(name: string): KnowledgeBase | undefined;
-  resolve(kpath: string): { base: KnowledgeBase; rel: string }; // 未登録・名前だけは NOT_FOUND。rel の検証は safe-path
+  resolve(kpath: string): { base: KnowledgeBase; rel: string }; // 未登録・空は NOT_FOUND。名前だけなら rel は空文字。rel の検証は safe-path
   toKpath(base: KnowledgeBase, rel: string): string;            // nested なら `<name>/<rel>`
 }
 ```
-- 環境変数の解析は `config/env.ts` の `parseKnowledgeDirs`(純粋関数)で行い、`EnvConfig.knowledgeBases` と `knowledgeNested` を返す。`knowledgeDir` / `originalsDir` は除く
+- 環境変数の解析は `config/env.ts` の `parseKnowledgeDirs`(純粋関数)で行い、`EnvConfig.knowledgeBases` と `knowledgeNested` を返す。`knowledgeDir` / `originalsDir` は、使う側をすべて移したら(18.6)除く
 
 #### KnowledgeService
 ```typescript
