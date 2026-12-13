@@ -280,7 +280,7 @@
   - _Depends: 18.2, 18.4_
   - _Boundary: app.ts, admin.routes, core/models, core/knowledge.service, core/admin.service, core/util, MarkdownComponent_
   - _Requirements: 22.5, 22.8_
-- [ ] 18.6 E2E の複数構成とドキュメントを整え、回帰を確認する
+- [x] 18.6 E2E の複数構成とドキュメントを整え、回帰を確認する
   - サンプルのナレッジを 2 つに分けた `KNOWLEDGE_DIRS` のサーバと Playwright のプロジェクト `multi` が動き、既存の E2E(単一構成)がすべて通る
   - `docs/admin-guide.md`(環境変数・移行の手順・`{{KNOWLEDGE_DIR}}` と `{{KNOWLEDGE_LIST}}`)、`CHANGELOG.md`(追加・変更・更新時の作業)、テスト仕様書が追随し、バックエンド 100%・ライセンスの確認が通る
   - _Depends: 18.3, 18.5_

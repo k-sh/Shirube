@@ -29,11 +29,11 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `agent.test.ts` | エージェント | AGENTS.md / SKILL の配置と検証、config.toml 生成と同期、Codex 起動引数・最小環境変数、タイムアウト・中断、direct 方式、同時実行数、モック | 6.7, 7.1〜7.7, 13.3〜13.5 | 27 |
 | `api-auth.test.ts` | 認証・アカウント API | ログイン/ログアウト、Cookie 属性、CSRF、停止ユーザ、レート制限(429)、パスワード変更、管理者による CRUD と自己操作・最後の管理者の保護、一般ユーザの 403 | 1.1〜1.8, 2.1〜2.8, 14.3 | 19 |
 | `api-chat.test.ts` | セッション・チャット API | セッション CRUD と他ユーザ 404、SSE イベント、自動タイトル、同時送信 409、モデル一覧 API・セッションのモデル指定と検証・既定モデルへのフォールバック、全体同時接続数による順番待ち、ガードレール遮断と監査ログ、エラー保存、添付と生成ファイル | 3.1〜3.7, 4.1〜4.5, 6.6, 7.6, 9.1〜9.4, 16.1〜16.5 | 17 |
-| `api-knowledge-admin.test.ts` | ナレッジ・管理 API / 配信 | ナレッジ API のパス検証、生ファイルのヘッダ(リンクはリンクそのものの名前で Content-Type・ファイル名を決める)、管理設定・AGENTS.md・SKILL・監査・クリーンアップ API、静的配信の範囲とセキュリティヘッダ | 11, 12, 13.1〜13.7, 14.1〜14.5 | 23 |
+| `api-knowledge-admin.test.ts` | ナレッジ・管理 API / 配信 | ナレッジ API のパス検証、生ファイルのヘッダ(リンクはリンクそのものの名前で Content-Type・ファイル名を決める)、管理設定・AGENTS.md・SKILL・監査・クリーンアップ API、静的配信の範囲とセキュリティヘッダ、単一構成のシステム情報(名前 `default` のナレッジ) | 11, 12, 13.1〜13.7, 14.1〜14.5, 22.5 | 23 |
 | `citation.test.ts` | 根拠リンク化 | 作業ディレクトリからの相対パスの Markdown リンク(`./`・`..`・`<…>`・`%20`・タイトル・画像)の解決、ナレッジ外(`../AGENTS.md`・`attachments/` など)と存在しないファイルの非リンク化、互換形式(knowledge:// ・絶対パス・裸のパス)、コードブロック除外、章の指定(`#章`)の保持と存在確認の範囲、outputs/ のダウンロード URL 化、リンクのファイルはリンクのパスで根拠にする | 9.3, 9.6, 11.1, 11.4 | 10 |
 | `coverage-extra.test.ts` | 例外系の補完 | 通常の操作では発生しにくい分岐(FIFO・ディレクトリを Excel とみなすケース・スキル内のシンボリックリンク・引数省略時の既定値など) | 各要件の異常系 | 10 |
 | `excel.test.ts` | Excel の表示用データと画像 API | 列幅・行の高さの換算、非表示の行・列、結合(範囲外の切り詰め)、書式(ARGB・テーマ色と tint・インデックス色・罫線・配置)、画像の位置と大きさ・表示可否(EMF・画像数と画像サイズの上限)、画像だけのシート、解析結果のキャッシュ(件数上限・更新時の読み直し)、画像 API の権限・ヘッダ・パス検証 | 13.3, 15.6 | 17 |
-| `env-db.test.ts` | 設定読込・DB | 環境変数の既定値と反映、JWT 秘密鍵の生成・永続化、エージェント方式の選択制限、マイグレーション(冪等)、エラーコードと HTTP ステータス | 2.8, 14.5 | 9 |
+| `env-db.test.ts` | 設定読込・DB | 環境変数の既定値と反映(単一構成のナレッジ)、JWT 秘密鍵の生成・永続化、エージェント方式の選択制限、マイグレーション(冪等)、エラーコードと HTTP ステータス | 2.8, 14.5 | 9 |
 | `file-store.test.ts` | 一時ファイル | 拡張子・サイズ検証、有効期限の記録、所有者チェック、期限切れ 404、定期クリーンアップ | 9.2, 9.4, 9.5, 10.1〜10.4 | 9 |
 | `guardrail.test.ts` | ガードレール | 最大文字数、禁止パターン(NFKC 正規化)、Embedding 類似度、キャッシュ、fail-open / fail-closed | 6.1〜6.5 | 18 |
 | `text-format.test.ts` | テキストファイルの表示形式 | 既定の拡張子・ファイル名、規則(上から評価・既定より優先・ディレクトリはパス区切り単位・原本では使わない・Markdown 指定)、内容による判定(UTF-8・NUL・Shift_JIS・末尾で切れた多バイト文字・先頭 4KB)、一覧と表示の `format`、画像は規則の対象外 | 13.2, 19.1〜19.4, 19.6 | 26 |
@@ -45,6 +45,8 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `safe-path.test.ts` | パス検証 | `..`・絶対パス・NUL・ドットセグメント・シンボリックリンクによるルート外参照の拒否 | 14.1, 14.2 | 13 |
 | `settings.test.ts` | 設定サービス | 既定値とのマージ、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件、選択可能モデルの検証・正規化、Wire API の自動決定、旧設定(エージェント側の同時実行数・タイムアウト)の移行、表示形式の規則の正規化・検証(拡張子・ファイル名・ディレクトリ・表示形式・100 件) | 13.1, 13.2, 13.6, 13.8, 16.4, 16.5, 19.5 | 18 |
 | `summarizer-context.test.ts` | 要約・コンテキスト構築 | 閾値以下はそのまま、超過時の要約と増分更新、要約の文字数上限、chat→Embedding→先頭抽出のフォールバック、他セッションを含めない | 4.1, 4.5, 5.1〜5.6 | 10 |
+| `knowledge-bases.test.ts` | 複数のナレッジの環境変数と解決 | `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` の書式・空白・空の項目、名前の規則違反・重複、新旧の指定の併用・未登録の名前の原本・`KNOWLEDGE_DIRS` なしの原本で起動しない、単一構成の互換、ナレッジパスの解決(名前だけ・未登録・空)と組み立て | 22.1〜22.3, 22.5 | 25 |
+| `knowledge-multi.test.ts` | 複数構成の結合 | ツリー(登録順のナレッジの一覧・ナレッジパス)・表示・生ファイル・HTML 配信口・Excel 画像、ナレッジごとの原本と原本のないナレッジの 404、ナレッジをまたぐ `..` の拒否、検索の `kb`(必須・未登録)と結果のナレッジパス、根拠のリンク化(ナレッジパス・絶対パスの読み替え)、作業ディレクトリの `knowledge/<名前>` リンク、スキルごとの `{{KNOWLEDGE_DIR}}` と `{{KNOWLEDGE_LIST}}`、モックの根拠、スキルの参照ナレッジ API(保存・解除・検証・設定画面の保存で変わらない・スキルの削除で除く)、`/api/config` の `knowledge` と `/api/admin/system` の `knowledgeBases` | 22.4〜22.11 | 23 |
 
 テスト環境の工夫:
 - 一時ディレクトリは `os.tmpdir()/.qa-tests/` 配下に作成する。配置先の親パスにドットディレクトリがあっても、ナレッジ画像やファイルを配信できることを常に検証するため(E2E で見つかった不具合の再発防止)。
@@ -54,7 +56,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 309 件中 309 件合格 |
+| テストケース | 357 件中 357 件合格 |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -300,7 +302,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 5 | resolveWithin > 不正パス C:/x は BAD_PATH | 合格 |
 | 6 | resolveWithin > 不正パス .hidden は BAD_PATH | 合格 |
 | 7 | resolveWithin > 不正パス a/.git/x は BAD_PATH | 合格 |
-| 8 | resolveWithin > 不正パス a b は BAD_PATH | 合格 |
+| 8 | resolveWithin > 不正パス a\0b は BAD_PATH | 合格 |
 | 9 | resolveWithin > 文字列以外は BAD_PATH | 合格 |
 | 10 | resolveWithin > ルート外を指すシンボリックリンクは NOT_FOUND | 合格 |
 | 11 | resolveWithin > 存在しないファイルは NOT_FOUND、mustExist=false なら論理パス | 合格 |
@@ -472,3 +474,61 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 32 | 検索 API > 入力の誤りは 400 と欄 | 合格 |
 | 33 | 検索 API > 応答を待たずに切断された検索は止めて、同時実行の枠を空ける | 合格 |
 | 34 | 検索 API > 利用者ごとの回数の上限を超えると 429(ほかの利用者は検索できる) | 合格 |
+
+### knowledge-bases.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | parseKnowledgeDirs > 従来の指定だけなら名前 default の 1 件(単一構成)にする | 合格 |
+| 2 | parseKnowledgeDirs > 名前=パスの並びを登録順に読み、原本を名前で対応付ける(空白・空の項目は無視) | 合格 |
+| 3 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"System1=/k"} を項目を示すエラーにする | 合格 |
+| 4 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"-a=/k"} を項目を示すエラーにする | 合格 |
+| 5 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=/k"} を項目を示すエラーにする | 合格 |
+| 6 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k,a=/l"} を項目を示すエラーにする | 合格 |
+| 7 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a"} を項目を示すエラーにする | 合格 |
+| 8 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a= "} を項目を示すエラーにする | 合格 |
+| 9 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":" , "} を項目を示すエラーにする | 合格 |
+| 10 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k","KNOWLEDGE_DIR":"/k"} を項目を示すエラーにする | 合格 |
+| 11 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k","ORIGINALS_DIR":"/o"} を項目を示すエラーにする | 合格 |
+| 12 | parseKnowledgeDirs > 誤り {"ORIGINALS_DIRS":"a=/o"} を項目を示すエラーにする | 合格 |
+| 13 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k","ORIGINALS_DIRS":"b=/o"} を項目を示すエラーにする | 合格 |
+| 14 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k","ORIGINALS_DIRS":"a=/o,a=/p"} を項目を示すエラーにする | 合格 |
+| 15 | parseKnowledgeDirs > 空の従来の指定は指定なしとして扱う | 合格 |
+| 16 | parseKnowledgeDirs > loadEnv が登録されたナレッジを返し、誤りでは起動しない | 合格 |
+| 17 | KnowledgeBases > 登録順の一覧と名前での取得 | 合格 |
+| 18 | KnowledgeBases > 複数構成ではナレッジパスの先頭をナレッジの名前とする | 合格 |
+| 19 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "" は NOT_FOUND | 合格 |
+| 20 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "/a/x.md" は NOT_FOUND | 合格 |
+| 21 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "c/x.md" は NOT_FOUND | 合格 |
+| 22 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "c" は NOT_FOUND | 合格 |
+| 23 | KnowledgeBases > 単一構成ではパス全体をナレッジ内の相対パスとする | 合格 |
+| 24 | KnowledgeBases > ナレッジ内の相対パスをナレッジパスにする | 合格 |
+| 25 | KnowledgeBases > 単一構成で 1 件以外はエラー | 合格 |
+
+### knowledge-multi.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | KnowledgeService(複数構成) > 空のパスのツリーは登録順のナレッジの一覧 | 合格 |
+| 2 | KnowledgeService(複数構成) > ナレッジの中のツリーはナレッジパスで返す | 合格 |
+| 3 | KnowledgeService(複数構成) > 未登録の名前は 404、ナレッジをまたぐ .. は 400 | 合格 |
+| 4 | KnowledgeService(複数構成) > ファイルの表示用データのパス・URL・原本はナレッジパス | 合格 |
+| 5 | KnowledgeService(複数構成) > 原本は同じナレッジの原本ディレクトリの中から探し、原本のないナレッジは探さない | 合格 |
+| 6 | KnowledgeService(複数構成) > 存在の確認はナレッジパスで返す | 合格 |
+| 7 | KnowledgeService(複数構成) > 表示形式の規則のディレクトリ条件はナレッジパスで判定する | 合格 |
+| 8 | ナレッジ API(複数構成) > 画面への提供: /api/config の knowledge と /api/admin/system の knowledgeBases | 合格 |
+| 9 | ナレッジ API(複数構成) > ツリー・ファイル・生ファイル・HTML 配信口をナレッジパスで扱う | 合格 |
+| 10 | ナレッジ API(複数構成) > 検索は kb のナレッジの中だけを探し、結果をナレッジパスで返す | 合格 |
+| 11 | ナレッジ API(複数構成) > 検索の kb がない・未登録なら 400 / 404 | 合格 |
+| 12 | ナレッジ API(複数構成) > ナレッジのディレクトリがなければ 404 | 合格 |
+| 13 | CitationService(複数構成) > knowledge/<名前>/… をナレッジパスでリンク化し、原本を同じナレッジから探す | 合格 |
+| 14 | CitationService(複数構成) > 登録されていない名前・ナレッジの直下(名前なし)は表示名だけを残す | 合格 |
+| 15 | CitationService(複数構成) > 各ナレッジディレクトリ(実パスを含む)の絶対パス表記をそのナレッジのナレッジパスにする | 合格 |
+| 16 | CitationService(複数構成) > absoluteMounts は単一構成ではナレッジの直下、複数構成では名前を前に付ける | 合格 |
+| 17 | AgentWorkspace(複数構成) > 作業ディレクトリに knowledge/<名前> のリンクを置く(存在しないナレッジは置かない) | 合格 |
+| 18 | AgentWorkspace(複数構成) > スキルのファイルの {{KNOWLEDGE_DIR}} をスキルごとのナレッジの場所に置き換える | 合格 |
+| 19 | AgentWorkspace(複数構成) > {{KNOWLEDGE_LIST}} をナレッジの一覧に、{{KNOWLEDGE_DIR}} を knowledge/ に置き換える | 合格 |
+| 20 | AgentWorkspace(複数構成) > 単一構成: スキルは knowledge/、AGENTS.md の {{KNOWLEDGE_DIR}} は絶対パス、一覧はすべてのスキル | 合格 |
+| 21 | MockRunner(複数構成) > 根拠をナレッジパスで示す(名前が質問に含まれる Markdown、なければ最初のナレッジの最初の Markdown) | 合格 |
+| 22 | スキルの参照ナレッジ API > 保存・解除・検証・スキルの削除で対応を除く | 合格 |
+| 23 | スキルの参照ナレッジ API > 単一構成では未設定(null)だけを受け付ける | 合格 |
