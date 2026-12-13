@@ -99,7 +99,7 @@ class KnowledgeVarsComponent { bases: InputSignal<KnowledgeBaseInfo[]> }
 /**
  * モデルの表。既定のモデルと選択可能モデルの入れ口はこの表だけ。取得は押したときだけ行う(画面を開くたびに接続先へ問い合わせない)。
  * 行 = 接続先にない(または未確認の)行(既定・選択可能・手で追加した行・前の既定。追加した順)+ 取得した一覧の行(名前順)。
- * 既定を変えても前の既定の行は残し(選択可能にはしない)、行が黙って消えないようにする。
+ * 既定を変えても、接続先にない(未確認の)前の既定の行は残し(選択可能にはしない)、行が黙って消えないようにする。
  * 各行の状態: 'found'(取得した一覧にある)/ 'missing'(取得した完全な一覧にない)/ 'unknown'(未取得、または一覧が一部だけ)
  */
 class ProviderModelsComponent {
@@ -112,7 +112,7 @@ class ProviderModelsComponent {
   filter: WritableSignal<string>;      // 部分一致(大文字・小文字を区別しない)
   missing: Signal<string[]>;           // 既定・選択可能のうち、状態が 'missing' のもの
   fetch(): Promise<void>; setDefault(m: string): void; toggle(m: string, on: boolean): void;
-  add(name: string): void;             // 前後の空白を除き、空・200 文字超は追加しない。既にある行なら選択可能にするだけ
+  add(name: string): void;             // 前後の空白を除き、空・200 文字超・選択可能が上限(50)なら追加しない。既にある行なら選択可能にするだけ。追加したら絞り込みを消す(IME の確定の Enter では追加しない)
   remove(m: string): void;             // 'found' 以外で既定でない行だけ。選択可能と手で追加した行から除く
 }
 class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmProvider): void; save(): Promise<void>; test(kind: 'llm' | 'embedding' | 'summary'): Promise<void> }
