@@ -4,6 +4,7 @@ import { AppError } from '../../errors';
 import type { KnowledgeBase, KnowledgeBases } from '../knowledge-bases';
 import type { AppSettings } from '../settings.service';
 import { resolveWithin } from '../safe-path';
+import { buildAgentsMd } from './agents-md-template';
 
 export const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MAX_SKILL_FILE_BYTES = 1024 * 1024;
@@ -141,6 +142,23 @@ export class AgentWorkspace {
     if (Buffer.byteLength(content) > MAX_SKILL_FILE_BYTES) throw new AppError('TOO_LARGE', 'AGENTS.md が大きすぎます');
     this.assertPlaceholders(content);
     fs.writeFileSync(this.agentsMdPath, content);
+  }
+
+  /**
+   * 登録されたナレッジ・AI に渡せるスキル・案内できるシステムから AGENTS.md を組み立てる。保存はしない。
+   *
+   * @returns 自動生成した AGENTS.md の内容(設定されていない番号のプレースホルダを含まない)
+   */
+  generateAgentsMd(): string {
+    const bases = this.bases.list();
+    const knowledge = bases.map((b) => ({ index: b.index, name: this.bases.nested ? b.name : null }));
+    const skills = this.usableSkills().map((s) => ({
+      name: s.name,
+      description: s.description,
+      knowledge: s.knowledge.map((k) => ({ index: Number(k.variable.slice('KNOWLEDGE_DIR'.length)), name: k.name })),
+      allKnowledge: s.knowledge.length >= bases.length,
+    }));
+    return buildAgentsMd({ knowledge, skills, systems: this.getSystems() });
   }
 
   /**

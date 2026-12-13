@@ -325,7 +325,7 @@
   - _Requirements: 22.2, 22.8, 22.10, 22.11_
 
 - [ ] 19. AGENTS.md の自動生成
-- [ ] 19.1 設定から AGENTS.md を組み立てる API を追加する
+- [x] 19.1 設定から AGENTS.md を組み立てる API を追加する
   - `buildAgentsMd` が既定と同じ節に「スキルの選び方」を加え、ナレッジ・スキル・システムを当てはめた内容を返す。ナレッジの場所・一覧・システム・出力先はプレースホルダで書き、設定されていない番号を含まない
   - `GET /api/admin/agents-md/generated` が `{ content }` を返し、AGENTS.md は変わらない。設定されていない番号のスキルは含まれない。返した内容をそのまま `PUT /api/admin/agents-md` で保存できる。管理者以外は 403。100% で通る
   - _Boundary: agents-md-template, AgentWorkspace, admin.routes_
