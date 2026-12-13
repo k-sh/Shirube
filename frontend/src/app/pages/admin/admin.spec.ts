@@ -803,7 +803,7 @@ describe('管理画面', () => {
 
     it('自動生成は読み込み前・取得中には動かない', async () => {
       admin['agentsMd'].mockRejectedValueOnce(new Error('通信エラー'));
-      const { c, el } = await create(AdminAgentsComponent);
+      const { c, f, el } = await create(AdminAgentsComponent);
       expect((el.querySelector('[data-testid=agents-md-generate]') as HTMLButtonElement).disabled).toBe(true);
       await c.generate();
       expect(admin['generatedAgentsMd']).not.toHaveBeenCalled();
@@ -812,6 +812,12 @@ describe('管理画面', () => {
       c.generating.set(true);
       await c.generate();
       expect(admin['generatedAgentsMd']).not.toHaveBeenCalled();
+      // 取得中は編集・保存を受け付けない(生成した内容で置き換わるため)
+      await f.whenStable();
+      expect((el.querySelector('[data-testid=agents-md]') as HTMLTextAreaElement).disabled).toBe(true);
+      expect((el.querySelector('[data-testid=save-agents-md]') as HTMLButtonElement).disabled).toBe(true);
+      await c.save();
+      expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
     });
 
     it('読み込みに失敗したら、空の内容で上書きできない(再読み込みで回復する)', async () => {

@@ -156,7 +156,8 @@ export class AgentWorkspace {
       name: s.name,
       description: s.description,
       knowledge: s.knowledge.map((k) => ({ index: Number(k.variable.slice('KNOWLEDGE_DIR'.length)), name: k.name })),
-      allKnowledge: s.knowledge.length >= bases.length,
+      // 単一構成では、どのスキルもすべてのナレッジ(`knowledge/`)を参照する(`{{KNOWLEDGE_LIST}}` と同じ扱い)
+      allKnowledge: !this.bases.nested || (s.knowledge.length > 0 && s.knowledge.length >= bases.length),
     }));
     return buildAgentsMd({ knowledge, skills, systems: this.getSystems() });
   }

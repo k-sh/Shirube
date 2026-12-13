@@ -12,7 +12,7 @@ export interface AgentsMdSkill {
   description: string;
   /** 参照するナレッジ(番号順) */
   knowledge: AgentsMdKnowledge[];
-  /** すべてのナレッジを参照する(`{{KNOWLEDGE_ROOT}}` を使う、または参照の書かれていない)スキルか */
+  /** すべてのナレッジを参照する(`{{KNOWLEDGE_ROOT}}` を使う、または単一構成の)スキルか */
   allKnowledge: boolean;
 }
 
@@ -42,12 +42,13 @@ function plain(s: string): string {
 
 /**
  * JSON の文字列として書ける形にする(経路の例に使う)。
+ * 経路の検証は名前の完全一致なので名前は変えず、波括弧だけを JSON のエスケープ(`\u007b` / `\u007d`)にしてプレースホルダとして置き換わらないようにする。
  *
  * @param s - システム名・スキル名
- * @returns JSON の文字列(引用符を含む。波括弧は全角)
+ * @returns JSON の文字列(引用符を含む)。読み込むと元の名前に戻る
  */
 function jsonText(s: string): string {
-  return JSON.stringify(plain(s));
+  return JSON.stringify(s).replaceAll('{', '\\u007b').replaceAll('}', '\\u007d');
 }
 
 /**
@@ -57,7 +58,9 @@ function jsonText(s: string): string {
  * @returns 例 `` `{{KNOWLEDGE_DIR2}}`(system2) ``
  */
 function skillKnowledge(s: AgentsMdSkill): string {
-  if (s.allKnowledge || s.knowledge.length === 0) return 'すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`)';
+  if (s.allKnowledge) return 'すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`)';
+  // `{{KNOWLEDGE_LIST}}` でもどのナレッジの参照するスキルにも数えないため、同じ扱いで書く
+  if (s.knowledge.length === 0) return '指定なし(スキルのファイルにナレッジのプレースホルダがありません)';
   return s.knowledge.map((k) => `\`{{KNOWLEDGE_DIR${k.index}}}\`${k.name ? `(${k.name})` : ''}`).join('、');
 }
 
@@ -78,10 +81,16 @@ export function buildAgentsMd(input: AgentsMdInput): string {
   const system = jsonText(input.systems[0] ?? 'system1');
   const agent = jsonText(input.skills[0]?.name ?? 'knowledge-search');
   const [a, b] = input.systems;
-  const clarify =
-    b === undefined
-      ? '{"clarify":{"question":"どのシステムについての質問ですか?","reason":"『夜間バッチ』は system1 と system3 の両方にあります","options":["system1","system3","どちらも調べる"]}}'
-      : `{"clarify":{"question":"どのシステムについての質問ですか?","reason":${jsonText(`『夜間バッチ』は ${a} と ${b} の両方にあります`)},"options":[${jsonText(a)},${jsonText(b)},"どちらも調べる"]}}`;
+  let clarify: string;
+  if (b !== undefined) {
+    clarify = `{"clarify":{"question":"どのシステムについての質問ですか?","reason":${jsonText(`『夜間バッチ』は ${a} と ${b} の両方にあります`)},"options":[${jsonText(a)},${jsonText(b)},"どちらも調べる"]}}`;
+  } else if (a !== undefined) {
+    // システムが 1 つなら、環境を確かめる例にする(登録されていないシステム名を例に出さない)
+    clarify = `{"clarify":{"question":"どの環境についての質問ですか?","reason":${jsonText(`『夜間バッチ』は ${a} の本番と開発の両方にあります`)},"options":["本番","開発","どちらも調べる"]}}`;
+  } else {
+    clarify =
+      '{"clarify":{"question":"どのシステムについての質問ですか?","reason":"『夜間バッチ』は system1 と system3 の両方にあります","options":["system1","system3","どちらも調べる"]}}';
+  }
 
   return `# Shirube ナレッジ検索エージェント
 

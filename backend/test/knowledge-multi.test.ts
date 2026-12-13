@@ -422,6 +422,7 @@ describe('管理 API(プレースホルダ)', () => {
     const { agent } = await login(t.app);
     t.c.workspace.createSkill('b-search', 'b を調べる {{X}}');
     t.c.workspace.writeSkillFile('b-search', 'refs/x.md', '{{KNOWLEDGE_DIR2}}');
+    t.c.workspace.createSkill('plain', 'p');
     fs.mkdirSync(path.join(t.c.workspace.skillsDir, 'ng'));
     fs.writeFileSync(path.join(t.c.workspace.skillsDir, 'ng', 'SKILL.md'), '{{KNOWLEDGE_DIR5}}');
     t.c.settings.update({ app: { systems: ['a', 'b'] } });
@@ -429,6 +430,8 @@ describe('管理 API(プレースホルダ)', () => {
     expect(content).toContain('- `b-search`: b を調べる \uFF5B\uFF5BX\uFF5D\uFF5D(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(b))');
     expect(content).toContain('(調べるナレッジ: すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`))');
     expect(content).not.toContain('`ng`');
+    // プレースホルダのないスキルは、{{KNOWLEDGE_LIST}} と同じく、どのナレッジの参照にも数えない
+    expect(content).toContain('- `plain`: p(調べるナレッジ: 指定なし(スキルのファイルにナレッジのプレースホルダがありません))');
     expect(content).toContain('"agent":"b-search"');
     expect(content).toContain('"options":["a","b","どちらも調べる"]');
     expect(t.c.workspace.missingVars(content)).toEqual([]);

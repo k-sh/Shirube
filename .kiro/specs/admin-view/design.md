@@ -51,7 +51,7 @@
 - **自動生成**(3.6〜3.8): AGENTS.md タブの保存ボタンの隣に「設定から自動生成」(testid `agents-md-generate`)を置く。押したら、編集欄が空白だけでなければ
   `confirm('編集欄の内容を、設定から自動生成した内容に置き換えますか?保存するまで反映されません。')` で確かめ、取り消されたら何もしない。
   `AdminService.generatedAgentsMd()`(`GET /api/admin/agents-md/generated`)の `content` を編集欄に入れ、「自動生成した内容を編集欄に入れました。確認して保存してください」を出す。保存はしない。
-  失敗したらエラーを出し、編集欄は変えない。取得中はボタンを無効にする
+  失敗したらエラーを出し、編集欄は変えない。取得中はボタン・編集欄・保存を無効にする(取得中の手の書き換えが、生成した内容で失われないようにする)
 - **システム情報**(5.1): `knowledgeBases` を表(番号・名前・ナレッジディレクトリ・原本ディレクトリ)で出す。各セルに環境変数の名前(`KNOWLEDGE_NAME1` など)と値を並べ、原本がなければ「なし(ORIGINALS_DIR1 未設定)」。
   単一構成では名前の列を出さず、変数名は `KNOWLEDGE_DIR` / `ORIGINALS_DIR`
 - 設定タブは取得した `AppSettings` を編集用の signal に複製し、一覧項目(`models` / `blockedPatterns` / `blockedExamples` / `allowedExtensions`)は

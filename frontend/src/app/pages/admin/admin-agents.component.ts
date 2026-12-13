@@ -25,10 +25,10 @@ import { KnowledgeVarsComponent } from './knowledge-vars.component';
         環境変数 {{ missingVars().join('、') }} が設定されていないため、このままでは質問に回答できません。プレースホルダを直して保存してください。
       </p>
     }
-    <textarea class="code-editor" rows="24" [(ngModel)]="content" name="agentsMd" [disabled]="!loaded()" data-testid="agents-md"></textarea>
+    <textarea class="code-editor" rows="24" [(ngModel)]="content" name="agentsMd" [disabled]="!loaded() || generating()" data-testid="agents-md"></textarea>
     <div class="row">
       <!-- 読み込めていない(空の)内容で上書きしないよう、読み込めるまで保存できない -->
-      <button class="primary" type="button" (click)="save()" [disabled]="!loaded()" data-testid="save-agents-md">保存</button>
+      <button class="primary" type="button" (click)="save()" [disabled]="!loaded() || generating()" data-testid="save-agents-md">保存</button>
       <button type="button" (click)="generate()" [disabled]="!loaded() || generating()" data-testid="agents-md-generate">設定から自動生成</button>
       @if (!loaded() && error()) {
         <button type="button" (click)="load()" data-testid="reload-agents-md">再読み込み</button>
@@ -80,7 +80,8 @@ export class AdminAgentsComponent {
   }
 
   async save(): Promise<void> {
-    if (!this.loaded()) return;
+    // 自動生成の取得中は、編集・保存の内容が生成した内容で置き換わるため受け付けない
+    if (!this.loaded() || this.generating()) return;
     this.message.set('');
     try {
       await this.admin.saveAgentsMd(this.content());

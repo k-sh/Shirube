@@ -26,11 +26,15 @@ describe('buildAgentsMd', () => {
     expect(md).toContain(
       '- `two`: 二つ目を 調べる \uFF5B\uFF5BKNOWLEDGE_DIR9\uFF5D\uFF5D(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(sys2)、`{{KNOWLEDGE_DIR5}}`(sys5))',
     );
-    expect(md).toContain('- `none`: x(調べるナレッジ: すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`))');
+    expect(md).toContain('- `none`: x(調べるナレッジ: 指定なし(スキルのファイルにナレッジのプレースホルダがありません))');
     expect(md).toContain('- `single`: y(調べるナレッジ: `{{KNOWLEDGE_DIR1}}`)');
     expect(md).toContain('[運用手順.md]({{KNOWLEDGE_DIR2}}運用手順.md)');
     expect(md).toContain('{"system":"販売\\"系","environment":"本番","agent":"all"');
-    expect(md).toContain('"options":["system1","system3","どちらも調べる"]');
+    // システムが 1 つなら環境を確かめる例にする
+    expect(md).toContain(
+      '{"clarify":{"question":"どの環境についての質問ですか?","reason":"『夜間バッチ』は 販売\\"系 の本番と開発の両方にあります","options":["本番","開発","どちらも調べる"]}}',
+    );
+    expect(md).not.toContain('system3');
     const two = buildAgentsMd({ knowledge, skills, systems: ['a', 'b', 'c'] });
     expect(two).toContain(
       '{"clarify":{"question":"どのシステムについての質問ですか?","reason":"『夜間バッチ』は a と b の両方にあります","options":["a","b","どちらも調べる"]}}',
@@ -38,5 +42,12 @@ describe('buildAgentsMd', () => {
     // 経路のブロックは JSON として読める
     const block = /```shirube\n {2}(.*)\n/.exec(md) as RegExpExecArray;
     expect(JSON.parse(block[1]).routes[0].system).toBe('販売"系');
+    // 波括弧はプレースホルダにならないよう JSON のエスケープで書き、読み込むと元の名前に戻る
+    const brace = buildAgentsMd({ knowledge, skills, systems: ['a{{X}}', 'b'] });
+    expect(brace).not.toContain('{{X}}');
+    const routes = /```shirube\n {2}(.*)\n/.exec(brace) as RegExpExecArray;
+    expect(JSON.parse(routes[1]).routes[0].system).toBe('a{{X}}');
+    const clarify = [...brace.matchAll(/```shirube\n {2}(.*)\n/g)][1];
+    expect(JSON.parse(clarify[1]).clarify.options).toEqual(['a{{X}}', 'b', 'どちらも調べる']);
   });
 });
