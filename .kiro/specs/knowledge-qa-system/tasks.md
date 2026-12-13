@@ -300,7 +300,7 @@
   - _Depends: 18.7_
   - _Boundary: AgentWorkspace, SettingsService, admin.routes, ChatService, core/models, core/admin.service_
   - _Requirements: 22.8, 22.9, 22.10, 22.11, 22.12_
-- [ ] 18.9 (P) 検索のナレッジの指定とディレクトリの絞り込みを直す
+- [x] 18.9 (P) 検索のナレッジの指定とディレクトリの絞り込みを直す
   - 検索の `kb` が名前としてだけ受け付けられ、`system1/x` などは 404 になる。ディレクトリの絞り込みが、ナレッジ内の相対パスとナレッジパスのどちらで書いても一致する。100% で通る
   - _Depends: 18.7_
   - _Boundary: SearchService, search-core_

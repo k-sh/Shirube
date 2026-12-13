@@ -325,7 +325,7 @@ function searchText(content: string, re: RegExp, show: number, limits: SearchLim
  * @param emit - 一致したファイルを見つけるたびに (ファイル, 件数) で呼ばれる。各ファイルの照合の前にも (null, 件数) で途中の件数を知らせる
  *   (照合が長引いて親が止めたときも、それまでの件数を返せるようにする)
  * @param now - 現在時刻(ミリ秒)を返す関数(テストで時間を進めるときに差し替える)
- * @param prefix - 結果のパスと種類の判定に使うパスの前に付ける文字列(複数構成では `<ナレッジの名前>/`。ディレクトリの条件には付けない)
+ * @param prefix - 結果のパスと種類の判定に使うパスの前に付ける文字列(複数構成では `<ナレッジの名前>/`。ディレクトリの条件は、付けたパスと付けないパスの両方で照合する)
  * @returns 調べたファイルの数、サイズ超過で読まなかった数、打ち切った理由
  */
 export function runSearch(
@@ -351,9 +351,9 @@ export function runSearch(
     if (stats.scanned >= limits.maxScanFiles) return stop('scan');
     if (timeUp()) return stop('time');
     stats.scanned++;
-    // ディレクトリの条件はナレッジ内の相対パスで、種類の判定と結果はナレッジパスで扱う
-    if (dir && !dirMatches(f.rel, dir)) continue;
+    // ディレクトリの条件は、ナレッジ内の相対パスとナレッジパス(画面に出るパス)のどちらかに合えば一致とする。種類の判定と結果はナレッジパスで扱う
     const kpath = prefix + f.rel;
+    if (dir && !dirMatches(f.rel, dir) && !(prefix && dirMatches(kpath, dir))) continue;
     emit(null, { ...stats });
 
     if (p.mode === 'name') {

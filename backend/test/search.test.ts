@@ -176,6 +176,19 @@ describe('search-core', () => {
     expect(collect(k, P('error')).paths).toEqual(['system1/本番/手順.md', 'top.md']);
   });
 
+  it('ディレクトリの絞り込み(複数構成): ナレッジパスでも一致し、結果はナレッジパスで返す', () => {
+    const run = (dir: string, dirRegex = false): string[] => {
+      const hits: SearchHit[] = [];
+      runSearch(k, P('error', { dir, dirRegex }), [], L(), (h) => (h ? hits.push(h) : undefined), undefined, 'kb1/');
+      return hits.map((h) => h.path);
+    };
+    expect(run('system1/本番')).toEqual(['kb1/system1/本番/手順.md']);
+    expect(run('kb1/system1/本番')).toEqual(['kb1/system1/本番/手順.md']);
+    // ナレッジの名前だけなら、ナレッジの直下のファイルも含めてすべて一致する
+    expect(run('^kb1$', true)).toEqual(['kb1/system1/本番/手順.md', 'kb1/top.md']);
+    expect(run('kb2')).toEqual([]);
+  });
+
   it('ファイル名検索: 名前の一致位置と種類を返す', () => {
     const { hits } = collect(k, P('本番', { mode: 'name' }));
     expect(hits).toEqual([]);

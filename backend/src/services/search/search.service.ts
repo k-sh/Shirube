@@ -81,7 +81,10 @@ export class SearchService {
     }
     if (!this.bases.nested) return this.bases.list()[0];
     if (!p.kb) throw new AppError('VALIDATION', '検索するナレッジを指定してください', [{ path: 'kb', message: '検索するナレッジを指定してください' }]);
-    return this.bases.resolve(p.kb).base;
+    // 名前としてだけ受け付ける(`system1/x` のようなパスは登録されていない名前として扱う)
+    const base = this.bases.get(p.kb);
+    if (!base) throw new AppError('NOT_FOUND', 'ナレッジが見つかりません');
+    return base;
   }
 
   /**

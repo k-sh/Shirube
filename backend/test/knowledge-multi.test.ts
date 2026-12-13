@@ -167,11 +167,25 @@ describe('ナレッジ API(複数構成)', () => {
     expect(name.body.files.map((f: { path: string }) => f.path)).toEqual(['b/sub/c.txt']);
   });
 
+  it('ディレクトリの絞り込みは、ナレッジ内の相対パスとナレッジパスのどちらで書いても一致する', async () => {
+    const paths = async (dir: string, dirRegex = false): Promise<string[]> =>
+      (await agent.get('/api/knowledge/search').query({ kb: 'a', q: 'E100', dir, dirRegex: dirRegex ? '1' : '0' })).body.files.map(
+        (f: { path: string }) => f.path,
+      );
+    expect(await paths('sys')).toEqual(['a/sys/手順.md', 'a/sys/障害.md']);
+    expect(await paths('a/sys')).toEqual(['a/sys/手順.md', 'a/sys/障害.md']);
+    expect(await paths('^a/sys$', true)).toEqual(['a/sys/手順.md', 'a/sys/障害.md']);
+    expect(await paths('b/sub')).toEqual([]);
+  });
+
   it('検索の kb がない・未登録なら 400 / 404', async () => {
     const none = await agent.get('/api/knowledge/search').query({ q: 'E100' });
     expect(none.status).toBe(400);
     expect(none.body.error.details).toEqual([expect.objectContaining({ path: 'kb' })]);
     expect((await agent.get('/api/knowledge/search').query({ kb: 'c', q: 'E100' })).status).toBe(404);
+    // 名前としてだけ受け付ける
+    expect((await agent.get('/api/knowledge/search').query({ kb: 'a/sys', q: 'E100' })).status).toBe(404);
+    expect((await agent.get('/api/knowledge/search').query({ kb: 'a/', q: 'E100' })).status).toBe(404);
   });
 
   it('ナレッジのディレクトリがなければ 404', async () => {
