@@ -58,7 +58,12 @@ export class AdminService {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     await firstValueFrom(this.http.put(`/api/admin/skills/${name}/files`, { content }, { params }));
   }
-  /** 新しいファイルを空で作る(既にあれば 409) */
+  /**
+   * SKILL に新しいファイルを空で作る(既にあれば、サーバが 409 で拒否する)。
+   *
+   * @param name - SKILL の名前
+   * @param path - SKILL のディレクトリからの相対パス
+   */
   async createSkillFile(name: string, path: string): Promise<void> {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     await firstValueFrom(this.http.post(`/api/admin/skills/${name}/files`, {}, { params }));

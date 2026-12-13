@@ -2,7 +2,7 @@ import { Component, input, output } from '@angular/core';
 import type { Clarify } from '../../core/models';
 import { IconComponent } from '../../shared/icon.component';
 
-/** 対象を決めきれないときの問い返しと選択肢(chat-view 要件 8、DESIGN.md 9.14) */
+/** 対象を決めきれないときの問い返しと選択肢 */
 @Component({
   selector: 'app-clarify-card',
   imports: [IconComponent],

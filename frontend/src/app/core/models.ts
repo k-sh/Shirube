@@ -87,7 +87,7 @@ export type ChatEvent =
 export type KnowledgeKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'other';
 export type KnowledgeRoot = 'knowledge' | 'originals';
 
-/** テキストファイルの表示形式(knowledge-qa-system 要件 19) */
+/** テキストファイルの表示形式 */
 export type TextFormat = 'plain' | 'c' | 'makefile' | 'typescript' | 'yaml' | 'json' | 'sql' | 'xml' | 'csv' | 'tsv';
 export type RuleFormat = TextFormat | 'markdown' | 'html';
 
@@ -180,7 +180,7 @@ export interface KnowledgeFile {
   originalSheet?: string;
 }
 
-/** ナレッジの検索(knowledge-qa-system 21) */
+/** ナレッジの検索 */
 export type SearchMode = 'content' | 'name';
 
 export interface SearchParams {

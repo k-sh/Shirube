@@ -17,7 +17,14 @@ function crc32(buf: Buffer): number {
   return ~c >>> 0;
 }
 
-/** 単色+枠の小さな PNG を生成する */
+/**
+ * 単色に枠を付けた小さな PNG を生成する。
+ *
+ * @param w - 幅(px)
+ * @param h - 高さ(px)
+ * @param rgb - 塗りつぶす色(赤・緑・青、各 0〜255)
+ * @returns PNG のデータ
+ */
 function png(w: number, h: number, rgb: [number, number, number]): Buffer {
   const raw = Buffer.alloc((w * 3 + 1) * h);
   for (let y = 0; y < h; y++) {
@@ -62,7 +69,11 @@ async function workbook(file: string, sheets: Record<string, (string | number)[]
   await wb.xlsx.writeFile(file);
 }
 
-/** 列幅・行の高さ・非表示・結合・書式・画像(PNG / EMF)を含む手順書(Excel 表示の再現性の確認用) */
+/**
+ * 列幅・行の高さ・非表示・結合・書式・画像(PNG / EMF)を含む手順書の Excel を作る(Excel の表示の再現性の確認用)。
+ *
+ * @param file - 書き出すファイルのパス
+ */
 async function illustratedWorkbook(file: string): Promise<void> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('手順');
@@ -93,12 +104,22 @@ async function illustratedWorkbook(file: string): Promise<void> {
   await wb.xlsx.writeFile(file);
 }
 
-/** 章リンクの確認用に、見出しの間を十分に離す段落 */
+/**
+ * 見出しの間を十分に離す段落を作る(章へのリンクで移動することの確認用)。
+ *
+ * @param label - 段落の文に入れる見出しの名前
+ * @param n - 段落の数
+ * @returns 空行で区切った段落
+ */
 function filler(label: string, n = 40): string {
   return Array.from({ length: n }, (_, i) => `${label}の説明 ${i + 1}。`).join('\n\n');
 }
 
-/** Word のサンプル(見出し・段落・番号付き箇条書き・表・画像) */
+/**
+ * Word のサンプル(見出し・段落・番号付き箇条書き・表・画像)を作る。
+ *
+ * @param file - 書き出すファイルのパス
+ */
 async function wordSample(file: string): Promise<void> {
   const { Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } = await import('docx');
   const cell = (text: string): InstanceType<typeof TableCell> =>
@@ -132,7 +153,11 @@ async function wordSample(file: string): Promise<void> {
   fs.writeFileSync(file, await Packer.toBuffer(doc));
 }
 
-/** PowerPoint のサンプル(タイトル・図形と矢印・箇条書き・表、3 枚) */
+/**
+ * PowerPoint のサンプル(タイトル・図形と矢印・箇条書き・表、3 枚)を作る。
+ *
+ * @param file - 書き出すファイルのパス
+ */
 async function pptSample(file: string): Promise<void> {
   const { default: PptxGenJS } = await import('pptxgenjs');
   const pres = new PptxGenJS();
@@ -210,7 +235,7 @@ async function main(): Promise<void> {
   w('system2/画面一覧.md', `# 画面一覧\n\n${filler('前半')}\n\n## 後半\n\n後半の本文です。\n\n${filler('後半')}\n`);
   w('manual/リリースノート.txt', 'v1.0 初版\nv1.1 不具合修正\n');
   w('manual/logo.png', png(64, 64, [220, 80, 80]));
-  // テキストファイルの表示形式(knowledge-qa-system 19、knowledge-view 5)
+  // テキストファイルの表示形式(CSV / TSV・コード・ログなど)
   w(
     'code/src/main.c',
     '#include <stdio.h>\n#include "config.h"\n\n/* エントリポイント */\nint main(void) {\n    printf("retry=%d\\n", RETRY_MAX);\n    return 0;\n}\n',
@@ -236,7 +261,7 @@ async function main(): Promise<void> {
   w('manual/data.bin', Buffer.from([0, 1, 2, 3]));
   w('.hidden/secret.md', '# 秘密\nこれは表示されてはいけない\n');
 
-  // ナレッジの検索(knowledge-qa-system 21、knowledge-view 8)
+  // ナレッジの検索
   w(
     'code/logs/app.log',
     Array.from({ length: 300 }, (_, i) =>
@@ -257,7 +282,7 @@ async function main(): Promise<void> {
       ).join(''),
   );
 
-  // XML・HTML・Word・PowerPoint(knowledge-qa-system 20、knowledge-view 6・7)
+  // XML・HTML・Word・PowerPoint
   w(
     'code/config/app.xml',
     '<?xml version="1.0" encoding="UTF-8"?>\n<!-- アプリ設定 -->\n<config>\n  <server port="8080" host="0.0.0.0"/>\n  <retry>3</retry>\n</config>\n',

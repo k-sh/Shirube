@@ -17,7 +17,7 @@ export interface OfficeLoaders {
   powerpoint: () => Promise<PowerPointLib>;
 }
 
-/** 表示ライブラリの読み込み(ファイルを開いたときに動的 import する。knowledge-qa-system 20.6) */
+/** 表示ライブラリの読み込み(ファイルを開いたときに動的 import する) */
 export const OFFICE_LOADERS = new InjectionToken<OfficeLoaders>('OFFICE_LOADERS', {
   providedIn: 'root',
   factory: () => ({
@@ -45,7 +45,12 @@ export const WRAPPER_PADDING = 16;
 
 const FAILED = '表示できませんでした。ダウンロードしてご確認ください';
 
-/** http / https のリンクか */
+/**
+ * http / https のリンクかを調べる。
+ *
+ * @param href - リンク先(相対 URL はこの画面の URL を基準にする)
+ * @returns http / https なら true
+ */
 export function isWebLink(href: string): boolean {
   try {
     const url = new URL(href, location.href);
@@ -55,7 +60,11 @@ export function isWebLink(href: string): boolean {
   }
 }
 
-/** 描画結果のリンクを、http / https だけ新しいタブで開けるようにし、それ以外は無効にする(knowledge-qa-system 20.4) */
+/**
+ * 描画結果のリンクを、http / https だけ新しいタブで開けるようにし、それ以外は無効にする。
+ *
+ * @param root - 描画結果を入れた要素
+ */
 export function sanitizeLinks(root: HTMLElement): void {
   root.querySelectorAll('a[href]').forEach((a) => {
     const href = a.getAttribute('href') as string;
@@ -69,7 +78,7 @@ export function sanitizeLinks(root: HTMLElement): void {
   });
 }
 
-/** Word・PowerPoint の表示(knowledge-view 7) */
+/** Word・PowerPoint の表示 */
 @Component({
   selector: 'app-office-view',
   template: `
@@ -153,7 +162,11 @@ export class OfficeViewComponent {
     }
   }
 
-  /** スライドの左上に番号(1 始まり)を重ねる */
+  /**
+   * スライドの左上に番号(1 始まり)を重ねる。
+   *
+   * @param box - 描画結果を入れた要素
+   */
   private numberSlides(box: HTMLElement): void {
     box.querySelectorAll<HTMLElement>('[data-slide-index]').forEach((slide) => {
       if (slide.querySelector(':scope > .slide-number')) return;
@@ -164,7 +177,11 @@ export class OfficeViewComponent {
     });
   }
 
-  /** ページが表示幅より広ければ、表示幅に合わせて縮小する(PowerPoint はライブラリが幅に合わせる) */
+  /**
+   * ページが表示幅より広ければ、表示幅に合わせて縮小する(PowerPoint はライブラリが幅に合わせる)。
+   *
+   * @param box - 描画結果を入れた要素
+   */
   private fitWidth(box: HTMLElement): void {
     if (this.file().kind !== 'word') return;
     box.style.removeProperty('zoom');
@@ -174,7 +191,11 @@ export class OfficeViewComponent {
     if (available > 0 && widest > available) box.style.zoom = String(available / widest);
   }
 
-  /** 描画後に追加されたリンクも含め、押下時に安全なリンクかを確かめる */
+  /**
+   * 描画後に追加されたリンクも含め、押下時に安全なリンクかを確かめる。
+   *
+   * @param e - 押下のイベント
+   */
   onClick(e: MouseEvent): void {
     const a = (e.target as Element).closest('a');
     if (!a) return;

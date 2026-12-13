@@ -5,7 +5,7 @@ interface MermaidApi {
   render(id: string, code: string): Promise<{ svg: string }>;
 }
 
-/** 図の配色(DESIGN.md 9.11) */
+/** 図の配色(画面の配色に合わせる。DESIGN.md の「図(mermaid)」を参照) */
 export const MERMAID_THEME = {
   primaryColor: '#FBF2F4',
   primaryBorderColor: '#8C2341',
@@ -22,7 +22,11 @@ export const MERMAID_THEME = {
 export class MermaidService {
   private api: Promise<MermaidApi> | undefined;
   private seq = 0;
-  /** テストで差し替え可能なローダ */
+  /**
+   * mermaid を読み込む(テストで差し替えられる)。
+   *
+   * @returns mermaid
+   */
   loader: () => Promise<MermaidApi> = async () => (await import('mermaid')).default as unknown as MermaidApi;
 
   private load(): Promise<MermaidApi> {

@@ -19,7 +19,11 @@ export class AuthService {
     }
   }
 
-  /** ログイン状態を確認(未確認の場合のみ通信) */
+  /**
+   * ログイン状態を確認する(まだ確認していないときだけ通信する)。
+   *
+   * @returns ログイン中の利用者。ログインしていなければ null
+   */
   async ensureLoaded(): Promise<User | null> {
     const current = this.user();
     if (current !== undefined) return current;

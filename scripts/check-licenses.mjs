@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 依存ライブラリのライセンス確認スクリプト(要件 15.3)。
+ * 依存ライブラリのライセンス確認スクリプト。
  * ルート(git の hook 用)・backend / frontend / e2e の node_modules 配下の全パッケージ(開発依存を含む)を走査し、
  * 「無料かつ商用利用可能」として許可したライセンスのみであることを確認する。
  *
@@ -41,7 +41,12 @@ const REVIEWED = {
   khroma: 'MIT(package.json に license 欄が無いが、同梱の license ファイルが MIT)',
 };
 
-/** SPDX 式("A OR B"、"(A AND B)")を評価する */
+/**
+ * SPDX のライセンス式("A OR B"、"(A AND B)")が許可したライセンスだけで満たせるかを判定する。
+ *
+ * @param {string} expr - SPDX のライセンス式
+ * @returns {boolean} OR はいずれか、AND はすべてが許可したライセンスなら true
+ */
 export function isAllowed(expr) {
   const s = expr
     .trim()
@@ -59,7 +64,12 @@ function licenseOf(pkg) {
   return '';
 }
 
-/** node_modules 配下の package.json を列挙する(スコープ・ネストを含む) */
+/**
+ * node_modules 配下の package.json を列挙する(スコープ・ネストを含む)。
+ *
+ * @param {string} nodeModules - node_modules ディレクトリのパス
+ * @yields {string} package.json のパス
+ */
 function* walk(nodeModules) {
   if (!fs.existsSync(nodeModules)) return;
   for (const entry of fs.readdirSync(nodeModules, { withFileTypes: true })) {

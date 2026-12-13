@@ -7,6 +7,10 @@ export const MAX_TABLE_ROWS = 2000;
 /**
  * 区切り文字形式(CSV / TSV)を解析する(RFC 4180 に沿う)。
  * 引用符内の区切り文字・改行・"" を扱い、先頭の BOM と末尾の空行を除き、列数を最大の列数にそろえる。
+ *
+ * @param text - ファイルの内容
+ * @param delimiter - 区切り文字(CSV は `,`、TSV はタブ)
+ * @returns 行ごとのセルの配列
  */
 export function parseDelimited(text: string, delimiter: string): string[][] {
   const src = text.startsWith('﻿') ? text.slice(1) : text;
@@ -53,7 +57,7 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
   return rows.map((r) => (r.length < width ? [...r, ...Array<string>(width - r.length).fill('')] : r));
 }
 
-/** CSV / TSV の表とテキストの切替表示(knowledge-view 5.3〜5.5、5.7) */
+/** CSV / TSV の表とテキストの切替表示 */
 @Component({
   selector: 'app-csv-view',
   imports: [TextViewComponent],
@@ -94,7 +98,7 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
 export class CsvViewComponent {
   readonly content = input('');
   readonly delimiter = input(',');
-  /** 強調する行(指定すると「テキスト」に切り替える。knowledge-view 8.7) */
+  /** 強調する行(指定すると「テキスト」に切り替える) */
   readonly line = input<number | null>(null);
   /** 同じ行の選び直しの連番(変わるたびに表示を選び直して行へ移動する) */
   readonly jump = input(0);

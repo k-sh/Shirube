@@ -6,13 +6,24 @@ export const ADMIN = { username: 'admin', password: process.env.E2E_ADMIN_PASSWO
 export const WORK_DIR = path.resolve(__dirname, '..', '.work');
 
 let seq = 0;
-/** テスト間で衝突しないユーザ名 */
+/**
+ * テスト間で衝突しない名前を作る。
+ *
+ * @param prefix - 名前の先頭に付ける文字列
+ * @returns prefix に時刻と連番を付けた名前
+ */
 export function uniqueName(prefix: string): string {
   seq += 1;
   return `${prefix}${Date.now().toString(36)}${seq}`;
 }
 
-/** 画面からログインしてチャット画面に到達する */
+/**
+ * 画面からログインし、チャット画面が開くまで待つ。
+ *
+ * @param page - 操作するページ
+ * @param username - ユーザ名
+ * @param password - パスワード
+ */
 export async function loginUi(page: Page, username: string, password: string): Promise<void> {
   await page.goto('/login');
   await page.getByTestId('login-username').fill(username);
@@ -21,7 +32,14 @@ export async function loginUi(page: Page, username: string, password: string): P
   await expect(page.getByTestId('logout')).toBeVisible();
 }
 
-/** API 経由でログインし、CSRF トークンを返す(page.request と Cookie を共有) */
+/**
+ * API でログインする(page.request を渡すと、ページと Cookie を共有する)。
+ *
+ * @param request - 要求に使う API のコンテキスト
+ * @param username - ユーザ名
+ * @param password - パスワード
+ * @returns 状態を変える API に付ける CSRF トークン
+ */
 export async function loginApi(request: APIRequestContext, username: string, password: string): Promise<string> {
   await request.get('/api/auth/me');
   const xsrf = await xsrfToken(request);
@@ -37,7 +55,12 @@ export async function xsrfToken(request: APIRequestContext): Promise<string> {
 
 export const BASE_URL = `http://127.0.0.1:${process.env.E2E_PORT ?? 3100}`;
 
-/** テスト対象ページの Cookie に影響しない、独立した管理者 API セッションで処理する */
+/**
+ * テスト対象のページの Cookie に影響しない、独立した管理者のセッションで API を呼ぶ。
+ *
+ * @param fn - 管理者として行う処理。API のコンテキストと CSRF トークンを受け取る
+ * @returns fn の戻り値
+ */
 async function asAdmin<T>(fn: (request: APIRequestContext, xsrf: string) => Promise<T>): Promise<T> {
   const request = await pwRequest.newContext({ baseURL: BASE_URL });
   try {
@@ -48,7 +71,12 @@ async function asAdmin<T>(fn: (request: APIRequestContext, xsrf: string) => Prom
   }
 }
 
-/** 管理者 API でユーザを作成する */
+/**
+ * 管理者の API でアカウントを作成する。
+ *
+ * @param opts - ユーザ名・パスワード・ロール。省略するとユーザ名は自動で作り、パスワードは既定の値、ロールは一般の利用者にする
+ * @returns 作成したアカウントのユーザ名とパスワード
+ */
 export async function createUser(
   opts: { username?: string; password?: string; role?: 'admin' | 'user' } = {},
 ): Promise<{ username: string; password: string }> {
@@ -64,7 +92,11 @@ export async function createUser(
   return { username, password };
 }
 
-/** 管理者 API で設定の一部を更新する */
+/**
+ * 管理者の API で設定の一部を更新する。
+ *
+ * @param patch - 更新するセクションと値
+ */
 export async function updateSettings(patch: Record<string, unknown>): Promise<void> {
   await asAdmin(async (request, xsrf) => {
     const res = await request.put('/api/admin/settings', { data: patch, headers: { 'X-XSRF-TOKEN': xsrf } });
@@ -72,20 +104,34 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<vo
   });
 }
 
-/** 「新しいチャット」を押して空の画面にする(セッションは最初の送信・添付時に作成される) */
+/**
+ * 「新しいチャット」を押して空の画面にする(セッションは最初の送信・添付時に作成される)。
+ *
+ * @param page - 操作するページ
+ */
 export async function newChat(page: Page): Promise<void> {
   await page.getByTestId('new-chat').click();
   await expect(page).toHaveURL(/\/chat$/);
   await expect(page.getByTestId('message-user')).toHaveCount(0);
 }
 
-/** 現在表示中のセッション ID(URL から取得) */
+/**
+ * 表示中のセッションの ID を URL から取り出す。
+ *
+ * @param page - 操作するページ
+ * @returns セッションの ID
+ */
 export async function currentSessionId(page: Page): Promise<string> {
   await expect(page).toHaveURL(/\/chat\/[\w-]+$/);
   return page.url().split('/').pop() as string;
 }
 
-/** 質問を送信し、アシスタントの回答が表示されるまで待つ */
+/**
+ * 質問を送信し、アシスタントの回答が表示されるまで待つ。
+ *
+ * @param page - 操作するページ
+ * @param question - 質問の本文
+ */
 export async function ask(page: Page, question: string): Promise<void> {
   const before = await page.getByTestId('message-assistant').count();
   await page.getByTestId('chat-input').fill(question);
@@ -94,7 +140,11 @@ export async function ask(page: Page, question: string): Promise<void> {
   await expect(page.getByTestId('chat-input')).toBeEnabled();
 }
 
-/** バックエンドの SQLite を直接操作する(期限切れの再現用) */
+/**
+ * バックエンドの SQLite を直接開く(ファイルの期限切れを再現するときに使う)。
+ *
+ * @returns 開いた DB。使い終わったら close する
+ */
 export function openDb(): { prepare(sql: string): { run(...a: unknown[]): unknown; all(...a: unknown[]): unknown[] }; close(): void } {
   const req = createRequire(path.resolve(__dirname, '../../backend/package.json'));
   const Database = req('better-sqlite3');

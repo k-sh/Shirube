@@ -2,7 +2,13 @@ import { Component, computed, input, linkedSignal } from '@angular/core';
 import type { SheetImage, SheetView } from '../core/models';
 import { buildGrid, COL_HEAD_HEIGHT, ROW_HEAD_WIDTH } from './excel-grid';
 
-/** シート指定(1 始まりの番号またはシート名)をインデックスに変換する。該当なしは先頭 */
+/**
+ * シートの指定を、シートの並びでの位置に変換する。
+ *
+ * @param sheets - ブックのシート
+ * @param sheet - シートの指定(シート名、または 1 始まりの番号)。未指定は null
+ * @returns シートの位置(0 始まり)。該当なし・未指定は先頭(0)
+ */
 export function sheetIndex(sheets: SheetView[], sheet: string | null): number {
   if (!sheet) return 0;
   const byName = sheets.findIndex((s) => s.name === sheet);

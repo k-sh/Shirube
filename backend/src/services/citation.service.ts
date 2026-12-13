@@ -14,7 +14,12 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** 末尾が "/" のプレフィックス群を正規表現の選択肢にする */
+/**
+ * 末尾が "/" のプレフィックス群を正規表現の選択肢にする。
+ *
+ * @param prefixes - プレフィックスの一覧
+ * @returns 正規表現の記号をエスケープし、`|` でつないだ文字列
+ */
 function prefixAlternation(prefixes: string[]): string {
   return prefixes.map(escapeRe).join('|');
 }
@@ -52,7 +57,12 @@ export class CitationService {
       .concat(['knowledge://', './knowledge/', 'knowledge/']);
     const alt = prefixAlternation(prefixes);
 
-    /** `#章` を取り出す(存在確認の対象外。正規化後のリンクにそのまま残す) */
+    /**
+     * `#章` を取り出す(存在確認の対象外。正規化後のリンクにそのまま残す)。
+     *
+     * @param raw - リンク先
+     * @returns `#` より前のパスと、章の指定(`#` 付きでエンコードし直したもの。なければ空文字)
+     */
     const splitAnchor = (raw: string): [string, string] => {
       const i = raw.indexOf('#');
       if (i < 0) return [raw, ''];
@@ -60,19 +70,34 @@ export class CitationService {
       return [raw.slice(0, i), anchor ? `#${encodeURIComponent(anchor)}` : ''];
     };
 
-    /** 作業ディレクトリからの相対パス(デコード前)を、ナレッジ内の相対パスにする。ナレッジ外は undefined */
+    /**
+     * 作業ディレクトリからの相対パスを、ナレッジ内の相対パスにする。
+     *
+     * @param raw - 作業ディレクトリからの相対パス(デコード前)
+     * @returns ナレッジ内の相対パス。ナレッジの外を指していれば undefined
+     */
     const fromWorkdir = (raw: string): string | undefined => {
       const norm = path.posix.normalize(safeDecode(raw));
       return norm.startsWith(KNOWLEDGE_MOUNT) ? norm.slice(KNOWLEDGE_MOUNT.length) : undefined;
     };
 
-    /** 互換形式(`knowledge://`・絶対パス・`knowledge/`)のプレフィックスを外す(呼び出し側でいずれかに一致済み) */
+    /**
+     * 互換形式(`knowledge://`・絶対パス・`knowledge/`)のプレフィックスを外す。
+     *
+     * @param raw - いずれかのプレフィックスで始まることを呼び出し側で確かめたリンク先
+     * @returns プレフィックスを除いた、ナレッジ内の相対パス
+     */
     const stripPrefix = (raw: string): string => {
       const p = prefixes.find((x) => raw.startsWith(x)) as string;
       return safeDecode(raw.slice(p.length));
     };
 
-    /** ナレッジ内の相対パスの存在を確かめ、根拠一覧に加える */
+    /**
+     * ナレッジ内の相対パスの存在を確かめ、根拠一覧に加える。
+     *
+     * @param rel - ナレッジ内の相対パス
+     * @returns 実在すれば、ナレッジ内の正規化した相対パス。実在しなければ undefined
+     */
     const register = (rel: string | undefined): string | undefined => {
       if (rel === undefined) return undefined;
       const hit = this.knowledge.exists(rel);

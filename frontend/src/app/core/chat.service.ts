@@ -14,19 +14,33 @@ export class ChatService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  /** テストで差し替え可能 */
+  /**
+   * 質問の送信に使う fetch(テストで差し替える)。
+   *
+   * @param args - fetch の引数
+   * @returns fetch の応答
+   */
   fetchFn: FetchFn = (...args) => fetch(...args);
 
   async list(): Promise<ChatSession[]> {
     return (await firstValueFrom(this.http.get<{ sessions: ChatSession[] }>('/api/sessions'))).sessions;
   }
 
-  /** 利用者が選択できるモデル */
+  /**
+   * 利用者が選択できるモデルを取得する。
+   *
+   * @returns 選択できるモデルの一覧と既定のモデル
+   */
   async models(): Promise<ModelChoices> {
     return firstValueFrom(this.http.get<ModelChoices>('/api/models'));
   }
 
-  /** セッションを作成する(model が null なら既定のモデル) */
+  /**
+   * セッションを作成する。
+   *
+   * @param model - セッションで使うモデル。null なら既定のモデル
+   * @returns 作成したセッション
+   */
   async create(model: string | null = null): Promise<ChatSession> {
     return (await firstValueFrom(this.http.post<{ session: ChatSession }>('/api/sessions', model ? { model } : {}))).session;
   }
@@ -53,7 +67,14 @@ export class ChatService {
     return (await firstValueFrom(this.http.post<{ file: FileInfo }>(`/api/sessions/${id}/files`, form))).file;
   }
 
-  /** 質問を送信し、SSE イベントを受け取る */
+  /**
+   * 質問を送信し、回答の SSE イベントを受け取る。
+   *
+   * @param id - セッションの ID
+   * @param content - 質問の本文
+   * @param fileIds - 添付するファイルの ID
+   * @param onEvent - イベントを受け取るたびに呼ばれる関数
+   */
   async ask(id: string, content: string, fileIds: string[], onEvent: (e: ChatEvent) => void): Promise<void> {
     const res = await this.fetchFn(`/api/sessions/${id}/messages`, {
       method: 'POST',

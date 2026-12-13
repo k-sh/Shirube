@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AgentError, type AgentRunInput, type AgentRunner, type AgentRunResult } from './agent-runner';
 
-/** プロンプトから今回の質問部分を取り出す */
+/**
+ * プロンプトから今回の質問部分を取り出す。
+ *
+ * @param prompt - エージェントに渡したプロンプト全体
+ * @returns 今回の質問の本文
+ */
 export function extractQuestion(prompt: string): string {
   const idx = prompt.lastIndexOf('## 今回の質問\n');
   return idx >= 0 ? prompt.slice(idx + '## 今回の質問\n'.length).trim() : prompt.trim();
@@ -93,7 +98,12 @@ export class MockRunner implements AgentRunner {
     return { text: lines.join('\n') };
   }
 
-  /** 質問中の語をファイル名に含む Markdown、なければ最初の Markdown */
+  /**
+   * 回答の根拠にする Markdown を選ぶ。
+   *
+   * @param q - 質問の本文
+   * @returns ファイル名(拡張子を除く)が質問に含まれる Markdown。なければ名前順で最初の Markdown(ナレッジ内の相対パス)。Markdown がなければ undefined
+   */
   private findMarkdown(q: string): string | undefined {
     const files: string[] = [];
     const walk = (dir: string, prefix: string): void => {

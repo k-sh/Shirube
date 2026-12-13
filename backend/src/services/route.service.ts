@@ -65,7 +65,15 @@ const clarifySchema = z.object({
     .refine((a) => new Set(a).size === a.length),
 });
 
-/** 経路・確認の取り出しと検証(knowledge-qa-system 要件 18) */
+/**
+ * AI の回答から、経路・確認を書いたコードブロック(言語名 shirube)を取り出して検証する。
+ * ブロックが複数あれば最後のものを使う。確認が正しく書かれていれば、経路より確認を優先する。
+ * 経路は登録済みの SKILL・案内できるシステムに一致するものだけを残し、最大 MAX_ROUTES 件にする。
+ *
+ * @param raw - AI の回答の本文
+ * @param known - 照合に使う、登録済みの SKILL 名と案内できるシステム
+ * @returns ブロックを除いた本文と、検証を通った経路・確認
+ */
 export function extractRoute(raw: string, known: KnownNames): Extracted {
   const blocks = [...raw.matchAll(BLOCK_RE)];
   const body = raw
@@ -109,7 +117,13 @@ export function extractRoute(raw: string, known: KnownNames): Extracted {
   return { content: body, routes };
 }
 
-/** Codex のコマンド文字列から、読み取った SKILL.md のスキル名を取り出す */
+/**
+ * Codex のコマンド文字列から、読み取った SKILL.md のスキル名を取り出す。
+ *
+ * @param command - Codex が実行したコマンド
+ * @param skills - 登録済みの SKILL 名
+ * @returns 読み取った SKILL.md のスキル名。登録済みの SKILL の SKILL.md を読むコマンドでなければ undefined
+ */
 export function skillFromCommand(command: string, skills: string[]): string | undefined {
   for (const m of command.matchAll(/skills\/([a-z0-9-]+)\/SKILL\.md/g)) {
     if (skills.includes(m[1])) return m[1];

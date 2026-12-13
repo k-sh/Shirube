@@ -115,7 +115,12 @@ export class AgentWorkspace {
     fs.writeFileSync(this.agentsMdPath, content);
   }
 
-  /** プレースホルダを置換した AGENTS.md */
+  /**
+   * プレースホルダを置換した AGENTS.md を作る。
+   *
+   * @param outputDir - `{{OUTPUT_DIR}}` に入れる生成ファイルの出力先(実行ディレクトリからの相対パス)
+   * @returns 置換後の AGENTS.md の内容
+   */
   renderAgentsMd(outputDir = 'outputs/'): string {
     return this.renderPlaceholders(this.getAgentsMd(), outputDir);
   }
@@ -159,7 +164,14 @@ export class AgentWorkspace {
     return fs.readFileSync(full, 'utf8');
   }
 
-  /** 新しいファイルを空で作る(既にあれば上書きせず 409。「+ ファイル」で既存の SKILL.md などを空にしないため) */
+  /**
+   * SKILL に新しいファイルを空で作る。
+   * 既にあれば上書きしない(管理画面の「+ ファイル」で既存の SKILL.md などを空にしないため)。
+   *
+   * @param name - SKILL の名前
+   * @param rel - SKILL のディレクトリからの相対パス
+   * @throws AppError(CONFLICT) 同じパスのファイルが既にあるとき
+   */
   createSkillFile(name: string, rel: string): void {
     const full = resolveWithin(this.skillDir(name), rel, { mustExist: false });
     if (fs.existsSync(full)) throw new AppError('CONFLICT', '同じパスのファイルが既にあります。一覧から開いて編集してください');
@@ -214,7 +226,12 @@ export class AgentWorkspace {
     return dir;
   }
 
-  /** Codex 用 config.toml を生成する */
+  /**
+   * Codex 用の config.toml を生成する。
+   *
+   * @param s - 現在の設定(接続先・モデル・サンドボックスなど)
+   * @returns config.toml の内容
+   */
   buildConfigToml(s: AppSettings): string {
     const lines = [
       '# このファイルは管理画面の設定から自動生成されます。直接編集しないでください。',
@@ -242,7 +259,11 @@ export class AgentWorkspace {
     return lines.join('\n');
   }
 
-  /** config.toml と skills を Codex の探索パスへ同期する */
+  /**
+   * config.toml と skills を Codex の探索パスへ同期する。
+   *
+   * @param s - 現在の設定
+   */
   sync(s: AppSettings): void {
     fs.writeFileSync(path.join(this.codexHome, 'config.toml'), this.buildConfigToml(s), { mode: 0o600 });
     const dest = path.join(this.codexHome, 'skills');
@@ -262,6 +283,9 @@ export class AgentWorkspace {
   /**
    * 1 回の質問用の実行ディレクトリを準備する。
    * AGENTS.md、Copilot/Codex 両形式の skills、attachments/、outputs/、knowledge(読み取り用リンク)を配置する。
+   *
+   * @param runDir - 作る実行ディレクトリ
+   * @returns 生成ファイルの出力先と、添付ファイルを置くディレクトリ
    */
   prepareRun(runDir: string): { outputDir: string; attachmentsDir: string } {
     const outputDir = path.join(runDir, 'outputs');
