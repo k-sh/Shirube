@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type TestAgent from 'supertest/lib/agent';
 import { AppError } from '../src/errors';
+import { absoluteMounts, CitationService } from '../src/services/citation.service';
 import { KnowledgeBases } from '../src/services/knowledge-bases';
 import { KnowledgeService } from '../src/services/knowledge.service';
-import { login, setup, tmpDir, write, writeXlsx } from './helpers';
+import { login, setup, single, tmpDir, write, writeXlsx } from './helpers';
 
 /** 複数構成のテスト用ナレッジ: a(原本あり)と b(原本なし) */
 async function makeMulti(base: string): Promise<KnowledgeBases> {
@@ -147,5 +148,46 @@ describe('ナレッジ API(複数構成)', () => {
     fs.rmSync(bases.get('b')?.dir as string, { recursive: true });
     expect((await agent.get('/api/knowledge/tree?path=b')).status).toBe(404);
     expect((await agent.get('/api/knowledge/search').query({ kb: 'b', q: 'E100' })).status).toBe(404);
+  });
+});
+
+describe('CitationService(複数構成)', () => {
+  let svc: CitationService;
+  let bases: KnowledgeBases;
+  beforeAll(async () => {
+    bases = await makeMulti(tmpDir());
+    svc = new CitationService(new KnowledgeService(bases), absoluteMounts(bases));
+  });
+
+  it('knowledge/<名前>/… をナレッジパスでリンク化し、原本を同じナレッジから探す', () => {
+    const r = svc.linkify('[手順](knowledge/a/sys/手順.md#章) [B](<knowledge/b/b.md>) [C](./knowledge/b/sub/c.txt)');
+    expect(r.content).toBe(
+      `[手順](knowledge://${encodeURI('a/sys/手順.md')}#${encodeURIComponent('章')}) [B](knowledge://b/b.md) [C](knowledge://b/sub/c.txt)`,
+    );
+    expect(r.citations).toEqual([{ path: 'a/sys/手順.md', original: 'a/sys/手順書.xlsx', originalSheet: '2' }, { path: 'b/b.md' }, { path: 'b/sub/c.txt' }]);
+  });
+
+  it('登録されていない名前・ナレッジの直下(名前なし)は表示名だけを残す', () => {
+    const r = svc.linkify('[X](knowledge/c/b.md) [Y](knowledge/b.md) [Z](knowledge/a)');
+    expect(r.content).toBe('X Y Z');
+    expect(r.citations).toEqual([]);
+  });
+
+  it('各ナレッジディレクトリ(実パスを含む)の絶対パス表記をそのナレッジのナレッジパスにする', () => {
+    const b = bases.get('b')?.dir as string;
+    const r = svc.linkify(`根拠: ${b}/b.md と ${fs.realpathSync(b)}/sub/c.txt`);
+    expect(r.content).toBe('根拠: [b.md](knowledge://b/b.md) と [c.txt](knowledge://b/sub/c.txt)');
+    expect(r.citations.map((c) => c.path)).toEqual(['b/b.md', 'b/sub/c.txt']);
+  });
+
+  it('absoluteMounts は単一構成ではナレッジの直下、複数構成では名前を前に付ける', () => {
+    const dir = tmpDir();
+    const s = absoluteMounts(single(dir));
+    expect(s).toEqual([
+      { dir, kpath: '' },
+      { dir: fs.realpathSync(dir), kpath: '' },
+    ]);
+    expect(absoluteMounts(single(path.join(dir, 'none')))).toEqual([{ dir: path.join(dir, 'none'), kpath: '' }]);
+    expect(absoluteMounts(bases).map((m) => m.kpath)).toEqual(['a', 'a', 'b', 'b']);
   });
 });

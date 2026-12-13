@@ -260,7 +260,7 @@
   - _Depends: 18.1_
   - _Boundary: KnowledgeService, knowledge.routes, SearchService, search-worker, container_
   - _Requirements: 22.5, 22.7_
-- [ ] 18.3 (P) 根拠のリンク化を複数のナレッジに対応させる
+- [x] 18.3 (P) 根拠のリンク化を複数のナレッジに対応させる
   - `knowledge/<名前>/…` と、各ナレッジディレクトリ(実パスを含む)の絶対パス表記が、実在するファイルだけナレッジパスでリンク化され、根拠一覧に保存される。未登録の名前は表示名だけが残る
   - 単一構成の既存のテストがそのまま通り、100%
   - _Depends: 18.1_

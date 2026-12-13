@@ -1,5 +1,7 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type { Citation } from '../repositories/message.repository';
+import type { KnowledgeBases } from './knowledge-bases';
 import type { KnowledgeService } from './knowledge.service';
 
 const PATH_CHARS = '[^\\s)\\]>"\'`<|*]+';
@@ -24,6 +26,29 @@ function prefixAlternation(prefixes: string[]): string {
   return prefixes.map(escapeRe).join('|');
 }
 
+/** 根拠の絶対パス表記を読み替える対応(ナレッジディレクトリの絶対パス → ナレッジパスの先頭) */
+export interface AbsoluteMount {
+  /** ナレッジディレクトリの絶対パス(登録したパス、またはその実パス) */
+  dir: string;
+  /** そのディレクトリのナレッジパス(単一構成では空文字、複数構成ではナレッジの名前) */
+  kpath: string;
+}
+
+/**
+ * 根拠の絶対パス表記を読み替える対応を作る。各ナレッジディレクトリの登録したパスと、存在すればその実パスを対応させる。
+ *
+ * @param bases - 登録されたナレッジ
+ * @returns 絶対パスとナレッジパスの先頭の対応(登録順)
+ */
+export function absoluteMounts(bases: KnowledgeBases): AbsoluteMount[] {
+  return bases.list().flatMap((b) => {
+    const kpath = bases.toKpath(b, '');
+    const out: AbsoluteMount[] = [{ dir: b.dir, kpath }];
+    if (fs.existsSync(b.dir)) out.push({ dir: fs.realpathSync(b.dir), kpath });
+    return out;
+  });
+}
+
 export interface LinkifyResult {
   content: string;
   citations: Citation[];
@@ -38,23 +63,31 @@ function safeDecode(s: string): string {
 }
 
 /**
- * 回答本文中のナレッジファイル参照を内部形式 `knowledge://<相対パス>` のリンクに正規化し、根拠一覧を作る。
- * 前提: AI は根拠を作業ディレクトリ(ナレッジは `knowledge/` に置かれる)からの相対パスで Markdown リンクとして書く。
+ * 回答本文中のナレッジファイル参照を内部形式 `knowledge://<ナレッジパス>` のリンクに正規化し、根拠一覧を作る。
+ * 前提: AI は根拠を作業ディレクトリ(ナレッジは `knowledge/` に置かれ、複数構成では `knowledge/<名前>/`)からの相対パスで Markdown リンクとして書く。
  * 相対リンクは作業ディレクトリ起点で解決し、ナレッジ外・実在しないものは表示名だけを残す。
  * 互換: `knowledge://x`、ナレッジディレクトリの絶対パス、裸の `knowledge/x` 表記も扱う。コードブロック内は変更しない。
  * また `outputs/<name>` 参照は生成ファイルのダウンロード URL に置換する。
  */
 export class CitationService {
+  /**
+   * @param knowledge - ナレッジの読み取り(存在の確認と原本の対応付け)
+   * @param absoluteMounts - 絶対パス表記を読み替える対応(`absoluteMounts` で作る)
+   */
   constructor(
     private readonly knowledge: KnowledgeService,
-    private readonly absolutePrefixes: string[],
+    private readonly absoluteMounts: AbsoluteMount[],
   ) {}
 
   linkify(text: string, outputs: Map<string, string> = new Map()): LinkifyResult {
     const found = new Map<string, Citation>();
-    const prefixes = [...new Set(this.absolutePrefixes.map((p) => p.replace(/\/+$/, '') + '/'))]
-      .sort((a, b) => b.length - a.length)
-      .concat(['knowledge://', './knowledge/', 'knowledge/']);
+    // 絶対パスのプレフィックス(末尾 /)→ ナレッジパスの先頭(複数構成では `<名前>/`)。長いものから照合する
+    const mounts = new Map<string, string>();
+    for (const m of this.absoluteMounts) {
+      const key = m.dir.replace(/\/+$/, '') + '/';
+      if (!mounts.has(key)) mounts.set(key, m.kpath ? `${m.kpath}/` : '');
+    }
+    const prefixes = [...mounts.keys()].sort((a, b) => b.length - a.length).concat(['knowledge://', './knowledge/', 'knowledge/']);
     const alt = prefixAlternation(prefixes);
 
     /**
@@ -74,7 +107,7 @@ export class CitationService {
      * 作業ディレクトリからの相対パスを、ナレッジ内の相対パスにする。
      *
      * @param raw - 作業ディレクトリからの相対パス(デコード前)
-     * @returns ナレッジ内の相対パス。ナレッジの外を指していれば undefined
+     * @returns ナレッジパス。ナレッジの外を指していれば undefined
      */
     const fromWorkdir = (raw: string): string | undefined => {
       const norm = path.posix.normalize(safeDecode(raw));
@@ -85,18 +118,18 @@ export class CitationService {
      * 互換形式(`knowledge://`・絶対パス・`knowledge/`)のプレフィックスを外す。
      *
      * @param raw - いずれかのプレフィックスで始まることを呼び出し側で確かめたリンク先
-     * @returns プレフィックスを除いた、ナレッジ内の相対パス
+     * @returns ナレッジパス(絶対パスはそのナレッジのナレッジパスに読み替える)
      */
     const stripPrefix = (raw: string): string => {
       const p = prefixes.find((x) => raw.startsWith(x)) as string;
-      return safeDecode(raw.slice(p.length));
+      return (mounts.get(p) ?? '') + safeDecode(raw.slice(p.length));
     };
 
     /**
-     * ナレッジ内の相対パスの存在を確かめ、根拠一覧に加える。
+     * ナレッジパスの存在を確かめ、根拠一覧に加える(登録されていないナレッジは実在しないものとする)。
      *
-     * @param rel - ナレッジ内の相対パス
-     * @returns 実在すれば、ナレッジ内の正規化した相対パス。実在しなければ undefined
+     * @param rel - ナレッジパス
+     * @returns 実在すれば、正規化したナレッジパス。実在しなければ undefined
      */
     const register = (rel: string | undefined): string | undefined => {
       if (rel === undefined) return undefined;

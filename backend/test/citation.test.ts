@@ -1,6 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import { CitationService } from '../src/services/citation.service';
+import { absoluteMounts, CitationService } from '../src/services/citation.service';
 import { KnowledgeService } from '../src/services/knowledge.service';
 import { makeKnowledge, single, tmpDir, write } from './helpers';
 
@@ -11,7 +11,7 @@ describe('CitationService', () => {
     const base = tmpDir();
     const d = await makeKnowledge(base);
     kdir = d.knowledgeDir;
-    svc = new CitationService(new KnowledgeService(single(d.knowledgeDir, d.originalsDir)), [d.knowledgeDir, fs.realpathSync(d.knowledgeDir) + '/']);
+    svc = new CitationService(new KnowledgeService(single(d.knowledgeDir, d.originalsDir)), absoluteMounts(single(d.knowledgeDir)));
   });
 
   it('knowledge:// 形式を検出し、原本付きの根拠一覧を作る', () => {

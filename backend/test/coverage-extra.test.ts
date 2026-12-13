@@ -63,7 +63,10 @@ describe('分岐の補完', () => {
   it('引用プレフィックスは長い順に評価', async () => {
     const d = tmpDir();
     write(d, 'k/a.md', '#');
-    const svc = new CitationService(new KnowledgeService(single(path.join(d, 'k'))), [d, path.join(d, 'k')]);
+    const svc = new CitationService(new KnowledgeService(single(path.join(d, 'k'))), [
+      { dir: d, kpath: '' },
+      { dir: path.join(d, 'k'), kpath: '' },
+    ]);
     expect(svc.linkify(`${path.join(d, 'k', 'a.md')}`).citations).toEqual([{ path: 'a.md' }]);
   });
 

@@ -9,7 +9,7 @@ import { DirectRunner } from './services/agent/direct-runner';
 import { MockRunner } from './services/agent/mock-runner';
 import { AuthService, UserAdminService } from './services/auth.service';
 import { ChatService } from './services/chat.service';
-import { CitationService } from './services/citation.service';
+import { absoluteMounts, CitationService } from './services/citation.service';
 import { ContextBuilder } from './services/context-builder.service';
 import { FileStore } from './services/file-store.service';
 import { GuardrailService } from './services/guardrail.service';
@@ -19,7 +19,6 @@ import { SearchService } from './services/search/search.service';
 import { LlmClient } from './services/llm-client';
 import { SettingsService, type AppSettings } from './services/settings.service';
 import { Summarizer } from './services/summarizer.service';
-import fs from 'node:fs';
 
 export interface Container {
   env: EnvConfig;
@@ -65,8 +64,6 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const workspace = new AgentWorkspace(env.dataDir, env.knowledgeDir, () => getSettings().app.systems);
   const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);
-  const prefixes = [env.knowledgeDir];
-  if (fs.existsSync(env.knowledgeDir)) prefixes.push(fs.realpathSync(env.knowledgeDir));
   const runners: Partial<Record<AppSettings['agent']['runner'], AgentRunner>> = {
     codex: new CodexRunner(getSettings, workspace),
     direct: new DirectRunner(getSettings, workspace, llm),
@@ -80,7 +77,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     contextBuilder: new ContextBuilder(getSettings, repos.sessions, repos.messages, summarizer),
     fileStore,
     workspace,
-    citation: new CitationService(knowledge, prefixes),
+    citation: new CitationService(knowledge, absoluteMounts(bases)),
     runners,
     semaphore,
   });
