@@ -324,13 +324,13 @@
   - _Boundary: config/env, AgentWorkspace, ChatService, index.ts, start-server.sh, playwright.config_
   - _Requirements: 22.2, 22.8, 22.10, 22.11_
 
-- [ ] 19. AGENTS.md の自動生成
+- [x] 19. AGENTS.md の自動生成
 - [x] 19.1 設定から AGENTS.md を組み立てる API を追加する
   - `buildAgentsMd` が既定と同じ節に「スキルの選び方」を加え、ナレッジ・スキル・システムを当てはめた内容を返す。ナレッジの場所・一覧・システム・出力先はプレースホルダで書き、設定されていない番号を含まない
   - `GET /api/admin/agents-md/generated` が `{ content }` を返し、AGENTS.md は変わらない。設定されていない番号のスキルは含まれない。返した内容をそのまま `PUT /api/admin/agents-md` で保存できる。管理者以外は 403。100% で通る
   - _Boundary: agents-md-template, AgentWorkspace, admin.routes_
   - _Requirements: 14.11, 14.12_
-- [ ] 19.2 ドキュメントとテスト仕様書を追随させる
+- [x] 19.2 ドキュメントとテスト仕様書を追随させる
   - `docs/admin-guide.md`(自動生成の使い方・生成される内容・保存は手動)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
   - _Depends: 19.1_
   - _Requirements: 14.11, 14.12_
