@@ -105,6 +105,7 @@ class ProviderModelsComponent {
   selectedText: ModelSignal<string>;   // ⇔ lists.models(1 行 1 件)
   available: Signal<string[] | null>;  // 取得した一覧(未取得は null)
   filter: WritableSignal<string>;      // 部分一致(大文字・小文字を区別しない)
+  truncated: Signal<boolean>;          // 一覧が一部だけ(上限・長すぎる名前)なら true。そのときは missing を確かめない
   missing: Signal<string[]>;           // 既定・選択可能のうち、取得した一覧にないもの
   fetch(): Promise<void>; setDefault(m: string): void; toggle(m: string, on: boolean): void;
 }

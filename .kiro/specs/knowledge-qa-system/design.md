@@ -173,8 +173,8 @@ frontend/public/favicon.svg            # ブランドの印
 - `frontend/src/app/core/models.ts` / `core/knowledge.service.ts` — `SearchParams` / `SearchResult` などの型と `search()`。検索のパラメータは `STRICT_CODEC`(すべての予約文字をエンコード)で送る(Angular の既定は `+` をそのまま送り、サーバで空白になるため)
 - `frontend/src/app/shared/icon.component.ts` — 検索のアイコン(`search`)
 - `frontend/src/app/shared/markdown.component.ts` — `headingAt(index)`(描画した見出しを順番で取得。knowledge-view 8.7)
-- `backend/src/services/llm-client.ts` — `listModels(ep)`(`GET /models` の `data[].id` を検証し、空・重複を除いて名前順に返す。応答の形式が不正なら例外)。接続テストの `ping` も同じ取り出しを使う
-- `backend/src/routes/admin.routes.ts` — `GET /api/admin/llm/models`(保存済みの `llm.baseUrl` / `llm.apiKey` で取得。成功は `{ ok: true, models }`、失敗は `{ ok: false, message }` を 200 で返す。接続テストと同じ形)
+- `backend/src/services/llm-client.ts` — `listModels(ep)`(`GET /models` の `data[].id` を検証し、空・重複を除いて名前順に返す。長すぎる ID・上限を超えた分を除いたら `truncated: true`。応答の形式が不正なら例外)。接続テストも同じ取り出しを使う
+- `backend/src/routes/admin.routes.ts` — `GET /api/admin/llm/models`(保存済みの `llm.baseUrl` / `llm.apiKey` で取得。成功は `{ ok: true, models, truncated }`、失敗は `{ ok: false, message }` を 200 で返す。接続テストと同じ形)
 - `frontend/src/app/core/admin.service.ts` — `providerModels()`
 - (実装済み)`frontend/src/styles.css`、`shared/icon.component.ts`、`public/favicon.svg`、`shared/mermaid.service.ts`、`app.html` — DESIGN.md の反映(8.7〜8.10)
 
