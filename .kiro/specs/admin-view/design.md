@@ -3,7 +3,7 @@
 ## Overview
 **Purpose**: 管理画面(`/admin`)で、管理者がアカウント・設定・AGENTS.md・SKILL を管理し、監査ログとシステム情報を確認できるようにする。
 **Users**: 管理者。
-**Impact**: 既存実装(`AdminPage` と各タブのコンポーネント)を本 spec の設計として記録する。設定タブの「画面」に「案内できるシステム」(2.10)と「表示形式の規則」(2.11)を加える。見た目の DESIGN.md への変更(カード・2 列の並び・下端の保存の帯)は実装済み。複数のナレッジ(`knowledge-qa-system` 22)に合わせ、SKILL タブにスキルごとの参照するナレッジ(4.8〜4.10)を、システム情報にナレッジごとのディレクトリ(5.1)を加える。
+**Impact**: 既存実装(`AdminPage` と各タブのコンポーネント)を本 spec の設計として記録する。設定タブの「画面」に「案内できるシステム」(2.10)と「表示形式の規則」(2.11)を加える。見た目の DESIGN.md への変更(カード・2 列の並び・下端の保存の帯)は実装済み。複数のナレッジ(`knowledge-qa-system` 22)に合わせ、SKILL タブにスキルごとの参照するナレッジ(4.8〜4.10)を、システム情報にナレッジごとのディレクトリ(5.1)を加える。AI 接続先に、接続先から取得したモデルの一覧から既定のモデルと選択可能モデルを選ぶ欄(2.12〜2.16)を加える。
 
 ### Goals
 - タブごとの表示と操作を要件 1〜5 に対応付け、`knowledge-qa-system` の管理 API との境界を明確にする
@@ -60,7 +60,8 @@ frontend/src/app/pages/admin/
 ├── admin-users.component.ts       # アカウントタブ
 ├── admin-settings.component.ts    # 設定タブ(PROVIDER_DEFAULTS、一覧の変換、接続テスト)
 ├── admin-settings.component.html
-├── format-rules.component.ts      # 新規: 表示形式の規則の編集(2.11)
+├── format-rules.component.ts      # 表示形式の規則の編集(2.11)
+├── provider-models.component.ts   # 新規: 接続先のモデル一覧からの選択(2.12〜2.16)
 ├── admin-agents.component.ts      # AGENTS.md タブ
 ├── admin-skills.component.ts      # SKILL タブ
 ├── admin-audit.component.ts       # 監査ログ・システム情報タブ
@@ -79,6 +80,7 @@ frontend/src/app/pages/admin/
 | 2.8 | 接続テスト | AdminSettingsComponent.test |
 | 2.9 | モック方式の選択肢 | AdminSettingsComponent(allowMock) |
 | 2.11 | 表示形式の規則 | FormatRulesComponent(行の追加・削除・上下移動、条件の種類・値・表示形式の選択。表示形式の選択肢は knowledge-qa-system 19 の一覧(XML・HTML を含む))⇔ `app.formatRules` |
+| 2.12〜2.16 | 接続先のモデル一覧からの選択 | ProviderModelsComponent(取得・絞り込み・既定の選択・選択可能の切り替え・一覧にないモデルの表示)⇔ AdminSettingsComponent(`f.llm.model`、`lists.models`)。取得は `AdminService.providerModels()`(`GET /api/admin/llm/models`) |
 | 2.10 | 案内できるシステム | AdminSettingsComponent(「画面」の `lists.systems` ⇔ `app.systems`、fromLines) |
 | 3.1〜3.5 | AGENTS.md タブ | AdminAgentsComponent |
 | 4.1〜4.7 | SKILL タブ | AdminSkillsComponent(create, open, save, newFile, removeFile, removeSkill) |
@@ -94,6 +96,18 @@ export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string; wireApi: 
 class FormatRulesComponent { rules: ModelSignal<FormatRule[]>; add(): void; remove(i: number): void; move(i: number, delta: -1 | 1): void }
 /** ナレッジのプレースホルダと環境変数の表(AGENTS.md・SKILL タブ) */
 class KnowledgeVarsComponent { bases: InputSignal<KnowledgeBaseInfo[]> }
+/**
+ * 接続先のモデル一覧からの選択。取得は押したときだけ行う(画面を開くたびに接続先へ問い合わせない)。
+ * 既定のモデルと選択可能モデル(1 行 1 件の文字列)を双方向に結び、選んだ結果を入力欄に反映する。手入力の欄はそのまま残す
+ */
+class ProviderModelsComponent {
+  defaultModel: ModelSignal<string>;   // ⇔ f.llm.model
+  selectedText: ModelSignal<string>;   // ⇔ lists.models(1 行 1 件)
+  available: Signal<string[] | null>;  // 取得した一覧(未取得は null)
+  filter: WritableSignal<string>;      // 部分一致(大文字・小文字を区別しない)
+  missing: Signal<string[]>;           // 既定・選択可能のうち、取得した一覧にないもの
+  fetch(): Promise<void>; setDefault(m: string): void; toggle(m: string, on: boolean): void;
+}
 class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmProvider): void; save(): Promise<void>; test(kind: 'llm' | 'embedding' | 'summary'): Promise<void> }
 ```
 
@@ -101,5 +115,6 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - Unit(`admin.spec.ts`、`testing-templates.spec.ts`): タブ、アカウント操作と自分の行の無効化、設定の保存・検証エラー・一覧の変換・自動入力・接続テスト、
   AGENTS.md、SKILL の操作、監査ログ・クリーンアップ、案内できるシステムの 1 行 1 件の変換(1.1〜5.3、2.10)、
   表示形式の規則の追加・削除・並べ替え(端での移動の無効化)・保存内容・検証エラーの表示(2.11)、
-  プレースホルダの表(単一・複数)、スキルの参照するナレッジの表示・未設定の警告、AGENTS.md の未設定の警告、保存の拒否のエラー(3.4、3.5、4.8〜4.11)、ナレッジごとの環境変数の表(5.1)
-- E2E: `admin-users.spec.ts`(1.x)、`admin-settings.spec.ts`(2.x〜5.x。2.10 は保存後に `/api/config` の `systems` を確認。2.11 は規則を保存し、ナレッジ画面の表示形式が変わることを確認)、`models.spec.ts`(2.4、2.5)。4.8〜4.11・3.4 は複数構成のプロジェクト `multi` で、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表を確認する
+  プレースホルダの表(単一・複数)、スキルの参照するナレッジの表示・未設定の警告、AGENTS.md の未設定の警告、保存の拒否のエラー(3.4、3.5、4.8〜4.11)、ナレッジごとの環境変数の表(5.1)、
+  接続先のモデル一覧の取得・絞り込み・既定の選択・選択可能の切り替え(既定のモデルは選択可能の一覧に入れない)・一覧にないモデルの表示・取得失敗の表示(2.12〜2.16)
+- E2E: `admin-users.spec.ts`(1.x)、`admin-settings.spec.ts`(2.x〜5.x。2.10 は保存後に `/api/config` の `systems` を確認。2.11 は規則を保存し、ナレッジ画面の表示形式が変わることを確認)、`models.spec.ts`(2.4、2.5、2.12〜2.16。テスト用の OpenAI 互換のモデル一覧を返す口に向け、一覧から選んで保存した結果が利用者のモデルの選択肢に反映されることを確認)。4.8〜4.11・3.4 は複数構成のプロジェクト `multi` で、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表を確認する
