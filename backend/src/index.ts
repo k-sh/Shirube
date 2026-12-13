@@ -6,6 +6,7 @@ const env = loadEnv();
 const c = createContainer(env);
 c.workspace.seedDefaults();
 c.workspace.sync(c.settings.get());
+for (const w of c.workspace.placeholderWarnings()) console.warn(`[warn] ${w}`);
 const generated = c.auth.ensureInitialAdmin(env.initialAdmin.username, env.initialAdmin.password);
 if (generated) {
   console.log(`[init] 初期管理者を作成しました: ユーザ名=${env.initialAdmin.username} パスワード=${generated}(ログイン後に変更してください)`);

@@ -45,8 +45,8 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `safe-path.test.ts` | パス検証 | `..`・絶対パス・NUL・ドットセグメント・シンボリックリンクによるルート外参照の拒否 | 14.1, 14.2 | 13 |
 | `settings.test.ts` | 設定サービス | 既定値とのマージ、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件、選択可能モデルの検証・正規化、Wire API の自動決定、旧設定(エージェント側の同時実行数・タイムアウト)の移行、表示形式の規則の正規化・検証(拡張子・ファイル名・ディレクトリ・表示形式・100 件) | 13.1, 13.2, 13.6, 13.8, 16.4, 16.5, 19.5 | 18 |
 | `summarizer-context.test.ts` | 要約・コンテキスト構築 | 閾値以下はそのまま、超過時の要約と増分更新、要約の文字数上限、chat→Embedding→先頭抽出のフォールバック、他セッションを含めない | 4.1, 4.5, 5.1〜5.6 | 10 |
-| `knowledge-bases.test.ts` | 複数のナレッジの環境変数と解決 | `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` の番号順・番号の飛び・空の値、名前のない・ディレクトリのない番号、番号と名前の規則違反・名前の重複、新旧の指定の併用で起動しない、単一構成の互換、番号での取得、ナレッジパスの解決(名前だけ・未登録・空)と組み立て | 22.1〜22.3, 22.5 | 25 |
-| `knowledge-multi.test.ts` | 複数構成の結合 | ツリー(登録順のナレッジの一覧・ナレッジパス)・表示・生ファイル・HTML 配信口・Excel 画像、ナレッジごとの原本と原本のないナレッジの 404、ナレッジをまたぐ `..` の拒否、検索の `kb`(必須・未登録・名前だけ)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、根拠のリンク化(ナレッジパス・絶対パスの読み替え)、作業ディレクトリの `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}` の置換(AGENTS.md とスキルで同じ値)と `{{KNOWLEDGE_LIST}}`、未設定の番号の保存の拒否・保存済みのスキルを渡さない・AGENTS.md でエラー、サンプルスキルの番号、モックの根拠、管理 API(未設定の番号の 400・`missingVars`・廃止した参照ナレッジ API)、`/api/config` の `knowledge` と `/api/admin/system` の `knowledgeBases` | 22.4〜22.12 | 26 |
+| `knowledge-bases.test.ts` | 複数のナレッジの環境変数と解決 | `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` の番号順・番号の飛び・空の値、名前のない・ディレクトリのない番号、番号と名前の規則違反・名前の重複、新旧の指定の併用で起動しない、単一構成の互換、番号での取得、ナレッジパスの解決(名前だけ・未登録・空)と組み立て | 22.1〜22.3, 22.5 | 27 |
+| `knowledge-multi.test.ts` | 複数構成の結合 | ツリー(登録順のナレッジの一覧・ナレッジパス)・表示・生ファイル・HTML 配信口・Excel 画像、ナレッジごとの原本と原本のないナレッジの 404、ナレッジをまたぐ `..` の拒否、検索の `kb`(必須・未登録・名前だけ)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、根拠のリンク化(ナレッジパス・絶対パスの読み替え)、作業ディレクトリの `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}` の置換(AGENTS.md とスキルで同じ値)と `{{KNOWLEDGE_LIST}}`、未設定の番号の保存の拒否・保存済みのスキルを渡さない・AGENTS.md でエラー、サンプルスキルの番号、モックの根拠、管理 API(未設定の番号の 400・`missingVars`・廃止した参照ナレッジ API)、`/api/config` の `knowledge` と `/api/admin/system` の `knowledgeBases` | 22.4〜22.12 | 27 |
 
 テスト環境の工夫:
 - 一時ディレクトリは `os.tmpdir()/.qa-tests/` 配下に作成する。配置先の親パスにドットディレクトリがあっても、ナレッジ画像やファイルを配信できることを常に検証するため(E2E で見つかった不具合の再発防止)。
@@ -56,7 +56,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 361 件中 361 件合格 |
+| テストケース | 364 件中 364 件合格 |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -495,16 +495,18 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 13 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"a","KNOWLEDGE_DIR2":"/l","KNOWLEDGE_NAME2":"a"} を変数名を示すエラーにする | 合格 |
 | 14 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"a","KNOWLEDGE_DIR":"/k"} を変数名を示すエラーにする | 合格 |
 | 15 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"a","ORIGINALS_DIR":"/o"} を変数名を示すエラーにする | 合格 |
-| 16 | parseKnowledgeDirs > loadEnv が登録されたナレッジを返し、誤りでは起動しない | 合格 |
-| 17 | KnowledgeBases > 登録順の一覧と名前での取得 | 合格 |
-| 18 | KnowledgeBases > 複数構成ではナレッジパスの先頭をナレッジの名前とする | 合格 |
-| 19 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "" は NOT_FOUND | 合格 |
-| 20 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "/a/x.md" は NOT_FOUND | 合格 |
-| 21 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "c/x.md" は NOT_FOUND | 合格 |
-| 22 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "c" は NOT_FOUND | 合格 |
-| 23 | KnowledgeBases > 単一構成ではパス全体をナレッジ内の相対パスとする | 合格 |
-| 24 | KnowledgeBases > ナレッジ内の相対パスをナレッジパスにする | 合格 |
-| 25 | KnowledgeBases > 単一構成で 1 件以外はエラー | 合格 |
+| 16 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k"} を変数名を示すエラーにする | 合格 |
+| 17 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR":"/k","ORIGINALS_DIRS":"a=/o"} を変数名を示すエラーにする | 合格 |
+| 18 | parseKnowledgeDirs > loadEnv が登録されたナレッジを返し、誤りでは起動しない | 合格 |
+| 19 | KnowledgeBases > 登録順の一覧と名前での取得 | 合格 |
+| 20 | KnowledgeBases > 複数構成ではナレッジパスの先頭をナレッジの名前とする | 合格 |
+| 21 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "" は NOT_FOUND | 合格 |
+| 22 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "/a/x.md" は NOT_FOUND | 合格 |
+| 23 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "c/x.md" は NOT_FOUND | 合格 |
+| 24 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "c" は NOT_FOUND | 合格 |
+| 25 | KnowledgeBases > 単一構成ではパス全体をナレッジ内の相対パスとする | 合格 |
+| 26 | KnowledgeBases > ナレッジ内の相対パスをナレッジパスにする | 合格 |
+| 27 | KnowledgeBases > 単一構成で 1 件以外はエラー | 合格 |
 
 ### knowledge-multi.test.ts
 
@@ -531,8 +533,9 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 19 | AgentWorkspace(複数構成) > AGENTS.md とスキルの {{KNOWLEDGE_DIR<番号>}} を同じ値に置き換え、参照するナレッジを返す | 合格 |
 | 20 | AgentWorkspace(複数構成) > 設定されていない番号のプレースホルダは保存できない | 合格 |
 | 21 | AgentWorkspace(複数構成) > 保存済みの設定されていない番号: スキルは渡さず、AGENTS.md は回答をエラーにする | 合格 |
-| 22 | AgentWorkspace(複数構成) > サンプルスキルは番号 1 がなければ最初のナレッジの番号を使う | 合格 |
-| 23 | AgentWorkspace(複数構成) > 単一構成: AGENTS.md とスキルの {{KNOWLEDGE_DIR}}・{{KNOWLEDGE_DIR1}} はどちらも knowledge/、一覧はすべてのスキル | 合格 |
-| 24 | MockRunner(複数構成) > 根拠をナレッジパスで示す(名前が質問に含まれる Markdown、なければ最初のナレッジの最初の Markdown) | 合格 |
-| 25 | 管理 API(プレースホルダ) > 未設定の番号の保存は 400、agents-md は missingVars を返す | 合格 |
-| 26 | 管理 API(プレースホルダ) > 保存済みの設定の skillKnowledge は読み込みで捨てる | 合格 |
+| 22 | AgentWorkspace(複数構成) > {{KNOWLEDGE_ROOT}} はすべてのナレッジ。サンプルスキルはすべてのナレッジを調べる | 合格 |
+| 23 | AgentWorkspace(複数構成) > 起動時の警告: 未設定の番号を含む AGENTS.md・スキル | 合格 |
+| 24 | AgentWorkspace(複数構成) > 単一構成: AGENTS.md とスキルの {{KNOWLEDGE_DIR}}・{{KNOWLEDGE_DIR1}} はどちらも knowledge/、一覧はすべてのスキル | 合格 |
+| 25 | MockRunner(複数構成) > 根拠をナレッジパスで示す(名前が質問に含まれる Markdown、なければ最初のナレッジの最初の Markdown) | 合格 |
+| 26 | 管理 API(プレースホルダ) > 未設定の番号の保存は 400、agents-md は missingVars を返す | 合格 |
+| 27 | 管理 API(プレースホルダ) > 保存済みの設定の skillKnowledge は読み込みで捨てる | 合格 |

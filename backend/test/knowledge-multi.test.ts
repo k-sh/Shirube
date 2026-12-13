@@ -330,19 +330,48 @@ describe('AgentWorkspace(複数構成)', () => {
     expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('- `knowledge/a/`(a、KNOWLEDGE_DIR1): スキル knowledge-search が参照する');
   });
 
-  it('サンプルスキルは番号 1 がなければ最初のナレッジの番号を使う', async () => {
+  it('{{KNOWLEDGE_ROOT}} はすべてのナレッジ。サンプルスキルはすべてのナレッジを調べる', async () => {
     const base = tmpDir();
     const bases = await makeMulti(base);
     const ws = new AgentWorkspace(path.join(base, 'data'), new KnowledgeBases([{ ...bases.list()[1], index: 5 }], true));
     ws.seedDefaults();
-    expect(ws.readSkillFile('knowledge-search', 'SKILL.md')).toContain('{{KNOWLEDGE_DIR5}}');
+    expect(ws.readSkillFile('knowledge-search', 'SKILL.md')).toContain('{{KNOWLEDGE_ROOT}}');
     expect(ws.listSkills()[0]).toMatchObject({ knowledge: [{ variable: 'KNOWLEDGE_DIR5', name: 'b' }], missingVars: [] });
+    expect(ws.renderPlaceholders('rg x {{KNOWLEDGE_ROOT}}')).toBe('rg x knowledge/');
     // 番号なしは 1 なので、番号 1 がなければ未設定。置き換えでは未設定の番号をそのまま残す
     expect(ws.missingVars('{{KNOWLEDGE_DIR}}')).toEqual(['KNOWLEDGE_DIR1']);
     expect(ws.renderPlaceholders('{{KNOWLEDGE_DIR}} {{KNOWLEDGE_DIR5}}')).toBe('{{KNOWLEDGE_DIR}} knowledge/b/');
     const ws1 = new AgentWorkspace(path.join(base, 'data1'), bases);
     ws1.seedDefaults();
-    expect(ws1.readSkillFile('knowledge-search', 'SKILL.md')).toContain('{{KNOWLEDGE_DIR}}');
+    ws1.createSkill('s2', '');
+    ws1.writeSkillFile('s2', 'SKILL.md', '{{KNOWLEDGE_ROOT}} {{KNOWLEDGE_DIR2}}');
+    expect(ws1.listSkills().map((s) => s.knowledge.map((k) => k.name))).toEqual([
+      ['a', 'b'],
+      ['a', 'b'],
+    ]);
+    ws1.setAgentsMd('{{KNOWLEDGE_LIST}}');
+    const run = path.join(base, 'run');
+    expect(ws1.prepareRun(run).skills).toEqual(['knowledge-search', 's2']);
+    expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe(
+      '- `knowledge/a/`(a、KNOWLEDGE_DIR1): スキル knowledge-search、s2 が参照する\n- `knowledge/b/`(b、KNOWLEDGE_DIR2): スキル knowledge-search、s2 が参照する',
+    );
+    expect(fs.readFileSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'), 'utf8')).toContain('rg -n -i --max-count 20 "<キーワード>" knowledge/');
+  });
+
+  it('起動時の警告: 未設定の番号を含む AGENTS.md・スキル', async () => {
+    const base = tmpDir();
+    const data = path.join(base, 'data');
+    const bases = await makeMulti(base);
+    const ws = new AgentWorkspace(data, bases);
+    ws.createSkill('ng', '');
+    ws.writeSkillFile('ng', 'SKILL.md', '{{KNOWLEDGE_DIR2}}');
+    expect(ws.placeholderWarnings()).toEqual([]);
+    ws.setAgentsMd('{{KNOWLEDGE_DIR2}}');
+    const ws1 = new AgentWorkspace(data, new KnowledgeBases([bases.list()[0]], true));
+    expect(ws1.placeholderWarnings()).toEqual([
+      'AGENTS.md に設定されていない環境変数(KNOWLEDGE_DIR2)のプレースホルダがあります。直すまで質問に回答できません',
+      'スキル ng に設定されていない環境変数(KNOWLEDGE_DIR2)のプレースホルダがあるため、AI に渡しません',
+    ]);
   });
 
   it('単一構成: AGENTS.md とスキルの {{KNOWLEDGE_DIR}}・{{KNOWLEDGE_DIR1}} はどちらも knowledge/、一覧はすべてのスキル', () => {
@@ -402,7 +431,14 @@ describe('管理 API(プレースホルダ)', () => {
     fs.writeFileSync(t.c.workspace.agentsMdPath, '{{KNOWLEDGE_DIR7}}');
     expect((await agent.get('/api/admin/agents-md')).body).toEqual({ content: '{{KNOWLEDGE_DIR7}}', missingVars: ['KNOWLEDGE_DIR7'] });
     const skills = (await agent.get('/api/admin/skills')).body.skills;
-    expect(skills[0]).toMatchObject({ name: 'knowledge-search', knowledge: [{ variable: 'KNOWLEDGE_DIR1', name: 'a' }], missingVars: [] });
+    expect(skills[0]).toMatchObject({
+      name: 'knowledge-search',
+      knowledge: [
+        { variable: 'KNOWLEDGE_DIR1', name: 'a' },
+        { variable: 'KNOWLEDGE_DIR2', name: 'b' },
+      ],
+      missingVars: [],
+    });
     // 廃止した参照ナレッジの API
     expect((await agent.put('/api/admin/skills/knowledge-search/knowledge').set('x-xsrf-token', xsrf).send({ knowledge: 'a' })).status).toBe(404);
   });

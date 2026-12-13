@@ -9,3 +9,4 @@ playwright-report/
 .work
 .work-multi
 .build-lock
+.build-id

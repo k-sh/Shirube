@@ -50,9 +50,13 @@ function value(env: NodeJS.ProcessEnv, name: string): string | undefined {
  * @param env - 環境変数
  * @param cwd - 相対パスの基準のディレクトリ
  * @returns 番号の小さい順のナレッジと、複数構成かどうか
- * @throws Error 番号・名前の誤り、名前やディレクトリのない番号、新旧の指定の併用など、起動できない指定のとき
+ * @throws Error 番号・名前の誤り、名前やディレクトリのない番号、新旧の指定の併用、廃止した `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` など、起動できない指定のとき
  */
 export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases: KnowledgeBase[]; nested: boolean } {
+  // 開発中の書き方が残っていたら、黙って単一構成で起動しない
+  for (const old of ['KNOWLEDGE_DIRS', 'ORIGINALS_DIRS']) {
+    if (value(env, old)) throw new Error(`${old} は使えません。KNOWLEDGE_DIR<番号> / KNOWLEDGE_NAME<番号> / ORIGINALS_DIR<番号> で指定してください`);
+  }
   const numbered = new Map<number, { dir?: string; name?: string; originals?: string }>();
   for (const key of Object.keys(env).sort()) {
     const m = NUMBERED_VAR_RE.exec(key);

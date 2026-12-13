@@ -132,7 +132,7 @@ export class ChatService {
 
       // 3. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
-      const { outputDir, attachmentsDir } = this.d.workspace.prepareRun(runDir);
+      const { outputDir, attachmentsDir, skills } = this.d.workspace.prepareRun(runDir);
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
       const prompt = renderPrompt(ctx, q.content, attachmentNames);
 
@@ -144,7 +144,6 @@ export class ChatService {
         emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' });
       }
       const release = await this.d.semaphore.acquire();
-      const skills = this.d.workspace.usableSkills().map((s) => s.name);
       let text: string;
       try {
         ({ text } = await runner.run({

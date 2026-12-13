@@ -13,17 +13,18 @@ test.describe('admin-view: 複数のナレッジ', () => {
     for (const tab of ['tab-agents', 'tab-skills']) {
       await page.getByTestId(tab).click();
       const rows = page.getByTestId('knowledge-vars').locator('tbody tr');
-      await expect(rows).toHaveCount(2);
+      await expect(rows).toHaveCount(3);
       await expect(rows.nth(0).locator('td')).toHaveText([/^\{\{KNOWLEDGE_DIR1\}\}/, 'KNOWLEDGE_DIR1', 'system1', 'knowledge/system1/']);
       await expect(rows.nth(1).locator('td')).toHaveText(['{{KNOWLEDGE_DIR2}}', 'KNOWLEDGE_DIR2', 'system2', 'knowledge/system2/']);
+      await expect(rows.nth(2).locator('td')).toHaveText(['{{KNOWLEDGE_ROOT}}', '—', 'すべてのナレッジ', 'knowledge/']);
     }
   });
 
   test('4.8 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない', async ({ page }) => {
     await page.getByTestId('tab-skills').click();
     const item = page.getByTestId('skill-list').locator('li', { hasText: 'knowledge-search' }).first();
-    // サンプルスキルは {{KNOWLEDGE_DIR}}(番号 1)を使う
-    await expect(item.getByTestId('skill-knowledge')).toHaveText('参照するナレッジ: system1(KNOWLEDGE_DIR1)');
+    // サンプルスキルは {{KNOWLEDGE_ROOT}}(すべてのナレッジ)を使う
+    await expect(item.getByTestId('skill-knowledge')).toHaveText('参照するナレッジ: system1(KNOWLEDGE_DIR1)、system2(KNOWLEDGE_DIR2)');
     await page.getByTestId('skill-name').fill('e2e-multi');
     await page.getByTestId('create-skill').click();
     const created = page.getByTestId('skill-list').locator('li', { hasText: 'e2e-multi' }).first();

@@ -19,13 +19,15 @@ Shirube の変更をバージョンごとに記録します。
 ### 追加
 
 - 複数のナレッジ: 番号付きの環境変数 `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` で、名前を付けたナレッジ(と原本)のディレクトリを複数登録できるようにしました。作業ディレクトリでは `knowledge/<名前>/` に置かれます
-- AGENTS.md・SKILL のプレースホルダ `{{KNOWLEDGE_DIR<番号>}}`(その番号のナレッジの場所)と、AGENTS.md の `{{KNOWLEDGE_LIST}}`(ナレッジの一覧と、それぞれを参照するスキル)。設定されていない番号のプレースホルダは保存できず、保存済みのものはスキルを AI に渡さない・回答をエラーにします
+- AGENTS.md・SKILL のプレースホルダ `{{KNOWLEDGE_DIR<番号>}}`(その番号のナレッジの場所)と、AGENTS.md の `{{KNOWLEDGE_LIST}}`(ナレッジの一覧と、それぞれを参照するスキル)、すべてのナレッジを指す `{{KNOWLEDGE_ROOT}}`(`knowledge/`)。設定されていない番号のプレースホルダは保存できず、保存済みのものはスキルを AI に渡さない・回答をエラーにします
 - ナレッジ画面: 表示するナレッジの選択欄を加えました(番号付きで登録したとき)。ツリー・検索・Markdown の相対リンクは選択中のナレッジの中に限られます
 - 管理画面: AGENTS.md・SKILL タブにプレースホルダと置き換え後の値の表を、SKILL の各スキルに参照するナレッジを表示します。システム情報にナレッジごとの番号と環境変数の名前・値を表示します
 
 ### 変更
 
 - `{{KNOWLEDGE_DIR}}` を、ナレッジディレクトリの絶対パスから、作業ディレクトリ内のナレッジの場所(`knowledge/`、番号付きでは `{{KNOWLEDGE_DIR1}}` と同じ `knowledge/<名前>/`)に置き換えるようにしました。AGENTS.md と SKILL で同じ値になります。SKILL は `SKILL.md` だけでなく付属のテキストファイルも置き換えます
+- 既定のサンプルスキル `knowledge-search` は `{{KNOWLEDGE_ROOT}}` で、すべてのナレッジを調べます
+- 設定されていない番号のプレースホルダが保存済みの AGENTS.md・SKILL に残っていると、起動時にログへ警告を出します
 - 既定の AGENTS.md のナレッジの行を、`{{KNOWLEDGE_LIST}}` でナレッジごとの参照するスキルを示す形にしました
 - 管理画面のシステム情報 API(`/api/admin/system`)の `knowledgeDir` / `originalsDir` を、ナレッジの一覧 `knowledgeBases` に置き換えました
 

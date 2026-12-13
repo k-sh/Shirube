@@ -34,9 +34,13 @@ if [ "${LOCKED:-0}" != "1" ]; then
   exit 1
 fi
 trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
-# 再ビルドの指定(E2E_REBUILD=1)は単一構成のサーバだけが行う(2 回ビルドしない)
-if [ ! -f "$DIST/index.html" ] || { [ "${E2E_REBUILD:-0}" = "1" ] && [ "$MODE" != "multi" ]; }; then
+# 再ビルドの指定(E2E_REBUILD=1)は、同じ実行(E2E_BUILD_ID)の中で 1 回だけ行う。
+# 先にロックを取ったサーバがビルドして識別子を書き、もう一方はロックが外れてから識別子が同じならビルドしない
+MARK="$HERE/.build-id"
+BUILD_ID="${E2E_BUILD_ID:-$$-$RANDOM}"
+if [ ! -f "$DIST/index.html" ] || { [ "${E2E_REBUILD:-0}" = "1" ] && [ "$(cat "$MARK" 2>/dev/null || true)" != "$BUILD_ID" ]; }; then
   (cd "$ROOT/frontend" && npx ng build >/dev/null)
+  printf '%s' "$BUILD_ID" >"$MARK"
 fi
 rmdir "$LOCK"
 trap - EXIT

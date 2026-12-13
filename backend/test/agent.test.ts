@@ -127,7 +127,7 @@ describe('AgentWorkspace', () => {
     ws.seedDefaults();
     const run = path.join(base, 'run');
     const r = ws.prepareRun(run);
-    expect(r).toEqual({ outputDir: path.join(run, 'outputs'), attachmentsDir: path.join(run, 'attachments') });
+    expect(r).toEqual({ outputDir: path.join(run, 'outputs'), attachmentsDir: path.join(run, 'attachments'), skills: ['knowledge-search'] });
     expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toContain('- `knowledge/`: すべてのスキルが参照する');
     expect(fs.existsSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'))).toBe(true);
     expect(fs.existsSync(path.join(run, '.github/skills/knowledge-search/SKILL.md'))).toBe(true);
