@@ -26,6 +26,12 @@
 - `.kiro/` : cc-sdd の steering / specs
 - `docs/` : 利用ガイド(`user-guide.md`)・運用・管理ガイド(`admin-guide.md`)・開発者ガイド(`development.md`)。README は概要・機能・クイックスタートに絞る
 - `docs/test-specs/` : テスト仕様書
+- `CHANGELOG.md` : バージョンごとの変更と更新時の作業(番号はリポジトリ全体で 1 つ。全 `package.json` で揃える)
+
+### Deploy (`deploy/`)
+- `shirube.env.example` : 環境変数ファイルの例(systemd・sh の両方で読める形式)
+- `linux/shirube.service` : systemd のユニット
+- `macos/local.shirube.plist` : launchd のデーモン設定
 
 ## Naming Conventions
 - ファイル: kebab-case(`chat.service.ts`)

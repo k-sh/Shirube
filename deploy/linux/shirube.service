@@ -1,0 +1,45 @@
+# Shirube を systemd のサービスとして動かす設定の例
+#
+# 置き場所: /etc/systemd/system/shirube.service
+# 手順は docs/admin-guide.md の「サービスとして起動する」を参照してください。
+
+[Unit]
+Description=Shirube knowledge QA server
+Documentation=file:///opt/shirube/docs/admin-guide.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=shirube
+Group=shirube
+WorkingDirectory=/opt/shirube/backend
+EnvironmentFile=/etc/shirube/shirube.env
+# node は EnvironmentFile の PATH から探す
+ExecStart=/usr/bin/env node dist/index.js
+Restart=on-failure
+RestartSec=5
+# SIGTERM で受付を止め、DB を閉じてから終了する
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# DATA_DIR(/var/lib/shirube)を作り、所有者を shirube にする
+StateDirectory=shirube
+StateDirectoryMode=0750
+UMask=0027
+
+# 強化設定。ファイルシステムを読み取り専用にし、書き込めるのは StateDirectory と私用の /tmp だけにする
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+# Codex CLI のサンドボックスは名前空間やシステムコールの制限を使うため、
+# RestrictNamespaces・SystemCallFilter・PrivateUsers などは設定しない。
+# V8 の JIT が動かなくなるため MemoryDenyWriteExecute も設定しない。
+
+[Install]
+WantedBy=multi-user.target

@@ -9,7 +9,7 @@ AI 推論はバックエンドから Codex CLI をサブプロセス起動(`code
 ## Core Technologies
 - **Language**: TypeScript(strict)
 - **Frontend**: Angular 22(standalone component, signals, zoneless)
-- **Backend**: Node.js 22 + Express 5
+- **Backend**: Node.js 24(LTS。22.22.3+ も可)+ Express 5
 - **DB**: SQLite(better-sqlite3、同期 API、WAL)
 - **AI Agent**: OpenAI Codex CLI(Apache-2.0)
 
@@ -47,7 +47,7 @@ AI 推論はバックエンドから Codex CLI をサブプロセス起動(`code
 - git の pre-commit フック(husky + lint-staged)が、コミットするファイルを属するパッケージの Prettier・ESLint で確かめる(パッケージごとの `.lintstagedrc.json`、ルートの `scripts/` は `.lintstagedrc.mjs` で backend のツールと `backend/eslint.tools.config.mjs`)。フックはルートの `npm install`(`prepare`)で自動で有効になる
 
 ## Development Environment
-- Node.js 22.22+ / npm 10+
+- Node.js 24(`.nvmrc`)、動作範囲は `engines` の `^22.22.3 || ^24.15.0` / npm 10+
 - 共通コマンド:
   - セットアップ: ルートで `npm install`(全パッケージの依存と git フック)
   - Backend: `cd backend && npm run dev | npm test | npm run build`

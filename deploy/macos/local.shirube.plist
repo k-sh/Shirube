@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Shirube を launchd のデーモンとして動かす設定の例(macOS)
+
+  置き場所: /Library/LaunchDaemons/local.shirube.plist(所有者 root:wheel、権限 644)
+  手順は docs/admin-guide.md の「サービスとして起動する」を参照してください。
+  launchd には環境変数ファイルを読む機能がないため、sh で shirube.env を読み込んでから node を起動します。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.shirube</string>
+
+  <key>UserName</key>
+  <string>_shirube</string>
+  <key>GroupName</key>
+  <string>_shirube</string>
+
+  <key>WorkingDirectory</key>
+  <string>/opt/shirube/backend</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>set -a; . /usr/local/etc/shirube/shirube.env; set +a; exec /usr/bin/env node dist/index.js</string>
+  </array>
+
+  <!-- 起動時に開始し、異常終了したときだけ再起動する -->
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <!-- 停止時は SIGTERM を送り、30 秒待っても終わらなければ強制終了する -->
+  <key>ExitTimeOut</key>
+  <integer>30</integer>
+
+  <!-- 作るファイルをグループ外から読めないようにする(8 進数の 027) -->
+  <key>Umask</key>
+  <integer>23</integer>
+
+  <key>StandardOutPath</key>
+  <string>/usr/local/var/log/shirube/shirube.log</string>
+  <key>StandardErrorPath</key>
+  <string>/usr/local/var/log/shirube/shirube.log</string>
+</dict>
+</plist>

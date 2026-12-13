@@ -77,7 +77,7 @@ flowchart LR
 
 ### 必要なもの
 
-- Node.js 22 以上
+- Node.js 24(LTS。22.22.3 以上の 22 系でも動きます)
 - [Codex CLI](https://github.com/openai/codex)(`npm install -g @openai/codex`。Apache-2.0)
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`
@@ -107,15 +107,16 @@ npm start
 2. 管理画面 → SKILL で、ナレッジ検索スキル(既存の Copilot 用 SKILL をそのまま使える)を登録する
 3. チャット画面で質問する
 
-設定項目の詳細、SKILL の構成のしかた、本番運用での注意は [運用・管理ガイド](docs/admin-guide.md) を参照してください。
+設定項目の詳細、SKILL の構成のしかた、本番でサービスとして動かす方法(Linux の systemd・macOS の launchd)、バックアップと更新は [運用・管理ガイド](docs/admin-guide.md) を参照してください。
 
 ## ドキュメント
 
 | 資料 | 対象 | 内容 |
 |---|---|---|
 | [利用ガイド](docs/user-guide.md) | 利用者 | ファイルの表示形式、HTML・Word・PowerPoint の表示、ナレッジの検索 |
-| [運用・管理ガイド](docs/admin-guide.md) | 管理者 | 環境変数、LLM / Codex の設定、SKILL の登録、原本 Excel の対応付け、セキュリティ |
-| [開発者ガイド](docs/development.md) | 開発者 | ディレクトリ構成、開発時の起動、テスト、整形とリンタ、ライセンス確認 |
+| [運用・管理ガイド](docs/admin-guide.md) | 管理者 | 環境変数、サービスとしての起動(systemd・launchd)、LLM / Codex の設定、SKILL の登録、原本 Excel の対応付け、セキュリティ、バックアップと更新 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 管理者・開発者 | バージョンごとの変更と、更新時の作業 |
+| [開発者ガイド](docs/development.md) | 開発者 | ディレクトリ構成、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、バージョンとリリース、ライセンス確認 |
 | [`DESIGN.md`](DESIGN.md) | 開発者 | デザインシステム |
 | [`.kiro/specs/`](.kiro/specs/) | 開発者 | 仕様(要件・設計・タスク) |
 | [`docs/test-specs/`](docs/test-specs/) | 開発者 | テスト仕様書 |

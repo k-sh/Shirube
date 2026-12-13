@@ -1,6 +1,6 @@
 # 開発者ガイド
 
-Shirube の開発に加わる人向けに、リポジトリの構成、開発時の起動、テスト、整形とリンタ、ライセンス確認を説明します。
+Shirube の開発に加わる人向けに、リポジトリの構成、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、バージョンとリリース、ライセンス確認を説明します。
 Shirube 自身のライセンスは Apache License 2.0 です(ルートの [`LICENSE`](../LICENSE))。
 製品の概要は [README](../README.md)、運用時の設定は [運用・管理ガイド](admin-guide.md) を参照してください。
 
@@ -15,11 +15,25 @@ Shirube 自身のライセンスは Apache License 2.0 です(ルートの [`LIC
 
 | ディレクトリ | 内容 |
 |---|---|
-| `backend/` | Node.js 22 + TypeScript + Express 5 + better-sqlite3(jest で単体テスト) |
+| `backend/` | Node.js + TypeScript + Express 5 + better-sqlite3(jest で単体テスト) |
 | `frontend/` | Angular 22(standalone / zoneless / signals、Vitest で単体テスト) |
 | `e2e/` | Playwright による E2E テスト |
 | `scripts/check-licenses.mjs` | 依存ライブラリのライセンス確認 |
 | `docs/test-specs/` | テスト仕様書(バックエンド / フロントエンド / E2E) |
+| `deploy/` | サービスとして起動する設定の例(systemd・launchd・環境変数ファイル) |
+
+## Node.js のバージョン
+
+| 指定 | 値 | 場所 |
+|---|---|---|
+| 推奨(開発・本番で使う版) | 24(LTS) | ルートの `.nvmrc` |
+| 動作を認める範囲 | `^22.22.3 \|\| ^24.15.0` | 各 `package.json` の `engines` |
+
+- 範囲の下限は Angular 22 の要件(`^22.22.3 || ^24.15.0 || >=26.0.0`)に合わせています。26 系は未確認のため含めていません。
+- nvm を使う場合は、リポジトリのルートで `nvm use` とすると `.nvmrc` の版に切り替わります。
+- 範囲外の版で `npm install` すると、npm が `EBADENGINE` の警告を出します。
+- better-sqlite3 は Node.js の版ごとにビルドされます。Node.js の版を変えたら `npm --prefix backend rebuild better-sqlite3` を実行してください。
+- 推奨する版を変えるときは、全テスト(`npm test`)を新しい版で通し、`.nvmrc`・各 `package.json` の `engines`・各 `package-lock.json` の先頭の `engines`・README の「必要なもの」・`.kiro/steering/tech.md` を揃えて直します。
 
 ## 開発時の起動
 
@@ -56,6 +70,24 @@ npm run check           # 整形の確認 + ESLint
   - フックはルートで `npm install` したとき(`prepare` スクリプト)に自動で有効になります。clone した人が別の手順を行う必要はありません。
   - 整形の修正はそのままコミットに含まれます。ESLint のエラーが残るとコミットは中止され、作業ツリーは元に戻ります。
   - 設定は `.husky/pre-commit`、各パッケージの `.lintstagedrc.json`、ルートの `.lintstagedrc.mjs`(`scripts/` 用)です。
+
+## バージョンとリリース
+
+- バージョン番号は [セマンティック バージョニング](https://semver.org/lang/ja/) に従い、リポジトリ全体で 1 つの番号を使います。ルート・`backend`・`frontend`・`e2e` の `package.json` と `package-lock.json` の `version` は、いつも同じ番号にします。
+- 変更は [`CHANGELOG.md`](../CHANGELOG.md) の `[Unreleased]` に、作業のたびに書き足します。既存の環境の更新で管理者の作業が要る変更(AGENTS.md への追記、設定・データの移行など)は、必ず「更新時の作業」に書きます。
+
+リリースの手順:
+
+1. `CHANGELOG.md` の `[Unreleased]` の内容を、新しいバージョンの見出し(`## [x.y.z] - YYYY-MM-DD`)の下へ移す
+2. 4 つの `package.json` の `version` を新しい番号にし、`package-lock.json` を揃える
+
+   ```bash
+   V=x.y.z
+   for d in . backend frontend e2e; do npm --prefix "$d" version "$V" --no-git-tag-version --allow-same-version; done
+   ```
+
+3. 全テスト(`npm test`)・`npm run check`・`npm run check:licenses` を通す
+4. 「Release vx.y.z」としてコミットし、注釈付きのタグを打つ: `git tag -a vx.y.z -m "Shirube x.y.z"`
 
 ## ライセンス確認
 

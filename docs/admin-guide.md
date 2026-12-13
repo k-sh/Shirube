@@ -1,6 +1,6 @@
 # 運用・管理ガイド
 
-Shirube を設置・運用する管理者向けに、環境変数、LLM と Codex の設定、SKILL の登録、原本 Excel の対応付け、セキュリティを説明します。
+Shirube を設置・運用する管理者向けに、環境変数、サービスとしての起動、LLM と Codex の設定、SKILL の登録、原本 Excel の対応付け、セキュリティ、バックアップと更新を説明します。
 導入の最短手順は [README のクイックスタート](../README.md#クイックスタート) を参照してください。
 
 ## 環境変数
@@ -22,6 +22,121 @@ Shirube を設置・運用する管理者向けに、環境変数、LLM と Code
 ナレッジ・原本ディレクトリはセキュリティのため環境変数でのみ設定でき、管理画面からは変更できません。
 
 初回起動時、管理者が存在しなければ `INITIAL_ADMIN_USERNAME`(既定 `admin`)を作成します。`INITIAL_ADMIN_PASSWORD` を省略するとランダムなパスワードを生成し、コンソールに 1 度だけ表示します。
+
+## サービスとして起動する
+
+本番では、専用の OS ユーザーで、OS の起動時に自動で立ち上がるサービスとして動かします。
+Linux は systemd、macOS は launchd を使います。設定ファイルの例は [`deploy/`](../deploy/) にあります。
+
+| ファイル | 内容 |
+|---|---|
+| [`deploy/shirube.env.example`](../deploy/shirube.env.example) | 環境変数ファイルの例(Linux・macOS 共通) |
+| [`deploy/linux/shirube.service`](../deploy/linux/shirube.service) | systemd のユニットファイル |
+| [`deploy/macos/local.shirube.plist`](../deploy/macos/local.shirube.plist) | launchd のデーモン設定 |
+
+どちらの OS でも、次の点は共通です。
+
+- **Node.js と Codex CLI はシステム全体に入れる**: サービスの専用ユーザーからは、nvm などで個人のホームディレクトリに入れたものは使えません。Node.js は公式のインストーラ・パッケージマネージャ(Homebrew など)で入れ、`npm install -g @openai/codex` で Codex CLI を入れます。両方のある場所を環境変数ファイルの `PATH` に書きます(Codex CLI は node で動くため、node も同じ `PATH` から見つかる必要があります)。
+- **アプリケーションは専用ユーザーから書き込めない場所に置く**: 例では `/opt/shirube` に置き、所有者は root のままにします。専用ユーザーが書き込むのは `DATA_DIR` だけです。
+- **ナレッジ・原本ディレクトリは読み取りだけを許す**: 専用ユーザーのグループに読み取り権限を与えます。
+- **環境変数ファイルには秘密の値が入る**: 所有者を root、グループを専用ユーザーのグループにし、権限を 640 にします。`INITIAL_ADMIN_PASSWORD` は最初の起動で管理者を作ったら消してください。
+- **停止は SIGTERM**: Shirube は SIGTERM を受けると新しい接続の受付を止め、DB を閉じてから終了します。
+
+### アプリケーションの配置(共通)
+
+```bash
+sudo mkdir -p /opt/shirube
+sudo git clone <リポジトリ> /opt/shirube      # またはリリースの一式を展開する
+cd /opt/shirube
+sudo git checkout v0.1.0                     # 使うバージョンのタグ
+sudo npm ci                                  # 依存のインストール(backend / frontend / e2e も入る)
+sudo npm run build                           # frontend のビルドと backend のコンパイル
+```
+
+### Linux(systemd)
+
+```bash
+# 1. 専用ユーザー(ログインできないシステムユーザー)
+sudo useradd --system --home-dir /var/lib/shirube --shell /usr/sbin/nologin shirube
+
+# 2. ナレッジ・原本ディレクトリ(shirube グループに読み取りだけを許す)
+sudo mkdir -p /srv/shirube/knowledge /srv/shirube/originals
+sudo chgrp -R shirube /srv/shirube
+sudo chmod -R g+rX,o-rwx /srv/shirube
+
+# 3. 環境変数ファイル
+sudo mkdir -p /etc/shirube
+sudo cp deploy/shirube.env.example /etc/shirube/shirube.env
+sudo chown root:shirube /etc/shirube/shirube.env
+sudo chmod 640 /etc/shirube/shirube.env
+sudoedit /etc/shirube/shirube.env            # PATH・ディレクトリ・初期パスワードなどを書く
+
+# 4. サービスの登録と起動
+sudo cp deploy/linux/shirube.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now shirube
+```
+
+| 操作 | コマンド |
+|---|---|
+| 状態の確認 | `systemctl status shirube` |
+| ログ | `journalctl -u shirube -f` |
+| 再起動 | `sudo systemctl restart shirube` |
+| 停止 | `sudo systemctl stop shirube` |
+
+- `DATA_DIR`(`/var/lib/shirube`)は、ユニットの `StateDirectory` で systemd が作り、所有者を shirube にします。別の場所にする場合は、`StateDirectory` の代わりに `ReadWritePaths=` でその場所を書き込み可能にしてください。
+- ユニットは `ProtectSystem=strict` などでファイルシステムを読み取り専用にし、`ProtectHome=yes` でホームディレクトリを見えなくしています。ナレッジ・原本ディレクトリや Node.js を `/home` の下に置くと読めません。
+- Codex CLI のサンドボックスが「起動できない」などのエラーで失敗する場合は、ユニットの強化設定(`[Service]` の後半)を一時的に外して原因を切り分けてください。
+
+### macOS(launchd)
+
+```bash
+# 1. 専用ユーザー(ログインできない隠しユーザー)
+#    ID は未使用の番号にする(dscl . -list /Users UniqueID と dscl . -list /Groups PrimaryGroupID で確かめる)
+ID=450
+sudo dscl . -create /Groups/_shirube
+sudo dscl . -create /Groups/_shirube PrimaryGroupID $ID
+sudo dscl . -create /Users/_shirube
+sudo dscl . -create /Users/_shirube UniqueID $ID
+sudo dscl . -create /Users/_shirube PrimaryGroupID $ID
+sudo dscl . -create /Users/_shirube UserShell /usr/bin/false
+sudo dscl . -create /Users/_shirube NFSHomeDirectory /var/empty
+sudo dscl . -create /Users/_shirube RealName "Shirube"
+sudo dscl . -create /Users/_shirube IsHidden 1
+
+# 2. データ・ログ・ナレッジ・原本ディレクトリ
+sudo mkdir -p /usr/local/var/shirube /usr/local/var/log/shirube
+sudo chown _shirube:_shirube /usr/local/var/shirube /usr/local/var/log/shirube
+sudo chmod 750 /usr/local/var/shirube /usr/local/var/log/shirube
+sudo mkdir -p /usr/local/share/shirube/knowledge /usr/local/share/shirube/originals
+sudo chgrp -R _shirube /usr/local/share/shirube
+sudo chmod -R g+rX,o-rwx /usr/local/share/shirube
+
+# 3. 環境変数ファイル(DATA_DIR などは macOS の例の行を使う)
+sudo mkdir -p /usr/local/etc/shirube
+sudo cp deploy/shirube.env.example /usr/local/etc/shirube/shirube.env
+sudo chown root:_shirube /usr/local/etc/shirube/shirube.env
+sudo chmod 640 /usr/local/etc/shirube/shirube.env
+sudo nano /usr/local/etc/shirube/shirube.env
+
+# 4. デーモンの登録と起動
+sudo cp deploy/macos/local.shirube.plist /Library/LaunchDaemons/
+sudo chown root:wheel /Library/LaunchDaemons/local.shirube.plist
+sudo chmod 644 /Library/LaunchDaemons/local.shirube.plist
+sudo launchctl bootstrap system /Library/LaunchDaemons/local.shirube.plist
+```
+
+| 操作 | コマンド |
+|---|---|
+| 状態の確認 | `sudo launchctl print system/local.shirube` |
+| ログ | `tail -f /usr/local/var/log/shirube/shirube.log` |
+| 再起動 | `sudo launchctl kickstart -k system/local.shirube` |
+| 停止(登録の解除) | `sudo launchctl bootout system/local.shirube` |
+
+- macOS のシステム領域は書き込めないため、例では `/opt` と `/usr/local` の下を使います。Apple Silicon の Mac で Homebrew の Node.js を使う場合は、環境変数ファイルの `PATH` の先頭に `/opt/homebrew/bin` を書きます。
+- ナレッジ・原本ディレクトリを、ユーザーの「書類」「デスクトップ」「ダウンロード」や外付けディスクの下に置くと、macOS のプライバシー保護によりデーモンから読めないことがあります。上の例のように、ユーザーのホームディレクトリの外に置いてください。
+- ログファイルは自動では切り詰められません。大きくなったら、`/etc/newsyslog.d/` に設定を置いてローテーションしてください。
+- 設定ファイルの名前(`local.shirube`)は、組織の命名規則(例: `com.<組織のドメイン>.shirube`)に合わせて変えて構いません。その場合は、ファイル名と plist の `Label` の両方を変えます。
 
 ## LLM / Codex の設定(管理画面 → 設定)
 
@@ -112,6 +227,48 @@ sheet: 2
 - **生成ファイルの上限**: AI の生成ファイルは 1 回の回答で 20 件まで、1 ファイルは添付と同じサイズ上限(`maxUploadMb`)までを登録します。超えたものは登録せず、監査ログ(`output_too_large`)に残します。
 - **AI の実行制限**: 推論の前にガードレールで判定。Codex は承認なし・ネットワーク無効のサンドボックスで起動し、配置されるのは管理者が登録した AGENTS.md と SKILL だけです。環境変数は最小限(`PATH`・`HOME`・`CODEX_HOME`・`LANG`・`QA_LLM_API_KEY`)で、JWT 秘密鍵などは渡しません。
 - **運用上の推奨**:
-  - Codex のサンドボックス(`read-only` / `workspace-write`)は書き込みとネットワークを制限しますが、ホスト上のファイルの**読み取り**は OS の権限に依存します。本システムは専用の OS ユーザー(ナレッジ・データ以外を読めない権限)か、コンテナで実行してください。
+  - Codex のサンドボックス(`read-only` / `workspace-write`)は書き込みとネットワークを制限しますが、ホスト上のファイルの**読み取り**は OS の権限に依存します。本システムは専用の OS ユーザー(ナレッジ・データ以外を読めない権限)か、コンテナで実行してください。設定例は「[サービスとして起動する](#サービスとして起動する)」にあります。
   - 外部に公開する場合は TLS を終端するリバースプロキシの背後に置き、`COOKIE_SECURE=1` を設定してください。
   - `ALLOW_MOCK_AGENT` は本番で設定しないでください。
+
+## バックアップと更新
+
+### バックアップ
+
+`DATA_DIR` の中身をまとめて保存します。DB(`app.db`)は WAL モードで動くため、サービスを止めてから複製してください。
+
+| 中身 | 内容 |
+|---|---|
+| `app.db`(と `app.db-wal`・`app.db-shm`) | アカウント・会話・設定・監査ログ |
+| `.jwt-secret` | ログイン状態の署名に使う秘密鍵(`JWT_SECRET` を指定していない場合) |
+| `agent/` | AGENTS.md・SKILL・Codex の設定 |
+| そのほか | 添付ファイル・AI の生成ファイル(保持日数を過ぎたら自動で消える) |
+
+```bash
+# Linux の例(macOS は systemctl の代わりに launchctl を使い、DATA_DIR を読み替える)
+sudo systemctl stop shirube
+sudo tar -C /var/lib -czf /backup/shirube-$(date +%Y%m%d).tar.gz shirube
+sudo systemctl start shirube
+```
+
+ナレッジ・原本ディレクトリは Shirube が書き換えないため、それぞれの管理元で保存してください。
+
+### 更新
+
+1. [`CHANGELOG.md`](../CHANGELOG.md) で、今のバージョンから更新先のバージョンまでの変更を読みます。特に「更新時の作業」を確かめてください
+2. 上の手順で `DATA_DIR` をバックアップします
+3. サービスを止めます
+4. アプリケーションを入れ替えてビルドします
+
+   ```bash
+   cd /opt/shirube
+   sudo git fetch --tags
+   sudo git checkout v<更新先のバージョン>
+   sudo npm ci
+   sudo npm run build
+   ```
+
+5. CHANGELOG の「更新時の作業」があれば行います
+6. サービスを起動し、ログにエラーがないこと、画面にログインできることを確かめます
+
+うまく動かないときは、サービスを止め、前のバージョンのタグに戻してビルドし直し、バックアップした `DATA_DIR` を戻してから起動します。
