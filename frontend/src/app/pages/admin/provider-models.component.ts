@@ -32,6 +32,7 @@ import { errorMessage, fromLines, toLines } from '../../core/util';
         </label>
         <p class="muted" data-testid="provider-models-count">{{ list.length }} 件中 {{ shown().length }} 件を表示</p>
         @if (shown().length) {
+          <div class="provider-models-scroll">
           <table class="grid small provider-models-list">
             <thead>
               <tr>
@@ -70,6 +71,7 @@ import { errorMessage, fromLines, toLines } from '../../core/util';
               }
             </tbody>
           </table>
+          </div>
         }
       }
     </div>

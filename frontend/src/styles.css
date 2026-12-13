@@ -315,7 +315,8 @@ textarea:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
   width: 16px;
   height: 16px;
   min-height: 0;
@@ -412,10 +413,17 @@ input[aria-invalid='true'] {
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
 }
-.provider-models-list {
-  display: block;
+.provider-models-scroll {
   max-height: 320px;
   overflow-y: auto;
+  border-radius: var(--radius-sm);
+}
+.provider-models-list {
+  width: 100%;
+}
+.provider-models-list td,
+.provider-models-list th {
+  vertical-align: middle;
 }
 .provider-models-list td:not(:first-child),
 .provider-models-list th:not(:first-child) {
