@@ -290,16 +290,16 @@
 
 #### Acceptance Criteria
 1. The QA システム shall ナレッジを、番号付きの環境変数 `KNOWLEDGE_DIR<番号>`(ナレッジディレクトリ)と `KNOWLEDGE_NAME<番号>`(名前)の組で複数指定できるようにし、番号の小さい順を登録順とする(画面からは変更できない。要件 15.5)。番号は連続していなくてよい
-2. If `KNOWLEDGE_DIR<番号>` に対応する `KNOWLEDGE_NAME<番号>` がない、`KNOWLEDGE_NAME<番号>` に対応する `KNOWLEDGE_DIR<番号>` がない、名前が規則に違反する・重複する、番号が規則に違反する、または番号付きの指定と従来の指定が両方ある, then the QA システム shall 起動せず、誤りの内容(変数名)を示すエラーを出力する
+2. If `KNOWLEDGE_DIR<番号>` に対応する `KNOWLEDGE_NAME<番号>` がない、`KNOWLEDGE_NAME<番号>` に対応する `KNOWLEDGE_DIR<番号>` がない、名前が規則に違反する・重複する、番号が規則に違反する、番号付きの指定と従来の指定が両方ある、または廃止した書き方(`KNOWLEDGE_DIRS` / `ORIGINALS_DIRS`)がある, then the QA システム shall 起動せず、誤りの内容(変数名)を示すエラーを出力する
 3. The QA システム shall 原本ディレクトリを `ORIGINALS_DIR<番号>` で指定できるようにし、原本ディレクトリのないナレッジも認める。対応する `KNOWLEDGE_DIR<番号>` のない原本ディレクトリが指定された場合は起動しない
 4. The QA システム shall AI の作業ディレクトリで、各ナレッジを `knowledge/<名前>/` に置く(従来の指定では `knowledge/`)
 5. The QA システム shall ナレッジ・原本の提供(要件 13)と検索(要件 21)を、指定されたナレッジの中で行い、登録されていないナレッジの指定は「見つからない」として扱う。検索のナレッジの指定は名前だけを受け付ける
 6. When 回答に `knowledge/<名前>/<ナレッジ内の相対パス>` を指すリンク(要件 12.1・12.7 の表記を含む)がある, the QA システム shall そのナレッジのファイルとしてリンク化し、根拠一覧に保存する。登録されていない名前は要件 12.2 と同じくリンク化しない
 7. The QA システム shall 根拠ファイルに対応する原本 Excel(要件 12.3)を、根拠ファイルと同じ名前のナレッジの原本ディレクトリの中から探す
-8. The QA システム shall AGENTS.md と SKILL のファイルの中の `{{KNOWLEDGE_DIR<番号>}}` を、その番号のナレッジの作業ディレクトリ内の場所(例 `knowledge/system1/`。従来の指定では `knowledge/`)に置き換える。番号のない `{{KNOWLEDGE_DIR}}` は `{{KNOWLEDGE_DIR1}}` と同じに扱う。AGENTS.md とスキルで同じ値に置き換える
+8. The QA システム shall AGENTS.md と SKILL のファイルの中の `{{KNOWLEDGE_DIR<番号>}}` を、その番号のナレッジの作業ディレクトリ内の場所(例 `knowledge/system1/`。従来の指定では `knowledge/`)に置き換える。番号のない `{{KNOWLEDGE_DIR}}` は `{{KNOWLEDGE_DIR1}}` と同じに扱う。すべてのナレッジの場所(`knowledge/`)を指す `{{KNOWLEDGE_ROOT}}` も用意する。AGENTS.md とスキルで同じ値に置き換え、サンプルスキルは `{{KNOWLEDGE_ROOT}}` ですべてのナレッジを調べる
 9. If 管理者が保存しようとした AGENTS.md・SKILL のファイルに、設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` がある, then the QA システム shall 保存せず、設定されていない環境変数の名前を示すエラーを返す
-10. If 保存済みの AGENTS.md・SKILL のファイルに、設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` がある(環境変数からナレッジを外した場合など), then the QA システム shall そのスキルを AI に渡さず、AGENTS.md の場合は質問への回答を、設定されていない環境変数の名前を示すエラーにする。管理者には、どのスキル・AGENTS.md が、どの変数のために使えないかを示す
-11. The QA システム shall AGENTS.md に、登録されたナレッジの一覧(名前・作業ディレクトリ内の場所・プレースホルダ・それを参照するスキル)を埋め込めるプレースホルダ `{{KNOWLEDGE_LIST}}` を用意し、既定の AGENTS.md で、スキルが参照するナレッジの外を調べないよう AI に指示する。参照するスキルは、スキルのファイルに書かれた `{{KNOWLEDGE_DIR<番号>}}` から決める
+10. If 保存済みの AGENTS.md・SKILL のファイルに、設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` がある(環境変数からナレッジを外した場合など), then the QA システム shall そのスキルを AI に渡さず、AGENTS.md の場合は質問への回答を、設定されていない環境変数の名前を示すエラーにする。管理者には、どのスキル・AGENTS.md が、どの変数のために使えないかを管理画面と起動時のログで示す
+11. The QA システム shall AGENTS.md に、登録されたナレッジの一覧(名前・作業ディレクトリ内の場所・プレースホルダ・それを参照するスキル)を埋め込めるプレースホルダ `{{KNOWLEDGE_LIST}}` を用意し、既定の AGENTS.md で、スキルが参照するナレッジの外を調べないよう AI に指示する。参照するスキルは、スキルのファイルに書かれた `{{KNOWLEDGE_DIR<番号>}}` から決める(`{{KNOWLEDGE_ROOT}}` はすべてのナレッジを参照する)
 12. The QA システム shall 管理者に、登録されたナレッジごとの番号・環境変数の名前と値(`KNOWLEDGE_NAME<番号>`・`KNOWLEDGE_DIR<番号>`・`ORIGINALS_DIR<番号>`)・プレースホルダと置き換え後の値を提供する
 
 ## 旧番号との対応

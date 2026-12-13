@@ -147,7 +147,7 @@
   - _Depends: 7.4_
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.9, 8.10_
 
-- [x] 8. 表示するナレッジの切替
+- [ ] 8. 表示するナレッジの切替
   > 前提: `knowledge-qa-system` のタスク 18.5(`/api/config` の `knowledge`、`splitKnowledgePath`、`kb`、`rootDir`)、E2E は 18.6 の `multi` プロジェクト。
 - [x] 8.1 ナレッジ画面に選択欄と URL の `kb` を加える
   - 複数構成だけで選択欄が出て、選ぶと `?kb=<名前>` に移ってツリーが替わり、開いていたファイル・章・行・シートが外れる。単一構成では選択欄が出ず URL も変わらない
@@ -170,3 +170,7 @@
   - 設定が遅れて届き、選択中のナレッジが未定から最初のナレッジに決まったときは、入力や結果を閉じない(ナレッジを切り替えたときだけ閉じる)。単体テストが通る
   - _Boundary: KnowledgeSearchComponent, KnowledgePage_
   - _Requirements: 9.3, 9.4, 9.9_
+- [ ] 8.5 ナレッジが未定を挟んで変わったときも検索結果を閉じる
+  - 選択中のナレッジが「a → 未定 → b」と変わったとき結果を閉じ、「未定 → a」では閉じない。単体テストが通る
+  - _Boundary: KnowledgeSearchComponent_
+  - _Requirements: 9.3_

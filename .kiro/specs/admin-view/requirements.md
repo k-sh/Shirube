@@ -44,7 +44,7 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 **Objective:** As a 管理者, I want エージェントへの共通指示を画面で編集したい, so that 回答方針をすぐに調整できる
 
 #### Acceptance Criteria
-1. The 管理画面 shall AGENTS.md の内容を編集欄に表示し、置換されるプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`、`{{OUTPUT_DIR}}`、`{{SYSTEMS}}`、`{{KNOWLEDGE_LIST}}`)を説明する
+1. The 管理画面 shall AGENTS.md の内容を編集欄に表示し、置換されるプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`、`{{KNOWLEDGE_ROOT}}`、`{{OUTPUT_DIR}}`、`{{SYSTEMS}}`、`{{KNOWLEDGE_LIST}}`)を説明する
 2. When 管理者が保存を押した, the 管理画面 shall 保存し、完了メッセージを表示する
 3. If 読み込みまたは保存に失敗した(設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があって保存できない場合を含む), then the 管理画面 shall エラーメッセージを表示する
 4. The 管理画面 shall 使えるナレッジのプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`)ごとに、環境変数の名前・ナレッジの名前・置き換え後の値を表で表示する

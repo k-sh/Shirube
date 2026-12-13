@@ -348,7 +348,7 @@ sequenceDiagram
 - **起動時の検証**(`loadEnv` → `parseKnowledgeDirs`): 番号の規則違反(`KNOWLEDGE_DIR0`、`KNOWLEDGE_DIR01`、`KNOWLEDGE_DIR100`)、
   `KNOWLEDGE_NAME<番号>` のない `KNOWLEDGE_DIR<番号>`、`KNOWLEDGE_DIR<番号>` のない `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>`、
   名前の規則(`^[a-z0-9][a-z0-9-]{0,63}$`)違反・重複、番号付きと `KNOWLEDGE_DIR` / `ORIGINALS_DIR` の併用を検出したら、変数名を示す `Error` を投げて起動しない(22.2、22.3)。
-  ディレクトリの存在は確かめない(従来どおり、無ければツリーなどが 404)。開発中に使っていた `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` は未リリースのため扱わない
+  ディレクトリの存在は確かめない(従来どおり、無ければツリーなどが 404)。開発中に使っていた `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` が空でなければ、番号付きで書くよう示すエラーで起動しない(黙って単一構成で起動しないため)
 - **ナレッジパス**: AI が作業ディレクトリの `knowledge/` の下に見るパスを、ナレッジ・原本を指す共通の識別子とする。
   根拠の内部形式 `knowledge://<ナレッジパス>`、API の `path`、画面の URL の `path` はすべてナレッジパスで、単一構成ではこれまでと同じ値になる。
   このため、保存済みの回答・根拠一覧・URL は変換しない。複数構成で以前の回答を使い続けるには、以前の `knowledge/` の直下のディレクトリと同じ名前でナレッジを登録する(`docs/admin-guide.md` に記載)
@@ -364,7 +364,7 @@ sequenceDiagram
   互換の絶対パス表記は、各ナレッジディレクトリ(とその実パス)を `knowledge/<名前>/` に、単一構成では `knowledge/` に読み替える。
   原本の探索(フロントマター・同一相対パス・同名)は、根拠ファイルのナレッジの原本ディレクトリの中で行い、`original` もナレッジパスで返す
 - **プレースホルダ**(22.8〜22.10): `AgentWorkspace` が `/\{\{KNOWLEDGE_DIR(\d*)\}\}/g` で扱う。番号なしは 1 とする。
-  置き換え後の値は、複数構成では `knowledge/<名前>/`、単一構成では `knowledge/`(番号 1 のみ)。AGENTS.md とスキルで同じ値にする
+  置き換え後の値は、複数構成では `knowledge/<名前>/`、単一構成では `knowledge/`(番号 1 のみ)。`{{KNOWLEDGE_ROOT}}` は常に `knowledge/`(すべてのナレッジ)。AGENTS.md とスキルで同じ値にする
   (以前は単一構成の AGENTS.md だけナレッジディレクトリの絶対パスだった。根拠リンクの書き方とそろえるために変える。`CHANGELOG.md` の「更新時の作業」に記載)。
   - **設定されていない番号**: 登録されたナレッジの番号にない `{{KNOWLEDGE_DIR<番号>}}`(先頭が 0 の番号を含む)を「未設定」とし、変数名(`KNOWLEDGE_DIR3`。番号なしは `KNOWLEDGE_DIR1`)の一覧を返す `missingVars(text)` を設ける。
     - 保存(22.9): `setAgentsMd`・`writeSkillFile` は、未設定があれば `AppError('VALIDATION', '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR3', details [{ path: 'content' }])` を投げ、書き込まない
@@ -372,8 +372,10 @@ sequenceDiagram
       チャットの `skills`(経路の検証用)も、AI に渡したスキルだけにする。
       AGENTS.md に未設定があれば `prepareRun` が `AppError('VALIDATION', 'AGENTS.md に設定されていない環境変数(KNOWLEDGE_DIR3)のプレースホルダがあります。管理者に連絡してください')` を投げ、チャットはこれまでのエラーと同じく回答をエラーにする。
       `GET /api/admin/agents-md` は `missingVars` を返す
-  - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(ファイルに書かれた設定済みのプレースホルダ。番号順、重複なし。単一構成では `name: null`)を返す
-  - 新規の SKILL.md の雛形・サンプルスキル(`SAMPLE_SKILL_MD`)の `{{KNOWLEDGE_DIR}}` は、番号 1 がなければ最初のナレッジの番号に書き換えて置く
+  - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(ファイルに書かれた設定済みのプレースホルダ。`{{KNOWLEDGE_ROOT}}` ならすべてのナレッジ。番号順、重複なし。単一構成では `name: null`)を返す
+  - サンプルスキル(`SAMPLE_SKILL_MD`)は `{{KNOWLEDGE_ROOT}}` で、すべてのナレッジを調べる
+  - **ファイルの読み込みは 1 回**: `prepareRun` はスキルの一覧を 1 回だけ作り、`{{KNOWLEDGE_LIST}}`・2 か所への同期に使い、AI に渡したスキルの名前を返す(チャットの経路の検証はこれを使う)
+  - **起動時の警告**: `placeholderWarnings()` が、未設定の番号を含む AGENTS.md・スキルを文で返し、`index.ts` が起動時にログへ出す
   - スキルごとの参照ナレッジの設定(`agent.skillKnowledge`、`PUT /api/admin/skills/:name/knowledge`)は廃止する。保存済みの設定の `skillKnowledge` は読み込み時に捨てる
 - **AGENTS.md**(22.11): プレースホルダ `{{KNOWLEDGE_LIST}}` を、ナレッジごとに 1 行の Markdown の箇条書きにする。
   例 `` - `knowledge/system1/`(system1、KNOWLEDGE_DIR1): スキル system1-search が参照する ``。参照するスキルがなければ「参照するスキルなし」、
