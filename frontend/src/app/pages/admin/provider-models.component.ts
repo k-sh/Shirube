@@ -6,6 +6,8 @@ import { IconComponent } from '../../shared/icon.component';
 
 /** モデル名の最大の長さ(文字数。サーバの検証と同じ) */
 export const MODEL_NAME_MAX_LENGTH = 200;
+/** 選択可能モデルの最大の件数(サーバの検証と同じ) */
+export const MAX_SELECTABLE_MODELS = 50;
 
 /** 接続先での状態: 取得した一覧にある / 取得した完全な一覧にない / 未確認(未取得、または一覧が一部だけ) */
 export type ModelStatus = 'found' | 'missing' | 'unknown';
@@ -54,7 +56,12 @@ const STATUS_LABEL: Record<ModelStatus, string> = {
           data-testid="provider-models-filter"
         />
       </label>
-      <p class="muted" data-testid="provider-models-count">{{ rows().length }} 件中 {{ shown().length }} 件を表示</p>
+      <p class="muted" data-testid="provider-models-count">
+        {{ rows().length }} 件中 {{ shown().length }} 件を表示。選択可能 {{ selected().length }} / {{ maxSelectable }} 件(既定のモデルを除く)
+      </p>
+      @if (full()) {
+        <p class="muted" data-testid="provider-models-full">選択可能にできるのは {{ maxSelectable }} 件までです。ほかのモデルを選ぶには、選択可能を外してください。</p>
+      }
       @if (shown().length) {
         <div class="provider-models-scroll">
           <table class="grid small provider-models-list">
@@ -91,7 +98,7 @@ const STATUS_LABEL: Record<ModelStatus, string> = {
                     <input
                       type="radio"
                       name="providerDefaultModel"
-                      [checked]="r.name === defaultModel()"
+                      [checked]="r.name === def()"
                       (change)="setDefault(r.name)"
                       [attr.aria-label]="r.name + ' を既定のモデルにする'"
                       data-testid="provider-model-default"
@@ -100,15 +107,15 @@ const STATUS_LABEL: Record<ModelStatus, string> = {
                   <td>
                     <input
                       type="checkbox"
-                      [checked]="r.name === defaultModel() || selected().includes(r.name)"
-                      [disabled]="r.name === defaultModel()"
+                      [checked]="r.name === def() || selected().includes(r.name)"
+                      [disabled]="r.name === def() || (full() && !selected().includes(r.name))"
                       (change)="toggle(r.name, $any($event.target))"
                       [attr.aria-label]="r.name + ' を選択可能にする'"
                       data-testid="provider-model-selectable"
                     />
                   </td>
                   <td>
-                    @if (r.status !== 'found' && r.name !== defaultModel()) {
+                    @if (r.status !== 'found' && r.name !== def()) {
                       <button type="button" class="icon" (click)="remove(r.name)" [attr.aria-label]="r.name + ' を表から削除'" data-testid="provider-model-remove">
                         <app-icon name="trash" />
                       </button>
@@ -128,10 +135,10 @@ const STATUS_LABEL: Record<ModelStatus, string> = {
           [maxlength]="maxLength"
           placeholder="モデル名(例 gpt-oss:20b)"
           aria-label="追加するモデル名"
-          (keydown.enter)="$event.preventDefault(); add()"
+          (keydown.enter)="onAddEnter($event)"
           data-testid="provider-model-new"
         />
-        <button type="button" (click)="add()" [disabled]="!newName().trim()" data-testid="provider-model-add"><app-icon name="plus" /> 追加</button>
+        <button type="button" (click)="add()" [disabled]="!newName().trim() || full()" data-testid="provider-model-add"><app-icon name="plus" /> 追加</button>
       </div>
     </div>
   `,
@@ -139,6 +146,7 @@ const STATUS_LABEL: Record<ModelStatus, string> = {
 export class ProviderModelsComponent {
   private readonly admin = inject(AdminService);
   readonly maxLength = MODEL_NAME_MAX_LENGTH;
+  readonly maxSelectable = MAX_SELECTABLE_MODELS;
   /** 既定のモデル(親の `f.llm.model`) */
   readonly defaultModel = model.required<string>();
   /** 選択可能モデル(親の `f.llm.models`。既定のモデルは入れない) */
@@ -156,10 +164,15 @@ export class ProviderModelsComponent {
   /** 追加するモデル名の入力 */
   readonly newName = signal('');
 
+  /** 既定のモデル(前後の空白を除く。比較はすべてこの値で行う) */
+  readonly def = computed(() => this.defaultModel().trim());
+  /** 選択可能モデルが上限に達したら true */
+  readonly full = computed(() => this.selected().length >= MAX_SELECTABLE_MODELS);
+
   readonly rows = computed(() => {
     const list = this.available();
     const known = new Set(list ?? []);
-    const own = [this.defaultModel().trim(), ...this.selected(), ...this.extra()].filter((m) => m !== '' && !known.has(m));
+    const own = [this.def(), ...this.selected(), ...this.extra()].filter((m) => m !== '' && !known.has(m));
     const status = (m: string): ModelStatus => (known.has(m) ? 'found' : list && !this.truncated() ? 'missing' : 'unknown');
     return [...new Set([...own, ...(list ?? [])])].map((name) => ({ name, status: status(name) }));
   });
@@ -169,7 +182,7 @@ export class ProviderModelsComponent {
   });
   /** 既定・選択可能のうち、接続先に見つからないもの */
   readonly missing = computed(() => {
-    const used = new Set([this.defaultModel().trim(), ...this.selected()]);
+    const used = new Set([this.def(), ...this.selected()]);
     return this.rows()
       .filter((r) => r.status === 'missing' && used.has(r.name))
       .map((r) => r.name);
@@ -213,13 +226,14 @@ export class ProviderModelsComponent {
 
   /**
    * 既定のモデルにする。既定のモデルは常に選択可能なので、選択可能の一覧からは除く(重ねて入れない)。
-   * 前の既定のモデルの行は、削除するまで表に残す(選択可能にはしない)。
+   * 接続先にない(未確認の)前の既定のモデルの行は、削除するまで表に残す(選択可能にはしない)。
    *
    * @param m - モデル名
    */
   setDefault(m: string): void {
-    const prev = this.defaultModel().trim();
-    if (prev && prev !== m && !this.extra().includes(prev)) this.extra.set([...this.extra(), prev]);
+    const prev = this.def();
+    const found = this.available()?.includes(prev) ?? false;
+    if (prev && prev !== m && !found && !this.extra().includes(prev)) this.extra.set([...this.extra(), prev]);
     this.defaultModel.set(m);
     if (this.selected().includes(m)) this.selected.set(this.selected().filter((s) => s !== m));
   }
@@ -233,18 +247,32 @@ export class ProviderModelsComponent {
    */
   toggle(m: string, box: HTMLInputElement): void {
     const cur = this.selected();
-    if (box.checked && !cur.includes(m)) this.selected.set([...cur, m]);
+    if (box.checked && !cur.includes(m) && !this.full()) this.selected.set([...cur, m]);
     if (!box.checked) this.selected.set(cur.filter((s) => s !== m));
     box.checked = this.selected().includes(m);
   }
 
-  /** 入力したモデル名の行を追加し、選択可能にする。前後の空白を除き、空・長すぎる名前は追加しない。既にある行なら選択可能にするだけ */
+  /**
+   * 追加欄の Enter。設定のフォームを送らず、IME の変換を確定する Enter では追加しない。
+   *
+   * @param e - キーの操作
+   */
+  onAddEnter(e: Event): void {
+    e.preventDefault();
+    if (!(e as KeyboardEvent).isComposing) this.add();
+  }
+
+  /**
+   * 入力したモデル名の行を追加し、選択可能にする。前後の空白を除き、空・長すぎる名前、選択可能が上限のときは追加しない。
+   * 既にある行なら選択可能にするだけ。追加した行が見えるよう絞り込みを消す。
+   */
   add(): void {
     const m = this.newName().trim();
-    if (!m || m.length > MODEL_NAME_MAX_LENGTH) return;
+    if (!m || m.length > MODEL_NAME_MAX_LENGTH || this.full()) return;
     if (!this.rows().some((r) => r.name === m)) this.extra.set([...this.extra(), m]);
-    if (m !== this.defaultModel() && !this.selected().includes(m)) this.selected.set([...this.selected(), m]);
+    if (m !== this.def() && !this.selected().includes(m)) this.selected.set([...this.selected(), m]);
     this.newName.set('');
+    this.filter.set('');
   }
 
   /**
@@ -253,7 +281,7 @@ export class ProviderModelsComponent {
    * @param m - モデル名
    */
   remove(m: string): void {
-    if (m === this.defaultModel() || this.rows().find((r) => r.name === m)?.status === 'found') return;
+    if (m === this.def() || this.rows().find((r) => r.name === m)?.status === 'found') return;
     this.selected.set(this.selected().filter((s) => s !== m));
     this.extra.set(this.extra().filter((s) => s !== m));
   }

@@ -187,7 +187,7 @@ test.describe('admin-view Requirement 2.12〜2.16: 接続先のモデル一覧�
     // 絞り込み
     await page.getByTestId('provider-models-filter').fill('QWEN');
     await expect(rows.locator('code')).toHaveText(['qwen3:8b']);
-    await expect(page.getByTestId('provider-models-count')).toHaveText('4 件中 1 件を表示');
+    await expect(page.getByTestId('provider-models-count')).toContainText('4 件中 1 件を表示');
     await page.getByTestId('provider-model-selectable').check();
     await page.getByTestId('provider-models-filter').fill('');
 

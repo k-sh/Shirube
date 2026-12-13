@@ -12,7 +12,7 @@ import { FormatRulesComponent, ruleErrors } from './format-rules.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AdminPage } from './admin.page';
 import { By } from '@angular/platform-browser';
-import { MODEL_NAME_MAX_LENGTH, ProviderModelsComponent } from './provider-models.component';
+import { MAX_SELECTABLE_MODELS, MODEL_NAME_MAX_LENGTH, ProviderModelsComponent } from './provider-models.component';
 
 const user = (id: number, username: string, extra: Partial<User> = {}): User => ({
   id,
@@ -232,7 +232,7 @@ describe('管理画面', () => {
       // 既定の行は削除できず、未確認の行は削除できる
       expect(del(el, 'm')).toBeNull();
       expect(del(el, 'm2')).not.toBeNull();
-      expect(q(el, 'provider-models-count').textContent).toBe('2 件中 2 件を表示');
+      expect(q(el, 'provider-models-count').textContent!.trim()).toBe('2 件中 2 件を表示。選択可能 1 / 50 件(既定のモデルを除く)');
     });
 
     it('取得した行を加え、接続先にある行に印を付ける', async () => {
@@ -311,7 +311,8 @@ describe('管理画面', () => {
       def(el, 'm').click();
       def(el, 'zeta').click();
       await f.whenStable();
-      expect(pm.extra()).toEqual(['m', 'zeta']);
+      // 接続先にある前の既定(zeta)は手で追加した行として持たない
+      expect(pm.extra()).toEqual(['m']);
       del(el, 'm')!.click();
       await f.whenStable();
       expect(names(el)).toEqual(['m2', 'zeta']);
@@ -377,6 +378,72 @@ describe('管理画面', () => {
       expect(r.pm.selected()).toContain('listed');
     });
 
+    it('選択可能モデルは上限まで。件数と上限を示し、上限ではそれ以上選べない', async () => {
+      const r = await fetched();
+      const { pm, f, el } = r;
+      pm.selected.set(Array.from({ length: MAX_SELECTABLE_MODELS }, (_, i) => `s${i}`));
+      await f.whenStable();
+      expect(q(el, 'provider-models-count').textContent).toContain(`選択可能 ${MAX_SELECTABLE_MODELS} / ${MAX_SELECTABLE_MODELS} 件`);
+      expect(q(el, 'provider-models-full').textContent).toContain('50 件まで');
+      const box = sel(el, 'llama3');
+      expect(box.disabled).toBe(true);
+      expect(sel(el, 's0').disabled).toBe(false);
+      box.checked = true;
+      box.dispatchEvent(new Event('change'));
+      expect(pm.selected()).not.toContain('llama3');
+      expect(box.checked).toBe(false);
+      const input = q(el, 'provider-model-new') as HTMLInputElement;
+      input.value = 'over';
+      input.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect((q(el, 'provider-model-add') as HTMLButtonElement).disabled).toBe(true);
+      pm.add();
+      expect(pm.selected()).not.toContain('over');
+      // 1 件外すと、また選べる
+      sel(el, 's0').click();
+      await f.whenStable();
+      expect(q(el, 'provider-models-full')).toBeNull();
+      expect(sel(el, 'llama3').disabled).toBe(false);
+    });
+
+    it('追加すると絞り込みを消して追加した行を見せる。IME の確定の Enter では追加しない', async () => {
+      const r = await opened();
+      const { pm, f, el } = r;
+      const filter = q(el, 'provider-models-filter') as HTMLInputElement;
+      filter.value = 'm2';
+      filter.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect(names(el)).toEqual(['m2']);
+      await addModel(r, 'other');
+      expect(pm.filter()).toBe('');
+      expect(names(el)).toEqual(['m', 'm2', 'other']);
+      const input = q(el, 'provider-model-new') as HTMLInputElement;
+      input.value = 'へんかん';
+      input.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true, isComposing: true });
+      input.dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(true);
+      expect(pm.selected()).toEqual(['m2', 'other']);
+      expect(pm.newName()).toBe('へんかん');
+    });
+
+    it('既定のモデルの前後の空白は無視して比べる', async () => {
+      const { pm, f, el } = await opened();
+      pm.defaultModel.set(' m ');
+      await f.whenStable();
+      expect(names(el)).toEqual(['m', 'm2']);
+      expect(def(el, 'm').checked).toBe(true);
+      expect(sel(el, 'm').disabled).toBe(true);
+      expect(del(el, 'm')).toBeNull();
+      // 取得前に既定を変えると、前の既定(未確認)は行として残る。前の既定が空なら残すものはない
+      pm.setDefault('m2');
+      expect(pm.extra()).toEqual(['m']);
+      pm.defaultModel.set('');
+      pm.setDefault('m');
+      expect(pm.extra()).toEqual(['m']);
+    });
+
     it('絞り込み欄の Enter で設定を保存しない', async () => {
       const { el } = await fetched();
       const ev = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true });
@@ -411,7 +478,7 @@ describe('管理画面', () => {
       input.dispatchEvent(new Event('input'));
       await f.whenStable();
       expect(names(el)).toEqual(['Qwen2']);
-      expect(q(el, 'provider-models-count').textContent).toBe('4 件中 1 件を表示');
+      expect(q(el, 'provider-models-count').textContent).toContain('4 件中 1 件を表示');
       input.value = 'zzz';
       input.dispatchEvent(new Event('input'));
       await f.whenStable();
