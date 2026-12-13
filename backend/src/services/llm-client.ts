@@ -49,10 +49,10 @@ export class LlmClient {
    * 先頭の {@link MODEL_LIST_MAX} 件を返す。
    *
    * @param ep - 接続先のベース URL と API キー
-   * @returns モデル ID の一覧
+   * @returns モデル ID の一覧と、長すぎる ID・上限を超えた分を除いたかどうか(`truncated`)
    * @throws Error 接続できない・時間切れ・HTTP エラー、または応答に `data` の配列がない・`id` が文字列でない項目があるとき
    */
-  async listModels(ep: Pick<Endpoint, 'baseUrl' | 'apiKey'>): Promise<string[]> {
+  async listModels(ep: Pick<Endpoint, 'baseUrl' | 'apiKey'>): Promise<{ models: string[]; truncated: boolean }> {
     const res = await this.fetchFn(joinUrl(ep.baseUrl, '/models'), {
       headers: headers(ep.apiKey),
       signal: AbortSignal.timeout(this.defaultTimeoutMs),
@@ -65,13 +65,15 @@ export class LlmClient {
     const data = (json as { data?: unknown } | null)?.data;
     if (!Array.isArray(data)) throw invalid;
     const ids = new Set<string>();
+    let tooLong = false;
     for (const m of data as unknown[]) {
       const id = (m as { id?: unknown } | null)?.id;
       if (typeof id !== 'string') throw invalid;
       const t = id.trim();
-      if (t && t.length <= MODEL_ID_MAX_LENGTH) ids.add(t);
+      if (t.length > MODEL_ID_MAX_LENGTH) tooLong = true;
+      else if (t) ids.add(t);
     }
-    return [...ids].sort().slice(0, MODEL_LIST_MAX);
+    return { models: [...ids].sort().slice(0, MODEL_LIST_MAX), truncated: tooLong || ids.size > MODEL_LIST_MAX };
   }
 
   private async post(ep: Endpoint, path: string, body: unknown, opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<unknown> {

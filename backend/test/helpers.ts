@@ -110,8 +110,8 @@ export class FakeLlm {
     this.chatCalls.push(messages);
     return this.chatImpl(messages);
   }
-  async listModels(): Promise<string[]> {
-    return this.listModelsImpl();
+  async listModels(): Promise<{ models: string[]; truncated: boolean }> {
+    return { models: this.listModelsImpl(), truncated: false };
   }
   asClient(): LlmClient {
     return this as unknown as LlmClient;

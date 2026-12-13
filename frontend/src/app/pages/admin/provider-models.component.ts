@@ -22,13 +22,21 @@ import { errorMessage, fromLines, toLines } from '../../core/util';
       @if (error()) {
         <p class="error" role="alert" data-testid="provider-models-error">モデルの一覧を取得できませんでした: {{ error() }}(入力欄に手入力できます)</p>
       }
+      @if (truncated()) {
+        <p class="muted" data-testid="provider-models-truncated">
+          接続先のモデルが多いか名前が長すぎるため、一部を表示していません(最大 1,000 件・200 文字)。そのため、見つからないモデルの確認は行いません。
+        </p>
+      }
       @if (missing().length) {
         <p class="warn" data-testid="provider-models-missing">接続先に見つからないモデル: {{ missing().join('、') }}</p>
       }
       @if (available(); as list) {
         <label class="provider-models-filter"
           >絞り込み
-          <input name="providerModelsFilter" [ngModel]="filter()" (ngModelChange)="filter.set($event)" placeholder="モデル名の一部" data-testid="provider-models-filter" />
+          <input name="providerModelsFilter" [ngModel]="filter()" (ngModelChange)="filter.set($event)" placeholder="モデル名の一部"
+            (keydown.enter)="$event.preventDefault()"
+            data-testid="provider-models-filter"
+          />
         </label>
         <p class="muted" data-testid="provider-models-count">{{ list.length }} 件中 {{ shown().length }} 件を表示</p>
         @if (shown().length) {
@@ -62,7 +70,7 @@ import { errorMessage, fromLines, toLines } from '../../core/util';
                       type="checkbox"
                       [checked]="m === defaultModel() || selected().includes(m)"
                       [disabled]="m === defaultModel()"
-                      (change)="toggle(m, $any($event.target).checked)"
+                      (change)="toggle(m, $any($event.target))"
                       [attr.aria-label]="m + ' を選択可能にする'"
                       data-testid="provider-model-selectable"
                     />
@@ -85,6 +93,8 @@ export class ProviderModelsComponent {
   readonly selectedText = model.required<string>();
   /** 取得したモデルの一覧(未取得は null) */
   readonly available = signal<string[] | null>(null);
+  /** 取得した一覧が一部だけ(長すぎる ID・上限を超えた分を除いた)なら true */
+  readonly truncated = signal(false);
   readonly loading = signal(false);
   readonly error = signal('');
   /** 絞り込みの文字列(部分一致。大文字・小文字を区別しない) */
@@ -95,10 +105,10 @@ export class ProviderModelsComponent {
     const list = this.available() ?? [];
     return q ? list.filter((m) => m.toLowerCase().includes(q)) : list;
   });
-  /** 既定・選択可能のうち、取得した一覧にないもの(未取得なら空) */
+  /** 既定・選択可能のうち、取得した一覧にないもの(未取得・一覧が一部だけなら確かめず空) */
   readonly missing = computed(() => {
     const list = this.available();
-    if (!list) return [];
+    if (!list || this.truncated()) return [];
     const names = [this.defaultModel().trim(), ...this.selected()].filter((m) => m !== '');
     return [...new Set(names)].filter((m) => !list.includes(m));
   });
@@ -111,12 +121,15 @@ export class ProviderModelsComponent {
       const res = await this.admin.providerModels();
       if (res.ok) {
         this.available.set(res.models);
+        this.truncated.set(res.truncated);
       } else {
         this.available.set(null);
+        this.truncated.set(false);
         this.error.set(res.message);
       }
     } catch (e) {
       this.available.set(null);
+      this.truncated.set(false);
       this.error.set(errorMessage(e));
     } finally {
       this.loading.set(false);
@@ -134,14 +147,16 @@ export class ProviderModelsComponent {
   }
 
   /**
-   * 選択可能モデルに加える・外す。手入力の行の順は保ち、加えるものは末尾に足す。
+   * 選択可能モデルに加える・外す(チェックボックスの状態に合わせる)。手入力の行の順は保ち、加えるものは末尾に足す。
+   * 一覧が変わらないときも、チェックボックスの表示を一覧の状態にそろえる。
    *
    * @param m - モデル ID
-   * @param on - 加えるなら true
+   * @param box - 押されたチェックボックス
    */
-  toggle(m: string, on: boolean): void {
+  toggle(m: string, box: HTMLInputElement): void {
     const cur = this.selected();
-    if (on && !cur.includes(m)) this.selectedText.set(toLines([...cur, m]));
-    if (!on) this.selectedText.set(toLines(cur.filter((s) => s !== m)));
+    if (box.checked && !cur.includes(m)) this.selectedText.set(toLines([...cur, m]));
+    if (!box.checked) this.selectedText.set(toLines(cur.filter((s) => s !== m)));
+    box.checked = this.selected().includes(m);
   }
 }

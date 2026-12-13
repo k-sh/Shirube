@@ -128,7 +128,7 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
 
   it('接続先のモデル一覧: 保存済みの接続先から取得し、失敗は ok: false', async () => {
     t.llm.listModelsImpl = () => ['a', 'b'];
-    expect((await a.agent.get('/api/admin/llm/models')).body).toEqual({ ok: true, models: ['a', 'b'] });
+    expect((await a.agent.get('/api/admin/llm/models')).body).toEqual({ ok: true, models: ['a', 'b'], truncated: false });
     t.llm.listModelsImpl = () => {
       throw new Error('HTTP 401');
     };

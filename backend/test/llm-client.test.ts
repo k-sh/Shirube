@@ -56,7 +56,7 @@ describe('LlmClient', () => {
 
   it('listModels: モデル一覧を /models から取得し、認証ヘッダを付ける', async () => {
     const f = jest.fn().mockResolvedValue(res({ data: [{ id: 'a' }] }));
-    expect(await new LlmClient(f as unknown as typeof fetch).listModels(ep)).toEqual(['a']);
+    expect(await new LlmClient(f as unknown as typeof fetch).listModels(ep)).toEqual({ models: ['a'], truncated: false });
     expect(f.mock.calls[0][0]).toBe('http://h/v1/models');
     expect(f.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer k' });
     const c3 = new LlmClient(jest.fn().mockResolvedValue(res({}, false, 401)) as unknown as typeof fetch);
@@ -75,12 +75,15 @@ describe('LlmClient', () => {
         { id: 'x'.repeat(MODEL_ID_MAX_LENGTH + 1) },
         { id: 'y'.repeat(MODEL_ID_MAX_LENGTH) },
       ]),
-    ).toEqual(['a', 'b', 'y'.repeat(MODEL_ID_MAX_LENGTH)]);
-    expect(await list([])).toEqual([]);
+    ).toEqual({ models: ['a', 'b', 'y'.repeat(MODEL_ID_MAX_LENGTH)], truncated: true });
+    expect(await list([])).toEqual({ models: [], truncated: false });
+    expect(await list([{ id: 'a' }, { id: 'a' }])).toEqual({ models: ['a'], truncated: false });
     const many = Array.from({ length: MODEL_LIST_MAX + 5 }, (_, i) => ({ id: `m${String(i).padStart(5, '0')}` }));
     const got = await list(many.reverse());
-    expect(got).toHaveLength(MODEL_LIST_MAX);
-    expect(got[0]).toBe('m00000');
+    expect(got.models).toHaveLength(MODEL_LIST_MAX);
+    expect(got.models[0]).toBe('m00000');
+    expect(got.truncated).toBe(true);
+    expect((await list(many.slice(0, MODEL_LIST_MAX))).truncated).toBe(false);
   });
 
   it('listModels: 応答の形式が不正なら例外', async () => {

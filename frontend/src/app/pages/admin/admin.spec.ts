@@ -80,7 +80,7 @@ describe('管理画面', () => {
       settings: vi.fn().mockResolvedValue({ settings: settings(), allowMockAgent: true }),
       saveSettings: vi.fn(async (s: AppSettings) => s),
       testConnection: vi.fn().mockResolvedValue({ ok: true, message: '接続成功' }),
-      providerModels: vi.fn().mockResolvedValue({ ok: true, models: ['m', 'm2', 'llama3', 'Qwen2'] }),
+      providerModels: vi.fn().mockResolvedValue({ ok: true, models: ['m', 'm2', 'llama3', 'Qwen2'], truncated: false }),
       agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS', missingVars: [] }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
       skills: vi.fn().mockResolvedValue([skill('ks')]),
@@ -249,14 +249,63 @@ describe('管理画面', () => {
       expect(patch.llm.models).toEqual(['Qwen2', 'Qwen2']);
     });
 
-    it('選択可能に既にある行は重ねて加えない', async () => {
+    it('選択可能に既にある行は重ねて加えず、押したあとはチェックの表示を一覧にそろえる', async () => {
       const { c, f, el } = await fetched();
       const sel = row(el, 'llama3').querySelector('[data-testid=provider-model-selectable]') as HTMLInputElement;
-      c.lists.models = 'm2\nllama3';
-      await f.whenStable();
+      const typeModels = async (v: string) => {
+        const ta = q(el, 'llm-models') as HTMLTextAreaElement;
+        ta.value = v;
+        ta.dispatchEvent(new Event('input'));
+        await f.whenStable();
+      };
+      await typeModels('m2\nllama3');
+      expect(sel.checked).toBe(true);
       sel.checked = true;
       sel.dispatchEvent(new Event('change'));
       expect(c.lists.models).toBe('m2\nllama3');
+      // 一覧にないのに外す操作が来ても、表示は外れたまま
+      await typeModels('m2');
+      expect(sel.checked).toBe(false);
+      sel.checked = false;
+      sel.dispatchEvent(new Event('change'));
+      expect(c.lists.models).toBe('m2');
+      expect(sel.checked).toBe(false);
+      // 一覧にあるのに表示が外れていたら、押したあと一覧の状態(チェックあり)にそろえる
+      await typeModels('m2\nllama3');
+      sel.checked = false;
+      sel.dispatchEvent(new Event('change'));
+      expect(c.lists.models).toBe('m2');
+      expect(sel.checked).toBe(false);
+      sel.checked = true;
+      sel.dispatchEvent(new Event('change'));
+      expect(c.lists.models).toBe('m2\nllama3');
+      expect(sel.checked).toBe(true);
+    });
+
+    it('絞り込み欄の Enter で設定を保存しない', async () => {
+      const { el } = await fetched();
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true });
+      q(el, 'provider-models-filter').dispatchEvent(ev);
+      expect(ev.defaultPrevented).toBe(true);
+      expect(admin['saveSettings']).not.toHaveBeenCalled();
+    });
+
+    it('一覧が一部だけ(上限・長すぎる名前)なら知らせ、見つからないモデルの確認はしない', async () => {
+      admin['providerModels'].mockResolvedValueOnce({ ok: true, models: ['m2'], truncated: true });
+      const { f, el } = await fetched();
+      expect(q(el, 'provider-models-truncated').textContent).toContain('一部を表示していません');
+      expect(q(el, 'provider-models-missing')).toBeNull();
+      admin['providerModels'].mockResolvedValueOnce({ ok: false, message: 'x' });
+      q(el, 'provider-models-fetch').click();
+      await f.whenStable();
+      expect(q(el, 'provider-models-truncated')).toBeNull();
+      admin['providerModels'].mockResolvedValueOnce({ ok: true, models: ['m2'], truncated: true });
+      q(el, 'provider-models-fetch').click();
+      await f.whenStable();
+      admin['providerModels'].mockRejectedValueOnce(new Error('y'));
+      q(el, 'provider-models-fetch').click();
+      await f.whenStable();
+      expect(q(el, 'provider-models-truncated')).toBeNull();
     });
 
     it('名前の部分一致(大文字・小文字を区別しない)で絞り込む', async () => {
@@ -275,7 +324,7 @@ describe('管理画面', () => {
     });
 
     it('取得した一覧にない既定・選択可能モデルを示す', async () => {
-      admin['providerModels'].mockResolvedValueOnce({ ok: true, models: ['m2'] });
+      admin['providerModels'].mockResolvedValueOnce({ ok: true, models: ['m2'], truncated: false });
       const { c, f, el } = await fetched();
       expect(q(el, 'provider-models-missing').textContent).toBe('接続先に見つからないモデル: m');
       c.lists.models = 'm2\nold\nm';
@@ -322,7 +371,7 @@ describe('管理画面', () => {
       await f.whenStable();
       expect((q(el, 'provider-models-fetch') as HTMLButtonElement).disabled).toBe(true);
       expect(el.textContent).toContain('取得中…');
-      resolve({ ok: true, models: [] });
+      resolve({ ok: true, models: [], truncated: false });
       await new Promise((r) => setTimeout(r, 0));
       await f.whenStable();
       expect((q(el, 'provider-models-fetch') as HTMLButtonElement).disabled).toBe(false);

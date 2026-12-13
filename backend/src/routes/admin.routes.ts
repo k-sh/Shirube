@@ -68,7 +68,7 @@ export function adminRoutes(c: Container): Router {
     const s = c.settings.get();
     try {
       if (target === 'llm') {
-        const models = await c.llm.listModels({ baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey });
+        const { models } = await c.llm.listModels({ baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey });
         res.json({ ok: true, message: `接続成功(モデル ${models.length} 件)`, models });
       } else if (target === 'embedding') {
         const lm = s.lightModel;
@@ -93,7 +93,7 @@ export function adminRoutes(c: Container): Router {
   r.get('/llm/models', async (_req, res) => {
     const { baseUrl, apiKey } = c.settings.get().llm;
     try {
-      res.json({ ok: true, models: await c.llm.listModels({ baseUrl, apiKey }) });
+      res.json({ ok: true, ...(await c.llm.listModels({ baseUrl, apiKey })) });
     } catch (e) {
       res.json({ ok: false, message: (e as Error).message });
     }

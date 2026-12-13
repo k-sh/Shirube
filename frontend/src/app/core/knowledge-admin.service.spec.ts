@@ -112,7 +112,11 @@ describe('AdminService', () => {
   });
 
   it('設定・接続テスト・AGENTS.md', async () => {
-    expect(await call(svc.providerModels(), 'GET', '/api/admin/llm/models', { ok: true, models: ['a'] })).toEqual({ ok: true, models: ['a'] });
+    expect(await call(svc.providerModels(), 'GET', '/api/admin/llm/models', { ok: true, models: ['a'], truncated: false })).toEqual({
+      ok: true,
+      models: ['a'],
+      truncated: false,
+    });
     expect(await call(svc.settings(), 'GET', '/api/admin/settings', { settings: 1, allowMockAgent: true })).toEqual({ settings: 1, allowMockAgent: true });
     expect(await call(svc.saveSettings({}), 'PUT', '/api/admin/settings', { settings: 2 })).toBe(2);
     expect(

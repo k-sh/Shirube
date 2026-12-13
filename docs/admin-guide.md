@@ -204,7 +204,7 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/local.shirube.plist
 - 保存すると `DATA_DIR/agent/codex-home/config.toml` を再生成します(`approval_policy = "never"`、`web_search = "disabled"`、`[sandbox_workspace_write] network_access = false`)。API キーは設定ファイルに書かず、Codex プロセスの環境変数 `QA_LLM_API_KEY` だけで渡します。
 - 「接続テスト」で LLM / Embedding / 要約モデルへの疎通を確認できます。
 - **接続先からモデルを取得**: 保存済みの接続先(ベース URL・API キー)の `GET <ベース URL>/models`(OpenAI 互換)からモデルの一覧を取得し、一覧で既定のモデル(1 つ)と選択可能なモデル(複数)を選べます。選んだ結果は入力欄に入り、保存ボタンで保存します。ベース URL や API キーを変えたときは、先に保存してから取得してください。
-  - 一覧はモデル名の一部で絞り込めます(大文字・小文字は区別しません)。最大 1,000 件、200 文字を超える名前は表示しません。
+  - 一覧はモデル名の一部で絞り込めます(大文字・小文字は区別しません)。最大 1,000 件、200 文字を超える名前は表示しません。一部を表示していないときはその旨を示し、見つからないモデルの確認は行いません。
   - 設定済みのモデルが一覧にないときは「接続先に見つからないモデル」として示します(LiteLLM の `model_name` を変えた場合など)。
   - 取得できないとき(接続できない・HTTP エラー・応答の形式が不正)は理由を表示します。入力欄への手入力はそのまま使えます。
 - エージェント方式 `direct` は Codex を使わず、OpenAI 互換の chat API を直接呼び出します(SKILL は使えません)。
