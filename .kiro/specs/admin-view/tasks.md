@@ -46,7 +46,7 @@
   - AGENTS.md タブに `{{KNOWLEDGE_LIST}}` の説明が出る。システム情報にナレッジごとの名前・ナレッジディレクトリ・原本ディレクトリ(なければ「なし」)の表が出て、単一構成では名前の列が出ない。単体テストが通る
   - _Boundary: AdminAgentsComponent, AdminAuditComponent_
   - _Requirements: 3.1, 5.1_
-- [ ] 5.3 複数構成の E2E を追加する
+- [x] 5.3 複数構成の E2E を追加する
   - `multi` プロジェクトで、スキルの参照するナレッジを選ぶと `GET /api/admin/skills` に反映され、システム情報にナレッジごとのディレクトリが出ることを確認できる。既存の E2E がすべて通る
   - _Depends: 5.1, 5.2_
   - _Requirements: 4.8, 5.1_

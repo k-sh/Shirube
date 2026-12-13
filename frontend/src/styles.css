@@ -2036,19 +2036,17 @@ app-html-view {
   font-family: var(--font-mono);
 }
 .skill-knowledge {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  display: grid;
+  gap: var(--space-1);
   margin-top: var(--space-2);
   font-size: var(--text-sm);
 }
 .skill-knowledge label {
+  margin: 0;
   color: var(--muted);
-  white-space: nowrap;
 }
 .skill-knowledge select {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
   margin: 0;
 }
 .skill-knowledge-missing {
