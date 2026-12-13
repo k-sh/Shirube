@@ -1,0 +1,113 @@
+# main に push されたとき、package.json のバージョンのタグがまだなければ、
+# 確認(整形・ESLint・単体テスト・ライセンス)を通したうえで、注釈付きのタグ vX.Y.Z と GitHub のリリースを作る。
+# リリースの本文は CHANGELOG.md の「## [X.Y.Z]」の節から取る。
+# 手順は docs/development.md の「バージョンとリリース」を参照。
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: バージョンとタグの確認
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # 4 つの package.json と package-lock.json の番号が揃っていること
+          for d in . backend frontend e2e; do
+            for f in package.json package-lock.json; do
+              v=$(node -p "require('./$d/$f').version")
+              if [ "$v" != "$version" ]; then
+                echo "::error file=$d/$f::version が $v です(ルートは $version)。番号を揃えてください"
+                exit 1
+              fi
+            done
+          done
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version はリリース済みです。何もしません"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "v$version をリリースします"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: リリースノートの取り出し(CHANGELOG.md)
+        if: steps.version.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > "$RUNNER_TEMP/notes.md"
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
+            echo "::error file=CHANGELOG.md::「## [$VERSION]」の節がないか、中身が空です"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/notes.md"
+
+      - uses: actions/setup-node@v7
+        if: steps.version.outputs.release == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+            frontend/package-lock.json
+            e2e/package-lock.json
+
+      - name: 依存のインストール
+        if: steps.version.outputs.release == 'true'
+        run: npm ci
+
+      - name: 整形と ESLint
+        if: steps.version.outputs.release == 'true'
+        run: npm run check
+
+      - name: 単体テスト(backend)
+        if: steps.version.outputs.release == 'true'
+        run: npm run test:backend
+
+      - name: 単体テスト(frontend)
+        if: steps.version.outputs.release == 'true'
+        run: npm run test:frontend
+
+      - name: ライセンス確認
+        if: steps.version.outputs.release == 'true'
+        run: npm run check:licenses
+
+      - name: タグとリリースの作成
+        if: steps.version.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "Shirube $VERSION" "$GITHUB_SHA"
+          git push origin "v$VERSION"
+          gh release create "v$VERSION" --verify-tag \
+            --title "Shirube $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"

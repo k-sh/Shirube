@@ -28,6 +28,9 @@
 - `docs/test-specs/` : テスト仕様書
 - `CHANGELOG.md` : バージョンごとの変更と更新時の作業(番号はリポジトリ全体で 1 つ。全 `package.json` で揃える)
 
+### GitHub (`.github/`)
+- `workflows/release.yml` : `main` への push で、`package.json` の番号のタグがなければ確認を通してタグとリリースを作る
+
 ### Deploy (`deploy/`)
 - `shirube.env.example` : 環境変数ファイルの例(systemd・sh の両方で読める形式)
 - `linux/shirube.service` : systemd のユニット

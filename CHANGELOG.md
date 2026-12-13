@@ -31,3 +31,4 @@ Shirube の変更をバージョンごとに記録します。
 - アカウントと管理画面: ログイン、パスワード変更、アカウント管理、LLM 接続先・モデル・同時接続数などの設定、AGENTS.md と SKILL の編集
 - Linux(systemd)と macOS(launchd)でサービスとして起動する設定例(`deploy/`)
 - ライセンス: Apache License 2.0
+- GitHub Actions によるリリースの自動作成(`.github/workflows/release.yml`)

@@ -76,6 +76,16 @@ npm run check           # 整形の確認 + ESLint
 - バージョン番号は [セマンティック バージョニング](https://semver.org/lang/ja/) に従い、リポジトリ全体で 1 つの番号を使います。ルート・`backend`・`frontend`・`e2e` の `package.json` と `package-lock.json` の `version` は、いつも同じ番号にします。
 - 変更は [`CHANGELOG.md`](../CHANGELOG.md) の `[Unreleased]` に、作業のたびに書き足します。既存の環境の更新で管理者の作業が要る変更(AGENTS.md への追記、設定・データの移行など)は、必ず「更新時の作業」に書きます。
 
+タグと GitHub のリリースは、GitHub Actions のワークフロー([`.github/workflows/release.yml`](../.github/workflows/release.yml))が作ります。
+`main` に push されるたびに、ルートの `package.json` の番号のタグ(`vx.y.z`)があるかを確かめ、なければ次を行います。
+
+- 4 つの `package.json` と `package-lock.json` の番号が揃っているかを確かめる(揃っていなければ失敗)
+- `CHANGELOG.md` の `## [x.y.z]` の節をリリースの本文として取り出す(節がないか空なら失敗)
+- `npm run check`・バックエンドとフロントエンドの単体テスト・`npm run check:licenses` を通す(E2E は手元で通す)
+- 注釈付きのタグ `vx.y.z` をそのコミットに打ち、リリース「Shirube x.y.z」を作る
+
+番号を上げずに push したときは、タグがすでにあるので何もしません。Actions の画面から手動で実行することもできます(`workflow_dispatch`)。
+
 リリースの手順:
 
 1. `CHANGELOG.md` の `[Unreleased]` の内容を、新しいバージョンの見出し(`## [x.y.z] - YYYY-MM-DD`)の下へ移す
@@ -86,8 +96,11 @@ npm run check           # 整形の確認 + ESLint
    for d in . backend frontend e2e; do npm --prefix "$d" version "$V" --no-git-tag-version --allow-same-version; done
    ```
 
-3. 全テスト(`npm test`)・`npm run check`・`npm run check:licenses` を通す
-4. 「Release vx.y.z」としてコミットし、注釈付きのタグを打つ: `git tag -a vx.y.z -m "Shirube x.y.z"`
+3. 手元で全テスト(`npm test`。E2E を含む)を通す
+4. 「Release vx.y.z」としてコミットし、`main` に push する。タグとリリースはワークフローが作る(手元でタグを打たない)
+5. Actions の「Release」の実行が成功し、GitHub の Releases に `vx.y.z` ができたことを確かめる。手元には `git fetch --tags` で取り込む
+
+ワークフローがタグを push するには、リポジトリの Settings → Actions → General → Workflow permissions が「Read and write permissions」である必要があります(ワークフローは `permissions: contents: write` を求めます)。
 
 ## ライセンス確認
 
