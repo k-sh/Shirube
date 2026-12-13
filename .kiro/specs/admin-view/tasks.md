@@ -32,3 +32,21 @@
   - 管理画面で保存した規則がナレッジ画面の表示形式に反映されることを確認でき、既存の E2E がすべて通る
   - _Depends: 3.1_
   - _Requirements: 2.11_
+
+> 番号 4 は、接続先のモデル一覧の spec(ブランチ `feature/per-question-model`)が使うため空けておく。
+
+- [ ] 5. 複数のナレッジディレクトリ
+  > 前提: `knowledge-qa-system` のタスク 18.4(スキルの参照ナレッジ API)・18.5(`/api/config` の `knowledge`、`knowledgeBases`、`setSkillKnowledge`)。
+- [ ] 5.1 SKILL タブにスキルごとの参照するナレッジを加える
+  - 各スキルに「すべてのナレッジ」と登録順の名前の選択欄が出て、選ぶとその場で保存されて完了メッセージが出る。失敗するとエラーが出て選択が元に戻る
+  - 見つからないナレッジのスキルに警告が出る。単一構成では選択欄が無効になる。`{{KNOWLEDGE_DIR}}` の置き換えの説明が出る。単体テストが通る
+  - _Boundary: AdminSkillsComponent_
+  - _Requirements: 4.8, 4.9, 4.10_
+- [ ] 5.2 (P) AGENTS.md タブとシステム情報をナレッジに対応させる
+  - AGENTS.md タブに `{{KNOWLEDGE_LIST}}` の説明が出る。システム情報にナレッジごとの名前・ナレッジディレクトリ・原本ディレクトリ(なければ「なし」)の表が出て、単一構成では名前の列が出ない。単体テストが通る
+  - _Boundary: AdminAgentsComponent, AdminAuditComponent_
+  - _Requirements: 3.1, 5.1_
+- [ ] 5.3 複数構成の E2E を追加する
+  - `multi` プロジェクトで、スキルの参照するナレッジを選ぶと `GET /api/admin/skills` に反映され、システム情報にナレッジごとのディレクトリが出ることを確認できる。既存の E2E がすべて通る
+  - _Depends: 5.1, 5.2_
+  - _Requirements: 4.8, 5.1_

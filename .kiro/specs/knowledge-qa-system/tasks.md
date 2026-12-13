@@ -242,3 +242,46 @@
   - バックエンド 100%(Worker の入口は理由を記載)、既存の E2E が通り、ライセンスの確認が通る。テスト仕様書・README(検索の使い方と上限)が追随している
   - _Depends: 16.3, 16.4_
   - _Requirements: 16.1, 16.2, 16.3_
+
+> 番号 17 は、接続先のモデル一覧の spec(ブランチ `feature/per-question-model`)が使うため空けておく。
+
+- [ ] 18. 複数のナレッジディレクトリ
+- [ ] 18.1 環境変数からナレッジを読み込み、起動時に検証する
+  - `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` を「名前=パス」の並びとして読み、登録順の `knowledgeBases` と `knowledgeNested` を返す。従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR` だけなら名前 `default` の 1 件になる
+  - 名前の規則違反・重複・空のパス・新旧の併用・未登録の名前の原本・`KNOWLEDGE_DIRS` なしの原本で、項目を示すエラーになり起動しない
+  - `KnowledgeBases` がナレッジパスを名前と相対パスに分け、未登録の名前・名前だけのパスを NOT_FOUND にする。単体テストが 100% で通る
+  - _Boundary: config/env, KnowledgeBases_
+  - _Requirements: 22.1, 22.2, 22.3, 22.5_
+- [ ] 18.2 ナレッジ・原本の提供と検索をナレッジパスに対応させる
+  - ツリー・ファイル・生ファイル・HTML 配信口・Excel 画像が、ナレッジパスで指定したナレッジの中だけを読み、ナレッジをまたぐ `..`・未登録の名前・原本のないナレッジの原本を拒否する
+  - 複数構成で `path` が空のツリーがナレッジの一覧を返し、検索が `kb` のナレッジの中だけを探して結果をナレッジパスで返す(複数構成で `kb` なし・未登録は 400 / 404)
+  - 原本の探索が根拠ファイルと同じナレッジの原本ディレクトリの中で行われ、`original` がナレッジパスになる
+  - 単一構成の既存のテストがそのまま通り、追加分を含めて 100%
+  - _Depends: 18.1_
+  - _Boundary: KnowledgeService, knowledge.routes, SearchService, search-worker, container_
+  - _Requirements: 22.5, 22.7_
+- [ ] 18.3 (P) 根拠のリンク化を複数のナレッジに対応させる
+  - `knowledge/<名前>/…` と、各ナレッジディレクトリ(実パスを含む)の絶対パス表記が、実在するファイルだけナレッジパスでリンク化され、根拠一覧に保存される。未登録の名前は表示名だけが残る
+  - 単一構成の既存のテストがそのまま通り、100%
+  - _Depends: 18.1_
+  - _Boundary: CitationService, container_
+  - _Requirements: 22.6_
+- [ ] 18.4 (P) 作業ディレクトリ・スキル・AGENTS.md をナレッジに対応させる
+  - 複数構成で `runDir/knowledge/<名前>` に各ナレッジのリンクが置かれ、存在しないディレクトリは置かれない
+  - `agent.skillKnowledge` が検証付きで保存でき、`PUT /api/admin/skills/:name/knowledge` で 1 件ずつ設定・解除できる(存在しないスキル・未登録の名前は 400)。スキルの削除で対応が消え、`GET /api/admin/skills` が `knowledge` と `knowledgeMissing` を返す
+  - スキルのファイルの `{{KNOWLEDGE_DIR}}` がスキルごとのナレッジの場所(未設定・未登録は `knowledge/`)に、AGENTS.md の `{{KNOWLEDGE_LIST}}` がナレッジの一覧に置き換わる。既定 AGENTS.md が一覧を使う
+  - MockRunner が最初のナレッジの Markdown をナレッジパスで示す。100% で通る
+  - _Depends: 18.1_
+  - _Boundary: AgentWorkspace, SettingsService, admin.routes, MockRunner_
+  - _Requirements: 22.4, 22.8, 22.9, 22.10, 22.11_
+- [ ] 18.5 画面への提供とフロントエンドの共通部分を対応させる
+  - `/api/config`(ログイン時)が `knowledge: { names, nested }` を、`/api/admin/system` が `knowledgeBases` を返す
+  - フロントエンドの型・`KnowledgeService.search` の `kb`・`AdminService.setSkillKnowledge`・`splitKnowledgePath` が API と一致し、`MarkdownComponent` の `rootDir` で相対リンクの `..` が止まる。単体テストが通る
+  - _Depends: 18.2, 18.4_
+  - _Boundary: app.ts, admin.routes, core/models, core/knowledge.service, core/admin.service, core/util, MarkdownComponent_
+  - _Requirements: 22.5, 22.8_
+- [ ] 18.6 E2E の複数構成とドキュメントを整え、回帰を確認する
+  - サンプルのナレッジを 2 つに分けた `KNOWLEDGE_DIRS` のサーバと Playwright のプロジェクト `multi` が動き、既存の E2E(単一構成)がすべて通る
+  - `docs/admin-guide.md`(環境変数・移行の手順・`{{KNOWLEDGE_DIR}}` と `{{KNOWLEDGE_LIST}}`)、`CHANGELOG.md`(追加・変更・更新時の作業)、テスト仕様書が追随し、バックエンド 100%・ライセンスの確認が通る
+  - _Depends: 18.3, 18.5_
+  - _Requirements: 16.1, 16.3, 22.1, 22.10_
