@@ -348,7 +348,7 @@ sequenceDiagram
 - **起動時の検証**(`loadEnv` → `parseKnowledgeDirs`): 番号の規則違反(`KNOWLEDGE_DIR0`、`KNOWLEDGE_DIR01`、`KNOWLEDGE_DIR100`)、
   `KNOWLEDGE_NAME<番号>` のない `KNOWLEDGE_DIR<番号>`、`KNOWLEDGE_DIR<番号>` のない `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>`、
   名前の規則(`^[a-z0-9][a-z0-9-]{0,63}$`)違反・重複、番号付きと `KNOWLEDGE_DIR` / `ORIGINALS_DIR` の併用を検出したら、変数名を示す `Error` を投げて起動しない(22.2、22.3)。
-  ディレクトリの存在は確かめない(従来どおり、無ければツリーなどが 404)。開発中に使っていた `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` が空でなければ、番号付きで書くよう示すエラーで起動しない(黙って単一構成で起動しないため)
+  ディレクトリの存在は確かめない(従来どおり、無ければツリーなどが 404)
 - **ナレッジパス**: AI が作業ディレクトリの `knowledge/` の下に見るパスを、ナレッジ・原本を指す共通の識別子とする。
   根拠の内部形式 `knowledge://<ナレッジパス>`、API の `path`、画面の URL の `path` はすべてナレッジパスで、単一構成ではこれまでと同じ値になる。
   このため、保存済みの回答・根拠一覧・URL は変換しない。複数構成で以前の回答を使い続けるには、以前の `knowledge/` の直下のディレクトリと同じ名前でナレッジを登録する(`docs/admin-guide.md` に記載)

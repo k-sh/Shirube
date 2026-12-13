@@ -290,7 +290,7 @@
 
 #### Acceptance Criteria
 1. The QA システム shall ナレッジを、番号付きの環境変数 `KNOWLEDGE_DIR<番号>`(ナレッジディレクトリ)と `KNOWLEDGE_NAME<番号>`(名前)の組で複数指定できるようにし、番号の小さい順を登録順とする(画面からは変更できない。要件 15.5)。番号は連続していなくてよい
-2. If `KNOWLEDGE_DIR<番号>` に対応する `KNOWLEDGE_NAME<番号>` がない、`KNOWLEDGE_NAME<番号>` に対応する `KNOWLEDGE_DIR<番号>` がない、名前が規則に違反する・重複する、番号が規則に違反する、番号付きの指定と従来の指定が両方ある、または廃止した書き方(`KNOWLEDGE_DIRS` / `ORIGINALS_DIRS`)がある, then the QA システム shall 起動せず、誤りの内容(変数名)を示すエラーを出力する
+2. If `KNOWLEDGE_DIR<番号>` に対応する `KNOWLEDGE_NAME<番号>` がない、`KNOWLEDGE_NAME<番号>` に対応する `KNOWLEDGE_DIR<番号>` がない、名前が規則に違反する・重複する、番号が規則に違反する、または番号付きの指定と従来の指定が両方ある, then the QA システム shall 起動せず、誤りの内容(変数名)を示すエラーを出力する
 3. The QA システム shall 原本ディレクトリを `ORIGINALS_DIR<番号>` で指定できるようにし、原本ディレクトリのないナレッジも認める。対応する `KNOWLEDGE_DIR<番号>` のない原本ディレクトリが指定された場合は起動しない
 4. The QA システム shall AI の作業ディレクトリで、各ナレッジを `knowledge/<名前>/` に置く(従来の指定では `knowledge/`)
 5. The QA システム shall ナレッジ・原本の提供(要件 13)と検索(要件 21)を、指定されたナレッジの中で行い、登録されていないナレッジの指定は「見つからない」として扱う。検索のナレッジの指定は名前だけを受け付ける
