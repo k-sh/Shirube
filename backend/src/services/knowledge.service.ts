@@ -87,7 +87,12 @@ function frontMatterValue(markdown: string, keys: string[]): string | undefined 
   const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(markdown);
   if (!m) return undefined;
   const line = new RegExp(`^(?:${keys.join('|')})\\s*:\\s*(.+)$`, 'm').exec(m[1]);
-  const value = line ? line[1].trim().replace(/^["']|["']$/g, '').trim() : '';
+  const value = line
+    ? line[1]
+        .trim()
+        .replace(/^["']|["']$/g, '')
+        .trim()
+    : '';
   return value || undefined;
 }
 

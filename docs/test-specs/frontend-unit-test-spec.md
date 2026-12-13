@@ -53,7 +53,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | Statements | 99.8%(2501 / 2506) |
 | Branches | 99.8%(1025 / 1027) |
 | Functions | 98.84%(429 / 434) |
-| Lines | 100%(1684 / 1684) |
+| Lines | 100%(1685 / 1685) |
 
 ### 5.1 カバレッジ未達箇所と理由
 
@@ -64,9 +64,9 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | `pages/admin/admin-agents.component.ts:16` `[(ngModel)]="content"` | Branch 1 件 | signal への双方向バインディングは `ɵɵtwoBindingSet(ctx.content, $event) \|\| (ctx.content = $event)` にコンパイルされる。対象が `WritableSignal` の場合は左辺が常に真になり、右辺(通常プロパティへの代入)は実行されない |
 | `pages/admin/admin-skills.component.ts:50` `[(ngModel)]="content"` | Branch 1 件 | 同上 |
 | `pages/chat/chat.page.ts:23` `viewChild('scroller')` | Statement 1 件 / Function 1 件 | signal クエリ用にコンパイラが生成する関数。テンプレートのクエリ解決時にフレームワーク内部からのみ呼ばれ、テストから直接実行する手段がない(`scroller()` 自体の利用箇所はテスト済み) |
-| `pages/knowledge/knowledge.page.ts:34` `viewChild.required('viewer')` | Statement 1 件 / Function 1 件 | 同上(`viewer()` 自体の利用箇所はテスト済み) |
-| `pages/knowledge/html-view.component.ts:69` `viewChild.required('frame')` | Statement 1 件 / Function 1 件 | 同上(`frame()` 自体の利用箇所はテスト済み) |
-| `pages/knowledge/office-view.component.ts:92` `viewChild.required('container')` | Statement 1 件 / Function 1 件 | 同上(`container()` 自体の利用箇所はテスト済み) |
+| `pages/knowledge/knowledge.page.ts:42` `viewChild(MarkdownComponent)` | Statement 1 件 / Function 1 件 | 同上(`markdown()` 自体の利用箇所はテスト済み) |
+| `pages/knowledge/html-view.component.ts:71` `viewChild.required('frame')` | Statement 1 件 / Function 1 件 | 同上(`frame()` 自体の利用箇所はテスト済み) |
+| `pages/knowledge/office-view.component.ts:94` `viewChild.required('container')` | Statement 1 件 / Function 1 件 | 同上(`container()` 自体の利用箇所はテスト済み) |
 | `pages/knowledge/text-view.component.ts:60` `viewChild('hit')` | Statement 1 件 / Function 1 件 | 同上(`hit()` 自体の利用箇所はテスト済み) |
 
 ### 5.2 カバレッジ対象外ファイル(`angular.json` の `coverageExclude`)

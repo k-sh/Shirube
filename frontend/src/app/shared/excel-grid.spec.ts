@@ -8,7 +8,15 @@ describe('excel-grid', () => {
 
   it('非表示(寸法 0)の行・列を除き、格子の大きさを列幅・行の高さの合計にする', () => {
     const g = buildGrid(
-      makeSheet('S', [['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h', 'i']], { colWidths: [30, 0, 50], rowHeights: [20, 0, 25] }),
+      makeSheet(
+        'S',
+        [
+          ['a', 'b', 'c'],
+          ['d', 'e', 'f'],
+          ['g', 'h', 'i'],
+        ],
+        { colWidths: [30, 0, 50], rowHeights: [20, 0, 25] },
+      ),
     );
     expect(g.cols).toEqual([
       { index: 0, letter: 'A', width: 30 },
@@ -35,7 +43,11 @@ describe('excel-grid', () => {
           { row: 0, col: 0, rowSpan: 3, colSpan: 3 }, // 列 A と行 3 が非表示
           { row: 2, col: 3, rowSpan: 1, colSpan: 1 }, // すべて非表示の行
         ],
-        styleIds: [[0, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1]],
+        styleIds: [
+          [0, -1, -1, -1],
+          [-1, -1, -1, -1],
+          [-1, -1, -1, -1],
+        ],
         styles: [{ bold: true }],
       }),
     );
@@ -85,7 +97,14 @@ describe('excel-grid', () => {
       'border-bottom': '3px solid #000000',
       'border-left': '3px double #000000',
     });
-    expect(cellCss({ strike: true, color: 'url(x)', background: 'red', border: { top: { style: 'dashed' }, left: { style: 'dotted' }, right: { style: 'bogus' as 'thin' } } })).toEqual({
+    expect(
+      cellCss({
+        strike: true,
+        color: 'url(x)',
+        background: 'red',
+        border: { top: { style: 'dashed' }, left: { style: 'dotted' }, right: { style: 'bogus' as 'thin' } },
+      }),
+    ).toEqual({
       'text-decoration': 'line-through',
       'border-top': '1px dashed #000000',
       'border-left': '1px dotted #000000',

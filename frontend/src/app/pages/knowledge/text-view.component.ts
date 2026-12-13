@@ -51,9 +51,7 @@ export class TextViewComponent {
   private readonly highlighter = inject(HighlightService);
   /** 色分け済みの HTML(色分けしない場合は null) */
   readonly html = signal<string | null>(null);
-  readonly numbers = computed(() =>
-    Array.from({ length: lineCount(this.content()) }, (_, i) => i + 1).join('\n'),
-  );
+  readonly numbers = computed(() => Array.from({ length: lineCount(this.content()) }, (_, i) => i + 1).join('\n'));
   /** 強調する行(行数を超える指定は最終行) */
   readonly hitLine = computed(() => {
     const line = this.line();

@@ -91,7 +91,14 @@ test.describe('Requirement 13 / 7: LLM 接続設定', () => {
     await expect(page.getByTestId('settings-saved')).toBeVisible();
 
     const s = (await (await page.request.get('/api/admin/settings')).json()).settings;
-    expect(s.llm).toMatchObject({ provider: 'litellm', baseUrl: 'http://127.0.0.1:4000/v1', wireApi: 'responses', models: ['model-a', 'model-b'], maxConcurrent: 3, timeoutSec: 120 });
+    expect(s.llm).toMatchObject({
+      provider: 'litellm',
+      baseUrl: 'http://127.0.0.1:4000/v1',
+      wireApi: 'responses',
+      models: ['model-a', 'model-b'],
+      maxConcurrent: 3,
+      timeoutSec: 120,
+    });
     // 範囲外は拒否
     await page.getByTestId('llm-max-concurrent').fill('0');
     await page.getByTestId('save-settings').click();

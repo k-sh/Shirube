@@ -78,7 +78,9 @@ export function adminRoutes(c: Container): Router {
       } else {
         const lm = s.lightModel;
         if (!lm.baseUrl || !lm.summaryModel) throw new Error('要約モデルが設定されていません(抽出型要約を使用します)');
-        const out = await c.llm.chat({ baseUrl: lm.baseUrl, apiKey: lm.apiKey, model: lm.summaryModel }, [{ role: 'user', content: 'OK とだけ返答してください' }]);
+        const out = await c.llm.chat({ baseUrl: lm.baseUrl, apiKey: lm.apiKey, model: lm.summaryModel }, [
+          { role: 'user', content: 'OK とだけ返答してください' },
+        ]);
         res.json({ ok: true, message: `接続成功: ${out.slice(0, 50)}` });
       }
     } catch (e) {

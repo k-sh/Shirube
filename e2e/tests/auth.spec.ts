@@ -92,7 +92,7 @@ test.describe('Requirement 1: 認証', () => {
     expect(res.headers()['ratelimit-policy'] ?? res.headers()['ratelimit-limit']).toBeTruthy();
   });
 
-  test('1.8 パスワードは bcrypt ハッシュで保存される', async ({ page }) => {
+  test('1.8 パスワードは bcrypt ハッシュで保存される', async () => {
     const u = await createUser();
     const db = openDb();
     try {

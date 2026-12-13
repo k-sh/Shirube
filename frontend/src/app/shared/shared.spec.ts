@@ -210,7 +210,23 @@ describe('MarkdownComponent', () => {
 
 describe('HighlightService', () => {
   it('別名を解決する', () => {
-    for (const [a, b] of [['C', 'c'], ['h', 'c'], ['make', 'makefile'], ['mk', 'makefile'], ['ts', 'typescript'], ['tsx', 'typescript'], ['yml', 'yaml'], ['sh', 'bash'], ['shell', 'bash'], ['zsh', 'bash'], ['js', 'javascript'], ['py', 'python'], ['html', 'xml'], ['json', 'json'], ['sql', 'sql']]) {
+    for (const [a, b] of [
+      ['C', 'c'],
+      ['h', 'c'],
+      ['make', 'makefile'],
+      ['mk', 'makefile'],
+      ['ts', 'typescript'],
+      ['tsx', 'typescript'],
+      ['yml', 'yaml'],
+      ['sh', 'bash'],
+      ['shell', 'bash'],
+      ['zsh', 'bash'],
+      ['js', 'javascript'],
+      ['py', 'python'],
+      ['html', 'xml'],
+      ['json', 'json'],
+      ['sql', 'sql'],
+    ]) {
       expect(resolveLanguage(a)).toBe(b);
     }
     expect(resolveLanguage('cobol')).toBeUndefined();
@@ -262,7 +278,9 @@ describe('MermaidService', () => {
     expect(await svc.render('a')).toBe('<svg/>');
     await svc.render('b');
     expect(svc.loader).toHaveBeenCalledTimes(1);
-    expect(api.initialize).toHaveBeenCalledWith(expect.objectContaining({ securityLevel: 'strict', htmlLabels: false, theme: 'base', themeVariables: MERMAID_THEME }));
+    expect(api.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({ securityLevel: 'strict', htmlLabels: false, theme: 'base', themeVariables: MERMAID_THEME }),
+    );
     expect(api.render.mock.calls.map((c) => c[0])).toEqual(['mermaid-1', 'mermaid-2']);
   });
 
@@ -282,10 +300,7 @@ describe('MermaidService', () => {
 describe('ExcelViewComponent', () => {
   it('シートを切り替えて表示、空・切り詰めの表示', async () => {
     const f = TestBed.createComponent(ExcelViewComponent);
-    f.componentRef.setInput('sheets', [
-      makeSheet('S1', [['a', 'b']]),
-      makeSheet('S2', [], { truncated: true }),
-    ]);
+    f.componentRef.setInput('sheets', [makeSheet('S1', [['a', 'b']]), makeSheet('S2', [], { truncated: true })]);
     await f.whenStable();
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelectorAll('[role=tab]').length).toBe(2);
@@ -297,10 +312,7 @@ describe('ExcelViewComponent', () => {
   });
 
   it('initialSheet(番号・シート名)で最初のシートを選び、変更時も追従する', async () => {
-    const sheets = [
-      makeSheet('S1', [['a']]),
-      makeSheet('集計', [['b']]),
-    ];
+    const sheets = [makeSheet('S1', [['a']]), makeSheet('集計', [['b']])];
     const f = TestBed.createComponent(ExcelViewComponent);
     f.componentRef.setInput('sheets', sheets);
     f.componentRef.setInput('initialSheet', '2');
@@ -314,11 +326,7 @@ describe('ExcelViewComponent', () => {
   });
 
   it('sheetIndex: 番号(1 始まり)・名前・範囲外・未指定', () => {
-    const sheets = [
-      makeSheet('A', []),
-      makeSheet('2', []),
-      makeSheet('C', []),
-    ];
+    const sheets = [makeSheet('A', []), makeSheet('2', []), makeSheet('C', [])];
     expect(sheetIndex(sheets, null)).toBe(0);
     expect(sheetIndex(sheets, '3')).toBe(2);
     expect(sheetIndex(sheets, 'C')).toBe(2);
@@ -332,13 +340,25 @@ describe('ExcelViewComponent', () => {
   it('列幅・行の高さ・結合・書式を反映し、非表示の行・列は描画しない', async () => {
     const f = TestBed.createComponent(ExcelViewComponent);
     f.componentRef.setInput('sheets', [
-      makeSheet('S', [['見出し', '隠し', 'c'], ['結合', '', ''], ['隠し行', '', '']], {
-        colWidths: [100, 0, 50],
-        rowHeights: [30, 20, 0],
-        merges: [{ row: 1, col: 0, rowSpan: 1, colSpan: 3 }],
-        styleIds: [[0, -1, -1], [-1, -1, -1], [-1, -1, -1]],
-        styles: [{ bold: true, background: '#ffff00' }],
-      }),
+      makeSheet(
+        'S',
+        [
+          ['見出し', '隠し', 'c'],
+          ['結合', '', ''],
+          ['隠し行', '', ''],
+        ],
+        {
+          colWidths: [100, 0, 50],
+          rowHeights: [30, 20, 0],
+          merges: [{ row: 1, col: 0, rowSpan: 1, colSpan: 3 }],
+          styleIds: [
+            [0, -1, -1],
+            [-1, -1, -1],
+            [-1, -1, -1],
+          ],
+          styles: [{ bold: true, background: '#ffff00' }],
+        },
+      ),
     ]);
     await f.whenStable();
     const el = f.nativeElement as HTMLElement;

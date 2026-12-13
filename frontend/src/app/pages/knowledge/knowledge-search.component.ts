@@ -233,15 +233,18 @@ export class KnowledgeSearchComponent {
     this.fieldErrors.set({});
     this.result.set(null);
     try {
-      const r = await this.svc.search({
-        q,
-        mode: this.mode(),
-        regex: this.regex(),
-        caseSensitive: this.caseSensitive(),
-        // 前後の空白(IME で入る末尾の空白など)は除く。空白だけなら絞り込まない
-        dir: this.dir().trim(),
-        dirRegex: this.dirRegex(),
-      }, pending.signal);
+      const r = await this.svc.search(
+        {
+          q,
+          mode: this.mode(),
+          regex: this.regex(),
+          caseSensitive: this.caseSensitive(),
+          // 前後の空白(IME で入る末尾の空白など)は除く。空白だけなら絞り込まない
+          dir: this.dir().trim(),
+          dirRegex: this.dirRegex(),
+        },
+        pending.signal,
+      );
       if (seq === this.seq) this.result.set(r);
     } catch (e) {
       if (seq !== this.seq) return;

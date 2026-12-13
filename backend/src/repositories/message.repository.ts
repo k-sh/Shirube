@@ -72,9 +72,7 @@ export class MessageRepository {
     extras: AssistantExtras = {},
   ): MessageRow {
     const info = this.db
-      .prepare(
-        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      )
+      .prepare('INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(
         sessionId,
         role,

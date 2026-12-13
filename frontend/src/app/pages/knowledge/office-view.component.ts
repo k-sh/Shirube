@@ -79,6 +79,8 @@ export function sanitizeLinks(root: HTMLElement): void {
     @if (error()) {
       <p class="error banner" role="alert" data-testid="office-error">{{ error() }}</p>
     }
+    <!-- 文書内のリンクのクリックをまとめて受ける(リンク自体はフォーカスでき、Enter でもクリックが届く) -->
+    <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
     <div #container class="office-view" [attr.data-kind]="file().kind" (click)="onClick($event)" data-testid="office-view"></div>
   `,
 })

@@ -31,6 +31,8 @@ AI 推論はバックエンドから Codex CLI をサブプロセス起動(`code
 | Office の事前確認 | jszip(バックエンド) | MIT(MIT / GPL-3.0 のデュアルライセンスから MIT を選択) |
 | サンプル生成(開発のみ) | docx・pptxgenjs | MIT |
 | テスト | jest, ts-jest, supertest, @playwright/test, vitest(Angular 標準) | MIT / Apache-2.0 |
+| リンタ・フォーマッタ(開発のみ) | ESLint(@eslint/js・typescript-eslint・angular-eslint・eslint-config-prettier・globals)、Prettier | MIT / Apache-2.0 |
+| git フック(開発のみ) | husky、lint-staged | MIT |
 
 `scripts/check-licenses.mjs` で許可リスト外ライセンスの混入を検出する。
 
@@ -40,13 +42,18 @@ AI 推論はバックエンドから Codex CLI をサブプロセス起動(`code
 - ユニットテストのカバレッジ 100% を目標(除外理由はテスト仕様書に記載)
 - フロントエンドは zoneless のため、画面に表示する状態(`ngModel` で編集する値を含む)は signal で保持する。非同期処理の後に通常プロパティへ代入しても再描画されない
 - 依存ライブラリを追加したら `npm run check:licenses` を実行する
+- コードは Prettier(設定はルートの `.prettierrc.json`、行幅 160)で整形し、ESLint(各パッケージの `eslint.config.mjs`)を通す。`npm run check` で全体を確認する。
+  Angular のテンプレート(`.html`・`@Component` の `template`)は空白が表示に影響するため Prettier では整形しない(`embeddedLanguageFormatting: off`)。ESLint(テンプレートの規則・アクセシビリティを含む)は通す
+- git の pre-commit フック(husky + lint-staged)が、コミットするファイルを属するパッケージの Prettier・ESLint で確かめる(パッケージごとの `.lintstagedrc.json`、ルートの `scripts/` は `.lintstagedrc.mjs` で backend のツールと `backend/eslint.tools.config.mjs`)。フックはルートの `npm install`(`prepare`)で自動で有効になる
 
 ## Development Environment
 - Node.js 22.22+ / npm 10+
 - 共通コマンド:
+  - セットアップ: ルートで `npm install`(全パッケージの依存と git フック)
   - Backend: `cd backend && npm run dev | npm test | npm run build`
   - Frontend: `cd frontend && npm start | npm test | npm run build`
   - E2E: `cd e2e && npm test`
+  - 整形・リンタ: `npm run format`(整形)/ `npm run lint` / `npm run check`(整形の確認 + リンタ)。各パッケージでも `npm run format | format:check | lint | lint:fix`
 
 ## Key Technical Decisions
 - Codex への会話履歴は「要約 + 直近 N 件」をプロンプトに埋め込んで毎回ステートレスに渡す(`--ephemeral`)

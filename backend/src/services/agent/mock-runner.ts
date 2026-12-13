@@ -35,7 +35,11 @@ export class MockRunner implements AgentRunner {
     if (q.includes('遅延')) await new Promise((r) => setTimeout(r, this.delayMs));
     if (q.includes('エラー')) throw new AgentError('モック: 意図的なエラー');
     if (clarifying) {
-      const clarify = { question: 'どのシステムについての質問ですか?', reason: 'モック: 対象のシステムを決めきれませんでした', options: ['system1', 'system2', 'どちらも調べる'] };
+      const clarify = {
+        question: 'どのシステムについての質問ですか?',
+        reason: 'モック: 対象のシステムを決めきれませんでした',
+        options: ['system1', 'system2', 'どちらも調べる'],
+      };
       return { text: ['確認させてください。', '', '```shirube', JSON.stringify({ clarify }), '```'].join('\n') };
     }
 

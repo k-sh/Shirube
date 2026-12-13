@@ -171,9 +171,7 @@ export function clipLine(text: string, ranges: Range[], maxChars: number, contex
   // サロゲートペアの途中で切らない
   if (start > 0 && isLowSurrogate(text.charCodeAt(start))) start++;
   if (end < text.length && isHighSurrogate(text.charCodeAt(end - 1))) end--;
-  const clipped = ranges
-    .filter(([s, e]) => e > start && s < end)
-    .map(([s, e]): Range => [Math.max(s, start) - start, Math.min(e, end) - start]);
+  const clipped = ranges.filter(([s, e]) => e > start && s < end).map(([s, e]): Range => [Math.max(s, start) - start, Math.min(e, end) - start]);
   return { text: text.slice(start, end), ranges: clipped, before: start > 0, after: end < text.length };
 }
 
@@ -192,14 +190,7 @@ interface WalkedFile {
  * 同じディレクトリを指すリンクと実体は、ツリーと同じくどちらも辿る。
  * 読めないディレクトリ・途中で消えたファイルは飛ばす(1 か所の問題で検索全体を失敗させない)
  */
-function* walk(
-  rootReal: string,
-  dir: string,
-  depth: number,
-  maxDepth: number,
-  ancestors: Set<string>,
-  skipped: { deep: boolean },
-): Generator<WalkedFile> {
+function* walk(rootReal: string, dir: string, depth: number, maxDepth: number, ancestors: Set<string>, skipped: { deep: boolean }): Generator<WalkedFile> {
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -338,6 +329,4 @@ export interface SearchWorkerData {
 
 /** Worker から届くメッセージ */
 export type SearchWorkerMessage =
-  | { type: 'file'; hit: SearchHit; stats: SearchStats }
-  | { type: 'progress'; stats: SearchStats }
-  | { type: 'done'; done: SearchDone };
+  { type: 'file'; hit: SearchHit; stats: SearchStats } | { type: 'progress'; stats: SearchStats } | { type: 'done'; done: SearchDone };

@@ -29,7 +29,12 @@ describe('SettingsService', () => {
   it('保存値に欠けたキーは既定値で補完、不正な保存値は既定値', () => {
     const { repo } = svc();
     repo.set('app', { app: { title: 'X' } });
-    expect(new SettingsService(repo, { allowMockAgent: false }).get().app).toEqual({ title: 'X', welcomeMessage: defaultSettings().app.welcomeMessage, systems: [], formatRules: [] });
+    expect(new SettingsService(repo, { allowMockAgent: false }).get().app).toEqual({
+      title: 'X',
+      welcomeMessage: defaultSettings().app.welcomeMessage,
+      systems: [],
+      formatRules: [],
+    });
     repo.set('app', { history: { compressThreshold: -1 } });
     expect(new SettingsService(repo, { allowMockAgent: false }).get()).toEqual(defaultSettings());
   });

@@ -19,7 +19,9 @@ describe('KnowledgeService', () => {
     http.expectOne((r) => r.url === '/api/knowledge/tree' && r.params.get('path') === '').flush({ entries: [{ name: 'a' }] });
     expect(await p).toEqual([{ name: 'a' }]);
     p = svc.file('originals', 'x/y.xlsx');
-    http.expectOne((r) => r.url === '/api/knowledge/file' && r.params.get('root') === 'originals' && r.params.get('path') === 'x/y.xlsx').flush({ file: { name: 'y' } });
+    http
+      .expectOne((r) => r.url === '/api/knowledge/file' && r.params.get('root') === 'originals' && r.params.get('path') === 'x/y.xlsx')
+      .flush({ file: { name: 'y' } });
     expect(await p).toEqual({ name: 'y' });
     // `+` を含むパスも空白にならないよう送る
     p = svc.tree('a+b');
@@ -105,7 +107,9 @@ describe('AdminService', () => {
   it('設定・接続テスト・AGENTS.md', async () => {
     expect(await call(svc.settings(), 'GET', '/api/admin/settings', { settings: 1, allowMockAgent: true })).toEqual({ settings: 1, allowMockAgent: true });
     expect(await call(svc.saveSettings({}), 'PUT', '/api/admin/settings', { settings: 2 })).toBe(2);
-    expect(await call(svc.testConnection('llm'), 'POST', '/api/admin/settings/test', { ok: true, message: 'm' }, (b) => expect(b).toEqual({ target: 'llm' }))).toEqual({
+    expect(
+      await call(svc.testConnection('llm'), 'POST', '/api/admin/settings/test', { ok: true, message: 'm' }, (b) => expect(b).toEqual({ target: 'llm' })),
+    ).toEqual({
       ok: true,
       message: 'm',
     });
@@ -115,12 +119,21 @@ describe('AdminService', () => {
 
   it('SKILL', async () => {
     expect(await call(svc.skills(), 'GET', '/api/admin/skills', { skills: [1] })).toEqual([1]);
-    expect(await call(svc.createSkill('n', 'd'), 'POST', '/api/admin/skills', { skills: [2] }, (b) => expect(b).toEqual({ name: 'n', description: 'd' }))).toEqual([2]);
+    expect(
+      await call(svc.createSkill('n', 'd'), 'POST', '/api/admin/skills', { skills: [2] }, (b) => expect(b).toEqual({ name: 'n', description: 'd' })),
+    ).toEqual([2]);
     await call(svc.deleteSkill('n'), 'DELETE', '/api/admin/skills/n', {});
-    expect(await call(svc.skillFile('n', 'SKILL.md'), 'GET', '/api/admin/skills/n/files', { content: 'c' }, (_b, p) => expect(p.toString()).toBe('path=SKILL.md'))).toBe('c');
+    expect(
+      await call(svc.skillFile('n', 'SKILL.md'), 'GET', '/api/admin/skills/n/files', { content: 'c' }, (_b, p) => expect(p.toString()).toBe('path=SKILL.md')),
+    ).toBe('c');
     await call(svc.saveSkillFile('n', 'a.md', 'x'), 'PUT', '/api/admin/skills/n/files', {}, (b, p) => {
       expect(b).toEqual({ content: 'x' });
       expect(p.get('path')).toBe('a.md');
+    });
+    // 新しいファイルの作成(既にあればサーバが 409)
+    await call(svc.createSkillFile('n', 'refs/a+b.md'), 'POST', '/api/admin/skills/n/files', {}, (b, p) => {
+      expect(b).toEqual({});
+      expect(p.toString()).toBe('path=refs%2Fa%2Bb.md');
     });
     await call(svc.deleteSkillFile('n', 'a+b.md'), 'DELETE', '/api/admin/skills/n/files', {}, (_b, p) => expect(p.toString()).toBe('path=a%2Bb.md'));
   });

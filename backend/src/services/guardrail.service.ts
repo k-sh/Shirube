@@ -67,7 +67,10 @@ export class GuardrailService {
   private async exampleVectors(ep: { baseUrl: string; apiKey: string; model: string }, examples: string[]): Promise<number[][]> {
     const key = JSON.stringify([ep.baseUrl, ep.model, examples]);
     if (this.exampleCache?.key === key) return this.exampleCache.vectors;
-    const vectors = await this.llm.embed(ep, examples.map((e) => e.normalize('NFKC')));
+    const vectors = await this.llm.embed(
+      ep,
+      examples.map((e) => e.normalize('NFKC')),
+    );
     this.exampleCache = { key, vectors };
     return vectors;
   }

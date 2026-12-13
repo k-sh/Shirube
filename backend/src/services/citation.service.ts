@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { Citation } from '../repositories/message.repository';
 import type { KnowledgeService } from './knowledge.service';
 
-const PATH_CHARS = "[^\\s)\\]>\"'`<|*]+";
+const PATH_CHARS = '[^\\s)\\]>"\'`<|*]+';
 const TRAILING = /[。、,.:;!?!?)]+$/;
 /** Markdown リンク / 画像。リンク先は `<…>` 囲み(空白可)か空白なし。後ろの "タイトル" は捨てる */
 const MD_LINK = /(!?)\[([^\]]*)\]\((<[^<>\n]*>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g;
@@ -103,13 +103,12 @@ export class CitationService {
         const target = rawTarget.startsWith('<') ? rawTarget.slice(1, -1).trim() : rawTarget;
         const [file, anchor] = splitAnchor(target);
         let rel: string | undefined;
-        if (compat.test(target)) rel = register(stripPrefix(file)); // knowledge:// ・絶対パス
+        if (compat.test(target))
+          rel = register(stripPrefix(file)); // knowledge:// ・絶対パス
         else if (HAS_SCHEME.test(target) || target.startsWith('/') || target.startsWith('#') || target === '') return m;
         else rel = register(fromWorkdir(file)); // 作業ディレクトリからの相対パス
         if (!rel) return bang ? m : label; // 存在しない根拠はリンクにしない
-        return bang
-          ? `![${label}](/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(rel)})`
-          : `[${label}](knowledge://${encodeURI(rel)}${anchor})`;
+        return bang ? `![${label}](/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(rel)})` : `[${label}](knowledge://${encodeURI(rel)}${anchor})`;
       });
       // 裸のパス(バッククォート囲みも含む)
       const bare = new RegExp(`(?<![(\\[/\\w])\`?((?:${alt})${PATH_CHARS})\`?`, 'g');

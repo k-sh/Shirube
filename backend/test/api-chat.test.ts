@@ -5,7 +5,10 @@ import { AgentError } from '../src/services/agent/agent-runner';
 import { login, parseSse, setup, type TestCtx } from './helpers';
 
 async function newSession(t: { agent: ReturnType<typeof request.agent>; xsrf: string }, body?: object) {
-  const r = await t.agent.post('/api/sessions').set('x-xsrf-token', t.xsrf).send(body ?? {});
+  const r = await t.agent
+    .post('/api/sessions')
+    .set('x-xsrf-token', t.xsrf)
+    .send(body ?? {});
   return r.body.session.id as string;
 }
 
@@ -189,7 +192,11 @@ describe('質問応答(SSE)', () => {
     t.c.settings.update({ llm: { maxConcurrent: 1 } });
     let release!: () => void;
     t.runner.impl = () => new Promise((res) => (release = () => res({ text: 'done' })));
-    const first = a.agent.post(`/api/sessions/${sid}/messages`).set('x-xsrf-token', a.xsrf).send({ content: '1' }).then((r) => r);
+    const first = a.agent
+      .post(`/api/sessions/${sid}/messages`)
+      .set('x-xsrf-token', a.xsrf)
+      .send({ content: '1' })
+      .then((r) => r);
     await new Promise((r) => setTimeout(r, 100));
     expect((await ask(a, sid, '2')).status).toBe(409);
     expect((await a.agent.delete(`/api/sessions/${sid}`).set('x-xsrf-token', a.xsrf)).status).toBe(409);
@@ -322,7 +329,11 @@ describe('ファイル添付・ダウンロード', () => {
     expect(big.status).toBe(413);
     const none = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).field('x', 'y');
     expect(none.status).toBe(400);
-    const two = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.from('1'), 'a.txt').attach('file', Buffer.from('2'), 'b.txt');
+    const two = await a.agent
+      .post(`/api/sessions/${sid}/files`)
+      .set('x-xsrf-token', a.xsrf)
+      .attach('file', Buffer.from('1'), 'a.txt')
+      .attach('file', Buffer.from('2'), 'b.txt');
     expect(two.status).toBe(400);
     const ok = await a.agent.post(`/api/sessions/${sid2}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.from('x'), 'a.txt');
     expect((await ask(a, sid, 'q', [ok.body.file.id])).status).toBe(400);
@@ -331,7 +342,10 @@ describe('ファイル添付・ダウンロード', () => {
   it('画像は inline 表示可、他人・期限切れは 404、セッション削除でファイルも削除', async () => {
     const a = await login(t.app);
     const sid = await newSession(a);
-    const png = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.from([137, 80]), 'p.png');
+    const png = await a.agent
+      .post(`/api/sessions/${sid}/files`)
+      .set('x-xsrf-token', a.xsrf)
+      .attach('file', Buffer.from([137, 80]), 'p.png');
     const r = await a.agent.get(`/api/files/${png.body.file.id}/content?inline=1`);
     expect(r.headers['content-type']).toBe('image/png');
     expect(r.headers['content-disposition']).toMatch(/^inline/);

@@ -126,10 +126,15 @@ describe('search-core', () => {
     const tail = clipLine('x'.repeat(50) + 'END', [[50, 53]], 20, 5);
     expect(tail).toMatchObject({ text: 'x'.repeat(17) + 'END', ranges: [[17, 20]], before: true, after: false });
     // 窓の外の一致は除き、窓をまたぐ一致は切る
-    const multi = clipLine('ab' + 'x'.repeat(30), [
-      [0, 2],
-      [25, 40],
-    ], 10, 0);
+    const multi = clipLine(
+      'ab' + 'x'.repeat(30),
+      [
+        [0, 2],
+        [25, 40],
+      ],
+      10,
+      0,
+    );
     expect(multi.ranges).toEqual([[0, 2]]);
     const cross = clipLine('x'.repeat(10) + 'y'.repeat(30), [[8, 30]], 10, 2);
     expect(cross).toMatchObject({ ranges: [[2, 10]] });
@@ -145,13 +150,7 @@ describe('search-core', () => {
 
   it('全文検索: テキスト系だけを読み、バイナリ・画像・Office・隠しファイル・ルート外を除く(ツリーと同じ順)', () => {
     const { paths, hits, done } = collect(k, P('e100'));
-    expect(paths).toEqual([
-      'system1/開発/メモ.txt',
-      'system1/本番/手順.md',
-      'system2/本番/app.c',
-      'system2/本番/page.html',
-      'system2/plain-noext',
-    ]);
+    expect(paths).toEqual(['system1/開発/メモ.txt', 'system1/本番/手順.md', 'system2/本番/app.c', 'system2/本番/page.html', 'system2/plain-noext']);
     expect(done).toEqual({ scanned: expect.any(Number), skippedLarge: 0 });
     const memo = hits[0];
     // BOM と CRLF を除き、大文字小文字を区別しない
@@ -435,9 +434,13 @@ describe('SearchService', () => {
     const bad = new SearchService(k, () => [], { maxConcurrent: 1 }, { file: defaultWorkerSpec().file, execArgv: ['--no-such-node-flag'] });
     expect(() => bad.search(P('a'))).toThrow(expect.objectContaining({ code: 'INTERNAL' }));
     expect(() => bad.search(P('a'))).toThrow(expect.objectContaining({ code: 'INTERNAL' }));
-    const rules = new SearchService(k, () => {
-      throw new Error('rules');
-    }, { maxConcurrent: 1 });
+    const rules = new SearchService(
+      k,
+      () => {
+        throw new Error('rules');
+      },
+      { maxConcurrent: 1 },
+    );
     expect(() => rules.search(P('a'))).toThrow(expect.objectContaining({ code: 'INTERNAL' }));
     expect(spy).toHaveBeenCalledTimes(3);
     spy.mockRestore();

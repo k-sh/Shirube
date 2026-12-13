@@ -20,10 +20,19 @@ interface TreeNode extends TreeEntry {
   loaded: boolean;
 }
 
-
 @Component({
   selector: 'app-knowledge-page',
-  imports: [RouterLink, MarkdownComponent, ExcelViewComponent, IconComponent, TextViewComponent, CsvViewComponent, HtmlViewComponent, OfficeViewComponent, KnowledgeSearchComponent],
+  imports: [
+    RouterLink,
+    MarkdownComponent,
+    ExcelViewComponent,
+    IconComponent,
+    TextViewComponent,
+    CsvViewComponent,
+    HtmlViewComponent,
+    OfficeViewComponent,
+    KnowledgeSearchComponent,
+  ],
   templateUrl: './knowledge.page.html',
 })
 export class KnowledgePage {
@@ -59,7 +68,8 @@ export class KnowledgePage {
   readonly formatLabels = FORMAT_LABELS;
   /** 種類名(knowledge-view 7.6) */
   readonly kindLabels: Partial<Record<string, string>> = { html: 'HTML', word: 'Word', powerpoint: 'PowerPoint' };
-  readonly icon = (n: TreeEntry & { expanded?: boolean }): IconName => (n.type === 'dir' ? (n.expanded ? 'folder-open' : 'folder') : KIND_ICON[n.kind ?? 'other']);
+  readonly icon = (n: TreeEntry & { expanded?: boolean }): IconName =>
+    n.type === 'dir' ? (n.expanded ? 'folder-open' : 'folder') : KIND_ICON[n.kind ?? 'other'];
 
   constructor() {
     void this.init();
@@ -137,7 +147,12 @@ export class KnowledgePage {
         // 読み込みの間に親が畳まれて一覧から消えていたら入れない
         if (idx < 0) return list;
         const copy = [...list];
-        copy.splice(idx, 1, { ...list[idx], expanded: true, loaded: true }, ...children.map((c) => ({ ...c, depth: node.depth + 1, expanded: false, loaded: false })));
+        copy.splice(
+          idx,
+          1,
+          { ...list[idx], expanded: true, loaded: true },
+          ...children.map((c) => ({ ...c, depth: node.depth + 1, expanded: false, loaded: false })),
+        );
         return copy;
       });
       this.treeError.set('');

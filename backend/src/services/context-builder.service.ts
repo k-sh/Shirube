@@ -53,9 +53,7 @@ export function renderPrompt(ctx: BuiltContext, question: string, attachments: s
   const parts: string[] = [];
   if (ctx.summary) parts.push(`## これまでの会話の要約\n${ctx.summary}`);
   if (ctx.recent.length) {
-    parts.push(
-      '## 直近の会話履歴\n' + ctx.recent.map((m) => `### ${m.role === 'user' ? 'ユーザ' : 'アシスタント'}\n${m.content}`).join('\n\n'),
-    );
+    parts.push('## 直近の会話履歴\n' + ctx.recent.map((m) => `### ${m.role === 'user' ? 'ユーザ' : 'アシスタント'}\n${m.content}`).join('\n\n'));
   }
   if (attachments.length) {
     parts.push('## 添付ファイル(attachments/ ディレクトリ)\n' + attachments.map((a) => `- attachments/${a}`).join('\n'));

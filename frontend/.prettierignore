@@ -1,0 +1,6 @@
+# Angular のテンプレートは空白が表示に影響するため整形しない(エディタの保存時の整形も含む)
+*.html
+**/node_modules/
+**/dist/
+**/coverage/
+**/.angular/

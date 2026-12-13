@@ -16,10 +16,7 @@ const FRONT_MATTER = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/;
 const MARKED_OPTIONS = { gfm: true, breaks: false } as const;
 const HTML_HEADING = /<h[1-6][\s>/]/gi;
 /** 見出しの位置を探すときに除く HTML(コメント・中身を描画しない要素)。改行の数は保つ */
-const HTML_NOT_CONTENT = [
-  /<!--[\s\S]*?-->/g,
-  /<(script|style|template|textarea|title|noscript|xmp|iframe|noembed|noframes)\b[\s\S]*?(<\/\1\s*>|$)/gi,
-];
+const HTML_NOT_CONTENT = [/<!--[\s\S]*?-->/g, /<(script|style|template|textarea|title|noscript|xmp|iframe|noembed|noframes)\b[\s\S]*?(<\/\1\s*>|$)/gi];
 /** 開始タグ(引用符で囲んだ属性値は `>` を含んでもよい)。属性値の除去はタグの中だけで行い、本文の「'」「"」には触れない */
 const HTML_TAG = /<[a-z][^"'>]*(?:(?:"[^"]*"|'[^']*')[^"'>]*)*/gi;
 const QUOTED = /"[^"]*"|'[^']*'/g;

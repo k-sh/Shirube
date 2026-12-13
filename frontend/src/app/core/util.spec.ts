@@ -4,9 +4,9 @@ import { copyText, errorMessage, formatBytes, knowledgeQuery, readCookie } from 
 describe('util', () => {
   it('errorMessage: API エラー本文・詳細・接続不可・その他', () => {
     expect(errorMessage(new HttpErrorResponse({ status: 400, error: { error: { message: '不正' } } }))).toBe('不正');
-    expect(
-      errorMessage(new HttpErrorResponse({ status: 400, error: { error: { message: '不正', details: [{ path: 'a.b', message: 'x' }] } } })),
-    ).toBe('不正: a.b x');
+    expect(errorMessage(new HttpErrorResponse({ status: 400, error: { error: { message: '不正', details: [{ path: 'a.b', message: 'x' }] } } }))).toBe(
+      '不正: a.b x',
+    );
     expect(errorMessage(new HttpErrorResponse({ status: 0 }))).toBe('サーバに接続できません');
     expect(errorMessage(new HttpErrorResponse({ status: 502, error: null }))).toBe('エラーが発生しました (502)');
     expect(errorMessage(new Error('boom'))).toBe('boom');
@@ -69,7 +69,12 @@ describe('util', () => {
       expect(await copyText('a', denied.doc)).toBe(true);
       expect(denied.exec).toHaveBeenCalled();
       expect(await copyText('a', fakeDoc({ secure: false, exec: () => false }).doc)).toBe(false);
-      const thrown = fakeDoc({ secure: false, exec: () => { throw new Error('unsupported'); } });
+      const thrown = fakeDoc({
+        secure: false,
+        exec: () => {
+          throw new Error('unsupported');
+        },
+      });
       expect(await copyText('a', thrown.doc)).toBe(false);
       expect(thrown.doc.querySelector('textarea')).toBeNull();
     });

@@ -152,7 +152,17 @@ class FakeChild extends EventEmitter {
 
 function runInput(runDir: string, extra: Partial<AgentRunInput> = {}): AgentRunInput & { progress: string[] } {
   const progress: string[] = [];
-  return { prompt: 'P', model: 'test-model', runDir, outputDir: path.join(runDir, 'outputs'), attachments: [], signal: new AbortController().signal, onProgress: (t) => progress.push(t), progress, ...extra };
+  return {
+    prompt: 'P',
+    model: 'test-model',
+    runDir,
+    outputDir: path.join(runDir, 'outputs'),
+    attachments: [],
+    signal: new AbortController().signal,
+    onProgress: (t) => progress.push(t),
+    progress,
+    ...extra,
+  };
 }
 
 describe('CodexRunner', () => {
@@ -190,7 +200,21 @@ describe('CodexRunner', () => {
     child.stdin.emit('error', new Error('EPIPE'));
     expect(input.progress).toEqual(['AI を起動しています…', '考えています…', 'スキルを実行しています…']);
     expect(calls[0].cmd).toBe('codex');
-    expect(calls[0].args).toEqual(['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', 'workspace-write', '-C', runDir, '-m', 'test-model', '-o', path.join(runDir, '.last-message.txt'), '-']);
+    expect(calls[0].args).toEqual([
+      'exec',
+      '--json',
+      '--ephemeral',
+      '--skip-git-repo-check',
+      '-s',
+      'workspace-write',
+      '-C',
+      runDir,
+      '-m',
+      'test-model',
+      '-o',
+      path.join(runDir, '.last-message.txt'),
+      '-',
+    ]);
     expect(Object.keys(calls[0].opts.env!).sort()).toEqual(['CODEX_HOME', 'HOME', 'LANG', 'PATH', 'QA_LLM_API_KEY']);
     expect(calls[0].opts.env).toMatchObject({ CODEX_HOME: ws.codexHome, HOME: ws.homeDir, QA_LLM_API_KEY: 'not-required' });
     expect(calls[0].opts.env!.JWT_SECRET).toBeUndefined();

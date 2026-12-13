@@ -14,7 +14,13 @@ function setup() {
   const sess = repos.sessions.create(u.id, 't');
   const s = defaultSettings();
   let now = new Date('2026-01-01T00:00:00Z');
-  const store = new FileStore(dir, repos.files, repos.audit, () => s, () => now);
+  const store = new FileStore(
+    dir,
+    repos.files,
+    repos.audit,
+    () => s,
+    () => now,
+  );
   return { dir, repos, u, sess, s, store, setNow: (d: Date) => (now = d) };
 }
 

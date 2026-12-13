@@ -33,9 +33,7 @@ export class SessionRepository {
     const id = crypto.randomUUID();
     const now = nowIso();
     this.db
-      .prepare(
-        'INSERT INTO chat_sessions (id, user_id, title, summary, summarized_count, model, created_at, updated_at) VALUES (?, ?, ?, NULL, 0, ?, ?, ?)',
-      )
+      .prepare('INSERT INTO chat_sessions (id, user_id, title, summary, summarized_count, model, created_at, updated_at) VALUES (?, ?, ?, NULL, 0, ?, ?, ?)')
       .run(id, userId, title, model, now, now);
     return this.findById(id) as SessionRow;
   }
@@ -50,9 +48,7 @@ export class SessionRepository {
   }
 
   listByUser(userId: number): SessionRow[] {
-    return this.db
-      .prepare('SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC, rowid DESC')
-      .all(userId) as SessionRow[];
+    return this.db.prepare('SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC, rowid DESC').all(userId) as SessionRow[];
   }
 
   rename(id: string, title: string): void {

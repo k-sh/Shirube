@@ -98,7 +98,7 @@ flowchart LR
 ## セットアップ
 
 ```bash
-npm run install:all      # backend / frontend / e2e の依存をインストール
+npm install              # ルートと backend / frontend / e2e の依存をインストールし、git の pre-commit フックを有効にする
 npm run build            # frontend をビルドし、backend をコンパイル
 ```
 
@@ -240,6 +240,21 @@ npm run test:e2e        # Playwright(フロントエンドをビルドし、モ�
 
 - E2E はサンプルナレッジを `e2e/.work/` に生成し、`ALLOW_MOCK_AGENT=1`・`AGENT_RUNNER=mock` でバックエンドを起動します(LLM は不要)。フロントエンドを作り直すときは `E2E_REBUILD=1` を付けます。
 - テスト観点・ケース・カバレッジ結果・未達理由は [`docs/test-specs/`](docs/test-specs/) を参照してください。
+
+## 整形とリンタ
+
+```bash
+npm run format          # Prettier で整形(backend / frontend / e2e)
+npm run lint            # ESLint(TypeScript・Angular のテンプレートとアクセシビリティの規則)
+npm run check           # 整形の確認 + ESLint
+```
+
+- Prettier の設定はルートの `.prettierrc.json`、ESLint の設定は各パッケージの `eslint.config.mjs` です。ルートの `scripts/` は backend の Prettier・ESLint(`backend/eslint.tools.config.mjs`)で確かめます。
+- Angular のテンプレート(`.html` と `@Component` の `template`)は、空白が表示に影響するため Prettier では整形しません(`.prettierignore` でエディタの保存時の整形からも外します)。ESLint の確認は行います。
+- git の pre-commit フック([husky](https://typicode.github.io/husky/)・[lint-staged](https://github.com/lint-staged/lint-staged)。どちらも MIT)が、コミットするファイルだけを、属するパッケージの Prettier で整形し ESLint を通します。frontend だけを変えたときは frontend の確認だけが走ります。
+  - フックはルートで `npm install` したとき(`prepare` スクリプト)に自動で有効になります。clone した人が別の手順を行う必要はありません。
+  - 整形の修正はそのままコミットに含まれます。ESLint のエラーが残るとコミットは中止され、作業ツリーは元に戻ります。
+  - 設定は `.husky/pre-commit`、各パッケージの `.lintstagedrc.json`、ルートの `.lintstagedrc.mjs`(`scripts/` 用)です。
 
 ## テキストファイルの表示形式
 

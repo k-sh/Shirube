@@ -20,7 +20,10 @@ const base = (extra: Partial<KnowledgeFile>): KnowledgeFile => ({
 describe('parseHtmlUrl / isWebLink / sanitizeLinks', () => {
   const o = 'http://h';
   it('parseHtmlUrl', () => {
-    expect(parseHtmlUrl(new URL(`http://h${HTML_URL_PREFIX}knowledge/a/${encodeURIComponent('手順.html')}`), o)).toEqual({ root: 'knowledge', path: 'a/手順.html' });
+    expect(parseHtmlUrl(new URL(`http://h${HTML_URL_PREFIX}knowledge/a/${encodeURIComponent('手順.html')}`), o)).toEqual({
+      root: 'knowledge',
+      path: 'a/手順.html',
+    });
     expect(parseHtmlUrl(new URL(`http://h${HTML_URL_PREFIX}originals/b.html`), o)).toEqual({ root: 'originals', path: 'b.html' });
     expect(parseHtmlUrl(new URL(`http://x${HTML_URL_PREFIX}knowledge/a.html`), o)).toBeNull();
     expect(parseHtmlUrl(new URL('http://h/api/knowledge/raw'), o)).toBeNull();

@@ -49,7 +49,12 @@ export function isInside(rootReal: string, target: string): boolean {
  * 隠しディレクトリ・隠しファイルを指すリンクから中身が見えないようにする
  */
 export function isVisibleInside(rootReal: string, target: string): boolean {
-  return isInside(rootReal, target) && !toRel(rootReal, target).split('/').some((s) => s.startsWith('.'));
+  return (
+    isInside(rootReal, target) &&
+    !toRel(rootReal, target)
+      .split('/')
+      .some((s) => s.startsWith('.'))
+  );
 }
 
 /** root からの相対パス(区切りは "/") */

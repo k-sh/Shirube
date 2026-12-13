@@ -118,6 +118,8 @@ describe('CitationService', () => {
   it('outputs/ 参照をダウンロードリンクに置換する', () => {
     const outputs = new Map([['result.csv', '/api/files/1/content']]);
     const r = svc.linkify('作成: outputs/result.csv と [DL](outputs/result.csv) と ![](./outputs/result.csv) と `/tmp/run/outputs/result.csv`', outputs);
-    expect(r.content).toBe('作成: [result.csv](/api/files/1/content) と [DL](/api/files/1/content) と ![](/api/files/1/content) と [result.csv](/api/files/1/content)');
+    expect(r.content).toBe(
+      '作成: [result.csv](/api/files/1/content) と [DL](/api/files/1/content) と ![](/api/files/1/content) と [result.csv](/api/files/1/content)',
+    );
   });
 });

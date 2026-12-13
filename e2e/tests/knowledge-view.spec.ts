@@ -243,9 +243,7 @@ test.describe('knowledge-view Requirement 5 / knowledge-qa-system Requirement 19
       await open(page, 'code/README');
       await expect(page.locator('app-markdown')).toContainText('サンプルのソースコード');
       const tree = await (await page.request.get('/api/knowledge/tree?path=code%2Fsql')).json();
-      expect(tree.entries).toEqual(
-        expect.arrayContaining([expect.objectContaining({ name: 'テーブル定義.ddl', kind: 'text', format: 'sql' })]),
-      );
+      expect(tree.entries).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'テーブル定義.ddl', kind: 'text', format: 'sql' })]));
     } finally {
       await updateSettings({ app: { formatRules: [] } });
     }
@@ -281,7 +279,9 @@ test.describe('knowledge-view Requirement 6 / 7 / knowledge-qa-system Requiremen
     await expect(page.getByTestId('text-view').locator('.hljs-comment')).toHaveText('<!-- アプリ設定 -->');
   });
 
-  test('6.1 / 6.2 / 6.4 / 20.1 / 20.2 HTML を隔離した枠にレンダリングし、相対パスの画像・CSS を反映し、スクリプト・外部画像・フォームを止める', async ({ page }) => {
+  test('6.1 / 6.2 / 6.4 / 20.1 / 20.2 HTML を隔離した枠にレンダリングし、相対パスの画像・CSS を反映し、スクリプト・外部画像・フォームを止める', async ({
+    page,
+  }) => {
     // 外部サイトには実際には接続しない(新しいタブの確認用)
     await page.context().route('https://example.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: 'external' }));
     const external: string[] = [];
@@ -347,7 +347,14 @@ test.describe('knowledge-view Requirement 6 / 7 / knowledge-qa-system Requiremen
     await expect(docx.locator('section.docx').first()).toBeVisible();
     await expect(docx).toContainText('システム2 操作手順書');
     await expect(docx.locator('table td').filter({ hasText: 'timeout' })).toBeVisible();
-    await expect.poll(() => docx.locator('img').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(200);
+    await expect
+      .poll(() =>
+        docx
+          .locator('img')
+          .first()
+          .evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBe(200);
     const [viewerWidth, scrollWidth] = await page.getByTestId('knowledge-viewer').evaluate((v) => [v.clientWidth, v.scrollWidth]);
     expect(scrollWidth).toBeLessThanOrEqual(viewerWidth);
   });

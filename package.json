@@ -3,12 +3,25 @@
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "install:all": "npm --prefix backend install && npm --prefix frontend install && npm --prefix e2e install",
+    "install:all": "npm install",
     "build": "npm --prefix frontend run build && npm --prefix backend run build",
     "test:backend": "npm --prefix backend run test:cov",
     "test:frontend": "npm --prefix frontend run test:cov",
     "test:e2e": "npm --prefix e2e test",
     "test": "npm run test:backend && npm run test:frontend && npm run test:e2e",
-    "check:licenses": "node scripts/check-licenses.mjs --summary"
+    "check:licenses": "node scripts/check-licenses.mjs --summary",
+    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint && npm --prefix e2e run lint && npm run lint:tools",
+    "format": "npm --prefix backend run format && npm --prefix frontend run format && npm --prefix e2e run format && npm run format:tools",
+    "format:check": "npm --prefix backend run format:check && npm --prefix frontend run format:check && npm --prefix e2e run format:check && npm run format:check:tools",
+    "check": "npm run format:check && npm run lint",
+    "format:tools": "backend/node_modules/.bin/prettier --write \"scripts/**/*.mjs\" .lintstagedrc.mjs",
+    "format:check:tools": "backend/node_modules/.bin/prettier --check \"scripts/**/*.mjs\" .lintstagedrc.mjs",
+    "lint:tools": "backend/node_modules/.bin/eslint -c backend/eslint.tools.config.mjs scripts",
+    "prepare": "husky",
+    "postinstall": "npm --prefix backend install && npm --prefix frontend install && npm --prefix e2e install"
+  },
+  "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0"
   }
 }

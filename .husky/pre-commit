@@ -1,0 +1,3 @@
+# コミットするファイル(ステージした内容)を、属するパッケージの Prettier・ESLint で確かめる(lint-staged)。
+# backend / frontend / e2e はそれぞれの .lintstagedrc.json、ルートの scripts/ は .lintstagedrc.mjs を使う
+npx --no-install lint-staged

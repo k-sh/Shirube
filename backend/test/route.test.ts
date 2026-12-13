@@ -38,10 +38,18 @@ describe('extractRoute', () => {
   });
 
   it('案内できるシステムが空なら照合しない(長すぎる名前は捨てる)', () => {
-    const r = extractRoute(block({ routes: [{ system: 'どこでも', agent: 'sys1-search' }, { system: 'x'.repeat(41), agent: 'sys1-search' }] }), {
-      skills: known.skills,
-      systems: [],
-    });
+    const r = extractRoute(
+      block({
+        routes: [
+          { system: 'どこでも', agent: 'sys1-search' },
+          { system: 'x'.repeat(41), agent: 'sys1-search' },
+        ],
+      }),
+      {
+        skills: known.skills,
+        systems: [],
+      },
+    );
     expect(r.routes).toEqual([{ system: 'どこでも', agent: 'sys1-search' }]);
   });
 
@@ -53,7 +61,10 @@ describe('extractRoute', () => {
   });
 
   it('複数のブロックは最後を採用し、すべて本文から除く', () => {
-    const r = extractRoute(`A\n${block({ routes: [{ system: 'system1', agent: 'sys1-search' }] })}\n\n\n\nB\n${block({ routes: [{ system: 'system2', agent: 'sys2-search' }] })}`, known);
+    const r = extractRoute(
+      `A\n${block({ routes: [{ system: 'system1', agent: 'sys1-search' }] })}\n\n\n\nB\n${block({ routes: [{ system: 'system2', agent: 'sys2-search' }] })}`,
+      known,
+    );
     expect(r.content).toBe('A\n\nB');
     expect(r.routes).toEqual([{ system: 'system2', agent: 'sys2-search' }]);
   });
@@ -65,7 +76,10 @@ describe('extractRoute', () => {
       routes: [],
       clarify: { question: 'どちら?', reason: '両方にあります', options: ['system1', 'system2'] },
     });
-    expect(extractRoute(block({ clarify: { question: 'Q', options: ['a', 'b', 'c', 'd'] } }), known).clarify).toEqual({ question: 'Q', options: ['a', 'b', 'c', 'd'] });
+    expect(extractRoute(block({ clarify: { question: 'Q', options: ['a', 'b', 'c', 'd'] } }), known).clarify).toEqual({
+      question: 'Q',
+      options: ['a', 'b', 'c', 'd'],
+    });
   });
 
   it('確認の違反(選択肢 1 件・5 件・重複・長すぎる・問いなし)は通常の回答として扱う', () => {
@@ -126,7 +140,14 @@ describe('質問応答の経路と確認', () => {
     t.runner.impl = async (input) => {
       expect(input.skills).toEqual(['knowledge-search']);
       input.onRoute?.('knowledge-search');
-      return { text: `答え knowledge://sys/手順.md\n${block({ routes: [{ system: 'sys', agent: 'knowledge-search', reason: 'R' }, { system: 'x', agent: 'knowledge-search' }] })}` };
+      return {
+        text: `答え knowledge://sys/手順.md\n${block({
+          routes: [
+            { system: 'sys', agent: 'knowledge-search', reason: 'R' },
+            { system: 'x', agent: 'knowledge-search' },
+          ],
+        })}`,
+      };
     };
     const events = await ask(a, sid, '手順は?');
     expect(events.map((e) => e.event)).toEqual(['user_message', 'progress', 'route', 'assistant_message', 'done']);
@@ -162,11 +183,20 @@ describe('質問応答の経路と確認', () => {
     expect(anon.body.systems).toBeUndefined();
     const a = await login(t.app);
     expect((await a.agent.get('/api/config')).body.systems).toEqual(['sys']);
-    const dup = await a.agent.put('/api/admin/settings').set('x-xsrf-token', a.xsrf).send({ app: { systems: ['a', 'a'] } });
+    const dup = await a.agent
+      .put('/api/admin/settings')
+      .set('x-xsrf-token', a.xsrf)
+      .send({ app: { systems: ['a', 'a'] } });
     expect(dup.status).toBe(400);
-    const many = await a.agent.put('/api/admin/settings').set('x-xsrf-token', a.xsrf).send({ app: { systems: Array.from({ length: 21 }, (_, i) => `s${i}`) } });
+    const many = await a.agent
+      .put('/api/admin/settings')
+      .set('x-xsrf-token', a.xsrf)
+      .send({ app: { systems: Array.from({ length: 21 }, (_, i) => `s${i}`) } });
     expect(many.status).toBe(400);
-    const long = await a.agent.put('/api/admin/settings').set('x-xsrf-token', a.xsrf).send({ app: { systems: ['x'.repeat(41)] } });
+    const long = await a.agent
+      .put('/api/admin/settings')
+      .set('x-xsrf-token', a.xsrf)
+      .send({ app: { systems: ['x'.repeat(41)] } });
     expect(long.status).toBe(400);
   });
 });

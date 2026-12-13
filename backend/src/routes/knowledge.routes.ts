@@ -16,7 +16,10 @@ const imageQuery = fileQuery.extend({
   sheet: z.coerce.number().int().min(0).max(1000),
   image: z.coerce.number().int().min(0).max(10000),
 });
-const flag = z.enum(['0', '1']).default('0').transform((v) => v === '1');
+const flag = z
+  .enum(['0', '1'])
+  .default('0')
+  .transform((v) => v === '1');
 const searchQuery = z.object({
   q: z.string().min(1, '検索語を入力してください').max(SEARCH_LIMITS.maxQueryLength, `検索語は ${SEARCH_LIMITS.maxQueryLength} 文字以内で入力してください`),
   mode: z.enum(['content', 'name']).default('content'),

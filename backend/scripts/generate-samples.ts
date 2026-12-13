@@ -43,7 +43,12 @@ function png(w: number, h: number, rgb: [number, number, number]): Buffer {
   ihdr.writeUInt32BE(h, 4);
   ihdr[8] = 8;
   ihdr[9] = 2;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
 
 async function workbook(file: string, sheets: Record<string, (string | number)[][]>, merge?: string): Promise<void> {
@@ -96,7 +101,8 @@ function filler(label: string, n = 40): string {
 /** Word のサンプル(見出し・段落・番号付き箇条書き・表・画像) */
 async function wordSample(file: string): Promise<void> {
   const { Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } = await import('docx');
-  const cell = (text: string): InstanceType<typeof TableCell> => new TableCell({ children: [new Paragraph(text)], width: { size: 50, type: WidthType.PERCENTAGE } });
+  const cell = (text: string): InstanceType<typeof TableCell> =>
+    new TableCell({ children: [new Paragraph(text)], width: { size: 50, type: WidthType.PERCENTAGE } });
   const doc = new Document({
     numbering: { config: [{ reference: 'steps', levels: [{ level: 0, format: 'decimal', text: '%1.', alignment: 'left' }] }] },
     sections: [
@@ -108,7 +114,14 @@ async function wordSample(file: string): Promise<void> {
           new Paragraph({ text: 'ログインする', numbering: { reference: 'steps', level: 0 } }),
           new Paragraph({ text: 'メニューを開く', numbering: { reference: 'steps', level: 0 } }),
           new Paragraph({ text: '2. 設定値', heading: HeadingLevel.HEADING_1 }),
-          new Table({ rows: [new TableRow({ children: [cell('キー'), cell('値')] }), new TableRow({ children: [cell('timeout'), cell('30')] }), new TableRow({ children: [cell('retry'), cell('3')] })], width: { size: 100, type: WidthType.PERCENTAGE } }),
+          new Table({
+            rows: [
+              new TableRow({ children: [cell('キー'), cell('値')] }),
+              new TableRow({ children: [cell('timeout'), cell('30')] }),
+              new TableRow({ children: [cell('retry'), cell('3')] }),
+            ],
+            width: { size: 100, type: WidthType.PERCENTAGE },
+          }),
           new Paragraph({ text: '3. 画面', heading: HeadingLevel.HEADING_1 }),
           new Paragraph({ children: [new ImageRun({ type: 'png', data: png(200, 100, [70, 130, 200]), transformation: { width: 200, height: 100 } })] }),
         ],
@@ -129,13 +142,36 @@ async function pptSample(file: string): Promise<void> {
   const s2 = pres.addSlide();
   s2.addText('日次バッチの流れ', { x: 0.6, y: 0.4, w: 10, h: 0.8, fontSize: 28 });
   ['受付', '集計', '帳票出力'].forEach((t, i) => {
-    s2.addText(t, { shape: pres.ShapeType.roundRect, x: 0.8 + i * 4, y: 2.2, w: 3, h: 1.4, fill: { color: ['4682C8', '8C2341', '50A05A'][i] }, color: 'FFFFFF', fontSize: 20, align: 'center' });
+    s2.addText(t, {
+      shape: pres.ShapeType.roundRect,
+      x: 0.8 + i * 4,
+      y: 2.2,
+      w: 3,
+      h: 1.4,
+      fill: { color: ['4682C8', '8C2341', '50A05A'][i] },
+      color: 'FFFFFF',
+      fontSize: 20,
+      align: 'center',
+    });
     if (i < 2) s2.addShape(pres.ShapeType.rightArrow, { x: 3.9 + i * 4, y: 2.65, w: 0.8, h: 0.5, fill: { color: '8A817C' } });
   });
-  s2.addText([{ text: '02:00 売上集計(自動)', options: { bullet: true, breakLine: true } }, { text: '06:00 帳票出力(運用チーム)', options: { bullet: true } }], { x: 0.8, y: 4.3, w: 10, h: 1.2, fontSize: 18 });
+  s2.addText(
+    [
+      { text: '02:00 売上集計(自動)', options: { bullet: true, breakLine: true } },
+      { text: '06:00 帳票出力(運用チーム)', options: { bullet: true } },
+    ],
+    { x: 0.8, y: 4.3, w: 10, h: 1.2, fontSize: 18 },
+  );
   const s3 = pres.addSlide();
   s3.addText('設定値', { x: 0.6, y: 0.4, w: 10, h: 0.8, fontSize: 28 });
-  s3.addTable([[{ text: '項目' }, { text: '値' }], [{ text: 'timeout' }, { text: '30' }], [{ text: 'retry' }, { text: '3' }]], { x: 0.8, y: 1.6, w: 6, fontSize: 16, border: { type: 'solid', color: '8A817C', pt: 1 } });
+  s3.addTable(
+    [
+      [{ text: '項目' }, { text: '値' }],
+      [{ text: 'timeout' }, { text: '30' }],
+      [{ text: 'retry' }, { text: '3' }],
+    ],
+    { x: 0.8, y: 1.6, w: 6, fontSize: 16, border: { type: 'solid', color: '8A817C', pt: 1 } },
+  );
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, (await pres.write({ outputType: 'nodebuffer' })) as Buffer);
 }
@@ -155,9 +191,15 @@ async function main(): Promise<void> {
     `---\ntitle: システム1 運用手順\noriginal: system1/運用手順書.xlsx\nsheet: 2\n---\n\n# システム1 運用手順\n\n## 日次バッチ\n\n| 時刻 | 処理 | 担当 |\n|---|---|---|\n| 02:00 | 売上集計 | 自動 |\n| 06:00 | 帳票出力 | 運用チーム |\n\n## 構成図\n\n![構成図](images/構成図.png)\n\n\`\`\`mermaid\nflowchart LR\n  A[Web] --> B[API] --> C[(DB)]\n\`\`\`\n`,
   );
   w('system1/images/構成図.png', png(160, 90, [70, 130, 200]));
-  w('system1/障害対応.md', `# システム1 障害対応\n\n- エラーコード E100: DB 接続断。DB サービスを再起動する。\n- エラーコード E200: ディスクフル。ログを退避する。\n`);
+  w(
+    'system1/障害対応.md',
+    `# システム1 障害対応\n\n- エラーコード E100: DB 接続断。DB サービスを再起動する。\n- エラーコード E200: ディスクフル。ログを退避する。\n`,
+  );
   w('system2/FAQ.md', `# システム2 FAQ\n\n## パスワードを忘れた場合\nヘルプデスク(内線 1234)へ連絡してください。\n`);
-  w('system2/設定値一覧.md', `# システム2 設定値一覧\n\n(原本 Excel から変換。原本は同名の Excel)\n\n| キー | 値 |\n|---|---|\n| timeout | 30 |\n| retry | 3 |\n`);
+  w(
+    'system2/設定値一覧.md',
+    `# システム2 設定値一覧\n\n(原本 Excel から変換。原本は同名の Excel)\n\n| キー | 値 |\n|---|---|\n| timeout | 30 |\n| retry | 3 |\n`,
+  );
   w(
     'system2/画面操作.md',
     `# 画面操作\n\n` +
@@ -169,10 +211,19 @@ async function main(): Promise<void> {
   w('manual/リリースノート.txt', 'v1.0 初版\nv1.1 不具合修正\n');
   w('manual/logo.png', png(64, 64, [220, 80, 80]));
   // テキストファイルの表示形式(knowledge-qa-system 19、knowledge-view 5)
-  w('code/src/main.c', '#include <stdio.h>\n#include "config.h"\n\n/* エントリポイント */\nint main(void) {\n    printf("retry=%d\\n", RETRY_MAX);\n    return 0;\n}\n');
+  w(
+    'code/src/main.c',
+    '#include <stdio.h>\n#include "config.h"\n\n/* エントリポイント */\nint main(void) {\n    printf("retry=%d\\n", RETRY_MAX);\n    return 0;\n}\n',
+  );
   w('code/src/config.h', '#ifndef CONFIG_H\n#define CONFIG_H\n\n#define RETRY_MAX 3\n\n#endif\n');
-  w('code/Makefile', 'CC = cc\nCFLAGS = -O2 -Wall\n\n# 実行ファイルを作る\nall: main\n\nmain: src/main.c\n\t$(CC) $(CFLAGS) -o $@ $<\n\nclean:\n\trm -f main\n');
-  w('code/web/client.ts', "export interface Job {\n  id: number;\n  name: string;\n}\n\n// ジョブ一覧を取得する\nexport async function listJobs(): Promise<Job[]> {\n  const res = await fetch('/api/jobs');\n  return (await res.json()) as Job[];\n}\n");
+  w(
+    'code/Makefile',
+    'CC = cc\nCFLAGS = -O2 -Wall\n\n# 実行ファイルを作る\nall: main\n\nmain: src/main.c\n\t$(CC) $(CFLAGS) -o $@ $<\n\nclean:\n\trm -f main\n',
+  );
+  w(
+    'code/web/client.ts',
+    "export interface Job {\n  id: number;\n  name: string;\n}\n\n// ジョブ一覧を取得する\nexport async function listJobs(): Promise<Job[]> {\n  const res = await fetch('/api/jobs');\n  return (await res.json()) as Job[];\n}\n",
+  );
   w('code/config/app.yaml', '# アプリ設定\nserver:\n  port: 8080\n  host: "0.0.0.0"\nretry: 3\nenabled: true\n');
   w('code/config/app.json', '{\n  "server": { "port": 8080, "host": "0.0.0.0" },\n  "retry": 3,\n  "enabled": true\n}\n');
   w('code/sql/集計.sql', "-- 日次の売上集計\nSELECT shop_id, SUM(amount) AS total\nFROM sales\nWHERE sold_at >= DATE '2026-01-01'\nGROUP BY shop_id;\n");
@@ -200,11 +251,17 @@ async function main(): Promise<void> {
   w(
     'manual/長い手順書.md',
     '# 長い手順書\n\n' +
-      Array.from({ length: 30 }, (_, i) => `## 手順 ${i + 1}\n\n${'作業の説明です。\n\n'.repeat(6)}${i + 1 === 25 ? '再起動の前に切替確認を行う。\n\n' : ''}`).join(''),
+      Array.from(
+        { length: 30 },
+        (_, i) => `## 手順 ${i + 1}\n\n${'作業の説明です。\n\n'.repeat(6)}${i + 1 === 25 ? '再起動の前に切替確認を行う。\n\n' : ''}`,
+      ).join(''),
   );
 
   // XML・HTML・Word・PowerPoint(knowledge-qa-system 20、knowledge-view 6・7)
-  w('code/config/app.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<!-- アプリ設定 -->\n<config>\n  <server port="8080" host="0.0.0.0"/>\n  <retry>3</retry>\n</config>\n');
+  w(
+    'code/config/app.xml',
+    '<?xml version="1.0" encoding="UTF-8"?>\n<!-- アプリ設定 -->\n<config>\n  <server port="8080" host="0.0.0.0"/>\n  <retry>3</retry>\n</config>\n',
+  );
   w('web/css/manual.css', 'body { font-family: sans-serif; }\n.note { color: rgb(140, 35, 65); font-weight: bold; }\n');
   w('web/img/logo.png', png(120, 40, [140, 35, 65]));
   w(
@@ -217,19 +274,44 @@ async function main(): Promise<void> {
       '<p><a id="to-other" href="別ページ.html#後半">別ページの後半へ</a> / <a id="to-ext" href="https://example.com/">外部サイト</a> / <a id="to-js" href="javascript:window.parent.__htmlXss=2">危険</a></p>\n' +
       `${'<p>本文の行です。</p>\n'.repeat(60)}</body></html>\n`,
   );
-  w('web/docs/別ページ.html', `<!doctype html><html><head><meta charset="utf-8"></head><body><h1>別ページ</h1>${'<p>前半</p>'.repeat(80)}<h2 id="後半">後半</h2><p>後半の本文</p>${'<p>…</p>'.repeat(40)}</body></html>\n`);
+  w(
+    'web/docs/別ページ.html',
+    `<!doctype html><html><head><meta charset="utf-8"></head><body><h1>別ページ</h1>${'<p>前半</p>'.repeat(80)}<h2 id="後半">後半</h2><p>後半の本文</p>${'<p>…</p>'.repeat(40)}</body></html>\n`,
+  );
   w('office/旧形式.doc', Buffer.from([0xd0, 0xcf, 0x11, 0xe0]));
   w('office/壊れた.pptx', 'not a zip');
   await wordSample(path.join(k, 'office/操作手順書.docx'));
   await pptSample(path.join(k, 'office/運用説明.pptx'));
   await illustratedWorkbook(path.join(k, 'manual/図入り手順書.xlsx'));
-  await workbook(path.join(k, 'manual/料金表.xlsx'), { 料金: [['プラン', '月額'], ['ベーシック', 1000], ['プロ', 3000]] });
+  await workbook(path.join(k, 'manual/料金表.xlsx'), {
+    料金: [
+      ['プラン', '月額'],
+      ['ベーシック', 1000],
+      ['プロ', 3000],
+    ],
+  });
   await workbook(
     path.join(o, 'system1/運用手順書.xlsx'),
-    { 日次バッチ: [['時刻', '処理', '担当'], ['02:00', '売上集計', '自動'], ['06:00', '帳票出力', '運用チーム']], 改訂履歴: [['版', '日付'], ['1.0', '2026-01-01']] },
+    {
+      日次バッチ: [
+        ['時刻', '処理', '担当'],
+        ['02:00', '売上集計', '自動'],
+        ['06:00', '帳票出力', '運用チーム'],
+      ],
+      改訂履歴: [
+        ['版', '日付'],
+        ['1.0', '2026-01-01'],
+      ],
+    },
     'A5:C5',
   );
-  await workbook(path.join(o, 'archive/設定値一覧.xlsx'), { 設定: [['キー', '値'], ['timeout', 30], ['retry', 3]] });
+  await workbook(path.join(o, 'archive/設定値一覧.xlsx'), {
+    設定: [
+      ['キー', '値'],
+      ['timeout', 30],
+      ['retry', 3],
+    ],
+  });
   console.log(`samples generated: ${out}`);
 }
 

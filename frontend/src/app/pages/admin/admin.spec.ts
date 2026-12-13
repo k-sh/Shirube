@@ -62,7 +62,10 @@ describe('管理画面', () => {
       saveSkillFile: vi.fn().mockResolvedValue(undefined),
       createSkillFile: vi.fn().mockResolvedValue(undefined),
       deleteSkillFile: vi.fn().mockResolvedValue(undefined),
-      auditLogs: vi.fn().mockResolvedValue([{ id: 1, user_id: 1, username: 'admin', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' }, { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' }]),
+      auditLogs: vi.fn().mockResolvedValue([
+        { id: 1, user_id: 1, username: 'admin', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' },
+        { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' },
+      ]),
       system: vi.fn().mockResolvedValue({ knowledgeDir: '/k', originalsDir: null, codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v22' }),
       cleanup: vi.fn().mockResolvedValue({ files: 2, runs: 1 }),
     };
@@ -239,7 +242,18 @@ describe('管理画面', () => {
       ]);
       // 検証エラーは該当する行に出す
       admin['saveSettings'].mockRejectedValue(
-        new HttpErrorResponse({ status: 400, error: { error: { message: '設定値が不正です', details: [{ path: 'app.formatRules.1.value', message: '相対パスで指定してください' }, { path: 'app.title', message: 'x' }] } } }),
+        new HttpErrorResponse({
+          status: 400,
+          error: {
+            error: {
+              message: '設定値が不正です',
+              details: [
+                { path: 'app.formatRules.1.value', message: '相対パスで指定してください' },
+                { path: 'app.title', message: 'x' },
+              ],
+            },
+          },
+        }),
       );
       await c.save();
       await f.whenStable();
@@ -259,7 +273,10 @@ describe('管理画面', () => {
 
     it('表示形式の規則は 100 件まで追加でき、ruleErrors は最初のメッセージを使う', async () => {
       const f = TestBed.createComponent(FormatRulesComponent);
-      f.componentRef.setInput('rules', Array.from({ length: 99 }, () => ({ type: 'name', value: 'a', format: 'plain' })));
+      f.componentRef.setInput(
+        'rules',
+        Array.from({ length: 99 }, () => ({ type: 'name', value: 'a', format: 'plain' })),
+      );
       await f.whenStable();
       const add = f.nativeElement.querySelector('[data-testid=rule-add]') as HTMLButtonElement;
       expect(add.disabled).toBe(false);
@@ -268,7 +285,13 @@ describe('管理画面', () => {
       expect(f.componentInstance.rules()).toHaveLength(100);
       expect(add.disabled).toBe(true);
       expect(ruleErrors(undefined)).toEqual({});
-      expect(ruleErrors([{ path: 'app.formatRules.0.value', message: 'a' }, { path: 'app.formatRules.0.format', message: 'b' }, { path: 'app.formatRules', message: 'c' }])).toEqual({ 0: 'a' });
+      expect(
+        ruleErrors([
+          { path: 'app.formatRules.0.value', message: 'a' },
+          { path: 'app.formatRules.0.format', message: 'b' },
+          { path: 'app.formatRules', message: 'c' },
+        ]),
+      ).toEqual({ 0: 'a' });
     });
 
     it('接続先種別の変更で API 形式とベース URL(空・既定値のとき)を自動入力する', async () => {

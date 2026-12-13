@@ -38,7 +38,12 @@ export function mimeOf(name: string): string {
 /** ファイル名から危険な文字を除去する(DB 保存・Content-Disposition 用) */
 export function sanitizeFileName(name: string): string {
   const base = path.basename(name.replace(/\\/g, '/'));
-  const cleaned = base.replace(/[\u0000-\u001f<>:"/\\|?*]/g, '_').replace(/^\.+/, '_').slice(0, 200);
+  const cleaned = base
+    // 制御文字(U+0000〜U+001F)を取り除くための意図的な指定
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f<>:"/\\|?*]/g, '_')
+    .replace(/^\.+/, '_')
+    .slice(0, 200);
   return cleaned || 'file';
 }
 

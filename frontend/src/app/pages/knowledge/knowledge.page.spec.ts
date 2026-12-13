@@ -12,7 +12,15 @@ import { makeSheet } from '../../testing-sheet';
 
 const dir = (path: string): TreeEntry => ({ name: path.split('/').pop() as string, path, type: 'dir' });
 const fileE = (path: string, kind: TreeEntry['kind'] = 'markdown'): TreeEntry => ({ name: path.split('/').pop() as string, path, type: 'file', kind, size: 1 });
-const view = (extra: Partial<KnowledgeFile>): KnowledgeFile => ({ root: 'knowledge', path: 'a/b.md', name: 'b.md', kind: 'markdown', size: 10, rawUrl: '/raw', ...extra });
+const view = (extra: Partial<KnowledgeFile>): KnowledgeFile => ({
+  root: 'knowledge',
+  path: 'a/b.md',
+  name: 'b.md',
+  kind: 'markdown',
+  size: 10,
+  rawUrl: '/raw',
+  ...extra,
+});
 
 describe('KnowledgePage', () => {
   let svc: Record<string, ReturnType<typeof vi.fn>>;
@@ -28,7 +36,13 @@ describe('KnowledgePage', () => {
   afterEach(() => vi.unstubAllGlobals());
   beforeEach(() => {
     // jsdom には ResizeObserver が無い(HTML・Office の表示部品が使う)
-    vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
     query = new BehaviorSubject(convertToParamMap({}));
     fragment = new BehaviorSubject<string | null>(null);
     svc = {
@@ -202,7 +216,8 @@ describe('KnowledgePage', () => {
     await f.whenStable();
     expect(el.querySelector(selector)).not.toBeNull();
     expect(!!el.querySelector('[data-testid=viewer-original]')).toBe(!!extra.original);
-    if (extra.originalSheet) expect(el.querySelector('[data-testid=viewer-original]')?.getAttribute('href')).toContain(`sheet=${encodeURIComponent(extra.originalSheet)}`);
+    if (extra.originalSheet)
+      expect(el.querySelector('[data-testid=viewer-original]')?.getAttribute('href')).toContain(`sheet=${encodeURIComponent(extra.originalSheet)}`);
   });
 
   it('表示形式名を見出し情報に出し、TSV はタブで区切る', async () => {
@@ -318,7 +333,9 @@ describe('KnowledgePage', () => {
 
   it('URL の line をテキストの表示に渡し、不正な値は無視する(knowledge-view 8.7)', async () => {
     Element.prototype.scrollIntoView = vi.fn() as unknown as Element['scrollIntoView'];
-    svc['file'].mockImplementation(async (root: string, path: string) => view({ root: root as 'knowledge', path, name: 't.txt', kind: 'text', format: 'plain', content: 'a\nb\nc' }));
+    svc['file'].mockImplementation(async (root: string, path: string) =>
+      view({ root: root as 'knowledge', path, name: 't.txt', kind: 'text', format: 'plain', content: 'a\nb\nc' }),
+    );
     const { c, f, el } = await create();
     query.next(convertToParamMap({ path: 't.txt', line: '2' }));
     await new Promise((r) => setTimeout(r, 0));

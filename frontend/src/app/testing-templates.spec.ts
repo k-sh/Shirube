@@ -109,7 +109,10 @@ describe('テンプレート操作', () => {
 
   it('zoneless: 非同期読込した内容がエディタに表示され、入力が signal に反映される', async () => {
     // 実際の HTTP と同様、初回描画の後に応答が届くようにする
-    const later = <T,>(v: T) => () => new Promise<T>((r) => setTimeout(() => r(v), 10));
+    const later =
+      <T>(v: T) =>
+      () =>
+        new Promise<T>((r) => setTimeout(() => r(v), 10));
     admin['agentsMd'].mockImplementation(later('# a'));
     admin['skillFile'].mockImplementation(later('c'));
     const agents = TestBed.createComponent(AdminAgentsComponent);

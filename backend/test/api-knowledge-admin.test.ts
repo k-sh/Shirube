@@ -83,7 +83,11 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
   });
 
   it('設定の取得(マスク)・更新・検証エラー・config.toml 再生成', async () => {
-    const put = (body: unknown) => a.agent.put('/api/admin/settings').set('x-xsrf-token', a.xsrf).send(body as object);
+    const put = (body: unknown) =>
+      a.agent
+        .put('/api/admin/settings')
+        .set('x-xsrf-token', a.xsrf)
+        .send(body as object);
     const r = await put({ llm: { apiKey: 'sk-secret', model: 'qwen3' } });
     expect(r.status).toBe(200);
     expect(r.body.settings.llm.apiKey).toBe('********');
@@ -191,7 +195,10 @@ describe('アプリ全般', () => {
     expect((await request(t.app).get('/not-api')).status).toBe(404);
     const bad = await a.agent.post('/api/auth/login').set('x-xsrf-token', a.xsrf).set('content-type', 'application/json').send('{bad');
     expect(bad.status).toBe(400);
-    const huge = await a.agent.post('/api/auth/login').set('x-xsrf-token', a.xsrf).send({ username: 'x'.repeat(3 * 1024 * 1024) });
+    const huge = await a.agent
+      .post('/api/auth/login')
+      .set('x-xsrf-token', a.xsrf)
+      .send({ username: 'x'.repeat(3 * 1024 * 1024) });
     expect(huge.status).toBe(413);
   });
 

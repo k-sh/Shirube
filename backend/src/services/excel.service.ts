@@ -70,22 +70,76 @@ const IMAGE_MIME: Record<string, string> = {
 };
 
 /** Office 標準テーマの色(テーマ番号順: 背景 1、テキスト 1、背景 2、テキスト 2、アクセント 1〜6、ハイパーリンク、表示済みハイパーリンク) */
-export const THEME_COLORS = [
-  'FFFFFF', '000000', 'E7E6E6', '44546A', '4472C4', 'ED7D31',
-  'A5A5A5', 'FFC000', '5B9BD5', '70AD47', '0563C1', '954F72',
-];
+export const THEME_COLORS = ['FFFFFF', '000000', 'E7E6E6', '44546A', '4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47', '0563C1', '954F72'];
 
 /** 標準のインデックス色(0〜63)。64 はシステムの前景色、65 は背景色 */
 export const INDEXED_COLORS = [
-  '000000', 'FFFFFF', 'FF0000', '00FF00', '0000FF', 'FFFF00', 'FF00FF', '00FFFF',
-  '000000', 'FFFFFF', 'FF0000', '00FF00', '0000FF', 'FFFF00', 'FF00FF', '00FFFF',
-  '800000', '008000', '000080', '808000', '800080', '008080', 'C0C0C0', '808080',
-  '9999FF', '993366', 'FFFFCC', 'CCFFFF', '660066', 'FF8080', '0066CC', 'CCCCFF',
-  '000080', 'FF00FF', 'FFFF00', '00FFFF', '800080', '800000', '008080', '0000FF',
-  '00CCFF', 'CCFFFF', 'CCFFCC', 'FFFF99', '99CCFF', 'FF99CC', 'CC99FF', 'FFCC99',
-  '3366FF', '33CCCC', '99CC00', 'FFCC00', 'FF9900', 'FF6600', '666699', '969696',
-  '003366', '339966', '003300', '333300', '993300', '993366', '333399', '333333',
-  '000000', 'FFFFFF',
+  '000000',
+  'FFFFFF',
+  'FF0000',
+  '00FF00',
+  '0000FF',
+  'FFFF00',
+  'FF00FF',
+  '00FFFF',
+  '000000',
+  'FFFFFF',
+  'FF0000',
+  '00FF00',
+  '0000FF',
+  'FFFF00',
+  'FF00FF',
+  '00FFFF',
+  '800000',
+  '008000',
+  '000080',
+  '808000',
+  '800080',
+  '008080',
+  'C0C0C0',
+  '808080',
+  '9999FF',
+  '993366',
+  'FFFFCC',
+  'CCFFFF',
+  '660066',
+  'FF8080',
+  '0066CC',
+  'CCCCFF',
+  '000080',
+  'FF00FF',
+  'FFFF00',
+  '00FFFF',
+  '800080',
+  '800000',
+  '008080',
+  '0000FF',
+  '00CCFF',
+  'CCFFFF',
+  'CCFFCC',
+  'FFFF99',
+  '99CCFF',
+  'FF99CC',
+  'CC99FF',
+  'FFCC99',
+  '3366FF',
+  '33CCCC',
+  '99CC00',
+  'FFCC00',
+  'FF9900',
+  'FF6600',
+  '666699',
+  '969696',
+  '003366',
+  '339966',
+  '003300',
+  '333300',
+  '993300',
+  '993366',
+  '333399',
+  '333333',
+  '000000',
+  'FFFFFF',
 ];
 
 /** セル値を表示用文字列に変換する */
@@ -122,7 +176,7 @@ function applyTint(hex: string, tint: number): string {
 }
 
 /** exceljs の色指定(ARGB・テーマ色・インデックス色)を '#rrggbb' にする */
-export function toHexColor(color: Partial<ExcelJS.Color> & { indexed?: number; tint?: number } | undefined): string | undefined {
+export function toHexColor(color: (Partial<ExcelJS.Color> & { indexed?: number; tint?: number }) | undefined): string | undefined {
   if (!color) return undefined;
   let hex: string | undefined;
   if (typeof color.argb === 'string' && /^[0-9a-f]{6,8}$/i.test(color.argb)) hex = color.argb.slice(-6);
@@ -290,9 +344,7 @@ function parseWorkbook(wb: ExcelJS.Workbook): Parsed {
 
     const colWidths = Array.from({ length: colCount }, (_, c) => colPx(c));
     const rowHeights = Array.from({ length: rowCount }, (_, r) => rowPx(r));
-    const merges = (ws.model as unknown as { merges: string[] }).merges
-      .map((ref) => toMergeRange(ref, rowCount, colCount))
-      .filter((m): m is MergeRange => !!m);
+    const merges = (ws.model as unknown as { merges: string[] }).merges.map((ref) => toMergeRange(ref, rowCount, colCount)).filter((m): m is MergeRange => !!m);
 
     // 範囲外の列・行の寸法も画像の大きさの計算に使う
     const x = (col: number, off: number): number => {
@@ -313,8 +365,8 @@ function parseWorkbook(wb: ExcelJS.Workbook): Parsed {
       if (tl.nativeRow >= rowCount || tl.nativeCol >= colCount) continue; // 左上が表示範囲外
       const left = x(tl.nativeCol, tl.nativeColOff);
       const top = y(tl.nativeRow, tl.nativeRowOff);
-      let width = 0;
-      let height = 0;
+      let width: number;
+      let height: number;
       if (range.br) {
         width = x(range.br.nativeCol, range.br.nativeColOff) - left;
         height = y(range.br.nativeRow, range.br.nativeRowOff) - top;

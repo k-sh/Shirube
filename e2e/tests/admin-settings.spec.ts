@@ -213,8 +213,12 @@ test.describe('Requirement 7: エージェント実行基盤(画面から確認�
     const xsrf = await xsrfToken(admin.request);
     const original = (await (await admin.request.get('/api/admin/agents-md')).json()).content as string;
     try {
-      expect((await admin.request.put('/api/admin/agents-md', { data: { content: '# 変更後の指示\n' }, headers: { 'X-XSRF-TOKEN': xsrf } })).status()).toBe(200);
-      expect((await admin.request.post('/api/admin/skills', { data: { name: 'zz-extra', description: '追加' }, headers: { 'X-XSRF-TOKEN': xsrf } })).status()).toBe(201);
+      expect((await admin.request.put('/api/admin/agents-md', { data: { content: '# 変更後の指示\n' }, headers: { 'X-XSRF-TOKEN': xsrf } })).status()).toBe(
+        200,
+      );
+      expect(
+        (await admin.request.post('/api/admin/skills', { data: { name: 'zz-extra', description: '追加' }, headers: { 'X-XSRF-TOKEN': xsrf } })).status(),
+      ).toBe(201);
 
       await ask(page, '運用手順 について再度');
       await expect(answer()).toContainText('AGENTS.md 先頭: # 変更後の指示');

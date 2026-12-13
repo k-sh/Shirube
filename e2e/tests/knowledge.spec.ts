@@ -13,7 +13,9 @@ test.describe('Requirement 11: 根拠ファイルのリンクと原本 Excel', (
     await newChat(page);
   });
 
-  test('11.1〜11.3 / 12.1 作業ディレクトリからの相対パスの Markdown リンクの根拠はリンク化され、内容と原本 Excel(フロントマター指定)をシート指定で表示できる', async ({ page }) => {
+  test('11.1〜11.3 / 12.1 作業ディレクトリからの相対パスの Markdown リンクの根拠はリンク化され、内容と原本 Excel(フロントマター指定)をシート指定で表示できる', async ({
+    page,
+  }) => {
     await ask(page, '運用手順 を教えて');
     const answer = page.getByTestId('message-assistant').last();
     // 本文中の knowledge:// 参照がリンクになる

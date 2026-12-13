@@ -63,12 +63,7 @@ export class UserRepository {
     if (!u) return;
     this.db
       .prepare('UPDATE users SET display_name = ?, role = ?, is_active = ? WHERE id = ?')
-      .run(
-        patch.displayName ?? u.display_name,
-        patch.role ?? u.role,
-        patch.isActive === undefined ? u.is_active : patch.isActive ? 1 : 0,
-        id,
-      );
+      .run(patch.displayName ?? u.display_name, patch.role ?? u.role, patch.isActive === undefined ? u.is_active : patch.isActive ? 1 : 0, id);
   }
 
   /** パスワードを変え、トークンの版を上げる(それまでに発行したトークンを無効にする) */

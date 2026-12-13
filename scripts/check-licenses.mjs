@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 依存ライブラリのライセンス確認スクリプト(要件 15.3)。
- * backend / frontend / e2e の node_modules 配下の全パッケージ(開発依存を含む)を走査し、
+ * ルート(git の hook 用)・backend / frontend / e2e の node_modules 配下の全パッケージ(開発依存を含む)を走査し、
  * 「無料かつ商用利用可能」として許可したライセンスのみであることを確認する。
  *
  *   node scripts/check-licenses.mjs            # 確認(違反があれば終了コード 1)
@@ -12,14 +12,28 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PROJECTS = ['backend', 'frontend', 'e2e'];
+const PROJECTS = ['.', 'backend', 'frontend', 'e2e'];
 
 /** 無料・商用利用可のライセンス(SPDX ID) */
 const ALLOWED = new Set([
-  'MIT', 'MIT-0', 'ISC', '0BSD', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'BlueOak-1.0.0',
-  'CC0-1.0', 'Unlicense', 'Python-2.0', 'Zlib', 'WTFPL', 'CC-BY-3.0', 'CC-BY-4.0',
+  'MIT',
+  'MIT-0',
+  'ISC',
+  '0BSD',
+  'BSD-2-Clause',
+  'BSD-3-Clause',
+  'Apache-2.0',
+  'BlueOak-1.0.0',
+  'CC0-1.0',
+  'Unlicense',
+  'Python-2.0',
+  'Zlib',
+  'WTFPL',
+  'CC-BY-3.0',
+  'CC-BY-4.0',
   // 弱いコピーレフト(ライブラリ自体を改変して配布しない限り、利用側のソース開示義務なく商用利用可)
-  'MPL-2.0', 'EPL-2.0',
+  'MPL-2.0',
+  'EPL-2.0',
 ]);
 
 /** license フィールドが無い/非標準だが、配布物を確認済みのパッケージ */
@@ -29,7 +43,10 @@ const REVIEWED = {
 
 /** SPDX 式("A OR B"、"(A AND B)")を評価する */
 export function isAllowed(expr) {
-  const s = expr.trim().replace(/^\((.*)\)$/, '$1').trim();
+  const s = expr
+    .trim()
+    .replace(/^\((.*)\)$/, '$1')
+    .trim();
   if (/\sOR\s/i.test(s)) return s.split(/\s+OR\s+/i).some(isAllowed);
   if (/\sAND\s/i.test(s)) return s.split(/\s+AND\s+/i).every(isAllowed);
   return ALLOWED.has(s.replace(/[()]/g, '').trim());

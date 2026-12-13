@@ -543,7 +543,12 @@ describe('ChatPage', () => {
         expect(el.querySelector('[data-testid=route-pending]')?.textContent).toContain('sys1-search');
         on({
           type: 'assistant_message',
-          message: msg(2, 'assistant', { routes: [{ system: 'system1', environment: '本番', agent: 'sys1-search', reason: '理由' }, { system: 'system2', agent: 'b' }] }),
+          message: msg(2, 'assistant', {
+            routes: [
+              { system: 'system1', environment: '本番', agent: 'sys1-search', reason: '理由' },
+              { system: 'system2', agent: 'b' },
+            ],
+          }),
         });
       });
       c.input = '質問';

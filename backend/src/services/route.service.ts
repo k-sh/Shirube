@@ -68,7 +68,10 @@ const clarifySchema = z.object({
 /** 経路・確認の取り出しと検証(knowledge-qa-system 要件 18) */
 export function extractRoute(raw: string, known: KnownNames): Extracted {
   const blocks = [...raw.matchAll(BLOCK_RE)];
-  const body = raw.replace(BLOCK_RE, '').replace(/\n{3,}/g, '\n\n').trim();
+  const body = raw
+    .replace(BLOCK_RE, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
   if (blocks.length === 0) return { content: body, routes: [] };
 
   let data: unknown;

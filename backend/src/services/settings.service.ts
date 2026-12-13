@@ -112,7 +112,10 @@ const guardrailSchema = z.object({
 const filesSchema = z.object({
   retentionDays: z.number().min(0.01).max(365),
   maxUploadMb: z.number().min(0.01).max(1024),
-  allowedExtensions: z.array(z.string().regex(/^\.[a-z0-9]{1,10}$/)).min(1).max(100),
+  allowedExtensions: z
+    .array(z.string().regex(/^\.[a-z0-9]{1,10}$/))
+    .min(1)
+    .max(100),
   cleanupIntervalMin: z.number().int().min(1).max(1440),
 });
 
@@ -135,7 +138,8 @@ const formatRuleSchema = z
       return { ...r, value: `.${r.value.replace(/^\./, '').toLowerCase()}` };
     }
     if (r.type === 'name') {
-      if (r.value.length > 100 || /[/\\]/.test(r.value) || r.value === '.' || r.value === '..') return fail('ファイル名は / を含まない 100 文字以内で指定してください');
+      if (r.value.length > 100 || /[/\\]/.test(r.value) || r.value === '.' || r.value === '..')
+        return fail('ファイル名は / を含まない 100 文字以内で指定してください');
       return r;
     }
     const dir = r.value.replace(/\/+$/, '');
@@ -201,7 +205,12 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       allowedExtensions: ['.txt', '.md', '.csv', '.json', '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.xlsx', '.docx', '.pptx', '.log'],
       cleanupIntervalMin: 60,
     },
-    app: { title: 'Shirube', welcomeMessage: 'システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選んで答えます。', systems: [], formatRules: [] },
+    app: {
+      title: 'Shirube',
+      welcomeMessage: 'システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選んで答えます。',
+      systems: [],
+      formatRules: [],
+    },
   };
 }
 

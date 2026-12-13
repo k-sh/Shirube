@@ -13,9 +13,7 @@ function stream(chunks: string[]): ReadableStream<Uint8Array> {
 describe('readSse', () => {
   it('チャンク境界をまたぐイベントを復元する', async () => {
     const events: Array<[string, unknown]> = [];
-    await readSse(stream(['event: a\nda', 'ta: {"x":1}\n\n', ': comment\n\n', 'data: {"y":2}\n\nevent: last\ndata: {"z":3}']), (e, d) =>
-      events.push([e, d]),
-    );
+    await readSse(stream(['event: a\nda', 'ta: {"x":1}\n\n', ': comment\n\n', 'data: {"y":2}\n\nevent: last\ndata: {"z":3}']), (e, d) => events.push([e, d]));
     expect(events).toEqual([
       ['a', { x: 1 }],
       ['message', { y: 2 }],

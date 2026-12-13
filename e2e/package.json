@@ -5,11 +5,21 @@
   "license": "UNLICENSED",
   "scripts": {
     "test": "playwright test --trace off",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"tests/**/*.ts\" playwright.config.ts eslint.config.mjs",
+    "format:check": "prettier --check \"tests/**/*.ts\" playwright.config.ts eslint.config.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "1.63.0",
     "@types/node": "^22.0.0",
-    "typescript": "^5.9.0"
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.75.0"
   }
 }

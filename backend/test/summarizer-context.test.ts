@@ -147,7 +147,14 @@ describe('ContextBuilder', () => {
   it('renderPrompt', () => {
     expect(renderPrompt({ summary: null, recent: [], compressed: false }, 'Q', [])).toBe('## 今回の質問\nQ');
     const p = renderPrompt(
-      { summary: 'S', recent: [{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }], compressed: true },
+      {
+        summary: 'S',
+        recent: [
+          { role: 'user', content: 'a' },
+          { role: 'assistant', content: 'b' },
+        ],
+        compressed: true,
+      },
       'Q',
       ['f.txt'],
     );

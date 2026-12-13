@@ -40,15 +40,17 @@ async function fixture(file: string): Promise<void> {
     alignment: { horizontal: 'center', vertical: 'middle', wrapText: true },
     border: { top: { style: 'thin', color: { argb: 'FF000000' } }, bottom: { style: 'double' }, left: { style: 'hair' } },
   };
-  ws.getCell('C1').style = { font: { bold: true, italic: true, underline: true, strike: true, color: { argb: 'FFFF0000' } },
+  ws.getCell('C1').style = {
+    font: { bold: true, italic: true, underline: true, strike: true, color: { argb: 'FFFF0000' } },
     fill: { type: 'pattern', pattern: 'solid', fgColor: { theme: 4, tint: 0.4 } as unknown as ExcelJS.Color },
     alignment: { horizontal: 'center', vertical: 'middle', wrapText: true },
-    border: { top: { style: 'thin', color: { argb: 'FF000000' } }, bottom: { style: 'double' }, left: { style: 'hair' } } };
+    border: { top: { style: 'thin', color: { argb: 'FF000000' } }, bottom: { style: 'double' }, left: { style: 'hair' } },
+  };
   ws.getCell('C1').value = '同じ書式';
   ws.mergeCells('A5:B6');
   ws.getCell('A5').value = '結合';
   const png = wb.addImage({ buffer: PNG as unknown as ExcelJS.Buffer, extension: 'png' });
-  const emf = wb.addImage({ buffer: Buffer.from("emf") as unknown as ExcelJS.Buffer, extension: 'emf' as 'png' });
+  const emf = wb.addImage({ buffer: Buffer.from('emf') as unknown as ExcelJS.Buffer, extension: 'emf' as 'png' });
   ws.addImage(png, { tl: { col: 2, row: 1 } as ExcelJS.Anchor, ext: { width: 50, height: 40 } });
   ws.addImage(emf, 'C4:D6');
   const only = wb.addWorksheet('画像だけ');
@@ -148,7 +150,10 @@ describe('ExcelService: 表示用データ', () => {
     ws.addImage(small, { tl: { col: 0, row: MAX_ROWS + 5 } as ExcelJS.Anchor, ext: { width: 1, height: 1 } });
     ws.mergeCells(`A${MAX_ROWS}:A${MAX_ROWS + 3}`);
     // 左上は範囲内で右下が範囲外の画像(範囲外の行・列の寸法も大きさに含める)
-    ws.addImage(small, { tl: { col: MAX_COLS - 1, row: MAX_ROWS - 1 } as ExcelJS.Anchor, br: { col: MAX_COLS + 1, row: MAX_ROWS + 1 } as ExcelJS.Anchor } as never);
+    ws.addImage(small, {
+      tl: { col: MAX_COLS - 1, row: MAX_ROWS - 1 } as ExcelJS.Anchor,
+      br: { col: MAX_COLS + 1, row: MAX_ROWS + 1 } as ExcelJS.Anchor,
+    } as never);
     await wb.xlsx.writeFile(f);
     const [s] = await readWorkbook(f);
     expect(s.truncated).toBe(true);
@@ -227,11 +232,14 @@ describe('Excel 画像 API', () => {
   it('ログイン済みにだけ画像を返し、nosniff・キャッシュ・sandbox のヘッダを付ける', async () => {
     const url = `/api/knowledge/excel-image?root=originals&path=${enc('img/図入り.xlsx')}&sheet=0&image=0`;
     expect((await request(t.app).get(url)).status).toBe(401);
-    const r = await a.agent.get(url).buffer(true).parse((res, cb) => {
-      const chunks: Buffer[] = [];
-      res.on('data', (c: Buffer) => chunks.push(c));
-      res.on('end', () => cb(null, Buffer.concat(chunks)));
-    });
+    const r = await a.agent
+      .get(url)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
     expect(r.status).toBe(200);
     expect(r.headers['content-type']).toBe('image/png');
     expect(r.headers['x-content-type-options']).toBe('nosniff');

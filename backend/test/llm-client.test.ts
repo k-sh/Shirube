@@ -8,7 +8,14 @@ describe('LlmClient', () => {
   const ep = { baseUrl: 'http://h/v1/', apiKey: 'k', model: 'm' };
 
   it('embed: index 順に並べ替え、認証ヘッダを付与する', async () => {
-    const f = jest.fn().mockResolvedValue(res({ data: [{ embedding: [2], index: 1 }, { embedding: [1], index: 0 }] }));
+    const f = jest.fn().mockResolvedValue(
+      res({
+        data: [
+          { embedding: [2], index: 1 },
+          { embedding: [1], index: 0 },
+        ],
+      }),
+    );
     const c = new LlmClient(f as unknown as typeof fetch);
     expect(await c.embed(ep, ['a', 'b'])).toEqual([[1], [2]]);
     const [url, init] = f.mock.calls[0];

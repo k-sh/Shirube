@@ -13,21 +13,25 @@ describe('splitRanges', () => {
       { text: 'bc', hit: true },
       { text: 'def', hit: false },
     ]);
-    expect(splitRanges('abcdef', [
-      [4, 9],
-      [0, 2],
-      [1, 3],
-      [3, 3],
-    ])).toEqual([
+    expect(
+      splitRanges('abcdef', [
+        [4, 9],
+        [0, 2],
+        [1, 3],
+        [3, 3],
+      ]),
+    ).toEqual([
       { text: 'abc', hit: true },
       { text: 'd', hit: false },
       { text: 'ef', hit: true },
     ]);
     // 隣接は 1 つにまとめる
-    expect(splitRanges('abcd', [
-      [0, 2],
-      [2, 4],
-    ])).toEqual([{ text: 'abcd', hit: true }]);
+    expect(
+      splitRanges('abcd', [
+        [0, 2],
+        [2, 4],
+      ]),
+    ).toEqual([{ text: 'abcd', hit: true }]);
     expect(splitRanges('ab', [[-3, 1]])).toEqual([
       { text: 'a', hit: true },
       { text: 'b', hit: false },
@@ -240,7 +244,14 @@ describe('KnowledgeSearchComponent', () => {
               { line: 9, text: 'E100', ranges: [[0, 4]], before: false, after: false },
             ],
           },
-          { path: 'b.txt', name: 'b.txt', kind: 'text', format: 'plain', matchCount: 1, matches: [{ line: 1, text: 'e100', ranges: [[0, 4]], before: false, after: false }] },
+          {
+            path: 'b.txt',
+            name: 'b.txt',
+            kind: 'text',
+            format: 'plain',
+            matchCount: 1,
+            matches: [{ line: 1, text: 'e100', ranges: [[0, 4]], before: false, after: false }],
+          },
         ],
         totalMatches: 4,
       }),
