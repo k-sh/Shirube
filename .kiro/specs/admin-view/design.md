@@ -98,7 +98,8 @@ class FormatRulesComponent { rules: ModelSignal<FormatRule[]>; add(): void; remo
 class KnowledgeVarsComponent { bases: InputSignal<KnowledgeBaseInfo[]> }
 /**
  * モデルの表。既定のモデルと選択可能モデルの入れ口はこの表だけ。取得は押したときだけ行う(画面を開くたびに接続先へ問い合わせない)。
- * 行 = 接続先にない(または未確認の)行(既定・選択可能・手で追加した行。追加した順)+ 取得した一覧の行(名前順)。
+ * 行 = 接続先にない(または未確認の)行(既定・選択可能・手で追加した行・前の既定。追加した順)+ 取得した一覧の行(名前順)。
+ * 既定を変えても前の既定の行は残し(選択可能にはしない)、行が黙って消えないようにする。
  * 各行の状態: 'found'(取得した一覧にある)/ 'missing'(取得した完全な一覧にない)/ 'unknown'(未取得、または一覧が一部だけ)
  */
 class ProviderModelsComponent {
@@ -106,7 +107,7 @@ class ProviderModelsComponent {
   selected: ModelSignal<string[]>;     // ⇔ f.llm.models(既定のモデルは入れない)
   available: Signal<string[] | null>;  // 取得した一覧(未取得は null)
   truncated: Signal<boolean>;          // 一覧が一部だけ(上限・長すぎる名前)なら true
-  extra: Signal<string[]>;             // 手で追加した行(選択可能を外しても、削除するまで残す)
+  extra: Signal<string[]>;             // 手で追加した行と前の既定(選択可能を外しても、削除するまで残す)
   rows: Signal<Array<{ name: string; status: 'found' | 'missing' | 'unknown' }>>;
   filter: WritableSignal<string>;      // 部分一致(大文字・小文字を区別しない)
   missing: Signal<string[]>;           // 既定・選択可能のうち、状態が 'missing' のもの
