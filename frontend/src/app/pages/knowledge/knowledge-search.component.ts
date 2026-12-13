@@ -14,7 +14,13 @@ export interface TextPart {
   hit: boolean;
 }
 
-/** 一致位置で文字列を分ける(範囲は並べ替え・重なりの統合・文字列の範囲への切り詰めを行う。knowledge-view 8.4、8.5) */
+/**
+ * 一致位置で文字列を分ける(範囲は並べ替え・重なりの統合・文字列の範囲への切り詰めを行う)。
+ *
+ * @param text - 分ける文字列(一致した行)
+ * @param ranges - 一致位置。[開始, 終了) の文字位置(0 始まり)の組
+ * @returns 一致した部分かどうかの印を付けた、文字列の断片の並び
+ */
 export function splitRanges(text: string, ranges: SearchRange[] = []): TextPart[] {
   const merged: SearchRange[] = [];
   const sorted = ranges
@@ -38,14 +44,23 @@ export function splitRanges(text: string, ranges: SearchRange[] = []): TextPart[
 }
 
 /**
- * Markdown の line 行目(1 始まり)以前に始まる最後の見出しの順番(0 始まり。なければ -1)。
- * MarkdownComponent が描画する h1〜h6 の順番に合わせる(knowledge-view 8.7)
+ * Markdown の指定の行以前に始まる最後の見出しが、何番目の見出しかを求める。
+ * 順番は MarkdownComponent が描画する h1〜h6 の順番に合わせる。
+ *
+ * @param markdown - Markdown の本文
+ * @param line - 行番号(1 始まり)
+ * @returns 見出しの順番(0 始まり)。その行以前に見出しがなければ -1
  */
 export function headingIndexAt(markdown: string, line: number): number {
   return markdownHeadingLines(markdown).filter((l) => l <= line).length - 1;
 }
 
-/** API の details(`path` が q / dir)を欄ごとのエラーにする */
+/**
+ * 入力エラー(400)の details のうち、検索語(q)と検索範囲(dir)のものを欄ごとのエラーにする。
+ *
+ * @param e - API の呼び出しで起きたエラー
+ * @returns 欄ごとのエラーの文言(欄ごとに最初の 1 件)。入力エラーでなければ空
+ */
 function fieldErrorsOf(e: unknown): { q?: string; dir?: string } {
   if (!(e instanceof HttpErrorResponse) || e.status !== 400) return {};
   const details = (e.error as { error?: { details?: { path: string; message: string }[] } } | null)?.error?.details ?? [];
@@ -55,7 +70,7 @@ function fieldErrorsOf(e: unknown): { q?: string; dir?: string } {
 }
 
 /**
- * ナレッジの検索欄と結果(knowledge-view 8.1〜8.6、8.8〜8.11)。
+ * ナレッジの検索欄と結果。
  * 結果の表示中(active)は、ナレッジ画面がツリーを隠す
  */
 @Component({
@@ -284,7 +299,12 @@ export class KnowledgeSearchComponent {
     return path.split('/').slice(0, -1).join('/');
   }
 
-  /** 表示しなかった一致行の数 */
+  /**
+   * 表示しなかった一致行の数を求める。
+   *
+   * @param f - ファイルごとの検索結果
+   * @returns 一致した行のうち、結果に含まれなかった行の数
+   */
   more(f: SearchHit): number {
     return (f.matchCount ?? 0) - (f.matches?.length ?? 0);
   }

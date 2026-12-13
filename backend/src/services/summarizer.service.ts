@@ -8,7 +8,12 @@ export interface HistoryItem {
 
 const ROLE_LABEL = { user: 'ユーザ', assistant: 'AI' } as const;
 
-/** 文単位に分割(日本語の句点・改行・英文ピリオド) */
+/**
+ * 文単位に分割する(日本語の句点・改行・英文ピリオドで区切る)。
+ *
+ * @param text - 分割する文章
+ * @returns 空の文を除いた文の一覧
+ */
 export function splitSentences(text: string): string[] {
   return text
     .replace(/```[\s\S]*?```/g, ' ')

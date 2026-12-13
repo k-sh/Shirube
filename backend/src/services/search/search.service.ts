@@ -23,7 +23,13 @@ export interface SearchWorkerSpec {
   execArgv: string[];
 }
 
-/** 自身と同じ拡張子の search-worker(.ts は開発・テスト時。tsx で読み込む) */
+/**
+ * 検索スレッドとして起動する search-worker の指定を作る。
+ *
+ * @param dir - search-worker を置いたディレクトリ
+ * @param ext - search-worker の拡張子。.ts(開発・テスト時)なら tsx で読み込む
+ * @returns 起動するファイルと Node.js の引数
+ */
 export function defaultWorkerSpec(dir = __dirname, ext = path.extname(__filename)): SearchWorkerSpec {
   return { file: path.join(dir, `search-worker${ext}`), execArgv: ext === '.ts' ? ['--import', 'tsx'] : [] };
 }
@@ -32,7 +38,7 @@ export function defaultWorkerSpec(dir = __dirname, ext = path.extname(__filename
 const WORKER_HEAP_MB = 256;
 
 /**
- * ナレッジの検索(knowledge-qa-system 21)。照合は検索ごとに起動する Worker で行い、
+ * ナレッジの検索。照合は検索ごとに起動する Worker で行い、
  * 時間を超えたら停止して途中までの結果を返す(正規表現が長引いても他の処理を止めない)
  */
 export class SearchService {
@@ -50,7 +56,12 @@ export class SearchService {
     this.limits = { ...SEARCH_LIMITS, ...limits };
   }
 
-  /** 検索語・ディレクトリの条件を検査する(誤りは欄を示す 400。21.6) */
+  /**
+   * 検索語・ディレクトリの条件を検査する。
+   *
+   * @param p - 検索の条件
+   * @throws AppError(VALIDATION) 正規表現の誤りなど。details の path で欄(q / dir)を示す
+   */
   compile(p: SearchParams): void {
     try {
       buildRegExps(p);
@@ -62,9 +73,16 @@ export class SearchService {
   }
 
   /**
-   * 検索する。userId を渡すと、同じ利用者の実行中の検索を中止して置き換える(1 人が同時に使う枠は 1 つ。21.9)。
+   * 検索する。
    * 置き換える検索の枠は空くものとして数え、新しい検索を始められると決まってから中止する(混雑で始められないときは中止しない)。
-   * signal が中止されたら(要求元の切断)Worker を止めて枠を空ける
+   *
+   * @param p - 検索の条件
+   * @param userId - 検索する利用者の ID。渡すと、同じ利用者の実行中の検索を中止して置き換える(1 人が同時に使う枠は 1 つ)
+   * @param signal - 要求元の切断などで中止されたら、Worker を止めて枠を空ける
+   * @returns 検索の結果(上限や時間で打ち切ったときは途中までの結果と、打ち切った理由)
+   * @throws AppError(CONFLICT) 始める前に中止されたとき、または同じ利用者の新しい検索で置き換えられたとき
+   * @throws AppError(RATE_LIMITED) 全体の同時実行数を超えるとき
+   * @throws AppError(INTERNAL) Worker が異常終了したとき
    */
   search(p: SearchParams, userId?: number, signal?: AbortSignal): Promise<SearchResult> {
     this.compile(p);
@@ -120,7 +138,7 @@ export class SearchService {
       const aborted = (): void => finish(() => reject(new AppError('CONFLICT', '検索を中止しました')));
       signal?.addEventListener('abort', aborted, { once: true });
       if (userId !== undefined) this.byUser.set(userId, cancel);
-      // 1 行の照合が長引くと Worker は時間を確かめられないため、親が停止する(21.7、21.9)。件数は最後に届いた途中の件数
+      // 1 行の照合が長引くと Worker は時間を確かめられないため、親が停止する。件数は最後に届いた途中の件数
       const timer = setTimeout(() => finish(() => resolve(result({ ...stats, truncated: 'time' }))), this.limits.hardTimeMs);
       worker.on('message', (m: SearchWorkerMessage) => {
         if (m.type === 'done') return finish(() => resolve(result(m.done)));

@@ -76,7 +76,12 @@ const MIGRATIONS: string[] = [
   `,
 ];
 
-/** DB を開いてマイグレーションを適用する。file に ':memory:' を渡すとインメモリ */
+/**
+ * DB を開いてマイグレーションを適用する。
+ *
+ * @param file - DB ファイルのパス。':memory:' を渡すとメモリ上の DB を使う
+ * @returns 開いた DB
+ */
 export function openDatabase(file: string): Db {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);

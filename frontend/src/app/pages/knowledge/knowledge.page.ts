@@ -66,7 +66,7 @@ export class KnowledgePage {
   readonly formatBytes = formatBytes;
   readonly knowledgeQuery = knowledgeQuery;
   readonly formatLabels = FORMAT_LABELS;
-  /** 種類名(knowledge-view 7.6) */
+  /** ファイル情報の行に出す種類の表示名(HTML・Word・PowerPoint) */
   readonly kindLabels: Partial<Record<string, string>> = { html: 'HTML', word: 'Word', powerpoint: 'PowerPoint' };
   readonly icon = (n: TreeEntry & { expanded?: boolean }): IconName =>
     n.type === 'dir' ? (n.expanded ? 'folder-open' : 'folder') : KIND_ICON[n.kind ?? 'other'];
@@ -117,7 +117,12 @@ export class KnowledgePage {
   /** 子の一覧を読み込み中のディレクトリ(パス → 展開の処理)。続けて押したとき・自動展開と重なったときに二重に入れない */
   private readonly expanding = new Map<string, Promise<void>>();
 
-  /** ディレクトリを展開/折りたたみ */
+  /**
+   * ディレクトリを展開する、または折りたたむ。
+   *
+   * @param node - ツリーの項目(ファイルなら何もしない)
+   * @returns 展開(子の読み込み)の完了。読み込み中に呼ばれたら、その読み込みの完了
+   */
   async toggle(node: TreeNode): Promise<void> {
     if (node.type !== 'dir') return;
     const pending = this.expanding.get(node.path);
@@ -161,7 +166,11 @@ export class KnowledgePage {
     }
   }
 
-  /** ツリー上で祖先ディレクトリを展開する */
+  /**
+   * ツリー上で祖先ディレクトリを展開する。
+   *
+   * @param path - ナレッジ内のファイルのパス
+   */
   private async revealInTree(path: string): Promise<void> {
     const parts = path.split('/');
     for (let i = 1; i < parts.length; i++) {
@@ -199,21 +208,31 @@ export class KnowledgePage {
     this.scrollToFragment();
   }
 
-  /** 同じファイル内の章リンク: URL に章を残してスクロールする(ファイルは開き直さない) */
+  /**
+   * 同じファイル内の章リンク: URL に章を残してスクロールする(ファイルは開き直さない)。
+   *
+   * @param name - 章の目印の名前
+   */
   async onAnchorClick(name: string): Promise<void> {
     await this.router.navigate([], { relativeTo: this.route, queryParamsHandling: 'preserve', fragment: name });
     this.scrollToFragment(name);
   }
 
   /**
-   * 章の目印までスクロールする。章の指定が無く該当行の指定があれば、その行の直前の見出しへ移動する(knowledge-view 8.7)。
-   * 見つからないときは先頭を表示する(エラーにしない)
+   * 章の目印までスクロールする。章の指定が無く該当行の指定があれば、その行の直前の見出しへ移動する。
+   * 見つからないときは先頭を表示する(エラーにしない)。
+   *
+   * @param name - 章の目印の名前。省略時は URL の章
    */
   private scrollToFragment(name = this.fragment()): void {
     this.scrollToHeading(name ? this.markdown()?.findAnchor(name) : this.lineHeading());
   }
 
-  /** 見出しまでスクロールする(無ければ先頭を表示する) */
+  /**
+   * 見出しまでスクロールする(無ければ先頭を表示する)。
+   *
+   * @param target - 見出しの要素
+   */
   private scrollToHeading(target: HTMLElement | null | undefined): void {
     if (target) target.scrollIntoView({ block: 'start' });
     else this.viewer().nativeElement.scrollTop = 0;
@@ -221,7 +240,9 @@ export class KnowledgePage {
 
   /**
    * 検索結果で、開いているファイルの表示中の行をもう一度選んだとき(URL が変わらず開き直さない)は、もう一度その行へ移動する。
-   * 別の行・ファイルなら URL の変化で移動するため何もしない
+   * 別の行・ファイルなら URL の変化で移動するため何もしない。
+   *
+   * @param j - 選んだ一致行(ファイルのパスと行番号)
    */
   rejump(j: { path: string; line: number }): void {
     const f = this.file();
@@ -232,7 +253,11 @@ export class KnowledgePage {
     else this.jumpSeq.update((n) => n + 1);
   }
 
-  /** Markdown の該当行の直前の見出し */
+  /**
+   * URL で指定された行の直前の見出しを探す。
+   *
+   * @returns 見出しの要素。Markdown でない、行の指定がない、見出しがないときは null
+   */
   private lineHeading(): HTMLElement | null {
     const line = this.line();
     const f = this.file();

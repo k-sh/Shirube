@@ -6,7 +6,12 @@ import { BROKEN, checkOffice, type OfficePreview } from './office-check';
 import { isVisibleInside, logicalRel, realRoot, resolveWithin, toRel } from './safe-path';
 import { type Classified, classifyFile, EXT_KIND, type FileKind, type FormatRule, formatByName, MAX_TEXT_BYTES, type TextFormat } from './text-format';
 
-/** 表示用データを作れる Excel(.xlsx / .xlsm)か。name は画面に出る名前(リンクならリンクの名前。種類の判定と同じく拡張子で決める) */
+/**
+ * 表示用データを作れる Excel(.xlsx / .xlsm)かを判定する(種類の判定と同じく拡張子で決める)。
+ *
+ * @param name - 画面に出る名前(リンクならリンクの名前)
+ * @returns .xlsx / .xlsm なら true
+ */
 function isPreviewableExcel(name: string): boolean {
   return ['.xlsx', '.xlsm'].includes(path.extname(name).toLowerCase());
 }
@@ -52,7 +57,13 @@ export interface OriginalRef {
 
 export const EXCEL_EXTS = ['.xlsx', '.xlsm', '.xls'];
 
-/** HTML の表示用 URL(パスの各部分をエンコードする) */
+/**
+ * HTML の表示用配信口の URL を作る。
+ *
+ * @param root - ナレッジか原本か
+ * @param rel - root からの相対パス
+ * @returns パスの各部分をエンコードした URL
+ */
 export function htmlUrl(root: RootName, rel: string): string {
   return `/api/knowledge/html/${root}/${rel.split('/').map(encodeURIComponent).join('/')}`;
 }
@@ -77,12 +88,23 @@ const ASSET_MIME: Record<string, string> = {
   '.mp3': 'audio/mpeg',
 };
 
-/** 名前だけで決まる種類(画像・Excel・既定の表。内容による判定と規則は使わない) */
+/**
+ * 名前だけで決まる種類を返す(画像・Excel・既定の表を使い、表示形式の規則と内容による判定は使わない)。
+ *
+ * @param name - ファイル名またはパス
+ * @returns ファイルの種類。名前で決まらなければ 'other'
+ */
 export function kindOf(name: string): FileKind {
   return EXT_KIND[path.extname(name).toLowerCase()] ?? formatByName(name, '', [], false)?.kind ?? 'other';
 }
 
-/** Markdown のフロントマターから、指定キーのいずれかの値を取り出す(最初に一致した行。先頭の BOM は無視する) */
+/**
+ * Markdown のフロントマターから、指定したキーのいずれかの値を取り出す(先頭の BOM は無視する)。
+ *
+ * @param markdown - Markdown の本文(先頭部分だけでよい)
+ * @param keys - 探すキー
+ * @returns 最初に一致した行の値(前後の空白と引用符を除く)。フロントマターがない・キーがなければ undefined
+ */
 function frontMatterValue(markdown: string, keys: string[]): string | undefined {
   const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(markdown);
   if (!m) return undefined;
@@ -96,12 +118,22 @@ function frontMatterValue(markdown: string, keys: string[]): string | undefined 
   return value || undefined;
 }
 
-/** Markdown のフロントマターから原本パス(original / source_excel / source)を取り出す */
+/**
+ * Markdown のフロントマターから原本のパス(original / source_excel / source)を取り出す。
+ *
+ * @param markdown - Markdown の本文(先頭部分だけでよい)
+ * @returns 原本ディレクトリからの相対パス。書かれていなければ undefined
+ */
 export function frontMatterOriginal(markdown: string): string | undefined {
   return frontMatterValue(markdown, ['original', 'source_excel', 'source']);
 }
 
-/** Markdown のフロントマターから原本のシート(sheet: 1 始まりの番号またはシート名)を取り出す */
+/**
+ * Markdown のフロントマターから、対応する原本のシート(sheet)を取り出す。
+ *
+ * @param markdown - Markdown の本文(先頭部分だけでよい)
+ * @returns 1 始まりのシート番号またはシート名。書かれていなければ undefined
+ */
 export function frontMatterSheet(markdown: string): string | undefined {
   return frontMatterValue(markdown, ['sheet']);
 }
@@ -118,8 +150,13 @@ export class KnowledgeService {
   ) {}
 
   /**
-   * 種類と表示形式を判定する(画像・Excel・Office → 規則 → 既定 → 内容。要件 19)。
-   * 名前とディレクトリ規則は論理パス(リンクそのものの名前)で、内容の判定は実体で行う(検索と同じ。19.6)
+   * 種類と表示形式を判定する(拡張子で決まる種類 → 規則 → 既定の表 → 内容 の順)。
+   * 名前とディレクトリの規則は論理パス(リンクそのものの名前)で、内容の判定は実体で行う(検索と同じ)。
+   *
+   * @param root - ナレッジか原本か(ディレクトリの規則はナレッジのときだけ使う)
+   * @param rel - root からの論理パス
+   * @param full - 内容を読むときに使う実パス
+   * @returns 種類と、テキストなら表示形式
    */
   private classify(root: RootName, rel: string, full: string): Classified {
     return classifyFile(path.posix.basename(rel), rel, full, this.getRules(), root === 'knowledge');
@@ -157,7 +194,14 @@ export class KnowledgeService {
     return entries.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'ja'));
   }
 
-  /** ファイル実パスを返す(raw 配信用) */
+  /**
+   * ファイルの実パスを返す(生のファイルの配信に使う)。
+   *
+   * @param root - ナレッジか原本か
+   * @param rel - root からの相対パス
+   * @returns 実パス
+   * @throws AppError パスが規則に違反する(BAD_PATH)・存在しない(NOT_FOUND)・ファイルでない(BAD_PATH)とき
+   */
   resolveFile(root: RootName, rel: string): string {
     const full = resolveWithin(this.rootDir(root), rel);
     if (!fs.statSync(full).isFile()) throw new AppError('BAD_PATH', 'ファイルではありません');
@@ -204,7 +248,12 @@ export class KnowledgeService {
     return view;
   }
 
-  /** Excel の表示用データを付ける。解析できない(中身が壊れている)ときはエラーにせず表示できない旨を付ける */
+  /**
+   * Excel の表示用データを付ける。解析できない(中身が壊れている)ときはエラーにせず、表示できない旨を付ける。
+   *
+   * @param view - 表示用データを付けるファイルの情報(この関数が書き換える)
+   * @param full - Excel ファイルの実パス
+   */
   private async attachSheets(view: FileView, full: string): Promise<void> {
     try {
       const sheets = await readWorkbook(full);
@@ -218,7 +267,13 @@ export class KnowledgeService {
     }
   }
 
-  /** HTML の表示用配信口で返すファイルと Content-Type(HTML と判定されたものは text/html) */
+  /**
+   * HTML の表示用配信口で返すファイルと Content-Type を決める。
+   *
+   * @param root - ナレッジか原本か
+   * @param rel - root からの相対パス
+   * @returns 実パスと Content-Type。HTML と判定されたものは text/html、それ以外は拡張子で決める
+   */
   htmlAsset(root: RootName, rel: string): { full: string; mime: string } {
     const full = this.resolveFile(root, rel);
     // 分類と表示はツリー・検索と同じ論理パスで行う(リンク先の実パスではディレクトリ規則がずれる)
@@ -227,7 +282,16 @@ export class KnowledgeService {
     return { full, mime: ASSET_MIME[path.posix.extname(relNorm).toLowerCase()] ?? 'application/octet-stream' };
   }
 
-  /** Excel 内の画像を返す(パスはナレッジ / 原本ディレクトリ内に限る) */
+  /**
+   * Excel 内の画像を返す(パスはナレッジ / 原本ディレクトリ内に限る)。
+   *
+   * @param root - ナレッジか原本か
+   * @param rel - root からの相対パス
+   * @param sheet - シートの番号(0 始まり)
+   * @param image - シート内の画像の番号(0 始まり)
+   * @returns 画像の MIME タイプとデータ
+   * @throws AppError(NOT_FOUND) 表示できる Excel でない・画像がないとき
+   */
   async readExcelImage(root: RootName, rel: string, sheet: number, image: number): Promise<{ mime: string; data: Buffer }> {
     const full = this.resolveFile(root, rel);
     const name = logicalRel(rel);
@@ -235,11 +299,16 @@ export class KnowledgeService {
     return readImage(full, sheet, image);
   }
 
-  /** ナレッジ上の相対パスが実在するファイルなら、その論理パスを返す(ルート外・存在しないときは undefined) */
+  /**
+   * ナレッジ内の相対パスが実在するファイルかを確かめる。
+   *
+   * @param rel - ナレッジ内の相対パス
+   * @returns 実在すれば、その論理パス(リンクならリンクのパス)。ナレッジの外・存在しないときは undefined
+   */
   exists(rel: string): string | undefined {
     try {
       this.resolveFile('knowledge', rel);
-      // ツリー・検索・表示と同じ論理パス(リンクならリンクのパス)を返す(19.6)
+      // ツリー・検索・表示と同じ論理パス(リンクならリンクのパス)を返す
       return logicalRel(rel);
     } catch {
       return undefined;
@@ -247,19 +316,29 @@ export class KnowledgeService {
   }
 
   /**
-   * 根拠ファイルに対応する原本 Excel を探す。
-   * 1. フロントマター original/source_excel/source(原本ディレクトリ相対)
-   * 2. 原本ディレクトリ内の同一相対パス(拡張子違い)
-   * 3. 原本ディレクトリ全体で同名(拡張子違い)
+   * 根拠ファイルに対応する原本 Excel を探す。次の順に探す。
+   * 1. フロントマター original / source_excel / source(原本ディレクトリからの相対パス)
+   * 2. 原本ディレクトリ内の同じ相対パス(拡張子違い)
+   * 3. 原本ディレクトリ全体で同じ名前(拡張子違い)
+   *
+   * @param rel - 根拠ファイルのナレッジ内の相対パス
+   * @param content - 根拠ファイルの内容(渡せばファイルを読み直さない)
+   * @returns 原本ディレクトリからの論理パス。原本がなければ undefined
    */
   findOriginal(rel: string, content?: string): string | undefined {
     return this.findOriginalRef(rel, content)?.path;
   }
 
-  /** 原本 Excel と、フロントマター sheet で指定されたシートを返す */
+  /**
+   * 原本 Excel と、フロントマター sheet で指定されたシートを返す(探す順は findOriginal と同じ)。
+   *
+   * @param rel - 根拠ファイルのナレッジ内の相対パス
+   * @param content - 根拠ファイルの内容(渡せばファイルを読み直さない)
+   * @returns 原本のパスとシート。原本がなければ undefined
+   */
   findOriginalRef(rel: string, content?: string): OriginalRef | undefined {
     if (!this.originalsDir || !fs.existsSync(this.originalsDir)) return undefined;
-    // 返すのは原本ディレクトリ上の論理パス(リンクならリンクのパス)。実パスを返すと表示・ダウンロード時の分類がずれる(19.7)
+    // 返すのは原本ディレクトリ上の論理パス(リンクならリンクのパス)。実パスを返すと表示・ダウンロード時の分類がずれる
     const tryRel = (candidate: string): string | undefined => {
       try {
         const full = resolveWithin(this.originalsDir as string, candidate);

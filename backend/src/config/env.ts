@@ -25,6 +25,10 @@ function abs(p: string, base: string): string {
 /**
  * 環境変数から設定を読み込む。
  * KNOWLEDGE_DIR / ORIGINALS_DIR はセキュリティ上、環境変数でのみ指定可能。
+ *
+ * @param env - 読み込む環境変数
+ * @param cwd - 相対パスで書かれたディレクトリの基準にするディレクトリ
+ * @returns サーバ起動時に固定される設定
  */
 export function loadEnv(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): EnvConfig {
   const dataDir = abs(env.DATA_DIR ?? './data', cwd);

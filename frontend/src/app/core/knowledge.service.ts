@@ -24,8 +24,11 @@ export class KnowledgeService {
   }
 
   /**
-   * ナレッジの検索(knowledge-qa-system 21)。signal を中止すると要求を切断する
-   * (サーバは切断を受けて検索を止め、同時実行の枠を空ける)
+   * ナレッジを検索する。
+   *
+   * @param p - 検索の条件
+   * @param signal - 中止すると要求を切断する(サーバは切断を受けて検索を止め、同時実行の枠を空ける)
+   * @returns 検索の結果
    */
   async search(p: SearchParams, signal?: AbortSignal): Promise<SearchResult> {
     const flag = (v: boolean): string => (v ? '1' : '0');
@@ -54,7 +57,12 @@ export class KnowledgeService {
     return (await firstValueFrom(this.http.get<{ file: KnowledgeFile }>('/api/knowledge/file', { params }))).file;
   }
 
-  /** 元データをバイト列で取得する(Word・PowerPoint の表示用) */
+  /**
+   * 元のデータをバイト列で取得する(Word・PowerPoint の表示に使う)。
+   *
+   * @param url - 生のファイルの URL
+   * @returns ファイルの内容
+   */
   async rawBuffer(url: string): Promise<ArrayBuffer> {
     return firstValueFrom(this.http.get(url, { responseType: 'arraybuffer' }));
   }

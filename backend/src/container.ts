@@ -42,7 +42,13 @@ export interface ContainerOverrides {
   now?: () => Date;
 }
 
-/** 依存関係を組み立てる(テストでは overrides で外部境界を差し替える) */
+/**
+ * 依存関係を組み立てる。
+ *
+ * @param env - 環境変数から読み込んだ設定
+ * @param overrides - 差し替える外部境界(テストで LLM・エージェントの実行などを模擬するときに使う)
+ * @returns 組み立てたサービス・リポジトリ一式
+ */
 export function createContainer(env: EnvConfig, overrides: ContainerOverrides = {}): Container {
   const db = openDatabase(path.join(env.dataDir, 'app.db'));
   const repos = createRepositories(db);

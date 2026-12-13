@@ -66,7 +66,12 @@ export class UserRepository {
       .run(patch.displayName ?? u.display_name, patch.role ?? u.role, patch.isActive === undefined ? u.is_active : patch.isActive ? 1 : 0, id);
   }
 
-  /** パスワードを変え、トークンの版を上げる(それまでに発行したトークンを無効にする) */
+  /**
+   * パスワードを変え、トークンの版を上げる(それまでに発行したトークンを無効にする)。
+   *
+   * @param id - 利用者の ID
+   * @param passwordHash - 新しいパスワードの bcrypt ハッシュ
+   */
   setPassword(id: number, passwordHash: string): void {
     this.db.prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?').run(passwordHash, id);
   }

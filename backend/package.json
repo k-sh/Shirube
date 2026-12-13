@@ -45,6 +45,7 @@
     "docx": "^9.16.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-jsdoc": "^65.8.0",
     "globals": "^17.15.0",
     "jest": "^30.5.2",
     "pptxgenjs": "^4.0.1",

@@ -21,7 +21,13 @@ export class ContextBuilder {
     private readonly summarizer: Summarizer,
   ) {}
 
-  /** @param excludeMessageId 今回の質問メッセージ(履歴から除外) */
+  /**
+   * エージェントに渡す会話の文脈を作る。履歴が閾値を超えたら、古い部分を要約して渡す。
+   *
+   * @param session - 質問先のセッション
+   * @param excludeMessageId - 今回の質問のメッセージの ID(履歴から除く)
+   * @returns 要約と直近の履歴
+   */
   async build(session: SessionRow, excludeMessageId: number): Promise<BuiltContext> {
     const h = this.getSettings().history;
     const history: HistoryItem[] = this.messages
@@ -48,7 +54,14 @@ export class ContextBuilder {
   }
 }
 
-/** エージェントへ渡すプロンプト本文を生成する */
+/**
+ * エージェントへ渡すプロンプト本文を生成する。
+ *
+ * @param ctx - 会話の要約と直近の履歴
+ * @param question - 今回の質問
+ * @param attachments - 添付ファイルの名前(attachments/ に置いたもの)
+ * @returns プロンプト本文
+ */
 export function renderPrompt(ctx: BuiltContext, question: string, attachments: string[]): string {
   const parts: string[] = [];
   if (ctx.summary) parts.push(`## これまでの会話の要約\n${ctx.summary}`);

@@ -1,6 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
-/** API エラーから表示用メッセージを取り出す */
+/**
+ * API のエラーから、画面に出すメッセージを取り出す。
+ *
+ * @param err - 発生したエラー
+ * @returns API が返したメッセージ(項目ごとの誤りがあれば続けて書く)。なければ状況に応じた既定の文
+ */
 export function errorMessage(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
     const body = err.error as { error?: { message?: string; details?: Array<{ path: string; message: string }> } } | null;
@@ -27,7 +32,14 @@ export function formatBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** ナレッジビューアへのルーティング用クエリ */
+/**
+ * ナレッジ画面でファイルを開くときの URL のクエリを作る。
+ *
+ * @param path - root からの相対パス
+ * @param root - ナレッジか原本か
+ * @param sheet - Excel で最初に開くシート(番号またはシート名)
+ * @returns ルーターに渡すクエリ
+ */
 export function knowledgeQuery(path: string, root: 'knowledge' | 'originals' = 'knowledge', sheet?: string): Record<string, string> {
   const q: Record<string, string> = root === 'knowledge' ? { path } : { root, path };
   if (sheet) q['sheet'] = sheet;
@@ -38,6 +50,10 @@ export function knowledgeQuery(path: string, root: 'knowledge' | 'originals' = '
  * テキストをクリップボードへコピーする。
  * Clipboard API は安全なコンテキスト(HTTPS / localhost)でしか使えないため、
  * 社内の HTTP 運用でも動くよう、使えない・失敗した場合は選択範囲 + execCommand で代替する。
+ *
+ * @param text - コピーする文字列
+ * @param doc - 代替の方法で使う document(テストで差し替える)
+ * @returns コピーできれば true
  */
 export async function copyText(text: string, doc: Document = document): Promise<boolean> {
   const clipboard = doc.defaultView?.isSecureContext ? doc.defaultView.navigator.clipboard : undefined;
@@ -65,7 +81,12 @@ export async function copyText(text: string, doc: Document = document): Promise<
   }
 }
 
-/** URL のパーセントエンコードを戻す。不正なエスケープ(`%` の単独など)はそのまま返す */
+/**
+ * URL のパーセントエンコードを戻す。
+ *
+ * @param s - エンコードされた文字列
+ * @returns デコードした文字列。不正なエスケープ(`%` の単独など)を含むときは元の文字列
+ */
 export function safeDecode(s: string): string {
   try {
     return decodeURIComponent(s);

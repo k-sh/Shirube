@@ -42,7 +42,13 @@ export class SessionRepository {
     return this.db.prepare('SELECT * FROM chat_sessions WHERE id = ?').get(id) as SessionRow | undefined;
   }
 
-  /** 所有者が一致する場合のみ返す */
+  /**
+   * セッションを、所有者が一致する場合だけ返す。
+   *
+   * @param id - セッションの ID
+   * @param userId - 所有者であるはずの利用者の ID
+   * @returns 見つかったセッション。ないか所有者が違えば undefined
+   */
   findOwned(id: string, userId: number): SessionRow | undefined {
     return this.db.prepare('SELECT * FROM chat_sessions WHERE id = ? AND user_id = ?').get(id, userId) as SessionRow | undefined;
   }
