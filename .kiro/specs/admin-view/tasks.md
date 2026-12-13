@@ -42,7 +42,7 @@
   - 見つからないナレッジのスキルに警告が出る。単一構成では選択欄が無効になる。`{{KNOWLEDGE_DIR}}` の置き換えの説明が出る。単体テストが通る
   - _Boundary: AdminSkillsComponent_
   - _Requirements: 4.8, 4.9, 4.10_
-- [ ] 5.2 (P) AGENTS.md タブとシステム情報をナレッジに対応させる
+- [x] 5.2 (P) AGENTS.md タブとシステム情報をナレッジに対応させる
   - AGENTS.md タブに `{{KNOWLEDGE_LIST}}` の説明が出る。システム情報にナレッジごとの名前・ナレッジディレクトリ・原本ディレクトリ(なければ「なし」)の表が出て、単一構成では名前の列が出ない。単体テストが通る
   - _Boundary: AdminAgentsComponent, AdminAuditComponent_
   - _Requirements: 3.1, 5.1_

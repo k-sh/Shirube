@@ -8,7 +8,9 @@ import { errorMessage } from '../../core/util';
   imports: [FormsModule],
   template: `
     <p class="muted">
-      エージェントへの共通指示です。<code>{{ '{{KNOWLEDGE_DIR}}' }}</code> はナレッジディレクトリ、<code>{{ '{{OUTPUT_DIR}}' }}</code> は出力先に置換されます。
+      エージェントへの共通指示です。<code>{{ '{{KNOWLEDGE_DIR}}' }}</code> はナレッジディレクトリ(複数のナレッジでは <code>knowledge/</code>)、
+      <code>{{ '{{KNOWLEDGE_LIST}}' }}</code> はナレッジの一覧と、それぞれを参照するスキル、<code>{{ '{{SYSTEMS}}' }}</code> は案内できるシステム、
+      <code>{{ '{{OUTPUT_DIR}}' }}</code> は出力先に置換されます。
     </p>
     @if (error()) {
       <p class="error" role="alert">{{ error() }}</p>

@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { AdminService } from '../../core/admin.service';
+import { AuthService } from '../../core/auth.service';
 import type { AuditLog, SystemInfo } from '../../core/models';
 import { errorMessage } from '../../core/util';
 
@@ -14,14 +15,34 @@ import { errorMessage } from '../../core/util';
     @if (system(); as s) {
       <section class="card">
         <h3>システム情報(読み取り専用)</h3>
+        <table class="grid small" data-testid="sys-knowledge-bases">
+          <thead>
+            <tr>
+              @if (nested()) {
+                <th>名前</th>
+              }
+              <th>ナレッジディレクトリ</th>
+              <th>原本ディレクトリ</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of s.knowledgeBases; track b.name) {
+              <tr>
+                @if (nested()) {
+                  <td>{{ b.name }}</td>
+                }
+                <td>{{ b.dir }}</td>
+                <td>{{ b.originalsDir ?? 'なし' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
         <dl class="kv">
-          <dt>ナレッジディレクトリ</dt><dd data-testid="sys-knowledge">{{ s.knowledgeDir }}</dd>
-          <dt>原本ディレクトリ</dt><dd>{{ s.originalsDir ?? '(未設定)' }}</dd>
           <dt>CODEX_HOME</dt><dd>{{ s.codexHome }}</dd>
           <dt>実行中 / 待機中のエージェント</dt><dd>{{ s.runningAgents }} / {{ s.waitingAgents }}</dd>
           <dt>Node.js</dt><dd>{{ s.nodeVersion }}</dd>
         </dl>
-        <p class="muted small">ディレクトリはセキュリティのため環境変数(KNOWLEDGE_DIR / ORIGINALS_DIR)でのみ変更できます。</p>
+        <p class="muted small">ディレクトリはセキュリティのため環境変数(KNOWLEDGE_DIRS / ORIGINALS_DIRS、または KNOWLEDGE_DIR / ORIGINALS_DIR)でのみ変更できます。</p>
         <button type="button" (click)="cleanup()" data-testid="run-cleanup">期限切れファイルを今すぐ削除</button>
         @if (message()) {
           <span class="success" role="status">{{ message() }}</span>
@@ -48,6 +69,9 @@ import { errorMessage } from '../../core/util';
 })
 export class AdminAuditComponent {
   private readonly admin = inject(AdminService);
+  private readonly auth = inject(AuthService);
+  /** 複数構成なら true(ナレッジの名前の列を出す) */
+  readonly nested = computed(() => !!this.auth.config().knowledge?.nested);
   readonly logs = signal<AuditLog[]>([]);
   readonly system = signal<SystemInfo | null>(null);
   readonly error = signal('');

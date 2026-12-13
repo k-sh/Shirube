@@ -78,7 +78,18 @@ describe('管理画面', () => {
         { id: 1, user_id: 1, username: 'admin', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' },
         { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' },
       ]),
-      system: vi.fn().mockResolvedValue({ knowledgeDir: '/k', originalsDir: null, codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v22' }),
+      system: vi.fn().mockResolvedValue({
+        knowledgeDir: '/k',
+        originalsDir: null,
+        knowledgeBases: [
+          { name: 'sys1', dir: '/k', originalsDir: '/o1' },
+          { name: 'sys2', dir: '/k2', originalsDir: null },
+        ],
+        codexHome: '/c',
+        runningAgents: 0,
+        waitingAgents: 0,
+        nodeVersion: 'v22',
+      }),
       cleanup: vi.fn().mockResolvedValue({ files: 2, runs: 1 }),
     };
     TestBed.configureTestingModule({
@@ -342,6 +353,12 @@ describe('管理画面', () => {
   });
 
   describe('AdminAgentsComponent', () => {
+    it('プレースホルダの説明に {{KNOWLEDGE_LIST}} を出す', async () => {
+      const { el } = await create(AdminAgentsComponent);
+      expect(el.textContent).toContain('{{KNOWLEDGE_LIST}}');
+      expect(el.textContent).toContain('ナレッジの一覧と、それぞれを参照するスキル');
+    });
+
     it('読込・保存・失敗', async () => {
       const { c } = await create(AdminAgentsComponent);
       expect(c.content()).toBe('# AGENTS');
@@ -525,11 +542,38 @@ describe('管理画面', () => {
   });
 
   describe('AdminAuditComponent', () => {
+    it('単一構成ではナレッジの名前の列を出さない', async () => {
+      config.set({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [], knowledge: { names: ['default'], nested: false } });
+      admin['system'].mockResolvedValue({
+        knowledgeDir: '/k',
+        originalsDir: null,
+        knowledgeBases: [{ name: 'default', dir: '/k', originalsDir: null }],
+        codexHome: '/c',
+        runningAgents: 0,
+        waitingAgents: 0,
+        nodeVersion: 'v22',
+      });
+      const { el } = await create(AdminAuditComponent);
+      expect([...el.querySelectorAll('[data-testid=sys-knowledge-bases] th')].map((th) => th.textContent)).toEqual([
+        'ナレッジディレクトリ',
+        '原本ディレクトリ',
+      ]);
+      expect([...el.querySelectorAll('[data-testid=sys-knowledge-bases] td')].map((td) => td.textContent?.trim())).toEqual(['/k', 'なし']);
+    });
+
     it('監査ログ・システム情報・クリーンアップ', async () => {
       const { c, f, el } = await create(AdminAuditComponent);
       expect(el.querySelectorAll('[data-testid=audit-table] tbody tr').length).toBe(2);
-      expect(el.querySelector('[data-testid=sys-knowledge]')?.textContent).toBe('/k');
-      expect(el.textContent).toContain('(未設定)');
+      // ナレッジごとの名前・ナレッジディレクトリ・原本ディレクトリ(なければ「なし」)
+      const rows = [...el.querySelectorAll('[data-testid=sys-knowledge-bases] tbody tr')].map((tr) =>
+        [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim()),
+      );
+      expect(rows).toEqual([
+        ['sys1', '/k', '/o1'],
+        ['sys2', '/k2', 'なし'],
+      ]);
+      expect(el.querySelectorAll('[data-testid=sys-knowledge-bases] th')[0].textContent).toBe('名前');
+      expect(el.textContent).toContain('KNOWLEDGE_DIRS');
       await c.cleanup();
       expect(c.message()).toBe('ファイル 2 件、作業ディレクトリ 1 件を削除しました');
       await f.whenStable();
