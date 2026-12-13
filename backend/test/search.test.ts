@@ -506,7 +506,7 @@ describe('検索 API', () => {
     const limits = t.c.search.limits;
     const saved = { maxConcurrent: limits.maxConcurrent, hardTimeMs: limits.hardTimeMs };
     Object.assign(limits, { maxConcurrent: 1, hardTimeMs: 5000 });
-    write(t.c.env.knowledgeDir, 'slow/b.txt', 'a'.repeat(40) + 'b\n');
+    write(t.c.env.knowledgeBases[0].dir, 'slow/b.txt', 'a'.repeat(40) + 'b\n');
     try {
       const u = await setupUser();
       const started = Date.now();
@@ -518,7 +518,7 @@ describe('検索 API', () => {
       expect(Date.now() - started).toBeLessThan(3000);
     } finally {
       Object.assign(limits, saved);
-      fs.rmSync(path.join(t.c.env.knowledgeDir, 'slow'), { recursive: true });
+      fs.rmSync(path.join(t.c.env.knowledgeBases[0].dir, 'slow'), { recursive: true });
     }
   });
 

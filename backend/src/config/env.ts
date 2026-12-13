@@ -8,8 +8,6 @@ export interface EnvConfig {
   port: number;
   host: string;
   dataDir: string;
-  knowledgeDir: string;
-  originalsDir: string | undefined;
   /** 登録順のナレッジ(単一構成では名前 `default` の 1 件) */
   knowledgeBases: KnowledgeBase[];
   /** 複数構成(`KNOWLEDGE_DIRS`)なら true */
@@ -83,7 +81,7 @@ export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases
 
 /**
  * 環境変数から設定を読み込む。
- * KNOWLEDGE_DIR / ORIGINALS_DIR はセキュリティ上、環境変数でのみ指定可能。
+ * ナレッジ・原本のディレクトリ(KNOWLEDGE_DIRS / ORIGINALS_DIRS、KNOWLEDGE_DIR / ORIGINALS_DIR)はセキュリティ上、環境変数でのみ指定可能。
  *
  * @param env - 読み込む環境変数
  * @param cwd - 相対パスで書かれたディレクトリの基準にするディレクトリ
@@ -92,8 +90,6 @@ export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases
 export function loadEnv(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): EnvConfig {
   const dataDir = abs(env.DATA_DIR ?? './data', cwd);
   const knowledge = parseKnowledgeDirs(env, cwd);
-  const knowledgeDir = knowledge.bases[0].dir;
-  const originalsDir = knowledge.bases[0].originalsDir;
   const frontendDist = env.FRONTEND_DIST ? abs(env.FRONTEND_DIST, cwd) : undefined;
 
   let jwtSecret = env.JWT_SECRET;
@@ -114,8 +110,6 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env, cwd: string = proc
     port: Number(env.PORT ?? 3000),
     host: env.HOST ?? '127.0.0.1',
     dataDir,
-    knowledgeDir,
-    originalsDir,
     knowledgeBases: knowledge.bases,
     knowledgeNested: knowledge.nested,
     frontendDist,

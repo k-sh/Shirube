@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const port = Number(process.env.E2E_PORT ?? 3100);
+const multiPort = Number(process.env.E2E_MULTI_PORT ?? 3101);
+/** 複数のナレッジ(KNOWLEDGE_DIRS)のサーバで動かすテスト */
+const MULTI = /-multi\.spec\.ts$/;
 
 export default defineConfig({
   testDir: './tests',
@@ -17,12 +20,26 @@ export default defineConfig({
     locale: 'ja-JP',
     ...devices['Desktop Chrome'],
   },
-  webServer: {
-    command: 'bash scripts/start-server.sh',
-    url: `http://127.0.0.1:${port}/api/health`,
-    reuseExistingServer: false,
-    timeout: 240_000,
-    stdout: 'ignore',
-    stderr: 'pipe',
-  },
+  projects: [
+    { name: 'single', testIgnore: MULTI },
+    { name: 'multi', testMatch: MULTI, use: { baseURL: `http://127.0.0.1:${multiPort}` } },
+  ],
+  webServer: [
+    {
+      command: 'bash scripts/start-server.sh',
+      url: `http://127.0.0.1:${port}/api/health`,
+      reuseExistingServer: false,
+      timeout: 240_000,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+    {
+      command: 'bash scripts/start-server.sh multi',
+      url: `http://127.0.0.1:${multiPort}/api/health`,
+      reuseExistingServer: false,
+      timeout: 240_000,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+  ],
 });

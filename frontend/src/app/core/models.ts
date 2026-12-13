@@ -303,8 +303,6 @@ export interface AuditLog {
 }
 
 export interface SystemInfo {
-  knowledgeDir: string;
-  originalsDir: string | null;
   /** 登録されたナレッジ(単一構成では名前 `default` の 1 件) */
   knowledgeBases: { name: string; dir: string; originalsDir: string | null }[];
   codexHome: string;

@@ -66,13 +66,12 @@ export async function makeKnowledge(base: string): Promise<{ knowledgeDir: strin
   return { knowledgeDir, originalsDir };
 }
 
-export function makeEnv(base: string, extra: Partial<EnvConfig> = {}): EnvConfig {
+export function makeEnv(base: string, extra: TestEnvExtra = {}): EnvConfig {
+  const { knowledgeDir, originalsDir: _o, ...rest } = extra;
   return {
     port: 0,
     host: '127.0.0.1',
     dataDir: path.join(base, 'data'),
-    knowledgeDir: path.join(base, 'knowledge'),
-    originalsDir: path.join(base, 'originals'),
     frontendDist: undefined,
     jwtSecret: 'test-secret',
     secureCookie: false,
@@ -80,14 +79,17 @@ export function makeEnv(base: string, extra: Partial<EnvConfig> = {}): EnvConfig
     initialAdmin: { username: 'admin', password: 'adminpass1' },
     defaultRunner: 'mock',
     loginRateLimit: 100,
-    ...extra,
-    knowledgeBases: extra.knowledgeBases ?? [{ name: 'default', dir: extra.knowledgeDir ?? path.join(base, 'knowledge'), ...originals(extra, base) }],
+    ...rest,
+    knowledgeBases: extra.knowledgeBases ?? [{ name: 'default', dir: knowledgeDir ?? path.join(base, 'knowledge'), ...originals(extra, base) }],
     knowledgeNested: extra.knowledgeNested ?? false,
   };
 }
 
+/** makeEnv で単一構成のナレッジを簡単に指定するための項目(knowledgeBases を渡さないときに使う) */
+export type TestEnvExtra = Partial<EnvConfig> & { knowledgeDir?: string; originalsDir?: string };
+
 /** makeEnv の単一構成のナレッジの原本(extra で originalsDir が undefined なら原本なし) */
-function originals(extra: Partial<EnvConfig>, base: string): { originalsDir?: string } {
+function originals(extra: TestEnvExtra, base: string): { originalsDir?: string } {
   const dir = 'originalsDir' in extra ? extra.originalsDir : path.join(base, 'originals');
   return dir ? { originalsDir: dir } : {};
 }
@@ -140,7 +142,7 @@ export interface TestCtx {
   runner: FakeRunner;
 }
 
-export async function setup(envExtra: Partial<EnvConfig> = {}, overrides: ContainerOverrides = {}): Promise<TestCtx> {
+export async function setup(envExtra: TestEnvExtra = {}, overrides: ContainerOverrides = {}): Promise<TestCtx> {
   const base = tmpDir();
   await makeKnowledge(base);
   const llm = new FakeLlm();

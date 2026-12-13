@@ -79,8 +79,6 @@ describe('管理画面', () => {
         { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' },
       ]),
       system: vi.fn().mockResolvedValue({
-        knowledgeDir: '/k',
-        originalsDir: null,
         knowledgeBases: [
           { name: 'sys1', dir: '/k', originalsDir: '/o1' },
           { name: 'sys2', dir: '/k2', originalsDir: null },
@@ -545,8 +543,6 @@ describe('管理画面', () => {
     it('単一構成ではナレッジの名前の列を出さない', async () => {
       config.set({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [], knowledge: { names: ['default'], nested: false } });
       admin['system'].mockResolvedValue({
-        knowledgeDir: '/k',
-        originalsDir: null,
         knowledgeBases: [{ name: 'default', dir: '/k', originalsDir: null }],
         codexHome: '/c',
         runningAgents: 0,

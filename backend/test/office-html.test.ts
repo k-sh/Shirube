@@ -201,7 +201,7 @@ describe('HTML の表示用配信口', () => {
   beforeAll(async () => {
     t = await setup();
     a = await login(t.app);
-    const kd = t.c.env.knowledgeDir;
+    const kd = t.c.env.knowledgeBases[0].dir;
     write(kd, 'web/doc/page.html', '<link rel="stylesheet" href="../css/s.css"><img src="../img/a.png"><script>x()</script>');
     write(kd, 'web/css/s.css', 'p{color:red}');
     write(kd, 'web/img/a.png', Buffer.from([0x89, 0x50, 0x4e, 0x47]));

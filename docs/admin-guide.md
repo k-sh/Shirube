@@ -1,6 +1,6 @@
 # 運用・管理ガイド
 
-Shirube を設置・運用する管理者向けに、環境変数、サービスとしての起動、LLM と Codex の設定、SKILL の登録、原本 Excel の対応付け、セキュリティ、バックアップと更新を説明します。
+Shirube を設置・運用する管理者向けに、環境変数、複数のナレッジ、サービスとしての起動、LLM と Codex の設定、SKILL の登録、原本 Excel の対応付け、セキュリティ、バックアップと更新を説明します。
 導入の最短手順は [README のクイックスタート](../README.md#クイックスタート) を参照してください。
 
 ## 環境変数
@@ -9,8 +9,10 @@ Shirube を設置・運用する管理者向けに、環境変数、サービス
 |---|---|---|
 | `PORT` / `HOST` | `3000` / `127.0.0.1` | 待ち受け。外部公開はリバースプロキシ(TLS)経由を推奨 |
 | `DATA_DIR` | `./data` | SQLite・一時ファイル・エージェント作業領域 |
-| `KNOWLEDGE_DIR` | `./knowledge` | ナレッジディレクトリ(Web から参照できるのはこの配下のみ) |
-| `ORIGINALS_DIR` | なし | 原本 Excel ディレクトリ |
+| `KNOWLEDGE_DIR` | `./knowledge` | ナレッジディレクトリ(Web から参照できるのはこの配下のみ)。ナレッジが 1 つのときに使う |
+| `ORIGINALS_DIR` | なし | 原本 Excel ディレクトリ(`KNOWLEDGE_DIR` と組で使う) |
+| `KNOWLEDGE_DIRS` | なし | 複数のナレッジを `名前=パス` の `,` 区切りで指定する([複数のナレッジ](#複数のナレッジ))。`KNOWLEDGE_DIR` とは同時に指定できない |
+| `ORIGINALS_DIRS` | なし | ナレッジごとの原本 Excel ディレクトリを `名前=パス` の `,` 区切りで指定する(`KNOWLEDGE_DIRS` と組で使う。原本のないナレッジは書かない) |
 | `FRONTEND_DIST` | なし | Angular のビルド成果物。指定時はこのディレクトリのみ静的配信 |
 | `JWT_SECRET` | 自動生成 | 未指定時は `DATA_DIR/.jwt-secret` に生成・保存 |
 | `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS 運用時は必須) |
@@ -20,6 +22,40 @@ Shirube を設置・運用する管理者向けに、環境変数、サービス
 | `ALLOW_MOCK_AGENT` | なし | `1` でテスト用モックランナーを許可(**本番では設定しない**) |
 
 ナレッジ・原本ディレクトリはセキュリティのため環境変数でのみ設定でき、管理画面からは変更できません。
+
+## 複数のナレッジ
+
+システムごとにナレッジディレクトリが分かれている場合は、`KNOWLEDGE_DIRS` で名前を付けて複数登録します。各ナレッジは別々に表示・検索され、SKILL ごとに参照するナレッジを選べます。
+
+```bash
+KNOWLEDGE_DIRS=system1=/srv/shirube/knowledge/system1,system2=/srv/shirube/knowledge/system2,manual=/srv/shirube/manual
+ORIGINALS_DIRS=system1=/srv/shirube/originals/system1
+```
+
+- 名前は英小文字・数字・ハイフン(先頭は英小文字か数字、64 文字以内)です。登録した順に画面の選択欄に並び、最初のナレッジが既定で表示されます。
+- 各項目は最初の `=` で名前とパスに分けます。パスに `,` は使えません。相対パスは起動したディレクトリからのパスです。
+- 名前の誤り・重複、空のパス、`KNOWLEDGE_DIRS` と `KNOWLEDGE_DIR`(`ORIGINALS_DIRS` と `ORIGINALS_DIR`)の併用、`KNOWLEDGE_DIRS` に登録されていない名前の原本があると、項目を示すエラーで起動しません。
+- 存在しないディレクトリを登録しても起動はできます。そのナレッジを選ぶと、ツリーに「ディレクトリが見つかりません」と表示されます。
+
+複数のナレッジでは、ナレッジのパスの先頭がナレッジの名前になります。
+
+| | 作業ディレクトリ内の置き場所 | 根拠リンク・ナレッジ画面の URL のパス |
+|---|---|---|
+| 1 つ(`KNOWLEDGE_DIR`) | `knowledge/` | ナレッジ内の相対パス(例 `system1/手順.md`) |
+| 複数(`KNOWLEDGE_DIRS`) | `knowledge/<名前>/` | `<名前>/<ナレッジ内の相対パス>`(例 `system1/手順.md`) |
+
+- 管理画面 → SKILL で、スキルごとに「参照するナレッジ」を選びます。選ぶとすぐに保存されます。「すべてのナレッジ」のスキルは `knowledge/` 全体を調べます。
+- `KNOWLEDGE_DIRS` から外したナレッジを参照するスキルは「すべてのナレッジ」として扱い、管理画面に警告を出します(設定は残るので、戻せば元の対応に戻ります)。
+- 表示形式の規則(管理画面 → 設定)のディレクトリ条件は、ナレッジの名前から始まるパスで判定します。
+
+### 1 つのナレッジから移行する
+
+以前の `KNOWLEDGE_DIR` の直下にシステムごとのディレクトリ(`system1/`、`system2/` …)がある場合、次のように移行すると、保存済みの回答の根拠リンク・ナレッジ画面の URL・表示形式の規則がそのまま使えます。
+
+1. 直下のディレクトリと同じ名前で `KNOWLEDGE_DIRS` を書く(例 `KNOWLEDGE_DIRS=system1=/srv/shirube/knowledge/system1,system2=/srv/shirube/knowledge/system2`)
+2. 原本も同じ名前で `ORIGINALS_DIRS` を書く。原本のフロントマター(`original:`)は、そのナレッジの原本ディレクトリからのパスとして探します
+3. `KNOWLEDGE_DIR` / `ORIGINALS_DIR` を消して再起動する
+4. 管理画面 → SKILL で、システム別の SKILL に参照するナレッジを選ぶ。AGENTS.md に `{{KNOWLEDGE_LIST}}` を加える(次の節)
 
 初回起動時、管理者が存在しなければ `INITIAL_ADMIN_USERNAME`(既定 `admin`)を作成します。`INITIAL_ADMIN_PASSWORD` を省略するとランダムなパスワードを生成し、コンソールに 1 度だけ表示します。
 
@@ -168,7 +204,18 @@ SKILL は GitHub Copilot 互換の形式(`<スキル名>/SKILL.md` と付属フ�
 1. 管理画面 → SKILL でスキルを追加し、`SKILL.md` や付属ファイルの内容を貼り付ける
 2. スキルのディレクトリを `DATA_DIR/agent/skills/<スキル名>/` にコピーし、管理画面で何か保存する(または再起動)して同期する
 
-SKILL と AGENTS.md の中の `{{KNOWLEDGE_DIR}}` はナレッジディレクトリ、`{{OUTPUT_DIR}}` は生成ファイルの出力先に置換されます。
+SKILL と AGENTS.md の中のプレースホルダは、同期・実行のときに次のように置換されます。
+
+| プレースホルダ | SKILL のファイル | AGENTS.md |
+|---|---|---|
+| `{{KNOWLEDGE_DIR}}` | そのスキルが参照するナレッジの場所(例 `knowledge/system1/`。すべてのナレッジ・ナレッジが 1 つなら `knowledge/`) | ナレッジが 1 つならナレッジディレクトリの絶対パス、複数なら `knowledge/` |
+| `{{KNOWLEDGE_LIST}}` | (置換しない) | ナレッジごとの場所と参照するスキルの箇条書き(例 `` - `knowledge/system1/`(system1): スキル system1-search が参照する ``)。ナレッジが 1 つなら `` - `knowledge/`: すべてのスキルが参照する `` |
+| `{{SYSTEMS}}` | 案内できるシステム | 案内できるシステム |
+| `{{OUTPUT_DIR}}` | 生成ファイルの出力先 | 生成ファイルの出力先 |
+
+- SKILL は `SKILL.md` だけでなく、付属ファイル(1MB 以下のテキスト)も置換します。
+- 既定の AGENTS.md は「ナレッジは作業ディレクトリの `knowledge/` にあります。各スキルは、次のナレッジだけを調べてください。」の後に `{{KNOWLEDGE_LIST}}` を置いています。すでに AGENTS.md を保存している環境では書き換わらないので、必要なら同じ行を追記してください。
+
 回答の根拠は、Codex の作業ディレクトリからの相対パスで書いた通常の Markdown リンクにします。作業ディレクトリは質問ごとに用意され、ナレッジはその中の `knowledge/` にあります。
 
 ```markdown
@@ -204,7 +251,7 @@ Shirube の狙いどおりに、質問ごとにふさわしいナレッジを選
 
 ## 原本 Excel の対応付け
 
-根拠ファイルに対応する原本 Excel は次の順で探します。
+根拠ファイルに対応する原本 Excel は、根拠ファイルのナレッジの原本ディレクトリ(`ORIGINALS_DIR`、または `ORIGINALS_DIRS` のそのナレッジの項目)の中を、次の順で探します。
 
 1. Markdown のフロントマター `original:`(または `source_excel:` / `source:`)に書かれた原本ディレクトリ内の相対パス
 2. 原本ディレクトリ内の同じ相対パスで拡張子が `.xlsx` / `.xlsm` / `.xls` のファイル

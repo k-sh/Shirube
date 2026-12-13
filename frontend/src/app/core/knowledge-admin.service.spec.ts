@@ -151,7 +151,7 @@ describe('AdminService', () => {
 
   it('監査ログ・システム・クリーンアップ', async () => {
     expect(await call(svc.auditLogs(), 'GET', '/api/admin/audit-logs', { logs: [1] }, (_b, p) => expect(p.get('limit')).toBe('200'))).toEqual([1]);
-    expect(await call(svc.system(), 'GET', '/api/admin/system', { knowledgeDir: 'k' })).toEqual({ knowledgeDir: 'k' });
+    expect(await call(svc.system(), 'GET', '/api/admin/system', { knowledgeBases: [] })).toEqual({ knowledgeBases: [] });
     expect(await call(svc.cleanup(), 'POST', '/api/admin/cleanup', { files: 1, runs: 0 })).toEqual({ files: 1, runs: 0 });
   });
 });

@@ -7,3 +7,4 @@ test-results/
 playwright-report/
 .angular/
 .work
+.work-multi

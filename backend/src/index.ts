@@ -13,7 +13,9 @@ if (generated) {
 const stopCleanup = c.fileStore.startScheduler();
 const app = createApp(c);
 const server = app.listen(env.port, env.host, () => {
-  console.log(`[server] http://${env.host}:${env.port}  knowledge=${env.knowledgeDir}  runner=${c.settings.get().agent.runner}`);
+  console.log(
+    `[server] http://${env.host}:${env.port}  knowledge=${env.knowledgeNested ? env.knowledgeBases.map((b) => `${b.name}=${b.dir}`).join(',') : env.knowledgeBases[0].dir}  runner=${c.settings.get().agent.runner}`,
+  );
 });
 
 const shutdown = (): void => {

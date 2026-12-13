@@ -44,11 +44,11 @@ describe('テンプレート操作', () => {
       { id: 1, username: 'admin', displayName: 'A', role: 'admin', isActive: true, createdAt: '' },
       { id: 2, username: 'bob', displayName: 'B', role: 'user', isActive: true, createdAt: '' },
     ],
-    skills: [{ name: 'ks', description: 'd', files: ['SKILL.md', 'ref.md'] }],
+    skills: [{ name: 'ks', description: 'd', files: ['SKILL.md', 'ref.md'], knowledge: null, knowledgeMissing: false }],
     skillFile: 'c',
     agentsMd: '# a',
     auditLogs: [],
-    system: { knowledgeDir: '/k', originalsDir: '/o', codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v' },
+    system: { knowledgeBases: [{ name: 'default', dir: '/k', originalsDir: '/o' }], codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v' },
     cleanup: { files: 0, runs: 0 },
   };
 

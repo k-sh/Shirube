@@ -65,7 +65,7 @@ describe('ナレッジ API', () => {
   });
 
   it('raw: リンクのファイルはリンクそのものの名前で Content-Type・ファイル名を決める', async () => {
-    const kd = t.c.env.knowledgeDir;
+    const kd = t.c.env.knowledgeBases[0].dir;
     write(kd, 'sys/real.bin', 'x');
     fs.symlinkSync(path.join(kd, 'sys/real.bin'), path.join(kd, 'sys/alias.png'));
     const r = await a.agent.get(`/api/knowledge/raw?path=${enc('sys/alias.png')}`);
@@ -172,17 +172,16 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect(logs.body.logs[0]).toMatchObject({ action: 'login', username: 'admin' });
     expect((await a.agent.get('/api/admin/audit-logs?limit=abc')).body.logs.length).toBeGreaterThan(0);
     const sys = await a.agent.get('/api/admin/system');
-    expect(sys.body).toMatchObject({ knowledgeDir: t.c.env.knowledgeDir, originalsDir: t.c.env.originalsDir, runningAgents: 0 });
-    expect(sys.body.knowledgeBases).toEqual([{ name: 'default', dir: t.c.env.knowledgeDir, originalsDir: t.c.env.originalsDir }]);
+    expect(sys.body).toMatchObject({ runningAgents: 0 });
+    expect(sys.body).not.toHaveProperty('knowledgeDir');
+    expect(sys.body.knowledgeBases).toEqual([{ name: 'default', dir: t.c.env.knowledgeBases[0].dir, originalsDir: t.c.env.knowledgeBases[0].originalsDir }]);
     expect((await a.agent.post('/api/admin/cleanup').set('x-xsrf-token', a.xsrf)).body).toEqual({ files: 0, runs: 0 });
   });
 
   it('原本ディレクトリ未設定時は null', async () => {
     const t2 = await setup({ originalsDir: undefined });
     const a2 = await login(t2.app);
-    const sys = (await a2.agent.get('/api/admin/system')).body;
-    expect(sys.originalsDir).toBeNull();
-    expect(sys.knowledgeBases[0].originalsDir).toBeNull();
+    expect((await a2.agent.get('/api/admin/system')).body.knowledgeBases[0].originalsDir).toBeNull();
   });
 });
 
