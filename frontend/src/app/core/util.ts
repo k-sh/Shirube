@@ -109,3 +109,26 @@ export function safeDecode(s: string): string {
     return s;
   }
 }
+
+/**
+ * 一覧を 1 行 1 件の文字列にする。
+ *
+ * @param list - 一覧
+ * @returns 改行でつないだ文字列
+ */
+export function toLines(list: string[]): string {
+  return list.join('\n');
+}
+
+/**
+ * 1 行 1 件の文字列を一覧にする(各行の前後の空白を除き、空行は除く)。
+ *
+ * @param text - 1 行 1 件の文字列
+ * @returns 一覧
+ */
+export function fromLines(text: string): string[] {
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
+}

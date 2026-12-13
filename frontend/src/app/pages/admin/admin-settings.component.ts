@@ -3,8 +3,9 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
 import type { AppSettings, FormatRule, LlmProvider } from '../../core/models';
-import { errorMessage } from '../../core/util';
+import { errorMessage, fromLines, toLines } from '../../core/util';
 import { FormatRulesComponent, ruleErrors } from './format-rules.component';
+import { ProviderModelsComponent } from './provider-models.component';
 
 type ListField = 'blockedPatterns' | 'blockedExamples' | 'allowedExtensions' | 'models' | 'systems';
 
@@ -15,19 +16,11 @@ export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string; wireApi: 
   openai: { baseUrl: 'https://api.openai.com/v1', wireApi: 'responses' },
 };
 
-export function toLines(list: string[]): string {
-  return list.join('\n');
-}
-export function fromLines(text: string): string[] {
-  return text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l !== '');
-}
+export { fromLines, toLines } from '../../core/util';
 
 @Component({
   selector: 'app-admin-settings',
-  imports: [FormsModule, FormatRulesComponent],
+  imports: [FormsModule, FormatRulesComponent, ProviderModelsComponent],
   templateUrl: './admin-settings.component.html',
 })
 export class AdminSettingsComponent {

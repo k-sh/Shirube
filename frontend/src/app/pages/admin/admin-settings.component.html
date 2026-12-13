@@ -21,6 +21,7 @@
       <label>利用者が選択できるモデル(1 行 1 件。既定のモデルは常に選択可能)
         <textarea name="llmModels" rows="3" [(ngModel)]="lists.models" data-testid="llm-models"></textarea>
       </label>
+      <app-provider-models [(defaultModel)]="f.llm.model" [(selectedText)]="lists.models" />
       <label>同時接続数(システム全体・全アカウント合計。超えた質問は順番待ち)
         <input name="maxConcurrent" type="number" min="1" [(ngModel)]="f.llm.maxConcurrent" data-testid="llm-max-concurrent" />
       </label>

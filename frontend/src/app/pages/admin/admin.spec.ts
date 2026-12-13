@@ -11,6 +11,8 @@ import { AdminUsersComponent } from './admin-users.component';
 import { FormatRulesComponent, ruleErrors } from './format-rules.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AdminPage } from './admin.page';
+import { By } from '@angular/platform-browser';
+import { ProviderModelsComponent } from './provider-models.component';
 
 const user = (id: number, username: string, extra: Partial<User> = {}): User => ({
   id,
@@ -78,6 +80,7 @@ describe('管理画面', () => {
       settings: vi.fn().mockResolvedValue({ settings: settings(), allowMockAgent: true }),
       saveSettings: vi.fn(async (s: AppSettings) => s),
       testConnection: vi.fn().mockResolvedValue({ ok: true, message: '接続成功' }),
+      providerModels: vi.fn().mockResolvedValue({ ok: true, models: ['m', 'm2', 'llama3', 'Qwen2'] }),
       agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS', missingVars: [] }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
       skills: vi.fn().mockResolvedValue([skill('ks')]),
@@ -182,6 +185,148 @@ describe('管理画面', () => {
       admin['users'].mockRejectedValue(new Error('403'));
       const { c } = await create(AdminUsersComponent);
       expect(c.error()).toBe('403');
+    });
+  });
+
+  describe('ProviderModelsComponent(設定タブの AI 接続先)', () => {
+    const q = (el: HTMLElement, id: string) => el.querySelector(`[data-testid=${id}]`) as HTMLElement;
+    const rows = (el: HTMLElement) => [...el.querySelectorAll('[data-testid=provider-model]')] as HTMLElement[];
+    const row = (el: HTMLElement, m: string) => rows(el).find((r) => r.querySelector('code')!.textContent === m)!;
+    async function fetched() {
+      const r = await create(AdminSettingsComponent);
+      expect(rows(r.el)).toHaveLength(0);
+      const pm = r.f.debugElement.query(By.directive(ProviderModelsComponent)).componentInstance as ProviderModelsComponent;
+      expect(pm.available()).toBeNull();
+      expect(pm.shown()).toEqual([]);
+      expect(admin['providerModels']).not.toHaveBeenCalled();
+      expect(q(r.el, 'provider-models').textContent).toContain('保存済みの接続先から取得します');
+      q(r.el, 'provider-models-fetch').click();
+      await r.f.whenStable();
+      return r;
+    }
+
+    it('押したときだけ取得し、既定と選択可能の状態で一覧を出す', async () => {
+      const { el } = await fetched();
+      expect(admin['providerModels']).toHaveBeenCalledTimes(1);
+      expect(rows(el).map((r) => r.querySelector('code')!.textContent)).toEqual(['m', 'm2', 'llama3', 'Qwen2']);
+      expect(q(el, 'provider-models-count').textContent).toBe('4 件中 4 件を表示');
+      const def = (m: string) => row(el, m).querySelector('[data-testid=provider-model-default]') as HTMLInputElement;
+      const sel = (m: string) => row(el, m).querySelector('[data-testid=provider-model-selectable]') as HTMLInputElement;
+      expect(def('m').checked).toBe(true);
+      // 既定のモデルは常に選択可能(切り替えられない)
+      expect(sel('m').checked).toBe(true);
+      expect(sel('m').disabled).toBe(true);
+      expect(sel('m2').checked).toBe(true);
+      expect(sel('llama3').checked).toBe(false);
+      expect(q(el, 'provider-models-missing')).toBeNull();
+    });
+
+    it('一覧で選ぶと入力欄に反映し、保存で設定に入る(既定は選択可能に重ねない)', async () => {
+      const { c, f, el } = await fetched();
+      const def = (m: string) => row(el, m).querySelector('[data-testid=provider-model-default]') as HTMLInputElement;
+      const sel = (m: string) => row(el, m).querySelector('[data-testid=provider-model-selectable]') as HTMLInputElement;
+      sel('llama3').click();
+      await f.whenStable();
+      expect(c.lists.models).toBe('m2\nllama3');
+      sel('llama3').click();
+      await f.whenStable();
+      expect(c.lists.models).toBe('m2');
+      sel('Qwen2').click();
+      def('m2').click();
+      await f.whenStable();
+      expect(c.form()!.llm.model).toBe('m2');
+      expect(c.lists.models).toBe('Qwen2');
+      expect((q(el, 'llm-model') as HTMLInputElement).value).toBe('m2');
+      expect((q(el, 'llm-models') as HTMLTextAreaElement).value).toBe('Qwen2');
+      // もう一度加えても重ならない。既定でないモデルに既定を移すと、前の既定は選択可能から外れたまま
+      c.lists.models = 'Qwen2\nQwen2';
+      def('llama3').click();
+      await f.whenStable();
+      expect(c.lists.models).toBe('Qwen2\nQwen2');
+      await c.save();
+      const patch = admin['saveSettings'].mock.calls[0][0] as AppSettings;
+      expect(patch.llm.model).toBe('llama3');
+      expect(patch.llm.models).toEqual(['Qwen2', 'Qwen2']);
+    });
+
+    it('選択可能に既にある行は重ねて加えない', async () => {
+      const { c, f, el } = await fetched();
+      const sel = row(el, 'llama3').querySelector('[data-testid=provider-model-selectable]') as HTMLInputElement;
+      c.lists.models = 'm2\nllama3';
+      await f.whenStable();
+      sel.checked = true;
+      sel.dispatchEvent(new Event('change'));
+      expect(c.lists.models).toBe('m2\nllama3');
+    });
+
+    it('名前の部分一致(大文字・小文字を区別しない)で絞り込む', async () => {
+      const { f, el } = await fetched();
+      const input = q(el, 'provider-models-filter') as HTMLInputElement;
+      input.value = 'QW';
+      input.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect(rows(el).map((r) => r.querySelector('code')!.textContent)).toEqual(['Qwen2']);
+      expect(q(el, 'provider-models-count').textContent).toBe('4 件中 1 件を表示');
+      input.value = 'zzz';
+      input.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect(rows(el)).toHaveLength(0);
+      expect(el.querySelector('.provider-models-list')).toBeNull();
+    });
+
+    it('取得した一覧にない既定・選択可能モデルを示す', async () => {
+      admin['providerModels'].mockResolvedValueOnce({ ok: true, models: ['m2'] });
+      const { c, f, el } = await fetched();
+      expect(q(el, 'provider-models-missing').textContent).toBe('接続先に見つからないモデル: m');
+      c.lists.models = 'm2\nold\nm';
+      // 入力欄の変更(ngModel)を通して反映させる
+      const ta = q(el, 'llm-models') as HTMLTextAreaElement;
+      ta.value = 'm2\nold\nm';
+      ta.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect(q(el, 'provider-models-missing').textContent).toBe('接続先に見つからないモデル: m、old');
+      const model = q(el, 'llm-model') as HTMLInputElement;
+      model.value = ' ';
+      model.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect(q(el, 'provider-models-missing').textContent).toBe('接続先に見つからないモデル: old、m');
+    });
+
+    it('取得に失敗したら理由を出し、前の一覧を消して手入力はそのまま使える', async () => {
+      const { c, f, el } = await fetched();
+      admin['providerModels'].mockResolvedValueOnce({ ok: false, message: 'HTTP 401' });
+      q(el, 'provider-models-fetch').click();
+      await f.whenStable();
+      expect(q(el, 'provider-models-error').textContent).toContain('HTTP 401');
+      expect(rows(el)).toHaveLength(0);
+      expect(q(el, 'provider-models-missing')).toBeNull();
+      admin['providerModels'].mockRejectedValueOnce(new Error('network'));
+      q(el, 'provider-models-fetch').click();
+      await f.whenStable();
+      expect(q(el, 'provider-models-error').textContent).toContain('network');
+      expect((q(el, 'provider-models-fetch') as HTMLButtonElement).disabled).toBe(false);
+      c.lists.models = 'manual';
+      await c.save();
+      expect((admin['saveSettings'].mock.calls[0][0] as AppSettings).llm.models).toEqual(['manual']);
+      // 次に成功したらエラーを消す
+      q(el, 'provider-models-fetch').click();
+      await f.whenStable();
+      expect(q(el, 'provider-models-error')).toBeNull();
+    });
+
+    it('取得中はボタンを無効にする', async () => {
+      const { f, el } = await create(AdminSettingsComponent);
+      let resolve!: (v: unknown) => void;
+      admin['providerModels'].mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+      q(el, 'provider-models-fetch').click();
+      await f.whenStable();
+      expect((q(el, 'provider-models-fetch') as HTMLButtonElement).disabled).toBe(true);
+      expect(el.textContent).toContain('取得中…');
+      resolve({ ok: true, models: [] });
+      await new Promise((r) => setTimeout(r, 0));
+      await f.whenStable();
+      expect((q(el, 'provider-models-fetch') as HTMLButtonElement).disabled).toBe(false);
+      expect(q(el, 'provider-models-count').textContent).toBe('0 件中 0 件を表示');
     });
   });
 

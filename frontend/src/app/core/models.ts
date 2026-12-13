@@ -297,6 +297,9 @@ export interface AgentsMd {
   missingVars: string[];
 }
 
+/** 接続先のモデル一覧(`GET /api/admin/llm/models`)。失敗も 200 で `ok: false` と理由を返す */
+export type ProviderModels = { ok: true; models: string[] } | { ok: false; message: string };
+
 /** 管理画面に出すナレッジの情報(環境変数の名前と値、プレースホルダと置き換え後の値) */
 export interface KnowledgeBaseInfo {
   index: number;
