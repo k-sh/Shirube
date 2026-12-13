@@ -309,7 +309,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 項目 | 結果 |
 |---|---|
 | 実施日 | 2026-12-13 |
-| テストケース | 108 件中 108 件合格 |
+| テストケース | 110 件中 110 件合格 |
 | 所要時間 | 約 2 分(フロントエンドのビルドを含む) |
 
 ### E2E で見つかり修正した不具合
@@ -408,27 +408,29 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 82 | models.spec.ts | Requirement 16: モデルの選択 › 16.5 管理者が選択肢から外したモデルのセッションは既定のモデルで回答する | 合格 |
 | 83 | models.spec.ts | Requirement 13 / 7: LLM 接続設定 › 13.8 接続先種別を選ぶと API 形式(とベース URL)が自動入力され、同時接続数・タイムアウトを設定できる | 合格 |
 | 84 | models.spec.ts | Requirement 13 / 7: LLM 接続設定 › 7.6 同時接続数はシステム全体(全アカウント合計)で制限され、超えた質問は順番待ちになる | 合格 |
-| 85 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.1 / 8.2 / 8.3 Markdown・mermaid・画像をレンダリングする | 合格 |
-| 86 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 回答の本文を Markdown のままクリップボードへコピーできる | 合格 |
-| 87 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 HTTP(Clipboard API が使えない環境)でもコピーできる | 合格 |
-| 88 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.4 危険な HTML はサニタイズされスクリプトが実行されない | 合格 |
-| 89 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.5 不正な mermaid は元のコードを表示し画面を壊さない | 合格 |
-| 90 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.1 / 7.2 / 7.3 / 7.5 / 7.6 生成中は途中の経路、完了後は確定した経路と選んだ理由を表示する | 合格 |
-| 91 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.4 経路を取り出せなかった回答には経路を出さない | 合格 |
-| 92 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.1 / 8.2 / 8.4 / 8.5 確認の選択肢を押すと質問として送られ、回答済みになる | 合格 |
-| 93 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.3 確認中も入力欄から自由に質問できる(回答済みにはならない) | 合格 |
-| 94 | routes.spec.ts | chat-view Requirement 2.7: ウェルカムの案内できるシステム › 案内できるシステムを設定するとウェルカムに一覧が出る | 合格 |
-| 95 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
-| 96 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
-| 97 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
-| 98 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
-| 99 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |
-| 100 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.4 / 4.10 AGENTS.md・SKILL タブにプレースホルダと環境変数の表を出す | 合格 |
-| 101 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 4.8 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない | 合格 |
-| 102 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 5.1 システム情報にナレッジごとの番号と環境変数の名前・値を表示する | 合格 |
-| 103 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.1 / 9.3 / 9.9 最初のナレッジを表示し、選択欄で切り替えるとツリーが替わり、開いていたファイルが閉じる | 合格 |
-| 104 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.3 / 9.4 検索は選択中のナレッジの中だけで行い、切り替えると結果を閉じる | 合格 |
-| 105 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 / 9.6 チャットの根拠リンクから別のナレッジのファイルを開くと、そのナレッジを選び、名前を表示する(再読込でも同じ) | 合格 |
-| 106 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 原本 Excel もナレッジパスで開き、そのナレッジを選ぶ | 合格 |
-| 107 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.7 Markdown の相対リンクは同じナレッジの中のファイルとして開く(別のナレッジへは出ない) | 合格 |
-| 108 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.8 URL のナレッジが登録されていなければ「ナレッジが見つかりません」と表示し、選択欄で選び直せる | 合格 |
+| 85 | models.spec.ts | admin-view Requirement 2.12〜2.16: 接続先のモデル一覧からの選択 › 2.12〜2.15 モデルの表で保存済みの行を確かめ、接続先から取得した行から選んで保存すると利用者の選択肢に反映される | 合格 |
+| 86 | models.spec.ts | admin-view Requirement 2.12〜2.16: 接続先のモデル一覧からの選択 › 2.14 / 2.16 取得できないときは理由を表示し、行を追加して保存できる | 合格 |
+| 87 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.1 / 8.2 / 8.3 Markdown・mermaid・画像をレンダリングする | 合格 |
+| 88 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 回答の本文を Markdown のままクリップボードへコピーできる | 合格 |
+| 89 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 HTTP(Clipboard API が使えない環境)でもコピーできる | 合格 |
+| 90 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.4 危険な HTML はサニタイズされスクリプトが実行されない | 合格 |
+| 91 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.5 不正な mermaid は元のコードを表示し画面を壊さない | 合格 |
+| 92 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.1 / 7.2 / 7.3 / 7.5 / 7.6 生成中は途中の経路、完了後は確定した経路と選んだ理由を表示する | 合格 |
+| 93 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.4 経路を取り出せなかった回答には経路を出さない | 合格 |
+| 94 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.1 / 8.2 / 8.4 / 8.5 確認の選択肢を押すと質問として送られ、回答済みになる | 合格 |
+| 95 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.3 確認中も入力欄から自由に質問できる(回答済みにはならない) | 合格 |
+| 96 | routes.spec.ts | chat-view Requirement 2.7: ウェルカムの案内できるシステム › 案内できるシステムを設定するとウェルカムに一覧が出る | 合格 |
+| 97 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
+| 98 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
+| 99 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
+| 100 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
+| 101 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |
+| 102 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.4 / 4.10 AGENTS.md・SKILL タブにプレースホルダと環境変数の表を出す | 合格 |
+| 103 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 4.8 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない | 合格 |
+| 104 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 5.1 システム情報にナレッジごとの番号と環境変数の名前・値を表示する | 合格 |
+| 105 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.1 / 9.3 / 9.9 最初のナレッジを表示し、選択欄で切り替えるとツリーが替わり、開いていたファイルが閉じる | 合格 |
+| 106 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.3 / 9.4 検索は選択中のナレッジの中だけで行い、切り替えると結果を閉じる | 合格 |
+| 107 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 / 9.6 チャットの根拠リンクから別のナレッジのファイルを開くと、そのナレッジを選び、名前を表示する(再読込でも同じ) | 合格 |
+| 108 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 原本 Excel もナレッジパスで開き、そのナレッジを選ぶ | 合格 |
+| 109 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.7 Markdown の相対リンクは同じナレッジの中のファイルとして開く(別のナレッジへは出ない) | 合格 |
+| 110 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.8 URL のナレッジが登録されていなければ「ナレッジが見つかりません」と表示し、選択欄で選び直せる | 合格 |

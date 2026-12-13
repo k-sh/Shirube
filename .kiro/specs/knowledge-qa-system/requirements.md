@@ -194,6 +194,8 @@
 6. The QA システム shall API キーなどの秘密値を平文で返さず、未変更で保存した場合は既存の値を保持する
 7. When 管理者が接続テストを要求した, the QA システム shall LLM / Embedding / 要約モデルへの疎通結果を返す
 8. The QA システム shall Wire API を接続先種別から決定し(Codex の対応上 `responses`)、同時接続数を 1〜64、タイムアウトを 10〜3600 秒の範囲で受け付ける
+9. When 管理者が接続先のモデル一覧を要求した, the QA システム shall 保存済みの AI 接続先(ベース URL・API キー)の OpenAI 互換 API(`GET <ベース URL>/models`)から取得したモデル ID を、空と重複を除いて名前順に返す
+10. If 接続先からモデル一覧を取得できない(接続できない・時間切れ・HTTP エラー・応答の形式が不正), then the QA システム shall 取得できなかったことと理由を返し、設定は変更しない
 
 ### Requirement 15: セキュリティ
 **Objective:** As a 運用者, I want サーバ上の不要なファイルがウェブから見えないようにしたい, so that 情報漏えいを防げる

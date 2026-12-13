@@ -68,7 +68,7 @@ export function adminRoutes(c: Container): Router {
     const s = c.settings.get();
     try {
       if (target === 'llm') {
-        const models = await c.llm.ping({ baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey });
+        const { models } = await c.llm.listModels({ baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey });
         res.json({ ok: true, message: `接続成功(モデル ${models.length} 件)`, models });
       } else if (target === 'embedding') {
         const lm = s.lightModel;
@@ -83,6 +83,17 @@ export function adminRoutes(c: Container): Router {
         ]);
         res.json({ ok: true, message: `接続成功: ${out.slice(0, 50)}` });
       }
+    } catch (e) {
+      res.json({ ok: false, message: (e as Error).message });
+    }
+  });
+
+  // 保存済みの AI 接続先のモデル一覧。取得先は保存済みのベース URL に限る(未保存の URL へ API キーを送らない)。
+  // 失敗も接続テストと同じく 200 の { ok: false, message } で返す
+  r.get('/llm/models', async (_req, res) => {
+    const { baseUrl, apiKey } = c.settings.get().llm;
+    try {
+      res.json({ ok: true, ...(await c.llm.listModels({ baseUrl, apiKey })) });
     } catch (e) {
       res.json({ ok: false, message: (e as Error).message });
     }

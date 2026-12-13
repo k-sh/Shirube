@@ -100,7 +100,7 @@ export class FakeLlm {
   chatCalls: ChatMessage[][] = [];
   embedImpl: (inputs: string[]) => number[][] = (inputs) => inputs.map((t) => vec(t));
   chatImpl: (messages: ChatMessage[]) => string = () => 'chat-response';
-  pingImpl: () => string[] = () => ['m1'];
+  listModelsImpl: () => string[] = () => ['m1'];
 
   async embed(_ep: Endpoint, inputs: string[]): Promise<number[][]> {
     this.embedCalls.push(inputs);
@@ -110,8 +110,8 @@ export class FakeLlm {
     this.chatCalls.push(messages);
     return this.chatImpl(messages);
   }
-  async ping(): Promise<string[]> {
-    return this.pingImpl();
+  async listModels(): Promise<{ models: string[]; truncated: boolean }> {
+    return { models: this.listModelsImpl(), truncated: false };
   }
   asClient(): LlmClient {
     return this as unknown as LlmClient;

@@ -173,6 +173,9 @@ frontend/public/favicon.svg            # ブランドの印
 - `frontend/src/app/core/models.ts` / `core/knowledge.service.ts` — `SearchParams` / `SearchResult` などの型と `search()`。検索のパラメータは `STRICT_CODEC`(すべての予約文字をエンコード)で送る(Angular の既定は `+` をそのまま送り、サーバで空白になるため)
 - `frontend/src/app/shared/icon.component.ts` — 検索のアイコン(`search`)
 - `frontend/src/app/shared/markdown.component.ts` — `headingAt(index)`(描画した見出しを順番で取得。knowledge-view 8.7)
+- `backend/src/services/llm-client.ts` — `listModels(ep)`(`GET /models` の `data[].id` を検証し、空・重複を除いて名前順に返す。長すぎる ID・上限を超えた分を除いたら `truncated: true`。応答の形式が不正なら例外)。接続テストも同じ取り出しを使う
+- `backend/src/routes/admin.routes.ts` — `GET /api/admin/llm/models`(保存済みの `llm.baseUrl` / `llm.apiKey` で取得。成功は `{ ok: true, models, truncated }`、失敗は `{ ok: false, message }` を 200 で返す。接続テストと同じ形)
+- `frontend/src/app/core/admin.service.ts` — `providerModels()`
 - (実装済み)`frontend/src/styles.css`、`shared/icon.component.ts`、`public/favicon.svg`、`shared/mermaid.service.ts`、`app.html` — DESIGN.md の反映(8.7〜8.10)
 
 - 複数のナレッジ(要件 22):
@@ -439,6 +442,7 @@ sequenceDiagram
 | 13.3 | Excel の表示用データ | ExcelService.readWorkbook |
 | 13.4 | 元データのダウンロード | knowledge.routes(raw) |
 | 14.1〜14.8 | 管理設定の検証と反映 | SettingsService, AgentWorkspace, admin.routes |
+| 14.9, 14.10 | 接続先のモデル一覧 | LlmClient.listModels, admin.routes(`GET /api/admin/llm/models`) |
 | 15.1〜15.5 | セキュリティ | safe-path, csrf middleware, helmet, env |
 | 15.6 | Excel 内の画像の権限 | knowledge.routes(excel-image, requireUser + safe-path), ExcelService.readImage |
 | 16.1〜16.3 | 品質とライセンス | テスト一式, check-licenses |
@@ -675,6 +679,7 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | * | /api/admin/users[/:id[/password]] | ユーザ CRUD | admin |
 | GET/PUT | /api/admin/settings | 設定 | admin |
 | POST | /api/admin/settings/test | 接続テスト | admin |
+| GET | /api/admin/llm/models | 保存済みの AI 接続先のモデル一覧(14.9、14.10) | admin |
 | GET/PUT | /api/admin/agents-md | AGENTS.md | admin |
 | GET/POST/DELETE | /api/admin/skills[/:name] | SKILL 一覧 / 作成 / 削除 | admin |
 | GET/POST/PUT/DELETE | /api/admin/skills/:name/files?path= | SKILL ファイル(POST は空の新規作成。既にあれば 409。PUT は保存) | admin |
@@ -763,6 +768,8 @@ erDiagram
   ホスト全体に及ぶため、本番は専用 OS ユーザ / コンテナで実行することを推奨(`docs/admin-guide.md` に記載)
 - Excel 内の画像(`/api/knowledge/excel-image`)は `requireUser` と safe-path を通し、`X-Content-Type-Options: nosniff`、`Cache-Control: private, max-age=300`、
   `Content-Security-Policy: sandbox` を付けて配信する。表示は `<img>` のみ(15.6)
+- 接続先のモデル一覧(14.9): 取得先は保存済みのベース URL に限る。画面から未保存の URL を受け取らないため、保存済みの API キーを任意の宛先へ送らせることはできない。
+  返すのはモデル ID の文字列だけで、件数(1,000 件)と長さ(200 文字)を超えるものは切り捨てる
 - 検索(要件 21): 正規表現は利用者の入力のため、照合は Worker で行い時間で停止する(ReDoS でサーバを止めない)。ナレッジディレクトリが無い場合は Worker を起動せずツリーと同じ 404 を返す。走査はツリーと同じ規則でナレッジの中に限り、
   隠しファイル・ルート外へのリンクを読まない。原本・データ・プロジェクトのディレクトリは対象にしない。結果の行はテキストとして返し、画面は補間でのみ表示する
 
@@ -794,6 +801,7 @@ erDiagram
   - AgentWorkspace: 複数構成の `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_DIR}}` の置換(AGENTS.md とスキルで同じ値)、単一構成の置換、
     未設定の番号での保存の拒否(AGENTS.md・スキルのファイル)、保存済みの未設定のスキルを渡さない・AGENTS.md でエラー、`knowledge` / `missingVars`、サンプルの番号の書き換え、`{{KNOWLEDGE_LIST}}`(22.4、22.8〜22.11)
   - 管理 API: `/api/admin/system` の `knowledgeBases`(単一・複数)、`/api/admin/agents-md` の `missingVars`、未設定の番号の保存で 400(22.9、22.12)
+  - LlmClient.listModels / `GET /api/admin/llm/models`: 空・重複の除去と並べ替え、件数・長さの上限、`data` がない・`id` が文字列でない応答、HTTP エラー・接続失敗の `ok: false`、管理者以外は 403(14.9、14.10)
   - ChatService / CodexRunner: SKILL.md の読み取りで `route` イベントを 1 回だけ送る、`routes` / `clarify` の保存と再取得、`/api/config` の `systems` はログイン時のみ(18.6、18.8)
 - Frontend Unit(Angular `ng test`): core / App / MarkdownComponent を HttpTestingController とテストホストで検証
   - IconComponent: SVG の属性・名前と大きさの変更への追従(8.8)。MermaidService: 配色の指定(8.7)

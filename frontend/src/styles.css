@@ -315,7 +315,8 @@ textarea:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
   width: 16px;
   height: 16px;
   min-height: 0;
@@ -394,6 +395,69 @@ input[aria-invalid='true'] {
 .format-rule .field-error {
   grid-column: 2 / -1;
   margin: 0;
+}
+
+/* 接続先のモデル一覧(管理画面) */
+.provider-models .hint {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.provider-models .warn {
+  margin: 0 0 var(--space-2);
+  padding: 6px 10px;
+  color: var(--warning);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  border-left: 4px solid var(--warning);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+.provider-models-scroll {
+  max-height: 320px;
+  overflow-y: auto;
+  border-radius: var(--radius-sm);
+}
+.provider-models-list {
+  width: 100%;
+}
+.provider-models-list td,
+.provider-models-list th {
+  vertical-align: middle;
+}
+.provider-models-list td:not(:first-child),
+.provider-models-list th:not(:first-child) {
+  text-align: center;
+}
+
+.field-group-title {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--text-ui);
+  color: var(--fg-secondary);
+}
+.provider-model-status {
+  white-space: nowrap;
+  color: var(--muted);
+}
+tr[data-status='found'] .provider-model-status {
+  color: var(--success);
+}
+tr[data-status='missing'] .provider-model-status {
+  color: var(--warning);
+}
+.provider-models-add {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.provider-models-add input {
+  flex: 1;
+}
+.provider-models-add button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 /* ---------- 文字・状態 ---------- */
