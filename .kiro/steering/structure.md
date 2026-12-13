@@ -24,6 +24,7 @@
 
 ### Docs
 - `.kiro/` : cc-sdd の steering / specs
+- `docs/` : 利用ガイド(`user-guide.md`)・運用・管理ガイド(`admin-guide.md`)・開発者ガイド(`development.md`)。README は概要・機能・クイックスタートに絞る
 - `docs/test-specs/` : テスト仕様書
 
 ## Naming Conventions

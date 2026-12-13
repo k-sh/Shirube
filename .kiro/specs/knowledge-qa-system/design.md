@@ -51,7 +51,7 @@
 - Codex CLI のフラグ・JSONL イベント形式・skills 探索パス・wire_api の対応の変更
 - Agent Skills(SKILL.md)仕様の変更
 - REST API / SSE イベント / `core/models.ts` の型(特に `SheetView`、`Message`、`ChatSession`、`RouteStep`、`Clarify`)の変更 → 依存する画面 spec を再確認
-- 経路・確認の出力形式(` ```shirube ` ブロックの JSON)の変更 → 既存の AGENTS.md を使っている環境の案内(README)と `chat-view` を再確認
+- 経路・確認の出力形式(` ```shirube ` ブロックの JSON)の変更 → 既存の AGENTS.md を使っている環境の案内(`docs/admin-guide.md`)と `chat-view` を再確認
 - `DESIGN.md` のトークン名の変更 → `styles.css` と各画面のクラスを再確認
 - `MarkdownComponent` の入出力(`content` / `baseDir` / `renderComplete` / `anchorClick` / `findAnchor`)と章の名前の規則の変更 → `chat-view`、`knowledge-view` を再確認
 
@@ -669,7 +669,7 @@ erDiagram
 - helmet による CSP(`script-src 'self'`、mermaid は SVG を DOMPurify 経由で挿入)
 - Codex: `approval_policy="never"`、サンドボックス(既定 workspace-write、ネットワーク無効)、`web_search="disabled"`、
   最小限の環境変数、AGENTS.md で SKILL 以外の操作禁止を明示。**注意**: Codex の read-only サンドボックスでもファイル読取は
-  ホスト全体に及ぶため、本番は専用 OS ユーザ / コンテナで実行することを推奨(README に記載)
+  ホスト全体に及ぶため、本番は専用 OS ユーザ / コンテナで実行することを推奨(`docs/admin-guide.md` に記載)
 - Excel 内の画像(`/api/knowledge/excel-image`)は `requireUser` と safe-path を通し、`X-Content-Type-Options: nosniff`、`Cache-Control: private, max-age=300`、
   `Content-Security-Policy: sandbox` を付けて配信する。表示は `<img>` のみ(15.6)
 - 検索(要件 21): 正規表現は利用者の入力のため、照合は Worker で行い時間で停止する(ReDoS でサーバを止めない)。ナレッジディレクトリが無い場合は Worker を起動せずツリーと同じ 404 を返す。走査はツリーと同じ規則でナレッジの中に限り、
