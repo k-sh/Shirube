@@ -8,3 +8,4 @@ playwright-report/
 .angular/
 .work
 .work-multi
+.build-lock

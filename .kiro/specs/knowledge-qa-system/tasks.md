@@ -245,7 +245,7 @@
 
 > 番号 17 は、接続先のモデル一覧の spec(ブランチ `feature/per-question-model`)が使うため空けておく。
 
-- [ ] 18. 複数のナレッジディレクトリ
+- [x] 18. 複数のナレッジディレクトリ
 - [x] 18.1 環境変数からナレッジを読み込み、起動時に検証する
   - `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` を「名前=パス」の並びとして読み、登録順の `knowledgeBases` と `knowledgeNested` を返す。従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR` だけなら名前 `default` の 1 件になる
   - 名前の規則違反・重複・空のパス・新旧の併用・未登録の名前の原本・`KNOWLEDGE_DIRS` なしの原本で、項目を示すエラーになり起動しない
@@ -305,7 +305,7 @@
   - _Depends: 18.7_
   - _Boundary: SearchService, search-core_
   - _Requirements: 22.5_
-- [ ] 18.10 E2E のサーバ・ドキュメントを番号付きの指定に合わせ、回帰を確認する
+- [x] 18.10 E2E のサーバ・ドキュメントを番号付きの指定に合わせ、回帰を確認する
   - E2E の複数構成のサーバが `KNOWLEDGE_DIR1` / `KNOWLEDGE_NAME1` などで起動し、ビルドの完了(成功・失敗)を待ってから起動する(ビルドに失敗したら待ち続けずに終わる)
   - `docs/admin-guide.md`(環境変数・プレースホルダ・未設定の番号の扱い・移行の手順)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
   - _Depends: 18.8, 18.9_

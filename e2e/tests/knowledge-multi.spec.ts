@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN, ask, loginUi, newChat } from './helpers';
 
-// プロジェクト multi: サンプルのナレッジを system1 と system2 に分けたサーバ(KNOWLEDGE_DIRS)で動かす。
+// プロジェクト multi: サンプルのナレッジを system1 と system2 に分けたサーバ(KNOWLEDGE_DIR1 / KNOWLEDGE_DIR2)で動かす。
 // 利用者を作る helpers.createUser は単一構成のサーバに作るため、ここでは初期管理者で操作する
 
 const select = (page: Page) => page.getByTestId('kb-select');

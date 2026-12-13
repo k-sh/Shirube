@@ -23,7 +23,7 @@ export interface AppConfig {
 /** 登録されたナレッジの名前(登録順)と、複数構成かどうか */
 export interface KnowledgeConfig {
   names: string[];
-  /** 複数構成(`KNOWLEDGE_DIRS`)なら true。ナレッジパスの先頭がナレッジの名前になる */
+  /** 複数構成(`KNOWLEDGE_DIR<番号>`)なら true。ナレッジパスの先頭がナレッジの名前になる */
   nested: boolean;
 }
 

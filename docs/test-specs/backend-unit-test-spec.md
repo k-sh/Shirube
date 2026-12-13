@@ -38,15 +38,15 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `guardrail.test.ts` | ガードレール | 最大文字数、禁止パターン(NFKC 正規化)、Embedding 類似度、キャッシュ、fail-open / fail-closed | 6.1〜6.5 | 18 |
 | `text-format.test.ts` | テキストファイルの表示形式 | 既定の拡張子・ファイル名、規則(上から評価・既定より優先・ディレクトリはパス区切り単位・原本では使わない・Markdown 指定)、内容による判定(UTF-8・NUL・Shift_JIS・末尾で切れた多バイト文字・先頭 4KB)、一覧と表示の `format`、画像は規則の対象外 | 13.2, 19.1〜19.4, 19.6 | 26 |
 | `office-html.test.ts` | HTML・Word・PowerPoint | XML・HTML の判定(既定・規則)、HTML の表示用 URL、Word・PowerPoint の事前確認(正常・必須パーツなし・壊れた ZIP・旧形式・サイズ・エントリ数・展開後サイズの上限・キャッシュ)、一覧と表示用データ、リンクのファイルはリンクそのものの名前で種類・名前・プレビュー可否を決める、中身が読めない .xlsx、ディレクトリ規則を要求された論理パスで判定(リンク経由)、HTML の配信口(Content-Type・CSP・X-Frame-Options・相対パスの資源・未ログイン・ルート外・隠しファイル)、画面の CSP の frame-src | 13.2, 19.1, 20.1〜20.3, 20.5 | 14 |
-| `search.test.ts` | ナレッジの検索 | 検索語・ディレクトリ条件の正規表現の生成と誤りの欄、上位ディレクトリでの絞り込み、行内の一致(長さ 0・サロゲートペア)、行の切り詰めと位置の補正、テキスト系だけの全文検索(バイナリ・画像・Office・隠しファイル・ルート外・隠しディレクトリ内を指すリンク・循環リンク・名前付きパイプの除外、別名リンクと実体の両方、読めないディレクトリ・ファイル(内容で種類を判定するファイルを含む)の読み飛ばし、BOM・CRLF、規則)、ファイル名検索、サイズ超過の数、各上限(ファイル数・行数・走査数・深さ(`depth` で通知)・時間)、照合しないファイルの途中の集計、Worker での実行・破滅的な正規表現の停止とイベントループの継続、同時実行数の 429、同じ利用者の新しい検索による中止(409。混雑・起動失敗で始められないときは中止しない)、切断された要求の中止と枠の解放、`u` なしでの正規表現の生成し直し、区切りを含むディレクトリ条件、ナレッジディレクトリなしの 404、Worker の起動失敗(枠を使わない)・異常終了、検索 API(未ログイン・パラメータ・入力の誤り・利用者ごとの回数の 429・入力の誤りは回数に数えない) | 21.1〜21.10 | 34 |
+| `search.test.ts` | ナレッジの検索 | 検索語・ディレクトリ条件の正規表現の生成と誤りの欄、上位ディレクトリでの絞り込み、行内の一致(長さ 0・サロゲートペア)、行の切り詰めと位置の補正、テキスト系だけの全文検索(バイナリ・画像・Office・隠しファイル・ルート外・隠しディレクトリ内を指すリンク・循環リンク・名前付きパイプの除外、別名リンクと実体の両方、読めないディレクトリ・ファイル(内容で種類を判定するファイルを含む)の読み飛ばし、BOM・CRLF、規則)、ファイル名検索、サイズ超過の数、各上限(ファイル数・行数・走査数・深さ(`depth` で通知)・時間)、照合しないファイルの途中の集計、Worker での実行・破滅的な正規表現の停止とイベントループの継続、同時実行数の 429、同じ利用者の新しい検索による中止(409。混雑・起動失敗で始められないときは中止しない)、切断された要求の中止と枠の解放、`u` なしでの正規表現の生成し直し、区切りを含むディレクトリ条件、ナレッジディレクトリなしの 404、Worker の起動失敗(枠を使わない)・異常終了、検索 API(未ログイン・パラメータ・入力の誤り・利用者ごとの回数の 429・入力の誤りは回数に数えない) | 21.1〜21.10 | 35 |
 | `knowledge.test.ts` | ナレッジ | ツリー(隠しファイル除外・並び順)、種別ごとの読込、Excel 変換、原本 Excel の探索(フロントマター/同一パス/同名)、フロントマター `sheet`、BOM 付きのフロントマター | 11.3, 12.1〜12.6, 14.1 | 14 |
 | `llm-client.test.ts` | LLM クライアント | Embedding / chat / 疎通確認の呼び出し、認証ヘッダ、応答形式不正・HTTP エラー、URL 結合、コサイン類似度 | 6.3, 5.5, 13.7 | 9 |
 | `route.test.ts` | 経路と確認 | 経路ブロックの取り出し(最後のブロック・本文からの除去・不正 JSON・件数と長さの上限・SKILL とシステムの照合)、コマンドからの SKILL 検出、保存と取得、SSE の順序、確認の選択肢を次の質問として送信、ログイン時のみの案内できるシステム、設定の検証 | 18.1〜18.8 | 12 |
 | `safe-path.test.ts` | パス検証 | `..`・絶対パス・NUL・ドットセグメント・シンボリックリンクによるルート外参照の拒否 | 14.1, 14.2 | 13 |
 | `settings.test.ts` | 設定サービス | 既定値とのマージ、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件、選択可能モデルの検証・正規化、Wire API の自動決定、旧設定(エージェント側の同時実行数・タイムアウト)の移行、表示形式の規則の正規化・検証(拡張子・ファイル名・ディレクトリ・表示形式・100 件) | 13.1, 13.2, 13.6, 13.8, 16.4, 16.5, 19.5 | 18 |
 | `summarizer-context.test.ts` | 要約・コンテキスト構築 | 閾値以下はそのまま、超過時の要約と増分更新、要約の文字数上限、chat→Embedding→先頭抽出のフォールバック、他セッションを含めない | 4.1, 4.5, 5.1〜5.6 | 10 |
-| `knowledge-bases.test.ts` | 複数のナレッジの環境変数と解決 | `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` の書式・空白・空の項目、名前の規則違反・重複、新旧の指定の併用・未登録の名前の原本・`KNOWLEDGE_DIRS` なしの原本で起動しない、単一構成の互換、ナレッジパスの解決(名前だけ・未登録・空)と組み立て | 22.1〜22.3, 22.5 | 25 |
-| `knowledge-multi.test.ts` | 複数構成の結合 | ツリー(登録順のナレッジの一覧・ナレッジパス)・表示・生ファイル・HTML 配信口・Excel 画像、ナレッジごとの原本と原本のないナレッジの 404、ナレッジをまたぐ `..` の拒否、検索の `kb`(必須・未登録)と結果のナレッジパス、根拠のリンク化(ナレッジパス・絶対パスの読み替え)、作業ディレクトリの `knowledge/<名前>` リンク、スキルごとの `{{KNOWLEDGE_DIR}}` と `{{KNOWLEDGE_LIST}}`、モックの根拠、スキルの参照ナレッジ API(保存・解除・検証・設定画面の保存で変わらない・スキルの削除で除く)、`/api/config` の `knowledge` と `/api/admin/system` の `knowledgeBases` | 22.4〜22.11 | 23 |
+| `knowledge-bases.test.ts` | 複数のナレッジの環境変数と解決 | `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` の番号順・番号の飛び・空の値、名前のない・ディレクトリのない番号、番号と名前の規則違反・名前の重複、新旧の指定の併用で起動しない、単一構成の互換、番号での取得、ナレッジパスの解決(名前だけ・未登録・空)と組み立て | 22.1〜22.3, 22.5 | 25 |
+| `knowledge-multi.test.ts` | 複数構成の結合 | ツリー(登録順のナレッジの一覧・ナレッジパス)・表示・生ファイル・HTML 配信口・Excel 画像、ナレッジごとの原本と原本のないナレッジの 404、ナレッジをまたぐ `..` の拒否、検索の `kb`(必須・未登録・名前だけ)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、根拠のリンク化(ナレッジパス・絶対パスの読み替え)、作業ディレクトリの `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}` の置換(AGENTS.md とスキルで同じ値)と `{{KNOWLEDGE_LIST}}`、未設定の番号の保存の拒否・保存済みのスキルを渡さない・AGENTS.md でエラー、サンプルスキルの番号、モックの根拠、管理 API(未設定の番号の 400・`missingVars`・廃止した参照ナレッジ API)、`/api/config` の `knowledge` と `/api/admin/system` の `knowledgeBases` | 22.4〜22.12 | 26 |
 
 テスト環境の工夫:
 - 一時ディレクトリは `os.tmpdir()/.qa-tests/` 配下に作成する。配置先の親パスにドットディレクトリがあっても、ナレッジ画像やファイルを配信できることを常に検証するため(E2E で見つかった不具合の再発防止)。
@@ -56,7 +56,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 357 件中 357 件合格 |
+| テストケース | 361 件中 361 件合格 |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -448,52 +448,53 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 6 | search-core > 全文検索: テキスト系だけを読み、バイナリ・画像・Office・隠しファイル・ルート外を除く(ツリーと同じ順) | 合格 |
 | 7 | search-core > 全文検索: 大文字小文字の区別・正規表現・規則で読むファイル | 合格 |
 | 8 | search-core > ディレクトリの絞り込み: 部分一致・正規表現・直下のファイルは除外 | 合格 |
-| 9 | search-core > ファイル名検索: 名前の一致位置と種類を返す | 合格 |
-| 10 | search-core > サイズの上限を超えるファイルは読まずに数える | 合格 |
-| 11 | search-core > 上限: ファイル数・全体の行数・ファイルごとの行数・走査数 | 合格 |
-| 12 | search-core > 照合の前に途中の件数を知らせる(ディレクトリ条件に合わないファイルは照合しない) | 合格 |
-| 13 | search-core > 読めないディレクトリ・途中で消えたファイルは飛ばして検索を続ける | 合格 |
-| 14 | search-core > 隠しディレクトリ・隠しファイルを指すリンクは、検索・ツリー・表示のどれにも出さない | 合格 |
-| 15 | search-core > 拡張子で種類が決まらないファイルが読めなくても、そのファイルを飛ばして検索を続ける | 合格 |
-| 16 | search-core > 同じディレクトリを指すリンクと実体はどちらも辿り、循環だけを止める | 合格 |
-| 17 | search-core > 深さの上限を超えるディレクトリは辿らない | 合格 |
-| 18 | search-core > 時間の上限: ファイルの間と 1,000 行ごとに確かめる | 合格 |
-| 19 | SearchService > defaultWorkerSpec: .ts は tsx で、.js はそのまま起動する | 合格 |
-| 20 | SearchService > Worker で検索し、件数と経過時間を返す | 合格 |
-| 21 | SearchService > 正規表現の誤りは欄を示す 400 | 合格 |
-| 22 | SearchService > 破滅的な正規表現を時間で止め、途中までの結果を返し、その間もイベントループは動く | 合格 |
-| 23 | SearchService > ナレッジディレクトリが無ければ 404 | 合格 |
-| 24 | SearchService > 同時実行数を超えると 429 | 合格 |
-| 25 | SearchService > 同じ利用者の新しい検索は実行中の検索を中止し(409)、ほかの利用者の検索は中止しない | 合格 |
-| 26 | SearchService > 要求元が切断されたら(signal の中止)検索を止めて枠を空ける | 合格 |
-| 27 | SearchService > 混雑して新しい検索を始められないときは、同じ利用者の実行中の検索を中止しない | 合格 |
-| 28 | SearchService > Worker を起動できないときは 500 で、同時実行の枠を使わない | 合格 |
-| 29 | SearchService > Worker の例外・途中終了は 500 | 合格 |
-| 30 | 検索 API > 未ログインは 401 | 合格 |
-| 31 | 検索 API > 全文・ファイル名検索とパラメータの解釈 | 合格 |
-| 32 | 検索 API > 入力の誤りは 400 と欄 | 合格 |
-| 33 | 検索 API > 応答を待たずに切断された検索は止めて、同時実行の枠を空ける | 合格 |
-| 34 | 検索 API > 利用者ごとの回数の上限を超えると 429(ほかの利用者は検索できる) | 合格 |
+| 9 | search-core > ディレクトリの絞り込み(複数構成): ナレッジパスでも一致し、結果はナレッジパスで返す | 合格 |
+| 10 | search-core > ファイル名検索: 名前の一致位置と種類を返す | 合格 |
+| 11 | search-core > サイズの上限を超えるファイルは読まずに数える | 合格 |
+| 12 | search-core > 上限: ファイル数・全体の行数・ファイルごとの行数・走査数 | 合格 |
+| 13 | search-core > 照合の前に途中の件数を知らせる(ディレクトリ条件に合わないファイルは照合しない) | 合格 |
+| 14 | search-core > 読めないディレクトリ・途中で消えたファイルは飛ばして検索を続ける | 合格 |
+| 15 | search-core > 隠しディレクトリ・隠しファイルを指すリンクは、検索・ツリー・表示のどれにも出さない | 合格 |
+| 16 | search-core > 拡張子で種類が決まらないファイルが読めなくても、そのファイルを飛ばして検索を続ける | 合格 |
+| 17 | search-core > 同じディレクトリを指すリンクと実体はどちらも辿り、循環だけを止める | 合格 |
+| 18 | search-core > 深さの上限を超えるディレクトリは辿らない | 合格 |
+| 19 | search-core > 時間の上限: ファイルの間と 1,000 行ごとに確かめる | 合格 |
+| 20 | SearchService > defaultWorkerSpec: .ts は tsx で、.js はそのまま起動する | 合格 |
+| 21 | SearchService > Worker で検索し、件数と経過時間を返す | 合格 |
+| 22 | SearchService > 正規表現の誤りは欄を示す 400 | 合格 |
+| 23 | SearchService > 破滅的な正規表現を時間で止め、途中までの結果を返し、その間もイベントループは動く | 合格 |
+| 24 | SearchService > ナレッジディレクトリが無ければ 404 | 合格 |
+| 25 | SearchService > 同時実行数を超えると 429 | 合格 |
+| 26 | SearchService > 同じ利用者の新しい検索は実行中の検索を中止し(409)、ほかの利用者の検索は中止しない | 合格 |
+| 27 | SearchService > 要求元が切断されたら(signal の中止)検索を止めて枠を空ける | 合格 |
+| 28 | SearchService > 混雑して新しい検索を始められないときは、同じ利用者の実行中の検索を中止しない | 合格 |
+| 29 | SearchService > Worker を起動できないときは 500 で、同時実行の枠を使わない | 合格 |
+| 30 | SearchService > Worker の例外・途中終了は 500 | 合格 |
+| 31 | 検索 API > 未ログインは 401 | 合格 |
+| 32 | 検索 API > 全文・ファイル名検索とパラメータの解釈 | 合格 |
+| 33 | 検索 API > 入力の誤りは 400 と欄 | 合格 |
+| 34 | 検索 API > 応答を待たずに切断された検索は止めて、同時実行の枠を空ける | 合格 |
+| 35 | 検索 API > 利用者ごとの回数の上限を超えると 429(ほかの利用者は検索できる) | 合格 |
 
 ### knowledge-bases.test.ts
 
 | No | テストケース(describe > it) | 結果 |
 |---|---|---|
-| 1 | parseKnowledgeDirs > 従来の指定だけなら名前 default の 1 件(単一構成)にする | 合格 |
-| 2 | parseKnowledgeDirs > 名前=パスの並びを登録順に読み、原本を名前で対応付ける(空白・空の項目は無視) | 合格 |
-| 3 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"System1=/k"} を項目を示すエラーにする | 合格 |
-| 4 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"-a=/k"} を項目を示すエラーにする | 合格 |
-| 5 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=/k"} を項目を示すエラーにする | 合格 |
-| 6 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k,a=/l"} を項目を示すエラーにする | 合格 |
-| 7 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a"} を項目を示すエラーにする | 合格 |
-| 8 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a= "} を項目を示すエラーにする | 合格 |
-| 9 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":" , "} を項目を示すエラーにする | 合格 |
-| 10 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k","KNOWLEDGE_DIR":"/k"} を項目を示すエラーにする | 合格 |
-| 11 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k","ORIGINALS_DIR":"/o"} を項目を示すエラーにする | 合格 |
-| 12 | parseKnowledgeDirs > 誤り {"ORIGINALS_DIRS":"a=/o"} を項目を示すエラーにする | 合格 |
-| 13 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k","ORIGINALS_DIRS":"b=/o"} を項目を示すエラーにする | 合格 |
-| 14 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIRS":"a=/k","ORIGINALS_DIRS":"a=/o,a=/p"} を項目を示すエラーにする | 合格 |
-| 15 | parseKnowledgeDirs > 空の従来の指定は指定なしとして扱う | 合格 |
+| 1 | parseKnowledgeDirs > 従来の指定だけなら番号 1・名前 default の 1 件(単一構成)にする | 合格 |
+| 2 | parseKnowledgeDirs > 番号付きの指定を番号の小さい順に読み、原本を番号で対応付ける(番号の飛び・前後の空白・空の値は指定なし) | 合格 |
+| 3 | parseKnowledgeDirs > 番号付きのナレッジが 1 つでも複数構成にする | 合格 |
+| 4 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR0":"/k","KNOWLEDGE_NAME0":"a"} を変数名を示すエラーにする | 合格 |
+| 5 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR01":"/k"} を変数名を示すエラーにする | 合格 |
+| 6 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_NAME100":"a"} を変数名を示すエラーにする | 合格 |
+| 7 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k"} を変数名を示すエラーにする | 合格 |
+| 8 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_NAME1":"a"} を変数名を示すエラーにする | 合格 |
+| 9 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"a","ORIGINALS_DIR2":"/o"} を変数名を示すエラーにする | 合格 |
+| 10 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"System1"} を変数名を示すエラーにする | 合格 |
+| 11 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"-a"} を変数名を示すエラーにする | 合格 |
+| 12 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} を変数名を示すエラーにする | 合格 |
+| 13 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"a","KNOWLEDGE_DIR2":"/l","KNOWLEDGE_NAME2":"a"} を変数名を示すエラーにする | 合格 |
+| 14 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"a","KNOWLEDGE_DIR":"/k"} を変数名を示すエラーにする | 合格 |
+| 15 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"a","ORIGINALS_DIR":"/o"} を変数名を示すエラーにする | 合格 |
 | 16 | parseKnowledgeDirs > loadEnv が登録されたナレッジを返し、誤りでは起動しない | 合格 |
 | 17 | KnowledgeBases > 登録順の一覧と名前での取得 | 合格 |
 | 18 | KnowledgeBases > 複数構成ではナレッジパスの先頭をナレッジの名前とする | 合格 |
@@ -519,16 +520,19 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 8 | ナレッジ API(複数構成) > 画面への提供: /api/config の knowledge と /api/admin/system の knowledgeBases | 合格 |
 | 9 | ナレッジ API(複数構成) > ツリー・ファイル・生ファイル・HTML 配信口をナレッジパスで扱う | 合格 |
 | 10 | ナレッジ API(複数構成) > 検索は kb のナレッジの中だけを探し、結果をナレッジパスで返す | 合格 |
-| 11 | ナレッジ API(複数構成) > 検索の kb がない・未登録なら 400 / 404 | 合格 |
-| 12 | ナレッジ API(複数構成) > ナレッジのディレクトリがなければ 404 | 合格 |
-| 13 | CitationService(複数構成) > knowledge/<名前>/… をナレッジパスでリンク化し、原本を同じナレッジから探す | 合格 |
-| 14 | CitationService(複数構成) > 登録されていない名前・ナレッジの直下(名前なし)は表示名だけを残す | 合格 |
-| 15 | CitationService(複数構成) > 各ナレッジディレクトリ(実パスを含む)の絶対パス表記をそのナレッジのナレッジパスにする | 合格 |
-| 16 | CitationService(複数構成) > absoluteMounts は単一構成ではナレッジの直下、複数構成では名前を前に付ける | 合格 |
-| 17 | AgentWorkspace(複数構成) > 作業ディレクトリに knowledge/<名前> のリンクを置く(存在しないナレッジは置かない) | 合格 |
-| 18 | AgentWorkspace(複数構成) > スキルのファイルの {{KNOWLEDGE_DIR}} をスキルごとのナレッジの場所に置き換える | 合格 |
-| 19 | AgentWorkspace(複数構成) > {{KNOWLEDGE_LIST}} をナレッジの一覧に、{{KNOWLEDGE_DIR}} を knowledge/ に置き換える | 合格 |
-| 20 | AgentWorkspace(複数構成) > 単一構成: スキルは knowledge/、AGENTS.md の {{KNOWLEDGE_DIR}} は絶対パス、一覧はすべてのスキル | 合格 |
-| 21 | MockRunner(複数構成) > 根拠をナレッジパスで示す(名前が質問に含まれる Markdown、なければ最初のナレッジの最初の Markdown) | 合格 |
-| 22 | スキルの参照ナレッジ API > 保存・解除・検証・スキルの削除で対応を除く | 合格 |
-| 23 | スキルの参照ナレッジ API > 単一構成では未設定(null)だけを受け付ける | 合格 |
+| 11 | ナレッジ API(複数構成) > ディレクトリの絞り込みは、ナレッジ内の相対パスとナレッジパスのどちらで書いても一致する | 合格 |
+| 12 | ナレッジ API(複数構成) > 検索の kb がない・未登録なら 400 / 404 | 合格 |
+| 13 | ナレッジ API(複数構成) > ナレッジのディレクトリがなければ 404 | 合格 |
+| 14 | CitationService(複数構成) > knowledge/<名前>/… をナレッジパスでリンク化し、原本を同じナレッジから探す | 合格 |
+| 15 | CitationService(複数構成) > 登録されていない名前・ナレッジの直下(名前なし)は表示名だけを残す | 合格 |
+| 16 | CitationService(複数構成) > 各ナレッジディレクトリ(実パスを含む)の絶対パス表記をそのナレッジのナレッジパスにする | 合格 |
+| 17 | CitationService(複数構成) > absoluteMounts は単一構成ではナレッジの直下、複数構成では名前を前に付ける | 合格 |
+| 18 | AgentWorkspace(複数構成) > 作業ディレクトリに knowledge/<名前> のリンクを置く(存在しないナレッジは置かない) | 合格 |
+| 19 | AgentWorkspace(複数構成) > AGENTS.md とスキルの {{KNOWLEDGE_DIR<番号>}} を同じ値に置き換え、参照するナレッジを返す | 合格 |
+| 20 | AgentWorkspace(複数構成) > 設定されていない番号のプレースホルダは保存できない | 合格 |
+| 21 | AgentWorkspace(複数構成) > 保存済みの設定されていない番号: スキルは渡さず、AGENTS.md は回答をエラーにする | 合格 |
+| 22 | AgentWorkspace(複数構成) > サンプルスキルは番号 1 がなければ最初のナレッジの番号を使う | 合格 |
+| 23 | AgentWorkspace(複数構成) > 単一構成: AGENTS.md とスキルの {{KNOWLEDGE_DIR}}・{{KNOWLEDGE_DIR1}} はどちらも knowledge/、一覧はすべてのスキル | 合格 |
+| 24 | MockRunner(複数構成) > 根拠をナレッジパスで示す(名前が質問に含まれる Markdown、なければ最初のナレッジの最初の Markdown) | 合格 |
+| 25 | 管理 API(プレースホルダ) > 未設定の番号の保存は 400、agents-md は missingVars を返す | 合格 |
+| 26 | 管理 API(プレースホルダ) > 保存済みの設定の skillKnowledge は読み込みで捨てる | 合格 |

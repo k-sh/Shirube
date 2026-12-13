@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN, loginApi, loginUi } from './helpers';
 
-// プロジェクト multi: サンプルのナレッジを system1 と system2 に分けたサーバ(KNOWLEDGE_DIRS)で動かす
+// プロジェクト multi: サンプルのナレッジを system1 と system2 に分けたサーバ(KNOWLEDGE_DIR1 / KNOWLEDGE_DIR2)で動かす
 
 test.describe('admin-view: 複数のナレッジ', () => {
   test.beforeEach(async ({ page }) => {
@@ -9,33 +9,73 @@ test.describe('admin-view: 複数のナレッジ', () => {
     await page.goto('/admin');
   });
 
-  test('4.8 スキルの参照するナレッジを選ぶとその場で保存される', async ({ page }) => {
-    await page.getByTestId('tab-skills').click();
-    const sel = page.getByLabel('参照するナレッジ').first();
-    await expect(sel.locator('option')).toHaveText(['すべてのナレッジ', 'system1', 'system2']);
-    await sel.selectOption('system2');
-    await expect(page.getByRole('status')).toContainText('参照するナレッジを「system2」にしました');
-    await loginApi(page.request, ADMIN.username, ADMIN.password);
-    const skills = (await (await page.request.get('/api/admin/skills')).json()).skills as { name: string; knowledge: string | null }[];
-    expect(skills.find((s) => s.name === 'knowledge-search')?.knowledge).toBe('system2');
-
-    // 再読込しても選んだナレッジが表示され、「すべてのナレッジ」に戻せる
-    await page.reload();
-    await page.getByTestId('tab-skills').click();
-    await expect(page.getByLabel('参照するナレッジ').first()).toHaveValue('system2');
-    await page.getByLabel('参照するナレッジ').first().selectOption('');
-    await expect(page.getByRole('status')).toContainText('「すべてのナレッジ」にしました');
+  test('3.4 / 4.10 AGENTS.md・SKILL タブにプレースホルダと環境変数の表を出す', async ({ page }) => {
+    for (const tab of ['tab-agents', 'tab-skills']) {
+      await page.getByTestId(tab).click();
+      const rows = page.getByTestId('knowledge-vars').locator('tbody tr');
+      await expect(rows).toHaveCount(2);
+      await expect(rows.nth(0).locator('td')).toHaveText([/^\{\{KNOWLEDGE_DIR1\}\}/, 'KNOWLEDGE_DIR1', 'system1', 'knowledge/system1/']);
+      await expect(rows.nth(1).locator('td')).toHaveText(['{{KNOWLEDGE_DIR2}}', 'KNOWLEDGE_DIR2', 'system2', 'knowledge/system2/']);
+    }
   });
 
-  test('5.1 システム情報にナレッジごとの名前・ナレッジディレクトリ・原本ディレクトリを表示する', async ({ page }) => {
+  test('4.8 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない', async ({ page }) => {
+    await page.getByTestId('tab-skills').click();
+    const item = page.getByTestId('skill-list').locator('li', { hasText: 'knowledge-search' }).first();
+    // サンプルスキルは {{KNOWLEDGE_DIR}}(番号 1)を使う
+    await expect(item.getByTestId('skill-knowledge')).toHaveText('参照するナレッジ: system1(KNOWLEDGE_DIR1)');
+    await page.getByTestId('skill-name').fill('e2e-multi');
+    await page.getByTestId('create-skill').click();
+    const created = page.getByTestId('skill-list').locator('li', { hasText: 'e2e-multi' }).first();
+    await expect(created.getByTestId('skill-knowledge')).toHaveText('参照するナレッジ: なし');
+    await expect(page.getByTestId('skill-content')).toHaveValue(/name: e2e-multi/);
+
+    // 設定されていない番号はエラーになり、内容は残る
+    await page.getByTestId('skill-content').fill('rg x {{KNOWLEDGE_DIR3}}');
+    await page.getByTestId('save-skill-file').click();
+    await expect(page.getByTestId('skills-error')).toContainText('KNOWLEDGE_DIR3');
+    await expect(page.getByTestId('skill-content')).toHaveValue('rg x {{KNOWLEDGE_DIR3}}');
+
+    await page.getByTestId('skill-content').fill('---\nname: e2e-multi\ndescription: d\n---\nrg x {{KNOWLEDGE_DIR2}}');
+    await page.getByTestId('save-skill-file').click();
+    await expect(page.getByRole('status')).toContainText('保存しました');
+    await expect(created.getByTestId('skill-knowledge')).toHaveText('参照するナレッジ: system2(KNOWLEDGE_DIR2)');
+    await loginApi(page.request, ADMIN.username, ADMIN.password);
+    const skills = (await (await page.request.get('/api/admin/skills')).json()).skills as { name: string; knowledge: unknown }[];
+    expect(skills.find((s) => s.name === 'e2e-multi')?.knowledge).toEqual([{ variable: 'KNOWLEDGE_DIR2', name: 'system2' }]);
+
+    // AGENTS.md も設定されていない番号は保存できない
+    await page.getByTestId('tab-agents').click();
+    const editor = page.getByTestId('agents-md');
+    await expect(editor).toHaveValue(/KNOWLEDGE_LIST/);
+    const original = await editor.inputValue();
+    await editor.fill(`${original}\n{{KNOWLEDGE_DIR5}}`);
+    await page.getByTestId('save-agents-md').click();
+    await expect(page.getByRole('alert')).toContainText('KNOWLEDGE_DIR5');
+
+    await page.getByTestId('tab-skills').click();
+    page.once('dialog', (d) => d.accept());
+    await page.getByTestId('skill-list').locator('li', { hasText: 'e2e-multi' }).getByTestId('delete-skill').click();
+    await expect(page.getByTestId('skill-list')).not.toContainText('e2e-multi');
+  });
+
+  test('5.1 システム情報にナレッジごとの番号と環境変数の名前・値を表示する', async ({ page }) => {
     await page.getByTestId('tab-audit').click();
     const table = page.getByTestId('sys-knowledge-bases');
-    await expect(table.locator('th')).toHaveText(['名前', 'ナレッジディレクトリ', '原本ディレクトリ']);
+    await expect(table.locator('th')).toHaveText(['番号', '名前', 'ナレッジディレクトリ', '原本ディレクトリ']);
     const rows = table.locator('tbody tr');
     await expect(rows).toHaveCount(2);
-    await expect(rows.nth(0).locator('td').nth(0)).toHaveText('system1');
-    await expect(rows.nth(0).locator('td').nth(1)).toContainText('knowledge/system1');
-    await expect(rows.nth(0).locator('td').nth(2)).toContainText('originals');
-    await expect(rows.nth(1).locator('td')).toHaveText(['system2', /knowledge\/system2$/, 'なし']);
+    await expect(rows.nth(0).locator('td')).toHaveText([
+      '1',
+      'KNOWLEDGE_NAME1 system1',
+      /^KNOWLEDGE_DIR1 .*knowledge\/system1$/,
+      /^ORIGINALS_DIR1 .*originals$/,
+    ]);
+    await expect(rows.nth(1).locator('td')).toHaveText([
+      '2',
+      'KNOWLEDGE_NAME2 system2',
+      /^KNOWLEDGE_DIR2 .*knowledge\/system2$/,
+      'ORIGINALS_DIR2 なし(未設定)',
+    ]);
   });
 });

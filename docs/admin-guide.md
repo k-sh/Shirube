@@ -11,8 +11,8 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 | `DATA_DIR` | `./data` | SQLite・一時ファイル・エージェント作業領域 |
 | `KNOWLEDGE_DIR` | `./knowledge` | ナレッジディレクトリ(Web から参照できるのはこの配下のみ)。ナレッジが 1 つのときに使う |
 | `ORIGINALS_DIR` | なし | 原本 Excel ディレクトリ(`KNOWLEDGE_DIR` と組で使う) |
-| `KNOWLEDGE_DIRS` | なし | 複数のナレッジを `名前=パス` の `,` 区切りで指定する([複数のナレッジ](#複数のナレッジ))。`KNOWLEDGE_DIR` とは同時に指定できない |
-| `ORIGINALS_DIRS` | なし | ナレッジごとの原本 Excel ディレクトリを `名前=パス` の `,` 区切りで指定する(`KNOWLEDGE_DIRS` と組で使う。原本のないナレッジは書かない) |
+| `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` | なし | 複数のナレッジのディレクトリと名前(例 `KNOWLEDGE_DIR1` と `KNOWLEDGE_NAME1`。[複数のナレッジ](#複数のナレッジ))。番号のない `KNOWLEDGE_DIR` とは同時に指定できない |
+| `ORIGINALS_DIR<番号>` | なし | 番号のナレッジの原本 Excel ディレクトリ(原本のないナレッジは書かない) |
 | `FRONTEND_DIST` | なし | Angular のビルド成果物。指定時はこのディレクトリのみ静的配信 |
 | `JWT_SECRET` | 自動生成 | 未指定時は `DATA_DIR/.jwt-secret` に生成・保存 |
 | `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS 運用時は必須) |
@@ -25,37 +25,46 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 
 ## 複数のナレッジ
 
-システムごとにナレッジディレクトリが分かれている場合は、`KNOWLEDGE_DIRS` で名前を付けて複数登録します。各ナレッジは別々に表示・検索され、SKILL ごとに参照するナレッジを選べます。
+システムごとにナレッジディレクトリが分かれている場合は、番号付きの環境変数で、番号ごとにディレクトリと名前を登録します。各ナレッジは別々に表示・検索され、AGENTS.md と SKILL からは番号のプレースホルダ `{{KNOWLEDGE_DIR<番号>}}` で参照します([SKILL の登録](#skillナレッジ検索スキルの登録))。
 
 ```bash
-KNOWLEDGE_DIRS=system1=/srv/shirube/knowledge/system1,system2=/srv/shirube/knowledge/system2,manual=/srv/shirube/manual
-ORIGINALS_DIRS=system1=/srv/shirube/originals/system1
+KNOWLEDGE_DIR1=/srv/shirube/knowledge/system1
+KNOWLEDGE_NAME1=system1
+ORIGINALS_DIR1=/srv/shirube/originals/system1
+KNOWLEDGE_DIR2=/srv/shirube/knowledge/system2
+KNOWLEDGE_NAME2=system2
+KNOWLEDGE_DIR3=/srv/shirube/manual
+KNOWLEDGE_NAME3=manual
 ```
 
-- 名前は英小文字・数字・ハイフン(先頭は英小文字か数字、64 文字以内)です。登録した順に画面の選択欄に並び、最初のナレッジが既定で表示されます。
-- 各項目は最初の `=` で名前とパスに分けます。パスに `,` は使えません。相対パスは起動したディレクトリからのパスです。
-- 名前の誤り・重複、空のパス、`KNOWLEDGE_DIRS` と `KNOWLEDGE_DIR`(`ORIGINALS_DIRS` と `ORIGINALS_DIR`)の併用、`KNOWLEDGE_DIRS` に登録されていない名前の原本があると、項目を示すエラーで起動しません。
+- 番号は 1〜99 で、先頭に 0 を付けません。連続していなくてもかまいません。番号の小さい順に画面の選択欄に並び、最初のナレッジが既定で表示されます。
+- 名前は英小文字・数字・ハイフン(先頭は英小文字か数字、64 文字以内)です。根拠リンクやナレッジ画面の URL に使われます。
+- 値が空の変数は、書いていないものとして扱います。相対パスは起動したディレクトリからのパスです。
+- 次の場合は、変数名を示すエラーで起動しません: 名前(`KNOWLEDGE_NAME<番号>`)のない `KNOWLEDGE_DIR<番号>`、`KNOWLEDGE_DIR<番号>` のない名前・原本、番号・名前の規則違反、名前の重複、番号付きと番号なしの `KNOWLEDGE_DIR` / `ORIGINALS_DIR` の併用。
 - 存在しないディレクトリを登録しても起動はできます。そのナレッジを選ぶと、ツリーに「ディレクトリが見つかりません」と表示されます。
+- 各番号に何が設定されているかは、管理画面 → 監査ログ / システムのシステム情報で確認できます。
 
-複数のナレッジでは、ナレッジのパスの先頭がナレッジの名前になります。
+番号付きで登録すると(1 つだけでも)、ナレッジのパスの先頭がナレッジの名前になります。
 
 | | 作業ディレクトリ内の置き場所 | 根拠リンク・ナレッジ画面の URL のパス |
 |---|---|---|
-| 1 つ(`KNOWLEDGE_DIR`) | `knowledge/` | ナレッジ内の相対パス(例 `system1/手順.md`) |
-| 複数(`KNOWLEDGE_DIRS`) | `knowledge/<名前>/` | `<名前>/<ナレッジ内の相対パス>`(例 `system1/手順.md`) |
+| 番号なし(`KNOWLEDGE_DIR`) | `knowledge/` | ナレッジ内の相対パス(例 `system1/手順.md`) |
+| 番号付き(`KNOWLEDGE_DIR<番号>`) | `knowledge/<名前>/` | `<名前>/<ナレッジ内の相対パス>`(例 `system1/手順.md`) |
 
-- 管理画面 → SKILL で、スキルごとに「参照するナレッジ」を選びます。選ぶとすぐに保存されます。「すべてのナレッジ」のスキルは `knowledge/` 全体を調べます。
-- `KNOWLEDGE_DIRS` から外したナレッジを参照するスキルは「すべてのナレッジ」として扱い、管理画面に警告を出します(設定は残るので、戻せば元の対応に戻ります)。
-- 表示形式の規則(管理画面 → 設定)のディレクトリ条件は、ナレッジの名前から始まるパスで判定します。
+- スキルが参照するナレッジは、そのスキルのファイルに書いた `{{KNOWLEDGE_DIR<番号>}}` で決まります(管理画面 → SKILL の各スキルに表示されます)。
+- 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` を含む AGENTS.md・SKILL のファイルは保存できません。環境変数からナレッジを外したなどで、保存済みのファイルに設定されていない番号が残った場合は、次のようになります。管理画面の SKILL・AGENTS.md タブに警告が出るので、プレースホルダを直してください。
+  - SKILL: そのスキルは AI に渡されません
+  - AGENTS.md: 質問への回答がエラーになります
+- 表示形式の規則(管理画面 → 設定)のディレクトリ条件は、ナレッジの名前から始まるパスで判定します。ナレッジ画面の検索のディレクトリの絞り込みは、ナレッジの名前から始まるパスでも、ナレッジ内の相対パスでも書けます。
 
 ### 1 つのナレッジから移行する
 
 以前の `KNOWLEDGE_DIR` の直下にシステムごとのディレクトリ(`system1/`、`system2/` …)がある場合、次のように移行すると、保存済みの回答の根拠リンク・ナレッジ画面の URL・表示形式の規則がそのまま使えます。
 
-1. 直下のディレクトリと同じ名前で `KNOWLEDGE_DIRS` を書く(例 `KNOWLEDGE_DIRS=system1=/srv/shirube/knowledge/system1,system2=/srv/shirube/knowledge/system2`)
-2. 原本も同じ名前で `ORIGINALS_DIRS` を書く。原本のフロントマター(`original:`)は、そのナレッジの原本ディレクトリからのパスとして探します
-3. `KNOWLEDGE_DIR` / `ORIGINALS_DIR` を消して再起動する
-4. 管理画面 → SKILL で、システム別の SKILL に参照するナレッジを選ぶ。AGENTS.md に `{{KNOWLEDGE_LIST}}` を加える(次の節)
+1. 直下のディレクトリごとに番号を決め、同じ名前で `KNOWLEDGE_DIR<番号>` と `KNOWLEDGE_NAME<番号>` を書く(例 `KNOWLEDGE_DIR1=/srv/shirube/knowledge/system1`、`KNOWLEDGE_NAME1=system1`)
+2. 原本は `ORIGINALS_DIR<番号>` に書く。原本のフロントマター(`original:`)は、そのナレッジの原本ディレクトリからのパスとして探します
+3. `KNOWLEDGE_DIR` / `ORIGINALS_DIR`(番号なし)を消して再起動する
+4. 管理画面 → SKILL で、システム別の SKILL の `{{KNOWLEDGE_DIR}}` を、そのシステムの `{{KNOWLEDGE_DIR<番号>}}` に書き換える。AGENTS.md に `{{KNOWLEDGE_LIST}}` を加える(次の節)
 
 初回起動時、管理者が存在しなければ `INITIAL_ADMIN_USERNAME`(既定 `admin`)を作成します。`INITIAL_ADMIN_PASSWORD` を省略するとランダムなパスワードを生成し、コンソールに 1 度だけ表示します。
 
@@ -208,12 +217,15 @@ SKILL と AGENTS.md の中のプレースホルダは、同期・実行のとき
 
 | プレースホルダ | SKILL のファイル | AGENTS.md |
 |---|---|---|
-| `{{KNOWLEDGE_DIR}}` | そのスキルが参照するナレッジの場所(例 `knowledge/system1/`。すべてのナレッジ・ナレッジが 1 つなら `knowledge/`) | ナレッジが 1 つならナレッジディレクトリの絶対パス、複数なら `knowledge/` |
-| `{{KNOWLEDGE_LIST}}` | (置換しない) | ナレッジごとの場所と参照するスキルの箇条書き(例 `` - `knowledge/system1/`(system1): スキル system1-search が参照する ``)。ナレッジが 1 つなら `` - `knowledge/`: すべてのスキルが参照する `` |
+| `{{KNOWLEDGE_DIR<番号>}}` | その番号のナレッジの作業ディレクトリ内の場所(例 `{{KNOWLEDGE_DIR1}}` → `knowledge/system1/`。番号なしの `KNOWLEDGE_DIR` のときは `knowledge/`) | SKILL と同じ |
+| `{{KNOWLEDGE_DIR}}` | `{{KNOWLEDGE_DIR1}}` と同じ | SKILL と同じ |
+| `{{KNOWLEDGE_LIST}}` | (置換しない) | ナレッジごとの場所と参照するスキルの箇条書き(例 `` - `knowledge/system1/`(system1、KNOWLEDGE_DIR1): スキル system1-search が参照する ``)。番号なしの `KNOWLEDGE_DIR` のときは `` - `knowledge/`: すべてのスキルが参照する `` |
 | `{{SYSTEMS}}` | 案内できるシステム | 案内できるシステム |
 | `{{OUTPUT_DIR}}` | 生成ファイルの出力先 | 生成ファイルの出力先 |
 
 - SKILL は `SKILL.md` だけでなく、付属ファイル(1MB 以下のテキスト)も置換します。
+- 使えるプレースホルダと置き換え後の値は、管理画面の AGENTS.md・SKILL タブの表で確認できます。設定されていない番号のプレースホルダは保存できません([複数のナレッジ](#複数のナレッジ))。
+- 参照するスキルは、スキルのファイルに書かれた `{{KNOWLEDGE_DIR<番号>}}` から決まります。
 - 既定の AGENTS.md は「ナレッジは作業ディレクトリの `knowledge/` にあります。各スキルは、次のナレッジだけを調べてください。」の後に `{{KNOWLEDGE_LIST}}` を置いています。すでに AGENTS.md を保存している環境では書き換わらないので、必要なら同じ行を追記してください。
 
 回答の根拠は、Codex の作業ディレクトリからの相対パスで書いた通常の Markdown リンクにします。作業ディレクトリは質問ごとに用意され、ナレッジはその中の `knowledge/` にあります。

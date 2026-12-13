@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 const port = Number(process.env.E2E_PORT ?? 3100);
 const multiPort = Number(process.env.E2E_MULTI_PORT ?? 3101);
-/** 複数のナレッジ(KNOWLEDGE_DIRS)のサーバで動かすテスト */
+/** 複数のナレッジ(KNOWLEDGE_DIR1 / KNOWLEDGE_DIR2)のサーバで動かすテスト */
 const MULTI = /-multi\.spec\.ts$/;
 
 export default defineConfig({

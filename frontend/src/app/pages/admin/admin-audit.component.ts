@@ -33,10 +33,7 @@ import { errorMessage } from '../../core/util';
                   <td><code>{{ b.nameVar }}</code> {{ b.name }}</td>
                 }
                 <td><code>{{ b.dirVar }}</code> {{ b.dir }}</td>
-                <td>
-                  <code>{{ b.originalsVar }}</code>
-                  {{ b.originalsDir ?? 'なし(未設定)' }}
-                </td>
+                <td><code>{{ b.originalsVar }}</code> {{ b.originalsDir ?? 'なし(未設定)' }}</td>
               </tr>
             }
           </tbody>
