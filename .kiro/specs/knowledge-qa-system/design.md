@@ -42,7 +42,7 @@
 
 ### Allowed Dependencies
 - Codex CLI(`codex exec`)、OpenAI 互換 HTTP API(Ollama / LiteLLM)
-- ローカルファイルシステム(`DATA_DIR`, `KNOWLEDGE_DIR` / `KNOWLEDGE_DIRS`, `ORIGINALS_DIR` / `ORIGINALS_DIRS`)
+- ローカルファイルシステム(`DATA_DIR`, `KNOWLEDGE_DIR` / `KNOWLEDGE_DIR<番号>`・`KNOWLEDGE_NAME<番号>`, `ORIGINALS_DIR` / `ORIGINALS_DIR<番号>`)
 - フロントエンド: marked、DOMPurify、mermaid、github-slugger(見出しの章の名前。ISC)、lucide(線のアイコン。ISC)、highlight.js(コードの色分け。BSD-3-Clause)、docx-preview(Word の表示。Apache-2.0)、@aiden0z/pptx-renderer(PowerPoint の表示。Apache-2.0)
 - 見た目の正本: プロジェクト直下の `DESIGN.md`(YAML のトークンと規則)
 - 画面ごとの spec は本 spec の `core/` と共通部品に依存してよい。本 spec から `pages/**` へは依存しない
@@ -176,12 +176,12 @@ frontend/public/favicon.svg            # ブランドの印
 - (実装済み)`frontend/src/styles.css`、`shared/icon.component.ts`、`public/favicon.svg`、`shared/mermaid.service.ts`、`app.html` — DESIGN.md の反映(8.7〜8.10)
 
 - 複数のナレッジ(要件 22):
-  - `backend/src/config/env.ts` — `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` の解析と検証(`parseKnowledgeDirs`)、`EnvConfig.knowledgeBases` / `knowledgeNested`
+  - `backend/src/config/env.ts` — `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` の解析と検証(`parseKnowledgeDirs`)、`EnvConfig.knowledgeBases` / `knowledgeNested`
   - `backend/src/services/knowledge-bases.ts`(新規)— `KnowledgeBases`
   - `backend/src/services/knowledge.service.ts`・`routes/knowledge.routes.ts`・`services/search/search.service.ts` — ナレッジパスの解決、`kb` による検索
   - `backend/src/services/citation.service.ts` — ナレッジパスの解決、絶対パス表記の読み替え
-  - `backend/src/services/agent/agent-workspace.ts`・`mock-runner.ts` — `knowledge/<名前>` の配置、プレースホルダ、既定 AGENTS.md
-  - `backend/src/services/settings.service.ts`・`routes/admin.routes.ts`・`app.ts` — `agent.skillKnowledge`、`PUT /api/admin/skills/:name/knowledge`、`/api/config` と `/api/admin/system`
+  - `backend/src/services/agent/agent-workspace.ts`・`mock-runner.ts` — `knowledge/<名前>` の配置、プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`・`missingVars`)、既定 AGENTS.md
+  - `routes/admin.routes.ts`・`app.ts` — `/api/config` と `/api/admin/system`(`KnowledgeBaseInfo`)、`/api/admin/agents-md` の `missingVars`
   - `frontend/src/app/core/models.ts`・`knowledge.service.ts`・`admin.service.ts`・`util.ts` — 型、`kb`、ナレッジパスの分割(`splitKnowledgePath`)
   - `frontend/src/app/shared/markdown.component.ts` — 入力 `rootDir`(相対リンクの `..` をその中に収める。`knowledge-view` 9.7)
   - `e2e/scripts/start-server.sh`・`playwright.config.ts` — 複数構成のサーバとプロジェクト
@@ -339,14 +339,16 @@ sequenceDiagram
 | 形 | 環境変数 | 作業ディレクトリ | ナレッジパス |
 |---|---|---|---|
 | 単一(従来) | `KNOWLEDGE_DIR`、`ORIGINALS_DIR` | `knowledge` → ナレッジディレクトリへのリンク | ナレッジ内の相対パス(例 `system1/手順.md`) |
-| 複数 | `KNOWLEDGE_DIRS`、`ORIGINALS_DIRS` | `knowledge/` は実ディレクトリで、`knowledge/<名前>` → 各ナレッジディレクトリへのリンク | `<名前>/<ナレッジ内の相対パス>`(例 `system1/手順.md`) |
+| 複数(番号付き) | `KNOWLEDGE_DIR<番号>`、`KNOWLEDGE_NAME<番号>`、`ORIGINALS_DIR<番号>` | `knowledge/` は実ディレクトリで、`knowledge/<名前>` → 各ナレッジディレクトリへのリンク | `<名前>/<ナレッジ内の相対パス>`(例 `system1/手順.md`) |
 
-- **書式**: `KNOWLEDGE_DIRS=system1=/srv/k/system1,system2=/srv/k/system2`。`,` で区切り、各項目を最初の `=` で名前とパスに分ける(パスに `,` は使えない)。
-  前後の空白と空の項目は無視する。相対パスは起動時の作業ディレクトリから解決する。並び順が登録順(画面の既定の表示順)になる。
-  `ORIGINALS_DIRS` も同じ書式で、名前は `KNOWLEDGE_DIRS` に登録されたものに限る
-- **起動時の検証**(`loadEnv`): 名前の規則(`SKILL_NAME_RE` と同じ `^[a-z0-9][a-z0-9-]{0,63}$`)、名前の重複、空のパス、`KNOWLEDGE_DIRS` と `KNOWLEDGE_DIR` の併用、
-  `ORIGINALS_DIRS` と `ORIGINALS_DIR` の併用、`KNOWLEDGE_DIRS` なしの `ORIGINALS_DIRS`、未登録の名前の原本を検出したら、項目を示す `Error` を投げて起動しない(22.2、22.3)。
-  ディレクトリの存在は確かめない(従来どおり、無ければツリーなどが 404)
+- **書式**: `KNOWLEDGE_DIR1=/srv/k/system1`、`KNOWLEDGE_NAME1=system1`、`ORIGINALS_DIR1=/srv/o/system1`、`KNOWLEDGE_DIR2=…`。
+  環境変数の名前が `^(KNOWLEDGE_DIR|KNOWLEDGE_NAME|ORIGINALS_DIR)(\d+)$` に合うものを番号付きの指定として集める。値が空(前後の空白を除いて)の変数は指定なしとみなす。
+  番号は `[1-9][0-9]?`(1〜99、先頭に 0 なし)。番号の小さい順が登録順(画面の既定の表示順)になる。相対パスは起動時の作業ディレクトリから解決する。
+  ナレッジは 1 つだけでも複数構成になる(ナレッジパスに名前が付く)。`KnowledgeBase` に `index`(番号。単一構成では 1)を持たせる
+- **起動時の検証**(`loadEnv` → `parseKnowledgeDirs`): 番号の規則違反(`KNOWLEDGE_DIR0`、`KNOWLEDGE_DIR01`、`KNOWLEDGE_DIR100`)、
+  `KNOWLEDGE_NAME<番号>` のない `KNOWLEDGE_DIR<番号>`、`KNOWLEDGE_DIR<番号>` のない `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>`、
+  名前の規則(`^[a-z0-9][a-z0-9-]{0,63}$`)違反・重複、番号付きと `KNOWLEDGE_DIR` / `ORIGINALS_DIR` の併用を検出したら、変数名を示す `Error` を投げて起動しない(22.2、22.3)。
+  ディレクトリの存在は確かめない(従来どおり、無ければツリーなどが 404)。開発中に使っていた `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` は未リリースのため扱わない
 - **ナレッジパス**: AI が作業ディレクトリの `knowledge/` の下に見るパスを、ナレッジ・原本を指す共通の識別子とする。
   根拠の内部形式 `knowledge://<ナレッジパス>`、API の `path`、画面の URL の `path` はすべてナレッジパスで、単一構成ではこれまでと同じ値になる。
   このため、保存済みの回答・根拠一覧・URL は変換しない。複数構成で以前の回答を使い続けるには、以前の `knowledge/` の直下のディレクトリと同じ名前でナレッジを登録する(`docs/admin-guide.md` に記載)
@@ -354,23 +356,34 @@ sequenceDiagram
   原本(`root=originals`)も同じ形で、ナレッジの原本ディレクトリの中の相対パスとする。単一構成ではナレッジは 1 つ(名前 `default`。画面には出さない)で、パス全体がナレッジ内の相対パス
 - **提供・検索**(22.5): ツリー・ファイル・生ファイル・HTML 配信口・Excel 画像は、解決したナレッジのディレクトリを `safe-path` のルートにして読む(ナレッジ間の `..` も、ナレッジの外として拒否する)。
   ツリーは `path` が空のとき、複数構成ではナレッジの一覧(`type: 'dir'`、名前の順ではなく登録順)を返す。
-  検索は `kb`(ナレッジの名前。複数構成では必須、単一構成では省略可)で対象のナレッジを決め、結果の `path` はナレッジパスで返す。ディレクトリの絞り込みはナレッジ内の相対パスに対して行う。
+  検索は `kb`(ナレッジの名前。複数構成では必須、単一構成では省略可)で対象のナレッジを決める。`kb` は `KnowledgeBases.get` で名前として引き、`/` を含む値・未登録の名前は NOT_FOUND。
+  結果の `path` はナレッジパスで返す。ディレクトリの絞り込みは、ナレッジ内の相対パスとナレッジパス(複数構成で画面に出る `system1/…`)のどちらかに合えば一致とする。
   表示形式の規則のディレクトリ条件(要件 19)は、ツリー・表示・検索とも、ナレッジパス(複数構成ではナレッジの名前から始まるパス)に対して判定する(以前の `knowledge/` の直下のディレクトリと同じ名前で登録すれば、既存の規則がそのまま使える)
 - **作業ディレクトリ**(22.4): `prepareRun` は、複数構成では `runDir/knowledge/` を作り、存在するナレッジディレクトリごとに `knowledge/<名前>` のリンクを置く
 - **根拠**(22.6、22.7): CitationService は、`knowledge/` 配下に解決したパスをナレッジパスとして `KnowledgeBases.resolve` し、実在するファイルだけをリンク化する。
   互換の絶対パス表記は、各ナレッジディレクトリ(とその実パス)を `knowledge/<名前>/` に、単一構成では `knowledge/` に読み替える。
   原本の探索(フロントマター・同一相対パス・同名)は、根拠ファイルのナレッジの原本ディレクトリの中で行い、`original` もナレッジパスで返す
-- **スキルとナレッジ**(22.8、22.9、22.11): 設定 `agent.skillKnowledge`(スキル名 → ナレッジの名前)で保持する。
-  - `PUT /api/admin/skills/:name/knowledge` `{ knowledge: string | null }` で 1 件ずつ保存する。存在しないスキル・未登録のナレッジは 400。`null` は未設定(設定から除く)
-  - スキルの削除で対応も除く。環境変数から外したナレッジを指す対応は、設定には残したまま「未設定」として扱い、`GET /api/admin/skills` の各スキルに `knowledge`(有効な名前または null)と `knowledgeMissing`(設定された名前が未登録なら true)を返す
-  - 同期(`copySkills`)で、スキルの各ファイル(1MB 以下。管理画面で編集するテキスト)の `{{KNOWLEDGE_DIR}}` を `knowledge/<名前>/` に、未設定なら `knowledge/` に置き換える。
-    単一構成では常に `knowledge/` になる(以前はナレッジディレクトリの絶対パス。根拠リンクの書き方とそろえるために変える。`CHANGELOG.md` の「更新時の作業」に記載)
-- **AGENTS.md**(22.10): プレースホルダ `{{KNOWLEDGE_LIST}}` を加え、ナレッジごとに 1 行の Markdown の箇条書きにする。
-  例 `` - `knowledge/system1/`(system1): スキル knowledge-system1 が参照する ``。参照するスキルがなければ「参照するスキルなし」、
-  単一構成では `` - `knowledge/`: すべてのスキルが参照する `` とする。`{{KNOWLEDGE_DIR}}` は、単一構成ではこれまでどおりナレッジディレクトリの絶対パス、複数構成では `knowledge/` に置き換える。
-  既定 AGENTS.md の「絶対に守るルール」のナレッジの行を「ナレッジは作業ディレクトリの `knowledge/` にあります。各スキルは、次のナレッジだけを調べてください。」+ `{{KNOWLEDGE_LIST}}` に変える。保存済みの AGENTS.md は書き換えない
-- **画面への提供**: `GET /api/config`(ログイン時)に `knowledge: { names: string[]; nested: boolean }` を加える(`nested` は複数構成)。
-  `GET /api/admin/system` は `knowledgeBases: { name, dir, originalsDir }[]` を返す(単一構成では名前 `default` の 1 件)
+- **プレースホルダ**(22.8〜22.10): `AgentWorkspace` が `/\{\{KNOWLEDGE_DIR(\d*)\}\}/g` で扱う。番号なしは 1 とする。
+  置き換え後の値は、複数構成では `knowledge/<名前>/`、単一構成では `knowledge/`(番号 1 のみ)。AGENTS.md とスキルで同じ値にする
+  (以前は単一構成の AGENTS.md だけナレッジディレクトリの絶対パスだった。根拠リンクの書き方とそろえるために変える。`CHANGELOG.md` の「更新時の作業」に記載)。
+  - **設定されていない番号**: 登録されたナレッジの番号にない `{{KNOWLEDGE_DIR<番号>}}`(先頭が 0 の番号を含む)を「未設定」とし、変数名(`KNOWLEDGE_DIR3`。番号なしは `KNOWLEDGE_DIR1`)の一覧を返す `missingVars(text)` を設ける。
+    - 保存(22.9): `setAgentsMd`・`writeSkillFile` は、未設定があれば `AppError('VALIDATION', '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR3', details [{ path: 'content' }])` を投げ、書き込まない
+    - 保存済み(22.10): スキル(1MB 以下で NUL を含まないファイルを調べる)に未設定があれば、同期(`copySkills`)で渡さず、`listSkills` の `missingVars` に変数名を返す。
+      チャットの `skills`(経路の検証用)も、AI に渡したスキルだけにする。
+      AGENTS.md に未設定があれば `prepareRun` が `AppError('VALIDATION', 'AGENTS.md に設定されていない環境変数(KNOWLEDGE_DIR3)のプレースホルダがあります。管理者に連絡してください')` を投げ、チャットはこれまでのエラーと同じく回答をエラーにする。
+      `GET /api/admin/agents-md` は `missingVars` を返す
+  - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(ファイルに書かれた設定済みのプレースホルダ。番号順、重複なし。単一構成では `name: null`)を返す
+  - 新規の SKILL.md の雛形・サンプルスキル(`SAMPLE_SKILL_MD`)の `{{KNOWLEDGE_DIR}}` は、番号 1 がなければ最初のナレッジの番号に書き換えて置く
+  - スキルごとの参照ナレッジの設定(`agent.skillKnowledge`、`PUT /api/admin/skills/:name/knowledge`)は廃止する。保存済みの設定の `skillKnowledge` は読み込み時に捨てる
+- **AGENTS.md**(22.11): プレースホルダ `{{KNOWLEDGE_LIST}}` を、ナレッジごとに 1 行の Markdown の箇条書きにする。
+  例 `` - `knowledge/system1/`(system1、KNOWLEDGE_DIR1): スキル system1-search が参照する ``。参照するスキルがなければ「参照するスキルなし」、
+  単一構成では `` - `knowledge/`: すべてのスキルが参照する `` とする(変数名は波括弧なしで書き、置き換えの対象にしない)。
+  既定 AGENTS.md の「絶対に守るルール」のナレッジの行は「ナレッジは作業ディレクトリの `knowledge/` にあります。各スキルは、次のナレッジだけを調べてください。」+ `{{KNOWLEDGE_LIST}}`。保存済みの AGENTS.md は書き換えない
+- **画面への提供**(22.12): `GET /api/config`(ログイン時)に `knowledge: { names: string[]; nested: boolean }` を加える(`nested` は複数構成)。
+  `GET /api/admin/system` は `knowledgeBases: KnowledgeBaseInfo[]` を返す。
+  `KnowledgeBaseInfo = { index; name: string | null; nameVar: string | null; dir; dirVar; originalsDir: string | null; originalsVar; placeholder; workspacePath }`
+  (複数構成の例 `{ index: 1, name: 'system1', nameVar: 'KNOWLEDGE_NAME1', dirVar: 'KNOWLEDGE_DIR1', originalsVar: 'ORIGINALS_DIR1', placeholder: '{{KNOWLEDGE_DIR1}}', workspacePath: 'knowledge/system1/' }`、
+  単一構成は `name: null, nameVar: null, dirVar: 'KNOWLEDGE_DIR', originalsVar: 'ORIGINALS_DIR', placeholder: '{{KNOWLEDGE_DIR1}}', workspacePath: 'knowledge/'`)
 - **モック**: MockRunner は `KnowledgeBases` を受け取り、最初のナレッジの最初の Markdown をナレッジパスで `knowledge/<ナレッジパス>` として示す
 
 ### 経路と確認の取り出し(要件 18)
@@ -439,10 +452,11 @@ sequenceDiagram
 | 21.10 | パス順・テキストとして返す | search-core(walk の順序), REST の JSON |
 | 22.1〜22.3 | 環境変数での登録と起動時の検証 | config/env.ts(parseKnowledgeDirs), KnowledgeBases |
 | 22.4 | 作業ディレクトリへの配置 | AgentWorkspace.prepareRun |
-| 22.5 | ナレッジごとの提供と検索 | KnowledgeBases.resolve, KnowledgeService, knowledge.routes, SearchService(`kb`) |
+| 22.5 | ナレッジごとの提供と検索 | KnowledgeBases.resolve / get, KnowledgeService, knowledge.routes, SearchService(`kb`), search-core(dirMatches) |
 | 22.6, 22.7 | 根拠と原本の対応付け | CitationService, KnowledgeService.findOriginal |
-| 22.8, 22.11 | スキルごとの参照ナレッジ | SettingsService(`agent.skillKnowledge`), admin.routes(skills/:name/knowledge), AgentWorkspace.listSkills |
-| 22.9, 22.10 | プレースホルダ | AgentWorkspace(copySkills, renderPlaceholders, 既定 AGENTS.md) |
+| 22.8〜22.10 | プレースホルダと未設定の番号 | AgentWorkspace(renderPlaceholders, missingVars, setAgentsMd, writeSkillFile, copySkills, prepareRun, listSkills), ChatService(skills) |
+| 22.11 | ナレッジの一覧 | AgentWorkspace(knowledgeList, 既定 AGENTS.md) |
+| 22.12 | 画面への提供 | admin.routes(system, agents-md), app.ts(/api/config) |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
 
 ## Components and Interfaces
@@ -771,12 +785,13 @@ erDiagram
     破滅的な正規表現を時間で止めて途中の結果を返す・その間に他の API が応答する、Worker の異常終了(21.1、21.6、21.7、21.9)
   - RouteService: 正常な経路・確認、未登録の SKILL / システムの除外、`systems` が空のとき、4 件以上の切り捨て、不正 JSON・ブロックなし・複数ブロック、
     選択肢の件数・長さ違反、本文からの除去(18.1〜18.4、18.7)
-  - env(parseKnowledgeDirs): 書式・空白・空の項目、名前の規則違反・重複、併用・未登録の原本・`KNOWLEDGE_DIRS` なしの原本で起動しない(22.1〜22.3)
+  - env(parseKnowledgeDirs): 番号順の登録・番号の飛び・空の値、名前のない・ディレクトリのない番号、番号と名前の規則違反・名前の重複、従来の指定との併用で起動しない(22.1〜22.3)
   - KnowledgeBases / KnowledgeService / knowledge API(複数構成): ナレッジの一覧のツリー、ナレッジパスの解決、未登録の名前・ナレッジをまたぐ `..` の 404 / 400、
-    原本のないナレッジの原本 404、検索の `kb`(必須・未登録)と結果のナレッジパス、単一構成で従来と同じ応答(22.5)
+    原本のないナレッジの原本 404、検索の `kb`(必須・未登録・`/` を含む値)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、単一構成で従来と同じ応答(22.5)
   - CitationService(複数構成): `knowledge/<名前>/…`・絶対パス表記のリンク化、未登録の名前の解除、原本をナレッジの原本ディレクトリから探す(22.6、22.7)
-  - AgentWorkspace: 複数構成の `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR}}` のスキルごとの置換(未設定・未登録は `knowledge/`)、`{{KNOWLEDGE_LIST}}`、単一構成の置換(22.4、22.9、22.10)
-  - スキルの参照ナレッジ API: 保存・解除・未登録の名前と存在しないスキルの 400、スキルの削除で対応を除く、`knowledgeMissing`(22.8、22.11)
+  - AgentWorkspace: 複数構成の `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_DIR}}` の置換(AGENTS.md とスキルで同じ値)、単一構成の置換、
+    未設定の番号での保存の拒否(AGENTS.md・スキルのファイル)、保存済みの未設定のスキルを渡さない・AGENTS.md でエラー、`knowledge` / `missingVars`、サンプルの番号の書き換え、`{{KNOWLEDGE_LIST}}`(22.4、22.8〜22.11)
+  - 管理 API: `/api/admin/system` の `knowledgeBases`(単一・複数)、`/api/admin/agents-md` の `missingVars`、未設定の番号の保存で 400(22.9、22.12)
   - ChatService / CodexRunner: SKILL.md の読み取りで `route` イベントを 1 回だけ送る、`routes` / `clarify` の保存と再取得、`/api/config` の `systems` はログイン時のみ(18.6、18.8)
 - Frontend Unit(Angular `ng test`): core / App / MarkdownComponent を HttpTestingController とテストホストで検証
   - IconComponent: SVG の属性・名前と大きさの変更への追従(8.8)。MermaidService: 配色の指定(8.7)
@@ -785,5 +800,5 @@ erDiagram
   - OfficeViewComponent: ライブラリの遅延ロード(差し替え可能なローダ)、リンクの処理(http / https 以外の除去・新しいタブ)、失敗時の表示(20.4、20.6)
   - HighlightService / MarkdownComponent: 別名の解決、対応外・失敗・512KB 超で null、色分け済み HTML のサニタイズ、言語名付きコードブロックの色分けと mermaid の除外(9.8、9.9)
 - E2E(Playwright): `AGENT_RUNNER=mock`、Embedding 無効、テスト用ナレッジで受け入れ条件ごとにシナリオ化。画面ごとの観点は各画面 spec に記載。
-  複数構成は、サンプルのナレッジを 2 つに分けて `KNOWLEDGE_DIRS` で起動する 2 つ目のサーバ(別のポート・別の `DATA_DIR`)と、それを使う Playwright のプロジェクト `multi` で確かめる
+  複数構成は、サンプルのナレッジを 2 つに分けて `KNOWLEDGE_DIR1` / `KNOWLEDGE_DIR2` で起動する 2 つ目のサーバ(別のポート・別の `DATA_DIR`)と、それを使う Playwright のプロジェクト `multi` で確かめる
 - 詳細は `docs/test-specs/*.md`(spec 分割後の番号で対応表を更新する)

@@ -245,7 +245,7 @@
 
 > 番号 17 は、接続先のモデル一覧の spec(ブランチ `feature/per-question-model`)が使うため空けておく。
 
-- [x] 18. 複数のナレッジディレクトリ
+- [ ] 18. 複数のナレッジディレクトリ
 - [x] 18.1 環境変数からナレッジを読み込み、起動時に検証する
   - `KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` を「名前=パス」の並びとして読み、登録順の `knowledgeBases` と `knowledgeNested` を返す。従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR` だけなら名前 `default` の 1 件になる
   - 名前の規則違反・重複・空のパス・新旧の併用・未登録の名前の原本・`KNOWLEDGE_DIRS` なしの原本で、項目を示すエラーになり起動しない
@@ -286,6 +286,30 @@
   - _Depends: 18.3, 18.5_
   - _Requirements: 16.1, 16.3, 22.1, 22.10_
   - `EnvConfig.knowledgeDir` / `originalsDir`(最初のナレッジ)を使う箇所がなくなったことを確かめ、型から除く
+
+- [ ] 18.7 ナレッジを番号付きの環境変数で読み込む
+  - `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` を番号の小さい順に読み、`KnowledgeBase.index` を持つ複数構成になる(1 つだけでも複数構成)。値が空の変数は指定なし。`KNOWLEDGE_DIRS` / `ORIGINALS_DIRS` の読み込みは除く
+  - 番号の規則違反・名前のない番号・ディレクトリのない名前や原本・名前の規則違反と重複・従来の指定との併用で、変数名を示すエラーになり起動しない。従来の指定だけなら番号 1・名前 `default` の単一構成。100% で通る
+  - _Boundary: config/env, KnowledgeBases_
+  - _Requirements: 22.1, 22.2, 22.3_
+- [ ] 18.8 プレースホルダを番号で置き換え、未設定の番号を拒否する
+  - AGENTS.md・スキルの `{{KNOWLEDGE_DIR<番号>}}`(番号なしは 1)が、どちらでも同じ値(複数構成 `knowledge/<名前>/`、単一構成 `knowledge/`)に置き換わる
+  - 未設定の番号を含む AGENTS.md・スキルのファイルの保存が、変数名を示す 400 になり書き込まれない。保存済みの未設定のスキルは AI に渡されず(チャットの経路の検証からも除く)、AGENTS.md に未設定があれば回答がエラーになる
+  - `GET /api/admin/skills` が `knowledge` と `missingVars`、`GET /api/admin/agents-md` が `missingVars`、`GET /api/admin/system` が `KnowledgeBaseInfo` を返す。`{{KNOWLEDGE_LIST}}` がファイルの番号から参照するスキルを示す。サンプルスキルが最初のナレッジの番号を使う
+  - `agent.skillKnowledge` と `PUT /api/admin/skills/:name/knowledge` を除き、保存済みの `skillKnowledge` は読み込みで捨てる。フロントエンドの型と `AdminService` が API と一致する。100% で通る
+  - _Depends: 18.7_
+  - _Boundary: AgentWorkspace, SettingsService, admin.routes, ChatService, core/models, core/admin.service_
+  - _Requirements: 22.8, 22.9, 22.10, 22.11, 22.12_
+- [ ] 18.9 (P) 検索のナレッジの指定とディレクトリの絞り込みを直す
+  - 検索の `kb` が名前としてだけ受け付けられ、`system1/x` などは 404 になる。ディレクトリの絞り込みが、ナレッジ内の相対パスとナレッジパスのどちらで書いても一致する。100% で通る
+  - _Depends: 18.7_
+  - _Boundary: SearchService, search-core_
+  - _Requirements: 22.5_
+- [ ] 18.10 E2E のサーバ・ドキュメントを番号付きの指定に合わせ、回帰を確認する
+  - E2E の複数構成のサーバが `KNOWLEDGE_DIR1` / `KNOWLEDGE_NAME1` などで起動し、ビルドの完了(成功・失敗)を待ってから起動する(ビルドに失敗したら待ち続けずに終わる)
+  - `docs/admin-guide.md`(環境変数・プレースホルダ・未設定の番号の扱い・移行の手順)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 18.8, 18.9_
+  - _Requirements: 16.1, 16.3, 22.1, 22.8_
 
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
