@@ -1,0 +1,70 @@
+# develop に push されたとき、backend と frontend の単体テストをカバレッジ付きで実行し、
+# README のバッジ用の JSON(shields.io の endpoint 形式)を badges ブランチに置く。
+# badges ブランチはこのワークフロー専用で、毎回 1 つのコミットだけを持つ形で上書きする。
+# 説明は docs/development.md の「カバレッジのバッジ」を参照。
+name: Coverage
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: coverage
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+            frontend/package-lock.json
+            e2e/package-lock.json
+
+      - name: 依存のインストール
+        run: npm ci
+
+      - name: 単体テスト(backend)
+        run: npm run test:backend
+
+      - name: 単体テスト(frontend)
+        run: npm run test:frontend
+
+      - name: バッジ用の JSON を作る
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/badges"
+          node scripts/coverage-badge.mjs backend/coverage/coverage-summary.json "backend coverage" "$out/backend.json"
+          node scripts/coverage-badge.mjs frontend/coverage/frontend/coverage-summary.json "frontend coverage" "$out/frontend.json"
+
+      - name: badges ブランチへ置く
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/badges"
+          if git fetch -q --depth=1 origin badges 2>/dev/null \
+            && cmp -s <(git show FETCH_HEAD:backend.json) "$out/backend.json" \
+            && cmp -s <(git show FETCH_HEAD:frontend.json) "$out/frontend.json"; then
+            echo "カバレッジは変わっていません"
+            exit 0
+          fi
+          wt="$RUNNER_TEMP/badges-worktree"
+          git worktree add --orphan -b badges-new "$wt"
+          cp "$out/backend.json" "$out/frontend.json" "$wt/"
+          cd "$wt"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend.json frontend.json
+          git commit -q -m "Update coverage badges from develop ${GITHUB_SHA::7}"
+          git push -f origin HEAD:refs/heads/badges
