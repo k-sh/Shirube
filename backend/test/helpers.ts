@@ -8,6 +8,7 @@ import { createApp } from '../src/app';
 import type { EnvConfig } from '../src/config/env';
 import { createContainer, type Container, type ContainerOverrides } from '../src/container';
 import type { AgentRunInput, AgentRunner } from '../src/services/agent/agent-runner';
+import { KnowledgeBases } from '../src/services/knowledge-bases';
 import type { ChatMessage, Endpoint, LlmClient } from '../src/services/llm-client';
 
 /** 一時ディレクトリ。配置先の親にドットディレクトリがあるケースを常に検証するため `.qa-tests` 配下に作る */
@@ -30,6 +31,17 @@ export async function writeXlsx(file: string, rows: (string | number)[][], sheet
   rows.forEach((r) => ws.addRow(r));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   await wb.xlsx.writeFile(file);
+}
+
+/**
+ * 単一構成(従来の KNOWLEDGE_DIR / ORIGINALS_DIR)のナレッジを作る。
+ *
+ * @param dir - ナレッジディレクトリ
+ * @param originalsDir - 原本ディレクトリ(なければ undefined)
+ * @returns 名前 default の 1 件だけのナレッジ
+ */
+export function single(dir: string, originalsDir?: string): KnowledgeBases {
+  return new KnowledgeBases([{ name: 'default', dir, ...(originalsDir ? { originalsDir } : {}) }], false);
 }
 
 /** テスト用ナレッジ・原本ディレクトリを作る */

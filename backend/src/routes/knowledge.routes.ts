@@ -27,6 +27,7 @@ const searchQuery = z.object({
   case: flag,
   dir: z.string().max(SEARCH_LIMITS.maxDirLength, `ディレクトリの条件は ${SEARCH_LIMITS.maxDirLength} 文字以内で入力してください`).default(''),
   dirRegex: flag,
+  kb: z.string().max(64).optional(),
 });
 const RAW_INLINE = /^image\//;
 const htmlParams = z.object({ root: z.enum(['knowledge', 'originals']), path: z.array(z.string().min(1)).min(1).max(100) });
@@ -67,7 +68,15 @@ export function knowledgeRoutes(c: Container): Router {
     '/search',
     (req, res, next) => {
       const q = parse(searchQuery, req.query);
-      const params: SearchParams = { q: q.q, mode: q.mode, regex: q.regex, caseSensitive: q.case, dirRegex: q.dirRegex, ...(q.dir ? { dir: q.dir } : {}) };
+      const params: SearchParams = {
+        q: q.q,
+        mode: q.mode,
+        regex: q.regex,
+        caseSensitive: q.case,
+        dirRegex: q.dirRegex,
+        ...(q.dir ? { dir: q.dir } : {}),
+        ...(q.kb ? { kb: q.kb } : {}),
+      };
       c.search.compile(params);
       res.locals.searchParams = params;
       next();

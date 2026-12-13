@@ -252,7 +252,7 @@
   - `KnowledgeBases` がナレッジパスを名前と相対パスに分け、未登録の名前・名前だけのパスを NOT_FOUND にする。単体テストが 100% で通る
   - _Boundary: config/env, KnowledgeBases_
   - _Requirements: 22.1, 22.2, 22.3, 22.5_
-- [ ] 18.2 ナレッジ・原本の提供と検索をナレッジパスに対応させる
+- [x] 18.2 ナレッジ・原本の提供と検索をナレッジパスに対応させる
   - ツリー・ファイル・生ファイル・HTML 配信口・Excel 画像が、ナレッジパスで指定したナレッジの中だけを読み、ナレッジをまたぐ `..`・未登録の名前・原本のないナレッジの原本を拒否する
   - 複数構成で `path` が空のツリーがナレッジの一覧を返し、検索が `kb` のナレッジの中だけを探して結果をナレッジパスで返す(複数構成で `kb` なし・未登録は 400 / 404)
   - 原本の探索が根拠ファイルと同じナレッジの原本ディレクトリの中で行われ、`original` がナレッジパスになる
@@ -289,3 +289,4 @@
 
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
+- 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す

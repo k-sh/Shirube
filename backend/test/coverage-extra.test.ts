@@ -8,7 +8,7 @@ import { AuditRepository } from '../src/repositories/audit.repository';
 import { AgentWorkspace } from '../src/services/agent/agent-workspace';
 import { CitationService } from '../src/services/citation.service';
 import { KnowledgeService } from '../src/services/knowledge.service';
-import { login, makeEnv, parseSse, setup, tmpDir, write, writeXlsx } from './helpers';
+import { login, makeEnv, parseSse, setup, single, tmpDir, write, writeXlsx } from './helpers';
 
 describe('分岐の補完', () => {
   it('DATA_DIR 未指定時は ./data', () => {
@@ -41,7 +41,7 @@ describe('分岐の補完', () => {
     const d = tmpDir();
     write(d, 'k/a.md', '#');
     execSync(`mkfifo ${JSON.stringify(path.join(d, 'k', 'pipe'))}`);
-    expect(new KnowledgeService(path.join(d, 'k'), undefined).list('').map((e) => e.name)).toEqual(['a.md']);
+    expect(new KnowledgeService(single(path.join(d, 'k'))).list('').map((e) => e.name)).toEqual(['a.md']);
   });
 
   it('原本候補がディレクトリなら次の拡張子を試す', async () => {
@@ -49,7 +49,7 @@ describe('分岐の補完', () => {
     write(d, 'k/e/dir.md', '#');
     fs.mkdirSync(path.join(d, 'o/e/dir.xlsx'), { recursive: true });
     await writeXlsx(path.join(d, 'o/e/dir.xlsm'), [['x']]);
-    expect(new KnowledgeService(path.join(d, 'k'), path.join(d, 'o')).findOriginal('e/dir.md')).toBe('e/dir.xlsm');
+    expect(new KnowledgeService(single(path.join(d, 'k'), path.join(d, 'o'))).findOriginal('e/dir.md')).toBe('e/dir.xlsm');
   });
 
   it('スキル内のシンボリックリンクは一覧に含めない', () => {
@@ -63,7 +63,7 @@ describe('分岐の補完', () => {
   it('引用プレフィックスは長い順に評価', async () => {
     const d = tmpDir();
     write(d, 'k/a.md', '#');
-    const svc = new CitationService(new KnowledgeService(path.join(d, 'k'), undefined), [d, path.join(d, 'k')]);
+    const svc = new CitationService(new KnowledgeService(single(path.join(d, 'k'))), [d, path.join(d, 'k')]);
     expect(svc.linkify(`${path.join(d, 'k', 'a.md')}`).citations).toEqual([{ path: 'a.md' }]);
   });
 

@@ -8,7 +8,13 @@ import { runSearch, type SearchWorkerData } from './search-core';
 
 const data = workerData as SearchWorkerData;
 const port = parentPort as NonNullable<typeof parentPort>;
-const done = runSearch(data.root, data.params, data.rules, data.limits, (hit, stats) =>
-  port.postMessage(hit ? { type: 'file', hit, stats } : { type: 'progress', stats }),
+const done = runSearch(
+  data.root,
+  data.params,
+  data.rules,
+  data.limits,
+  (hit, stats) => port.postMessage(hit ? { type: 'file', hit, stats } : { type: 'progress', stats }),
+  Date.now,
+  data.prefix,
 );
 port.postMessage({ type: 'done', done });

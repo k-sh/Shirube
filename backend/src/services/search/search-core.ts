@@ -16,6 +16,8 @@ export interface SearchParams {
   /** ディレクトリの絞り込み(上位ディレクトリのいずれかが一致するファイルだけを対象にする) */
   dir?: string;
   dirRegex: boolean;
+  /** 検索するナレッジの名前(複数構成では必須。単一構成では使わない) */
+  kb?: string;
 }
 
 /** 文字列内の一致位置 [開始, 終了)(UTF-16 の位置) */
@@ -323,6 +325,7 @@ function searchText(content: string, re: RegExp, show: number, limits: SearchLim
  * @param emit - 一致したファイルを見つけるたびに (ファイル, 件数) で呼ばれる。各ファイルの照合の前にも (null, 件数) で途中の件数を知らせる
  *   (照合が長引いて親が止めたときも、それまでの件数を返せるようにする)
  * @param now - 現在時刻(ミリ秒)を返す関数(テストで時間を進めるときに差し替える)
+ * @param prefix - 結果のパスと種類の判定に使うパスの前に付ける文字列(複数構成では `<ナレッジの名前>/`。ディレクトリの条件には付けない)
  * @returns 調べたファイルの数、サイズ超過で読まなかった数、打ち切った理由
  */
 export function runSearch(
@@ -332,6 +335,7 @@ export function runSearch(
   limits: SearchLimits,
   emit: (hit: SearchHit | null, stats: SearchStats) => void,
   now: () => number = Date.now,
+  prefix = '',
 ): SearchDone {
   const started = now();
   const timeUp = (): boolean => now() - started > limits.softTimeMs;
@@ -347,19 +351,21 @@ export function runSearch(
     if (stats.scanned >= limits.maxScanFiles) return stop('scan');
     if (timeUp()) return stop('time');
     stats.scanned++;
+    // ディレクトリの条件はナレッジ内の相対パスで、種類の判定と結果はナレッジパスで扱う
     if (dir && !dirMatches(f.rel, dir)) continue;
+    const kpath = prefix + f.rel;
     emit(null, { ...stats });
 
     if (p.mode === 'name') {
       const ranges = matchLine(f.name, query, limits.maxRangesPerLine);
       if (!ranges.length) continue;
       if (files >= limits.maxFiles) return stop('files');
-      emit({ path: f.rel, name: f.name, ...classifyFile(f.name, f.rel, f.full, rules, true), ranges }, { ...stats });
+      emit({ path: kpath, name: f.name, ...classifyFile(f.name, kpath, f.full, rules, true), ranges }, { ...stats });
       files++;
       continue;
     }
 
-    const classified = classifyFile(f.name, f.rel, f.full, rules, true);
+    const classified = classifyFile(f.name, kpath, f.full, rules, true);
     if (!TEXT_KINDS.includes(classified.kind)) continue;
     if (f.size > limits.maxFileBytes) {
       stats.skippedLarge++;
@@ -377,7 +383,7 @@ export function runSearch(
     if (r.matchCount > 0) {
       if (files >= limits.maxFiles) return stop('files');
       if (show === 0) return stop('matches');
-      emit({ path: f.rel, name: f.name, ...classified, matchCount: r.matchCount, matches: r.matches }, { ...stats });
+      emit({ path: kpath, name: f.name, ...classified, matchCount: r.matchCount, matches: r.matches }, { ...stats });
       files++;
       shown += r.matches.length;
       // 全体の行数の上限で返す行が減った(ファイルごとの上限ではない)
@@ -391,6 +397,8 @@ export function runSearch(
 /** Worker に渡す条件 */
 export interface SearchWorkerData {
   root: string;
+  /** 結果のパスの前に付ける文字列(複数構成では `<ナレッジの名前>/`。結果をナレッジパスにする) */
+  prefix: string;
   params: SearchParams;
   rules: FormatRule[];
   limits: SearchLimits;

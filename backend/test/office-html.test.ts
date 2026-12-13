@@ -6,7 +6,7 @@ import { checkOffice, clearOfficeCache, EXCEL_LIMITS, OFFICE_LIMITS } from '../s
 import { htmlUrl, KnowledgeService } from '../src/services/knowledge.service';
 import { HTML_VIEW_CSP } from '../src/routes/knowledge.routes';
 import { formatByName } from '../src/services/text-format';
-import { login, setup, tmpDir, write, type TestCtx } from './helpers';
+import { login, setup, single, type TestCtx, tmpDir, write } from './helpers';
 
 async function zip(files: Record<string, string | Buffer>): Promise<Buffer> {
   const z = new JSZip();
@@ -93,7 +93,7 @@ describe('KnowledgeService の HTML・Word・PowerPoint', () => {
     write(kd, 'doc/a.docx', await zip({ 'word/document.xml': 'x' }));
     write(kd, 'doc/b.pptx', 'broken');
     write(kd, 'doc/c.ppt', 'x');
-    k = new KnowledgeService(kd, undefined, 0, () => [
+    k = new KnowledgeService(single(kd), 0, () => [
       { type: 'ext', value: '.xhtml', format: 'html' },
       { type: 'ext', value: '.docx', format: 'plain' },
     ]);
@@ -184,7 +184,7 @@ describe('KnowledgeService の HTML・Word・PowerPoint', () => {
   it('ディレクトリ規則は要求されたパス(ツリーと同じ論理パス)で判定する', async () => {
     write(kd, 'site/p.page', '<p>x</p>');
     fs.symlinkSync(path.join(kd, 'site'), path.join(kd, 'alias'));
-    const ks = new KnowledgeService(kd, undefined, 0, () => [{ type: 'dir', value: 'site', format: 'html' }]);
+    const ks = new KnowledgeService(single(kd), 0, () => [{ type: 'dir', value: 'site', format: 'html' }]);
     expect(ks.list('alias').map((e) => [e.path, e.kind])).toEqual([['alias/p.page', 'text']]);
     expect(ks.list('site').map((e) => e.kind)).toEqual(['html']);
     // リンク経由はツリーと同じ判定・同じパス
@@ -201,7 +201,7 @@ describe('HTML の表示用配信口', () => {
   beforeAll(async () => {
     t = await setup();
     a = await login(t.app);
-    const kd = t.c.knowledge.knowledgeDir;
+    const kd = t.c.env.knowledgeDir;
     write(kd, 'web/doc/page.html', '<link rel="stylesheet" href="../css/s.css"><img src="../img/a.png"><script>x()</script>');
     write(kd, 'web/css/s.css', 'p{color:red}');
     write(kd, 'web/img/a.png', Buffer.from([0x89, 0x50, 0x4e, 0x47]));

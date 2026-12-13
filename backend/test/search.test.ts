@@ -18,7 +18,7 @@ import {
 import { KnowledgeService } from '../src/services/knowledge.service';
 import { defaultWorkerSpec, SearchService } from '../src/services/search/search.service';
 import type { FormatRule } from '../src/services/text-format';
-import { login, setup, tmpDir, write, type TestCtx } from './helpers';
+import { login, setup, single, type TestCtx, tmpDir, write } from './helpers';
 
 const P = (q: string, extra: Partial<SearchParams> = {}): SearchParams => ({
   q,
@@ -252,7 +252,7 @@ describe('search-core', () => {
   it('隠しディレクトリ・隠しファイルを指すリンクは、検索・ツリー・表示のどれにも出さない', async () => {
     expect(collect(k, P('notes', { mode: 'name' })).paths).toEqual([]);
     expect(collect(k, P('secret', { mode: 'name' })).paths).toEqual([]);
-    const ks = new KnowledgeService(k, undefined);
+    const ks = new KnowledgeService(single(k));
     expect(ks.list('').map((e) => e.name)).not.toEqual(expect.arrayContaining(['notes.md']));
     expect(ks.list('').map((e) => e.name)).not.toContain('peek');
     await expect(ks.read('knowledge', 'notes.md')).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -322,7 +322,7 @@ describe('SearchService', () => {
   });
 
   it('Worker で検索し、件数と経過時間を返す', async () => {
-    const svc = new SearchService(k, () => [{ type: 'ext', value: '.dat', format: 'plain' }]);
+    const svc = new SearchService(single(k), () => [{ type: 'ext', value: '.dat', format: 'plain' }]);
     const r = await svc.search(P('E100'));
     expect(r).toMatchObject({ mode: 'content', totalMatches: 7, skippedLarge: 0 });
     expect(r.files.map((f) => f.path)).toContain('system2/legacy.dat');
@@ -332,7 +332,7 @@ describe('SearchService', () => {
   });
 
   it('正規表現の誤りは欄を示す 400', () => {
-    const svc = new SearchService(k, () => []);
+    const svc = new SearchService(single(k), () => []);
     try {
       svc.compile(P('a', { dir: '(', dirRegex: true }));
       fail('should throw');
@@ -346,7 +346,7 @@ describe('SearchService', () => {
     const base = tmpDir('search-redos-');
     write(base, 'a.txt', 'aaa\n');
     write(base, 'b.txt', 'a'.repeat(40) + 'b\n');
-    const svc = new SearchService(base, () => [], { hardTimeMs: 800 });
+    const svc = new SearchService(single(base), () => [], { hardTimeMs: 800 });
     let ticks = 0;
     const timer = setInterval(() => ticks++, 50);
     const r = await svc.search(P('^(a+)+$', { regex: true }));
@@ -359,11 +359,13 @@ describe('SearchService', () => {
   });
 
   it('ナレッジディレクトリが無ければ 404', () => {
-    expect(() => new SearchService(path.join(tmpDir('search-none-'), 'none'), () => []).search(P('a'))).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    expect(() => new SearchService(single(path.join(tmpDir('search-none-'), 'none')), () => []).search(P('a'))).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
+    );
   });
 
   it('同時実行数を超えると 429', async () => {
-    const svc = new SearchService(k, () => [], { maxConcurrent: 1 });
+    const svc = new SearchService(single(k), () => [], { maxConcurrent: 1 });
     const first = svc.search(P('E100'));
     expect(() => svc.search(P('E100'))).toThrow(expect.objectContaining({ code: 'RATE_LIMITED' }));
     await first;
@@ -373,7 +375,7 @@ describe('SearchService', () => {
   it('同じ利用者の新しい検索は実行中の検索を中止し(409)、ほかの利用者の検索は中止しない', async () => {
     const base = tmpDir('search-user-');
     write(base, 'b.txt', 'a'.repeat(40) + 'b\n');
-    const svc = new SearchService(base, () => [], { hardTimeMs: 1500 });
+    const svc = new SearchService(single(base), () => [], { hardTimeMs: 1500 });
     const slow = P('^(a+)+$', { regex: true });
     const first = svc.search(slow, 1);
     const other = svc.search(slow, 2);
@@ -388,7 +390,7 @@ describe('SearchService', () => {
   it('要求元が切断されたら(signal の中止)検索を止めて枠を空ける', async () => {
     const base = tmpDir('search-abort-');
     write(base, 'b.txt', 'a'.repeat(40) + 'b\n');
-    const svc = new SearchService(base, () => [], { maxConcurrent: 1, hardTimeMs: 5000 });
+    const svc = new SearchService(single(base), () => [], { maxConcurrent: 1, hardTimeMs: 5000 });
     const ac = new AbortController();
     const started = Date.now();
     const slow = svc.search(P('^(a+)+$', { regex: true }), 1, ac.signal);
@@ -408,7 +410,7 @@ describe('SearchService', () => {
   it('混雑して新しい検索を始められないときは、同じ利用者の実行中の検索を中止しない', async () => {
     const base = tmpDir('search-busy-');
     write(base, 'b.txt', 'a'.repeat(40) + 'b\n');
-    const svc = new SearchService(base, () => [], { maxConcurrent: 2, hardTimeMs: 1500 });
+    const svc = new SearchService(single(base), () => [], { maxConcurrent: 2, hardTimeMs: 1500 });
     const slow = P('^(a+)+$', { regex: true });
     const mine = svc.search(slow, 1);
     const other = svc.search(slow, 2);
@@ -418,7 +420,7 @@ describe('SearchService', () => {
     // 利用者 3 は枠が無く 429。ほかの利用者の検索は中止しない
     expect(() => svc.search(P('b'), 3)).toThrow(expect.objectContaining({ code: 'RATE_LIMITED' }));
     // Worker を起動できなかったときも、置き換える前の検索は中止しない
-    const failing = new SearchService(base, () => [], { maxConcurrent: 2, hardTimeMs: 1500 });
+    const failing = new SearchService(single(base), () => [], { maxConcurrent: 2, hardTimeMs: 1500 });
     const kept = failing.search(slow, 1);
     (failing as unknown as { worker: { file: string } }).worker = { file: '/no/such/worker.js', execArgv: ['--no-such-node-flag'] } as never;
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -431,11 +433,11 @@ describe('SearchService', () => {
 
   it('Worker を起動できないときは 500 で、同時実行の枠を使わない', async () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    const bad = new SearchService(k, () => [], { maxConcurrent: 1 }, { file: defaultWorkerSpec().file, execArgv: ['--no-such-node-flag'] });
+    const bad = new SearchService(single(k), () => [], { maxConcurrent: 1 }, { file: defaultWorkerSpec().file, execArgv: ['--no-such-node-flag'] });
     expect(() => bad.search(P('a'))).toThrow(expect.objectContaining({ code: 'INTERNAL' }));
     expect(() => bad.search(P('a'))).toThrow(expect.objectContaining({ code: 'INTERNAL' }));
     const rules = new SearchService(
-      k,
+      single(k),
       () => {
         throw new Error('rules');
       },
@@ -451,8 +453,8 @@ describe('SearchService', () => {
     const throws = write(dir, 'throws.js', 'throw new Error("boom")');
     const exits = write(dir, 'exits.js', 'process.exit(0)');
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    await expect(new SearchService(k, () => [], {}, { file: throws, execArgv: [] }).search(P('a'))).rejects.toMatchObject({ code: 'INTERNAL' });
-    await expect(new SearchService(k, () => [], {}, { file: exits, execArgv: [] }).search(P('a'))).rejects.toMatchObject({ code: 'INTERNAL' });
+    await expect(new SearchService(single(k), () => [], {}, { file: throws, execArgv: [] }).search(P('a'))).rejects.toMatchObject({ code: 'INTERNAL' });
+    await expect(new SearchService(single(k), () => [], {}, { file: exits, execArgv: [] }).search(P('a'))).rejects.toMatchObject({ code: 'INTERNAL' });
     expect(spy).toHaveBeenCalledTimes(2);
     spy.mockRestore();
   });

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { AppError } from '../../errors';
+import type { KnowledgeBase, KnowledgeBases } from '../knowledge-bases';
 import { realRoot } from '../safe-path';
 import type { FormatRule } from '../text-format';
 import {
@@ -47,8 +48,14 @@ export class SearchService {
   /** 利用者ごとの実行中の検索(中止する関数) */
   private readonly byUser = new Map<number, () => void>();
 
+  /**
+   * @param bases - 登録されたナレッジ
+   * @param getRules - 表示形式の規則(管理設定)を返す関数
+   * @param limits - 上限(テストで小さくするときに渡す。省略した項目は SEARCH_LIMITS)
+   * @param worker - 検索スレッドのファイルと起動オプション
+   */
   constructor(
-    private readonly knowledgeDir: string,
+    private readonly bases: KnowledgeBases,
     private readonly getRules: () => FormatRule[],
     limits: Partial<SearchLimits> = {},
     private readonly worker: SearchWorkerSpec = defaultWorkerSpec(),
@@ -57,12 +64,14 @@ export class SearchService {
   }
 
   /**
-   * 検索語・ディレクトリの条件を検査する。
+   * 検索語・ディレクトリの条件と、検索するナレッジを検査する。
    *
    * @param p - 検索の条件
-   * @throws AppError(VALIDATION) 正規表現の誤りなど。details の path で欄(q / dir)を示す
+   * @returns 検索するナレッジ
+   * @throws AppError(VALIDATION) 正規表現の誤りなど(details の path で欄 q / dir を示す)、または複数構成でナレッジの指定がない(path は kb)とき
+   * @throws AppError(NOT_FOUND) 複数構成で、登録されていないナレッジを指定したとき
    */
-  compile(p: SearchParams): void {
+  compile(p: SearchParams): KnowledgeBase {
     try {
       buildRegExps(p);
     } catch (err) {
@@ -70,6 +79,9 @@ export class SearchService {
       const e = err as SearchInputError;
       throw new AppError('VALIDATION', e.message, [{ path: e.field, message: e.message }]);
     }
+    if (!this.bases.nested) return this.bases.list()[0];
+    if (!p.kb) throw new AppError('VALIDATION', '検索するナレッジを指定してください', [{ path: 'kb', message: '検索するナレッジを指定してください' }]);
+    return this.bases.resolve(p.kb).base;
   }
 
   /**
@@ -80,24 +92,30 @@ export class SearchService {
    * @param userId - 検索する利用者の ID。渡すと、同じ利用者の実行中の検索を中止して置き換える(1 人が同時に使う枠は 1 つ)
    * @param signal - 要求元の切断などで中止されたら、Worker を止めて枠を空ける
    * @returns 検索の結果(上限や時間で打ち切ったときは途中までの結果と、打ち切った理由)
-   * @throws AppError(VALIDATION) 検索語・検索範囲が不正なとき(正規表現の誤りなど)。呼び出した時点で投げる
+   * @throws AppError(VALIDATION) 検索語・検索範囲が不正なとき(正規表現の誤りなど)、複数構成でナレッジの指定がないとき。呼び出した時点で投げる
    * @throws AppError(CONFLICT) 始める前に中止されたとき(呼び出した時点で投げる)。
    *   検索中に中止されたとき、同じ利用者の新しい検索で置き換えられたとき(Promise が reject される)
-   * @throws AppError(NOT_FOUND) ナレッジのディレクトリがないとき。呼び出した時点で投げる
+   * @throws AppError(NOT_FOUND) 登録されていないナレッジを指定したとき、またはナレッジのディレクトリがないとき。呼び出した時点で投げる
    * @throws AppError(RATE_LIMITED) 全体の同時実行数を超えるとき。呼び出した時点で投げる
    * @throws AppError(INTERNAL) Worker を起動できないとき(呼び出した時点で投げる)、異常終了したとき(reject される)
    */
   search(p: SearchParams, userId?: number, signal?: AbortSignal): Promise<SearchResult> {
-    this.compile(p);
+    const base = this.compile(p);
     if (signal?.aborted) throw new AppError('CONFLICT', '検索を中止しました');
-    realRoot(this.knowledgeDir); // ナレッジディレクトリが無ければツリーと同じ 404
+    realRoot(base.dir); // ナレッジディレクトリが無ければツリーと同じ 404
     const previous = userId === undefined ? undefined : this.byUser.get(userId);
     if (this.running - (previous ? 1 : 0) >= this.limits.maxConcurrent) {
       throw new AppError('RATE_LIMITED', '検索が混み合っています。しばらくしてから再度お試しください');
     }
     let worker: Worker;
     try {
-      const data: SearchWorkerData = { root: this.knowledgeDir, params: p, rules: this.getRules(), limits: this.limits };
+      const data: SearchWorkerData = {
+        root: base.dir,
+        prefix: this.bases.nested ? `${base.name}/` : '',
+        params: p,
+        rules: this.getRules(),
+        limits: this.limits,
+      };
       worker = new Worker(this.worker.file, {
         workerData: data,
         execArgv: this.worker.execArgv,
