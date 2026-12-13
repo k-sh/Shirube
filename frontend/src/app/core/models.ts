@@ -265,8 +265,6 @@ export interface AppSettings {
     codexPath: string;
     sandbox: 'read-only' | 'workspace-write';
     extraConfigToml: string;
-    /** スキル名 → 参照するナレッジの名前(SKILL タブで 1 件ずつ変える。設定の保存では変わらない) */
-    skillKnowledge: Record<string, string>;
   };
   history: { compressThreshold: number; keepRecent: number; maxSummaryChars: number; maxCharsPerMessage: number };
   guardrail: {
@@ -287,10 +285,35 @@ export interface Skill {
   name: string;
   description: string;
   files: string[];
-  /** 参照するナレッジの名前(null はすべてのナレッジ) */
-  knowledge: string | null;
-  /** 設定されたナレッジが登録されていないとき true */
-  knowledgeMissing: boolean;
+  /** 参照するナレッジ(ファイルに書かれた設定済みの `{{KNOWLEDGE_DIR<番号>}}`。番号順) */
+  knowledge: { variable: string; name: string | null }[];
+  /** 設定されていない番号のプレースホルダの環境変数の名前。あればこのスキルは AI に渡されない */
+  missingVars: string[];
+}
+
+/** AGENTS.md の内容と、設定されていない番号のプレースホルダの環境変数の名前 */
+export interface AgentsMd {
+  content: string;
+  missingVars: string[];
+}
+
+/** 管理画面に出すナレッジの情報(環境変数の名前と値、プレースホルダと置き換え後の値) */
+export interface KnowledgeBaseInfo {
+  index: number;
+  /** ナレッジの名前。単一構成では null */
+  name: string | null;
+  /** 名前の環境変数(`KNOWLEDGE_NAME<番号>`)。単一構成では null */
+  nameVar: string | null;
+  dir: string;
+  /** ナレッジディレクトリの環境変数(`KNOWLEDGE_DIR<番号>`。単一構成では `KNOWLEDGE_DIR`) */
+  dirVar: string;
+  originalsDir: string | null;
+  /** 原本ディレクトリの環境変数 */
+  originalsVar: string;
+  /** プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`) */
+  placeholder: string;
+  /** 置き換え後の値(作業ディレクトリの中の場所) */
+  workspacePath: string;
 }
 
 export interface AuditLog {
@@ -303,8 +326,8 @@ export interface AuditLog {
 }
 
 export interface SystemInfo {
-  /** 登録されたナレッジ(単一構成では名前 `default` の 1 件) */
-  knowledgeBases: { name: string; dir: string; originalsDir: string | null }[];
+  /** 登録されたナレッジ(番号順) */
+  knowledgeBases: KnowledgeBaseInfo[];
   codexHome: string;
   runningAgents: number;
   waitingAgents: number;

@@ -174,7 +174,19 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     const sys = await a.agent.get('/api/admin/system');
     expect(sys.body).toMatchObject({ runningAgents: 0 });
     expect(sys.body).not.toHaveProperty('knowledgeDir');
-    expect(sys.body.knowledgeBases).toEqual([{ name: 'default', dir: t.c.env.knowledgeBases[0].dir, originalsDir: t.c.env.knowledgeBases[0].originalsDir }]);
+    expect(sys.body.knowledgeBases).toEqual([
+      {
+        index: 1,
+        name: null,
+        nameVar: null,
+        dir: t.c.env.knowledgeBases[0].dir,
+        dirVar: 'KNOWLEDGE_DIR',
+        originalsDir: t.c.env.knowledgeBases[0].originalsDir,
+        originalsVar: 'ORIGINALS_DIR',
+        placeholder: '{{KNOWLEDGE_DIR1}}',
+        workspacePath: 'knowledge/',
+      },
+    ]);
     expect((await a.agent.post('/api/admin/cleanup').set('x-xsrf-token', a.xsrf)).body).toEqual({ files: 0, runs: 0 });
   });
 

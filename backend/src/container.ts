@@ -61,12 +61,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const bases = new KnowledgeBases(env.knowledgeBases, env.knowledgeNested);
   const knowledge = new KnowledgeService(bases, undefined, () => getSettings().app.formatRules);
   const search = new SearchService(bases, () => getSettings().app.formatRules);
-  const workspace = new AgentWorkspace(
-    env.dataDir,
-    bases,
-    () => getSettings().app.systems,
-    () => getSettings().agent.skillKnowledge,
-  );
+  const workspace = new AgentWorkspace(env.dataDir, bases, () => getSettings().app.systems);
   const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);
   const runners: Partial<Record<AppSettings['agent']['runner'], AgentRunner>> = {

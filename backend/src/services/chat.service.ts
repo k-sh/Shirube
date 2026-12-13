@@ -144,7 +144,7 @@ export class ChatService {
         emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' });
       }
       const release = await this.d.semaphore.acquire();
-      const skills = this.d.workspace.listSkills().map((s) => s.name);
+      const skills = this.d.workspace.usableSkills().map((s) => s.name);
       let text: string;
       try {
         ({ text } = await runner.run({

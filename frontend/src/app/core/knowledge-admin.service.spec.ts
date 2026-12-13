@@ -120,7 +120,7 @@ describe('AdminService', () => {
       ok: true,
       message: 'm',
     });
-    expect(await call(svc.agentsMd(), 'GET', '/api/admin/agents-md', { content: 'c' })).toBe('c');
+    expect(await call(svc.agentsMd(), 'GET', '/api/admin/agents-md', { content: 'c', missingVars: [] })).toEqual({ content: 'c', missingVars: [] });
     await call(svc.saveAgentsMd('x'), 'PUT', '/api/admin/agents-md', {}, (b) => expect(b).toEqual({ content: 'x' }));
   });
 
@@ -130,10 +130,6 @@ describe('AdminService', () => {
       await call(svc.createSkill('n', 'd'), 'POST', '/api/admin/skills', { skills: [2] }, (b) => expect(b).toEqual({ name: 'n', description: 'd' })),
     ).toEqual([2]);
     await call(svc.deleteSkill('n'), 'DELETE', '/api/admin/skills/n', {});
-    expect(
-      await call(svc.setSkillKnowledge('n', 'sys1'), 'PUT', '/api/admin/skills/n/knowledge', { skills: [3] }, (b) => expect(b).toEqual({ knowledge: 'sys1' })),
-    ).toEqual([3]);
-    await call(svc.setSkillKnowledge('n', null), 'PUT', '/api/admin/skills/n/knowledge', { skills: [] }, (b) => expect(b).toEqual({ knowledge: null }));
     expect(
       await call(svc.skillFile('n', 'SKILL.md'), 'GET', '/api/admin/skills/n/files', { content: 'c' }, (_b, p) => expect(p.toString()).toBe('path=SKILL.md')),
     ).toBe('c');

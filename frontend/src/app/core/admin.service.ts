@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { STRICT_CODEC } from './knowledge.service';
-import type { AppSettings, AuditLog, Role, Skill, SystemInfo, User } from './models';
+import type { AgentsMd, AppSettings, AuditLog, Role, Skill, SystemInfo, User } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
@@ -34,8 +34,8 @@ export class AdminService {
     return firstValueFrom(this.http.post<{ ok: boolean; message: string }>('/api/admin/settings/test', { target }));
   }
 
-  async agentsMd(): Promise<string> {
-    return (await firstValueFrom(this.http.get<{ content: string }>('/api/admin/agents-md'))).content;
+  async agentsMd(): Promise<AgentsMd> {
+    return firstValueFrom(this.http.get<AgentsMd>('/api/admin/agents-md'));
   }
   async saveAgentsMd(content: string): Promise<void> {
     await firstValueFrom(this.http.put('/api/admin/agents-md', { content }));
@@ -49,16 +49,6 @@ export class AdminService {
   }
   async deleteSkill(name: string): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/admin/skills/${name}`));
-  }
-  /**
-   * スキルが参照するナレッジを設定・解除する。
-   *
-   * @param name - スキル名
-   * @param knowledge - ナレッジの名前。null ならすべてのナレッジ
-   * @returns 更新後のスキルの一覧
-   */
-  async setSkillKnowledge(name: string, knowledge: string | null): Promise<Skill[]> {
-    return (await firstValueFrom(this.http.put<{ skills: Skill[] }>(`/api/admin/skills/${name}/knowledge`, { knowledge }))).skills;
   }
   async skillFile(name: string, path: string): Promise<string> {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);

@@ -22,7 +22,6 @@ const idParam = z.coerce.number().int().positive();
 const contentSchema = z.object({ content: z.string().max(1024 * 1024) });
 const skillCreateSchema = z.object({ name: z.string().max(64), description: z.string().max(1024).default('') });
 const skillFileQuery = z.object({ path: z.string().min(1).max(500) });
-const skillKnowledgeSchema = z.object({ knowledge: z.string().max(64).nullable() });
 const testSchema = z.object({ target: z.enum(['llm', 'embedding', 'summary']) });
 
 export function adminRoutes(c: Container): Router {
@@ -91,7 +90,8 @@ export function adminRoutes(c: Container): Router {
 
   // ---- AGENTS.md
   r.get('/agents-md', (_req, res) => {
-    res.json({ content: c.workspace.getAgentsMd() });
+    const content = c.workspace.getAgentsMd();
+    res.json({ content, missingVars: c.workspace.missingVars(content) });
   });
   r.put('/agents-md', (req, res) => {
     c.workspace.setAgentsMd(parse(contentSchema, req.body).content);
@@ -115,24 +115,9 @@ export function adminRoutes(c: Container): Router {
     const name = String(req.params.name);
     if (!c.workspace.listSkills().some((s) => s.name === name)) throw new AppError('NOT_FOUND', 'スキルが見つかりません');
     c.workspace.deleteSkill(name);
-    if (Object.hasOwn(c.settings.get().agent.skillKnowledge, name)) c.settings.setSkillKnowledge(name, null);
     resync();
     c.repos.audit.log(actor(req), 'skill_deleted', { name });
     res.json({ ok: true });
-  });
-  r.put('/skills/:name/knowledge', (req, res) => {
-    const name = String(req.params.name);
-    const { knowledge } = parse(skillKnowledgeSchema, req.body);
-    if (!c.workspace.listSkills().some((s) => s.name === name)) {
-      throw new AppError('VALIDATION', 'スキルが見つかりません', [{ path: 'name', message: '存在しないスキルです' }]);
-    }
-    if (knowledge !== null && !(c.knowledge.bases.nested && c.knowledge.bases.get(knowledge))) {
-      throw new AppError('VALIDATION', '登録されていないナレッジです', [{ path: 'knowledge', message: '登録されていないナレッジです' }]);
-    }
-    c.settings.setSkillKnowledge(name, knowledge);
-    resync();
-    c.repos.audit.log(actor(req), 'skill_knowledge_set', { name, knowledge });
-    res.json({ skills: c.workspace.listSkills() });
   });
   r.get('/skills/:name/files', (req, res) => {
     const { path } = parse(skillFileQuery, req.query);
@@ -167,7 +152,7 @@ export function adminRoutes(c: Container): Router {
   });
   r.get('/system', (_req, res) => {
     res.json({
-      knowledgeBases: c.knowledge.bases.list().map((b) => ({ name: b.name, dir: b.dir, originalsDir: b.originalsDir ?? null })),
+      knowledgeBases: c.knowledge.bases.info(),
       codexHome: c.workspace.codexHome,
       runningAgents: c.semaphore.running,
       waitingAgents: c.semaphore.waiting,

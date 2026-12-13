@@ -12,6 +12,25 @@ export interface KnowledgeBase {
   originalsDir?: string;
 }
 
+/** 管理画面に出すナレッジの情報(環境変数の名前と値、プレースホルダと置き換え後の値) */
+export interface KnowledgeBaseInfo {
+  index: number;
+  /** ナレッジの名前。単一構成では null */
+  name: string | null;
+  /** 名前の環境変数(`KNOWLEDGE_NAME<番号>`)。単一構成では null */
+  nameVar: string | null;
+  dir: string;
+  /** ナレッジディレクトリの環境変数(`KNOWLEDGE_DIR<番号>`。単一構成では `KNOWLEDGE_DIR`) */
+  dirVar: string;
+  originalsDir: string | null;
+  /** 原本ディレクトリの環境変数(`ORIGINALS_DIR<番号>`。単一構成では `ORIGINALS_DIR`) */
+  originalsVar: string;
+  /** プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`) */
+  placeholder: string;
+  /** 置き換え後の値(作業ディレクトリの中の場所) */
+  workspacePath: string;
+}
+
 /** ナレッジの名前の規則(英小文字・数字・ハイフン。64 文字以内) */
 export const KNOWLEDGE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -64,6 +83,35 @@ export class KnowledgeBases {
    */
   byIndex(index: number): KnowledgeBase | undefined {
     return this.bases.find((b) => b.index === index);
+  }
+
+  /**
+   * ナレッジの、AI の作業ディレクトリの中の場所を返す(`{{KNOWLEDGE_DIR<番号>}}` の置き換え後の値)。
+   *
+   * @param base - ナレッジ
+   * @returns 複数構成では `knowledge/<名前>/`、単一構成では `knowledge/`
+   */
+  workspacePath(base: KnowledgeBase): string {
+    return this.nested ? `knowledge/${base.name}/` : 'knowledge/';
+  }
+
+  /**
+   * 管理画面に出す、ナレッジごとの環境変数の名前と値、プレースホルダと置き換え後の値を返す。
+   *
+   * @returns 登録順のナレッジの情報
+   */
+  info(): KnowledgeBaseInfo[] {
+    return this.bases.map((b) => ({
+      index: b.index,
+      name: this.nested ? b.name : null,
+      nameVar: this.nested ? `KNOWLEDGE_NAME${b.index}` : null,
+      dir: b.dir,
+      dirVar: this.nested ? `KNOWLEDGE_DIR${b.index}` : 'KNOWLEDGE_DIR',
+      originalsDir: b.originalsDir ?? null,
+      originalsVar: this.nested ? `ORIGINALS_DIR${b.index}` : 'ORIGINALS_DIR',
+      placeholder: `{{KNOWLEDGE_DIR${b.index}}}`,
+      workspacePath: this.workspacePath(b),
+    }));
   }
 
   /**

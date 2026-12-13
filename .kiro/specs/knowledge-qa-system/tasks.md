@@ -292,7 +292,7 @@
   - 番号の規則違反・名前のない番号・ディレクトリのない名前や原本・名前の規則違反と重複・従来の指定との併用で、変数名を示すエラーになり起動しない。従来の指定だけなら番号 1・名前 `default` の単一構成。100% で通る
   - _Boundary: config/env, KnowledgeBases_
   - _Requirements: 22.1, 22.2, 22.3_
-- [ ] 18.8 プレースホルダを番号で置き換え、未設定の番号を拒否する
+- [x] 18.8 プレースホルダを番号で置き換え、未設定の番号を拒否する
   - AGENTS.md・スキルの `{{KNOWLEDGE_DIR<番号>}}`(番号なしは 1)が、どちらでも同じ値(複数構成 `knowledge/<名前>/`、単一構成 `knowledge/`)に置き換わる
   - 未設定の番号を含む AGENTS.md・スキルのファイルの保存が、変数名を示す 400 になり書き込まれない。保存済みの未設定のスキルは AI に渡されず(チャットの経路の検証からも除く)、AGENTS.md に未設定があれば回答がエラーになる
   - `GET /api/admin/skills` が `knowledge` と `missingVars`、`GET /api/admin/agents-md` が `missingVars`、`GET /api/admin/system` が `KnowledgeBaseInfo` を返す。`{{KNOWLEDGE_LIST}}` がファイルの番号から参照するスキルを示す。サンプルスキルが最初のナレッジの番号を使う

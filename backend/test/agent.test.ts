@@ -31,10 +31,10 @@ describe('AgentWorkspace', () => {
   });
 
   it('プレースホルダを置換する', () => {
-    const { ws, kd } = workspace();
+    const { ws } = workspace();
     ws.setAgentsMd('K={{KNOWLEDGE_DIR}} O={{OUTPUT_DIR}}');
-    expect(ws.renderAgentsMd()).toBe(`K=${kd} O=outputs/`);
-    expect(ws.renderAgentsMd('x/')).toBe(`K=${kd} O=x/`);
+    expect(ws.renderAgentsMd()).toBe('K=knowledge/ O=outputs/');
+    expect(ws.renderAgentsMd('x/')).toBe('K=knowledge/ O=x/');
   });
 
   it('{{SYSTEMS}} を案内できるシステムに置換する(未設定は「(未設定)」)', () => {
@@ -64,8 +64,8 @@ describe('AgentWorkspace', () => {
     expect(() => ws.createSkill('my-skill', '')).toThrow('同名のスキルが既に存在します');
     ws.createSkill('empty-desc', '');
     expect(ws.listSkills()).toEqual([
-      { name: 'empty-desc', description: 'empty-desc スキル', files: ['SKILL.md'], knowledge: null, knowledgeMissing: false },
-      { name: 'my-skill', description: '説明 改行', files: ['SKILL.md'], knowledge: null, knowledgeMissing: false },
+      { name: 'empty-desc', description: 'empty-desc スキル', files: ['SKILL.md'], knowledge: [], missingVars: [] },
+      { name: 'my-skill', description: '説明 改行', files: ['SKILL.md'], knowledge: [], missingVars: [] },
     ]);
     ws.writeSkillFile('my-skill', 'scripts/run.sh', 'echo');
     expect(ws.readSkillFile('my-skill', 'scripts/run.sh')).toBe('echo');
@@ -98,7 +98,7 @@ describe('AgentWorkspace', () => {
     fs.mkdirSync(path.join(ws.skillsDir, 'nomd'));
     write(ws.skillsDir, 'nomd/.hidden', 'x');
     write(ws.skillsDir, 'stray.txt', 'x');
-    expect(ws.listSkills()).toEqual([{ name: 'nomd', description: '', files: [], knowledge: null, knowledgeMissing: false }]);
+    expect(ws.listSkills()).toEqual([{ name: 'nomd', description: '', files: [], knowledge: [], missingVars: [] }]);
   });
 
   it('config.toml を生成し、skills を同期する', () => {

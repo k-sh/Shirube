@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { AppError } from '../errors';
 import type { SettingsRepository } from '../repositories/settings.repository';
-import { SKILL_NAME_RE } from './agent/agent-workspace';
-import { KNOWLEDGE_NAME_RE } from './knowledge-bases';
 import { RULE_FORMATS } from './text-format';
 
 export const SECRET_MASK = '********';
@@ -74,8 +72,6 @@ const agentSchema = z.object({
   codexPath: z.string().min(1).max(500),
   sandbox: z.enum(['read-only', 'workspace-write']),
   extraConfigToml: z.string().max(20000),
-  /** スキル名 → 参照するナレッジの名前。`setSkillKnowledge` だけで変える */
-  skillKnowledge: z.record(z.string().regex(SKILL_NAME_RE), z.string().regex(KNOWLEDGE_NAME_RE)),
 });
 
 const historySchema = z
@@ -191,7 +187,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       timeoutSec: 300,
     },
     lightModel: { baseUrl: 'http://127.0.0.1:11434/v1', apiKey: '', embeddingModel: 'nomic-embed-text', summaryModel: '' },
-    agent: { runner: defaultRunner, codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '', skillKnowledge: {} },
+    agent: { runner: defaultRunner, codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '' },
     history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
     guardrail: {
       enabled: true,
@@ -331,8 +327,6 @@ export class SettingsService {
       if (typeof value !== 'object' || value === null) throw new AppError('VALIDATION', `${section} の形式が不正です`);
       next[section] = { ...next[section], ...(value as Record<string, unknown>) };
     }
-    // スキルとナレッジの対応は専用の API だけで変える(古い設定画面からの保存で戻らないように)
-    next.agent.skillKnowledge = current.agent.skillKnowledge;
     if (next.llm.apiKey === SECRET_MASK) next.llm.apiKey = current.llm.apiKey;
     if (next.lightModel.apiKey === SECRET_MASK) next.lightModel.apiKey = current.lightModel.apiKey;
     normalize(next);
@@ -353,29 +347,10 @@ export class SettingsService {
         { path: 'agent.runner', message: 'mock は ALLOW_MOCK_AGENT=1 の場合のみ許可' },
       ]);
     }
-    return this.save(parsed.data);
-  }
-
-  /**
-   * スキルが参照するナレッジを 1 件だけ設定・解除する(名前の検証は呼び出し側で行う)。
-   *
-   * @param skill - スキル名
-   * @param knowledge - ナレッジの名前。null なら対応を除く
-   * @returns 更新後の設定
-   */
-  setSkillKnowledge(skill: string, knowledge: string | null): AppSettings {
-    const next = structuredClone(this.get());
-    const map = Object.fromEntries(Object.entries(next.agent.skillKnowledge).filter(([k]) => k !== skill));
-    if (knowledge !== null) map[skill] = knowledge;
-    next.agent.skillKnowledge = map;
-    return this.save(settingsSchema.parse(next));
-  }
-
-  private save(s: AppSettings): AppSettings {
-    this.repo.set(KEY, s);
-    this.cache = s;
-    for (const l of this.listeners) l(s);
-    return s;
+    this.repo.set(KEY, parsed.data);
+    this.cache = parsed.data;
+    for (const l of this.listeners) l(parsed.data);
+    return parsed.data;
   }
 
   onChange(listener: (s: AppSettings) => void): void {
