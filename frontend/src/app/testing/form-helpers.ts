@@ -1,6 +1,8 @@
 /**
  * テスト用: 描画済みフォームの全コントロールに入力イベントを発生させ、
  * テンプレートの双方向バインディング([(ngModel)])のハンドラを実行する。
+ *
+ * @param root - フォームを含む要素
  */
 export function exerciseForm(root: HTMLElement): void {
   root.querySelectorAll('input').forEach((el) => {

@@ -35,7 +35,12 @@ export interface Grid {
   height: number;
 }
 
-/** 0 始まりの列番号を A, B, …, Z, AA, … にする */
+/**
+ * 列番号を Excel の列名にする。
+ *
+ * @param index - 列番号(0 始まり)
+ * @returns 列名(A, B, …, Z, AA, …)
+ */
 export function colLetter(index: number): string {
   let n = index + 1;
   let out = '';
@@ -58,7 +63,12 @@ const BORDER_CSS: Record<string, string> = {
 };
 const SIDES: BorderSide[] = ['top', 'right', 'bottom', 'left'];
 
-/** セルの書式を CSS にする。色は '#rrggbb' の形のものだけを使う */
+/**
+ * セルの書式を CSS にする。色は '#rrggbb' の形のものだけを使う。
+ *
+ * @param style - セルの書式。書式なしは undefined
+ * @returns CSS のプロパティ名と値の組
+ */
 export function cellCss(style: CellStyle | undefined): Record<string, string> {
   const css: Record<string, string> = {};
   if (!style) return css;
@@ -80,7 +90,12 @@ export function cellCss(style: CellStyle | undefined): Record<string, string> {
   return css;
 }
 
-/** シートの表示用データを描画用の格子にする */
+/**
+ * シートの表示用データを描画用の格子にする。
+ *
+ * @param sheet - シートの表示用データ
+ * @returns 描画用の格子
+ */
 export function buildGrid(sheet: SheetView): Grid {
   // rows・styleIds・colWidths・rowHeights は表示範囲の大きさで揃っている(サーバの SheetView の約束)
   const colWidth = (c: number): number => sheet.colWidths[c];

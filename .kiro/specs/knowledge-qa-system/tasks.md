@@ -242,3 +242,82 @@
   - バックエンド 100%(Worker の入口は理由を記載)、既存の E2E が通り、ライセンスの確認が通る。テスト仕様書・README(検索の使い方と上限)が追随している
   - _Depends: 16.3, 16.4_
   - _Requirements: 16.1, 16.2, 16.3_
+
+> 番号 17 は、接続先のモデル一覧の spec(ブランチ `feature/per-question-model`)が使うため空けておく。
+
+- [x] 18. 複数のナレッジディレクトリ
+- [x] 18.1 環境変数からナレッジを読み込み、起動時に検証する
+  - 環境変数から複数のナレッジ(名前・ディレクトリ・原本ディレクトリ)を読み、`knowledgeBases` と `knowledgeNested` を返す。従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR` だけなら名前 `default` の 1 件になる
+  - 名前の規則違反・重複・空のパス・新旧の併用・ナレッジのない原本で、項目を示すエラーになり起動しない
+  - `KnowledgeBases` がナレッジパスを名前と相対パスに分け、未登録の名前・名前だけのパスを NOT_FOUND にする。単体テストが 100% で通る
+  - _Boundary: config/env, KnowledgeBases_
+  - _Requirements: 22.1, 22.2, 22.3, 22.5_
+- [x] 18.2 ナレッジ・原本の提供と検索をナレッジパスに対応させる
+  - ツリー・ファイル・生ファイル・HTML 配信口・Excel 画像が、ナレッジパスで指定したナレッジの中だけを読み、ナレッジをまたぐ `..`・未登録の名前・原本のないナレッジの原本を拒否する
+  - 複数構成で `path` が空のツリーがナレッジの一覧を返し、検索が `kb` のナレッジの中だけを探して結果をナレッジパスで返す(複数構成で `kb` なし・未登録は 400 / 404)
+  - 原本の探索が根拠ファイルと同じナレッジの原本ディレクトリの中で行われ、`original` がナレッジパスになる
+  - 単一構成の既存のテストがそのまま通り、追加分を含めて 100%
+  - _Depends: 18.1_
+  - _Boundary: KnowledgeService, knowledge.routes, SearchService, search-worker, container_
+  - _Requirements: 22.5, 22.7_
+- [x] 18.3 (P) 根拠のリンク化を複数のナレッジに対応させる
+  - `knowledge/<名前>/…` と、各ナレッジディレクトリ(実パスを含む)の絶対パス表記が、実在するファイルだけナレッジパスでリンク化され、根拠一覧に保存される。未登録の名前は表示名だけが残る
+  - 単一構成の既存のテストがそのまま通り、100%
+  - _Depends: 18.1_
+  - _Boundary: CitationService, container_
+  - _Requirements: 22.6_
+- [x] 18.4 (P) 作業ディレクトリ・スキル・AGENTS.md をナレッジに対応させる
+  - 複数構成で `runDir/knowledge/<名前>` に各ナレッジのリンクが置かれ、存在しないディレクトリは置かれない
+  - `agent.skillKnowledge` が検証付きで保存でき、`PUT /api/admin/skills/:name/knowledge` で 1 件ずつ設定・解除できる(存在しないスキル・未登録の名前は 400)。スキルの削除で対応が消え、`GET /api/admin/skills` が `knowledge` と `knowledgeMissing` を返す
+  - スキルのファイルの `{{KNOWLEDGE_DIR}}` がスキルごとのナレッジの場所(未設定・未登録は `knowledge/`)に、AGENTS.md の `{{KNOWLEDGE_LIST}}` がナレッジの一覧に置き換わる。既定 AGENTS.md が一覧を使う
+  - MockRunner が最初のナレッジの Markdown をナレッジパスで示す。100% で通る
+  - _Depends: 18.1_
+  - _Boundary: AgentWorkspace, SettingsService, admin.routes, MockRunner_
+  - _Requirements: 22.4, 22.8, 22.9, 22.10, 22.11_
+- [x] 18.5 画面への提供とフロントエンドの共通部分を対応させる
+  - `/api/config`(ログイン時)が `knowledge: { names, nested }` を、`/api/admin/system` が `knowledgeBases` を返す
+  - フロントエンドの型・`KnowledgeService.search` の `kb`・`AdminService.setSkillKnowledge`・`splitKnowledgePath` が API と一致し、`MarkdownComponent` の `rootDir` で相対リンクの `..` が止まる。単体テストが通る
+  - _Depends: 18.2, 18.4_
+  - _Boundary: app.ts, admin.routes, core/models, core/knowledge.service, core/admin.service, core/util, MarkdownComponent_
+  - _Requirements: 22.5, 22.8_
+- [x] 18.6 E2E の複数構成とドキュメントを整え、回帰を確認する
+  - サンプルのナレッジを 2 つに分けた複数構成のサーバと Playwright のプロジェクト `multi` が動き、既存の E2E(単一構成)がすべて通る
+  - `docs/admin-guide.md`(環境変数・移行の手順・`{{KNOWLEDGE_DIR}}` と `{{KNOWLEDGE_LIST}}`)、`CHANGELOG.md`(追加・変更・更新時の作業)、テスト仕様書が追随し、バックエンド 100%・ライセンスの確認が通る
+  - _Depends: 18.3, 18.5_
+  - _Requirements: 16.1, 16.3, 22.1, 22.10_
+  - `EnvConfig.knowledgeDir` / `originalsDir`(最初のナレッジ)を使う箇所がなくなったことを確かめ、型から除く
+
+- [x] 18.7 ナレッジを番号付きの環境変数で読み込む
+  - `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` を番号の小さい順に読み、`KnowledgeBase.index` を持つ複数構成になる(1 つだけでも複数構成)。値が空の変数は指定なし
+  - 番号の規則違反・名前のない番号・ディレクトリのない名前や原本・名前の規則違反と重複・従来の指定との併用で、変数名を示すエラーになり起動しない。従来の指定だけなら番号 1・名前 `default` の単一構成。100% で通る
+  - _Boundary: config/env, KnowledgeBases_
+  - _Requirements: 22.1, 22.2, 22.3_
+- [x] 18.8 プレースホルダを番号で置き換え、未設定の番号を拒否する
+  - AGENTS.md・スキルの `{{KNOWLEDGE_DIR<番号>}}`(番号なしは 1)が、どちらでも同じ値(複数構成 `knowledge/<名前>/`、単一構成 `knowledge/`)に置き換わる
+  - 未設定の番号を含む AGENTS.md・スキルのファイルの保存が、変数名を示す 400 になり書き込まれない。保存済みの未設定のスキルは AI に渡されず(チャットの経路の検証からも除く)、AGENTS.md に未設定があれば回答がエラーになる
+  - `GET /api/admin/skills` が `knowledge` と `missingVars`、`GET /api/admin/agents-md` が `missingVars`、`GET /api/admin/system` が `KnowledgeBaseInfo` を返す。`{{KNOWLEDGE_LIST}}` がファイルの番号から参照するスキルを示す。サンプルスキルが最初のナレッジの番号を使う
+  - `agent.skillKnowledge` と `PUT /api/admin/skills/:name/knowledge` を除き、保存済みの `skillKnowledge` は読み込みで捨てる。フロントエンドの型と `AdminService` が API と一致する。100% で通る
+  - _Depends: 18.7_
+  - _Boundary: AgentWorkspace, SettingsService, admin.routes, ChatService, core/models, core/admin.service_
+  - _Requirements: 22.8, 22.9, 22.10, 22.11, 22.12_
+- [x] 18.9 (P) 検索のナレッジの指定とディレクトリの絞り込みを直す
+  - 検索の `kb` が名前としてだけ受け付けられ、`system1/x` などは 404 になる。ディレクトリの絞り込みが、ナレッジ内の相対パスとナレッジパスのどちらで書いても一致する。100% で通る
+  - _Depends: 18.7_
+  - _Boundary: SearchService, search-core_
+  - _Requirements: 22.5_
+- [x] 18.10 E2E のサーバ・ドキュメントを番号付きの指定に合わせ、回帰を確認する
+  - E2E の複数構成のサーバが `KNOWLEDGE_DIR1` / `KNOWLEDGE_NAME1` などで起動し、ビルドの完了(成功・失敗)を待ってから起動する(ビルドに失敗したら待ち続けずに終わる)
+  - `docs/admin-guide.md`(環境変数・プレースホルダ・未設定の番号の扱い・移行の手順)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 18.8, 18.9_
+  - _Requirements: 16.1, 16.3, 22.1, 22.8_
+
+- [x] 18.11 レビューの指摘を直す(2 回目)
+  - `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ。`knowledge/`)を使え、参照するナレッジ・`{{KNOWLEDGE_LIST}}` ではすべてのナレッジを参照する。サンプルスキルが `{{KNOWLEDGE_ROOT}}` を使う
+  - `prepareRun` がスキルのファイルを 1 回だけ読み、AI に渡したスキルの名前を返す。起動時に未設定の番号を含む AGENTS.md・スキルをログで警告する
+  - E2E の再ビルドの指定は 1 回の実行で 1 回だけ、どちらのサーバが先でも行われる。100% で通る
+  - _Boundary: config/env, AgentWorkspace, ChatService, index.ts, start-server.sh, playwright.config_
+  - _Requirements: 22.2, 22.8, 22.10, 22.11_
+
+## Implementation Notes
+- 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
+- 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す

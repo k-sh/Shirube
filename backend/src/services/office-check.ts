@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import JSZip from 'jszip';
 
-/** Word・PowerPoint の表示前の確認の上限(knowledge-qa-system 20.5) */
+/** Word・PowerPoint の表示前の確認の上限(大きすぎる・展開すると巨大になるファイルはブラウザで描画しない) */
 export const OFFICE_LIMITS = { maxBytes: 50 * 1024 * 1024, maxEntries: 10_000, maxUncompressedBytes: 300 * 1024 * 1024 };
 /**
  * Excel の表示前の確認の上限。Excel はサーバ(メインスレッド)で全体を解析して表示用データを作るため、
@@ -31,7 +31,12 @@ export function clearOfficeCache(): void {
   cache.clear();
 }
 
-/** JSZip が中央ディレクトリから読んだ展開後のサイズ(内部プロパティ) */
+/**
+ * JSZip が中央ディレクトリから読んだ展開後のサイズを返す(JSZip の内部プロパティを読む)。
+ *
+ * @param entry - ZIP のエントリ
+ * @returns 展開後のサイズ(バイト)
+ */
 function uncompressedSize(entry: JSZip.JSZipObject): number {
   return (entry as unknown as { _data: { uncompressedSize: number } })._data.uncompressedSize;
 }
@@ -57,7 +62,10 @@ async function check(full: string, ext: string, size: number): Promise<OfficePre
 
 /**
  * Word・PowerPoint・Excel(.xlsx / .xlsm)を画面で表示できるかを確かめる(パス・拡張子・更新日時・サイズでキャッシュ)。
- * 形式は name(画面に出る名前。リンクならリンクの名前)の拡張子で決める(種類の判定と同じ)
+ *
+ * @param full - ファイルの絶対パス
+ * @param name - 形式を決める名前(画面に出る名前。リンクならリンクの名前)。その拡張子で形式を決める(種類の判定と同じ)
+ * @returns 表示できるか。できなければその理由
  */
 export async function checkOffice(full: string, name = full): Promise<OfficePreview> {
   const ext = path.extname(name).toLowerCase();

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { KnowledgeService } from '../src/services/knowledge.service';
 import { formatByName, looksLikeText, sniffFile, SNIFF_BYTES, type FormatRule } from '../src/services/text-format';
-import { tmpDir, write } from './helpers';
+import { single, tmpDir, write } from './helpers';
 
 describe('formatByName(既定の表)', () => {
   it.each([
@@ -100,7 +100,7 @@ describe('KnowledgeService の表示形式', () => {
     write(kd, 'conf/pic.png', Buffer.from([0x89, 0x50]));
     write(od, 'conf/x.cfg', '{"b": 2}\n');
     rules = [];
-    k = new KnowledgeService(kd, od, 0, () => rules);
+    k = new KnowledgeService(single(kd, od), 0, () => rules);
   });
 
   it('一覧に表示形式が付き、内容による判定でプレーンテキスト・その他になる', () => {

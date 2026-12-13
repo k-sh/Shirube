@@ -59,7 +59,14 @@ describe('KnowledgeService', () => {
     expect(req.request.params.get('dir')).toBe('本番$');
     expect(req.request.params.get('case')).toBe('1');
     expect(req.request.params.get('dirRegex')).toBe('1');
+    expect(req.request.params.has('kb')).toBe(false);
     req.flush({ files: [1] });
+    await p;
+    // 複数構成では検索するナレッジを kb で送る
+    p = svc.search({ ...base, kb: 'sys-1' });
+    req = http.expectOne((r) => r.url === '/api/knowledge/search');
+    expect(req.request.params.get('kb')).toBe('sys-1');
+    req.flush({ files: [] });
     await p;
     // 中止すると要求を切断し、AbortError で終える
     const ac = new AbortController();
@@ -113,7 +120,7 @@ describe('AdminService', () => {
       ok: true,
       message: 'm',
     });
-    expect(await call(svc.agentsMd(), 'GET', '/api/admin/agents-md', { content: 'c' })).toBe('c');
+    expect(await call(svc.agentsMd(), 'GET', '/api/admin/agents-md', { content: 'c', missingVars: [] })).toEqual({ content: 'c', missingVars: [] });
     await call(svc.saveAgentsMd('x'), 'PUT', '/api/admin/agents-md', {}, (b) => expect(b).toEqual({ content: 'x' }));
   });
 
@@ -140,7 +147,7 @@ describe('AdminService', () => {
 
   it('監査ログ・システム・クリーンアップ', async () => {
     expect(await call(svc.auditLogs(), 'GET', '/api/admin/audit-logs', { logs: [1] }, (_b, p) => expect(p.get('limit')).toBe('200'))).toEqual([1]);
-    expect(await call(svc.system(), 'GET', '/api/admin/system', { knowledgeDir: 'k' })).toEqual({ knowledgeDir: 'k' });
+    expect(await call(svc.system(), 'GET', '/api/admin/system', { knowledgeBases: [] })).toEqual({ knowledgeBases: [] });
     expect(await call(svc.cleanup(), 'POST', '/api/admin/cleanup', { files: 1, runs: 0 })).toEqual({ files: 1, runs: 0 });
   });
 });

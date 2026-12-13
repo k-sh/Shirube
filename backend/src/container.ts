@@ -9,16 +9,16 @@ import { DirectRunner } from './services/agent/direct-runner';
 import { MockRunner } from './services/agent/mock-runner';
 import { AuthService, UserAdminService } from './services/auth.service';
 import { ChatService } from './services/chat.service';
-import { CitationService } from './services/citation.service';
+import { absoluteMounts, CitationService } from './services/citation.service';
 import { ContextBuilder } from './services/context-builder.service';
 import { FileStore } from './services/file-store.service';
 import { GuardrailService } from './services/guardrail.service';
+import { KnowledgeBases } from './services/knowledge-bases';
 import { KnowledgeService } from './services/knowledge.service';
 import { SearchService } from './services/search/search.service';
 import { LlmClient } from './services/llm-client';
 import { SettingsService, type AppSettings } from './services/settings.service';
 import { Summarizer } from './services/summarizer.service';
-import fs from 'node:fs';
 
 export interface Container {
   env: EnvConfig;
@@ -42,7 +42,13 @@ export interface ContainerOverrides {
   now?: () => Date;
 }
 
-/** 依存関係を組み立てる(テストでは overrides で外部境界を差し替える) */
+/**
+ * 依存関係を組み立てる。
+ *
+ * @param env - 環境変数から読み込んだ設定
+ * @param overrides - 差し替える外部境界(テストで LLM・エージェントの実行などを模擬するときに使う)
+ * @returns 組み立てたサービス・リポジトリ一式
+ */
 export function createContainer(env: EnvConfig, overrides: ContainerOverrides = {}): Container {
   const db = openDatabase(path.join(env.dataDir, 'app.db'));
   const repos = createRepositories(db);
@@ -52,17 +58,16 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const auth = new AuthService(repos.users, repos.audit, env.jwtSecret);
   const fileStore = new FileStore(env.dataDir, repos.files, repos.audit, getSettings, overrides.now);
   const userAdmin = new UserAdminService(repos.users, repos.files, fileStore, auth, repos.audit);
-  const knowledge = new KnowledgeService(env.knowledgeDir, env.originalsDir, undefined, () => getSettings().app.formatRules);
-  const search = new SearchService(env.knowledgeDir, () => getSettings().app.formatRules);
-  const workspace = new AgentWorkspace(env.dataDir, env.knowledgeDir, () => getSettings().app.systems);
+  const bases = new KnowledgeBases(env.knowledgeBases, env.knowledgeNested);
+  const knowledge = new KnowledgeService(bases, undefined, () => getSettings().app.formatRules);
+  const search = new SearchService(bases, () => getSettings().app.formatRules);
+  const workspace = new AgentWorkspace(env.dataDir, bases, () => getSettings().app.systems);
   const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);
-  const prefixes = [env.knowledgeDir];
-  if (fs.existsSync(env.knowledgeDir)) prefixes.push(fs.realpathSync(env.knowledgeDir));
   const runners: Partial<Record<AppSettings['agent']['runner'], AgentRunner>> = {
     codex: new CodexRunner(getSettings, workspace),
     direct: new DirectRunner(getSettings, workspace, llm),
-    ...(env.allowMockAgent ? { mock: new MockRunner(env.knowledgeDir) } : {}),
+    ...(env.allowMockAgent ? { mock: new MockRunner(bases) } : {}),
     ...overrides.runners,
   };
   const chat = new ChatService({
@@ -72,7 +77,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     contextBuilder: new ContextBuilder(getSettings, repos.sessions, repos.messages, summarizer),
     fileStore,
     workspace,
-    citation: new CitationService(knowledge, prefixes),
+    citation: new CitationService(knowledge, absoluteMounts(bases)),
     runners,
     semaphore,
   });

@@ -56,7 +56,18 @@ export class ChatService {
 
   constructor(private readonly d: ChatDeps) {}
 
-  /** 同期的な事前検証。失敗時は AppError(SSE 開始前に通常の JSON エラーで返す) */
+  /**
+   * 質問を受け付ける前の検証を同期的に行う(失敗は SSE を始める前に、通常の JSON エラーで返す)。
+   *
+   * @param user - 質問する利用者
+   * @param sessionId - 質問先のセッションの ID
+   * @param content - 質問の本文
+   * @param fileIds - 添付するファイルの ID
+   * @returns 実行に必要な情報をまとめたもの
+   * @throws AppError(NOT_FOUND) セッションがない、または添付ファイルがない・他人のもの・保存期限切れのとき
+   * @throws AppError(VALIDATION) 本文が空のとき、または添付ファイルがこのセッションで送る前のアップロードでないとき
+   * @throws AppError(CONFLICT) このセッションで回答の生成中のとき
+   */
   prepare(user: UserRow, sessionId: string, content: string, fileIds: string[]): PreparedQuestion {
     const session = this.d.repos.sessions.findOwned(sessionId, user.id);
     if (!session) throw new AppError('NOT_FOUND', 'セッションが見つかりません');
@@ -121,7 +132,7 @@ export class ChatService {
 
       // 3. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
-      const { outputDir, attachmentsDir } = this.d.workspace.prepareRun(runDir);
+      const { outputDir, attachmentsDir, skills } = this.d.workspace.prepareRun(runDir);
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
       const prompt = renderPrompt(ctx, q.content, attachmentNames);
 
@@ -133,7 +144,6 @@ export class ChatService {
         emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' });
       }
       const release = await this.d.semaphore.acquire();
-      const skills = this.d.workspace.listSkills().map((s) => s.name);
       let text: string;
       try {
         ({ text } = await runner.run({
@@ -203,7 +213,15 @@ export class ChatService {
     });
   }
 
-  /** AI の生成ファイルを登録する。件数は MAX_OUTPUT_FILES まで、1 ファイルは添付と同じサイズ上限まで(超えたものは登録せず監査ログに残す) */
+  /**
+   * AI の生成ファイルを登録する。
+   * 件数は MAX_OUTPUT_FILES まで、1 ファイルは添付と同じサイズ上限まで(超えたものは登録せず監査ログに残す)。
+   *
+   * @param userId - 質問した利用者の ID
+   * @param sessionId - セッションの ID
+   * @param outputDir - AI がファイルを書き出したディレクトリ
+   * @returns 登録したファイル
+   */
   private collectOutputs(userId: number, sessionId: string, outputDir: string): FileRow[] {
     if (!fs.existsSync(outputDir)) return [];
     const max = this.d.fileStore.maxUploadBytes();

@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { STRICT_CODEC } from './knowledge.service';
-import type { AppSettings, AuditLog, Role, Skill, SystemInfo, User } from './models';
+import type { AgentsMd, AppSettings, AuditLog, Role, Skill, SystemInfo, User } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
@@ -34,8 +34,8 @@ export class AdminService {
     return firstValueFrom(this.http.post<{ ok: boolean; message: string }>('/api/admin/settings/test', { target }));
   }
 
-  async agentsMd(): Promise<string> {
-    return (await firstValueFrom(this.http.get<{ content: string }>('/api/admin/agents-md'))).content;
+  async agentsMd(): Promise<AgentsMd> {
+    return firstValueFrom(this.http.get<AgentsMd>('/api/admin/agents-md'));
   }
   async saveAgentsMd(content: string): Promise<void> {
     await firstValueFrom(this.http.put('/api/admin/agents-md', { content }));
@@ -58,7 +58,12 @@ export class AdminService {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     await firstValueFrom(this.http.put(`/api/admin/skills/${name}/files`, { content }, { params }));
   }
-  /** 新しいファイルを空で作る(既にあれば 409) */
+  /**
+   * SKILL に新しいファイルを空で作る(既にあれば、サーバが 409 で拒否する)。
+   *
+   * @param name - SKILL の名前
+   * @param path - SKILL のディレクトリからの相対パス
+   */
   async createSkillFile(name: string, path: string): Promise<void> {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     await firstValueFrom(this.http.post(`/api/admin/skills/${name}/files`, {}, { params }));

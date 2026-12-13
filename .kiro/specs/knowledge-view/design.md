@@ -4,13 +4,14 @@
 **Purpose**: ナレッジ画面(`/knowledge`)で、ナレッジのツリー、ファイルの種類ごとの表示、原本 Excel の表示を提供する。
 今回、Excel を元のレイアウトに近い形で表示し(画像・列幅・行の高さ・非表示・結合・基本書式)、Markdown 内のリンクで章へ移動できるようにする。
 **Users**: 回答の根拠や手順書を確認する利用者。
-**Impact**: 既存の `KnowledgePage` と `ExcelViewComponent` を拡張し、テキストファイルを表示形式ごとに表示する `TextViewComponent` / `CsvViewComponent` を加える(要件 5)。ナレッジの検索(要件 8)として、サイドバーに検索欄と結果を表示する `KnowledgeSearchComponent` を加え、結果から該当行へ移動する URL の `line` を導入する。データは `knowledge-qa-system` の API と `MarkdownComponent` に依存する。
+**Impact**: 既存の `KnowledgePage` と `ExcelViewComponent` を拡張し、テキストファイルを表示形式ごとに表示する `TextViewComponent` / `CsvViewComponent` を加える(要件 5)。ナレッジの検索(要件 8)として、サイドバーに検索欄と結果を表示する `KnowledgeSearchComponent` を加え、結果から該当行へ移動する URL の `line` を導入する。データは `knowledge-qa-system` の API と `MarkdownComponent` に依存する。複数のナレッジが登録されているときは、サイドバーで表示するナレッジを切り替える(要件 9)。
 
 ### Goals
 - 原本 Excel の画像・寸法・結合・基本書式を表示に反映する(3.1〜3.7)
 - ファイル内・ファイル間の章へのリンクで移動でき、URL で章を共有できる(4.1〜4.8)
 - 既存のツリー・種類別表示・原本への移動を維持する(1.1〜2.9)
 - サイドバーからファイル名・全文で検索し、結果から該当行・章へ移動できる(8.1〜8.11)
+- 複数のナレッジを切り替えて表示・検索でき、単一構成では見た目と URL が変わらない(9.1〜9.9)
 
 ### Non-Goals
 - Excel のグラフ・図形・SmartArt・コメント・条件付き書式、編集・再計算
@@ -19,7 +20,7 @@
 ## Boundary Commitments
 
 ### This Spec Owns
-- `KnowledgePage`(ツリー、ビューア、URL の `path` / `root` / `sheet` / フラグメントの解釈、章へのスクロール、エラー表示)
+- `KnowledgePage`(ツリー、ビューア、URL の `kb` / `path` / `root` / `sheet` / フラグメントの解釈、章へのスクロール、エラー表示、表示するナレッジの選択欄)
 - `ExcelViewComponent` と、`SheetView` を描画用の格子に変換する `buildGrid`
 - `TextViewComponent`(行番号付きのコード・プレーンテキスト)、`CsvViewComponent`(表とテキストの切替)と区切り文字形式の解析 `parseDelimited`
 - `KnowledgeSearchComponent`(検索欄・結果・一致部分の強調)と、一致部分の分割 `splitRanges`、Markdown の見出しの順番 `headingIndexAt`
@@ -36,13 +37,15 @@
 - `core/knowledge.service.ts`、`core/models.ts`(`SheetView` ほか)、`core/util.ts`
 - `shared/markdown.component.ts` の契約(`content` / `baseDir` / `renderComplete` / `anchorClick` / `findAnchor` / `headingAt`)
 - `GET /api/knowledge/search`(`SearchResult`、エラーの `details[path=q|dir]`)
+- `AuthService.config().knowledge`(`{ names, nested }`)と `splitKnowledgePath`(`core/util.ts`)
 - Angular Router(`ActivatedRoute.queryParamMap` / `fragment`)
 
 ### Revalidation Triggers
 - `SheetView` の形(寸法の単位、座標の基準、`images[].url`)の変更
 - `MarkdownComponent` の章の名前の規則・出力の変更
 - `SearchResult` の形(`ranges` の基準、`truncated` の値)の変更
-- ナレッジ画面の URL 形式(`path` / `root` / `sheet` / `line` / フラグメント)の変更 → `chat-view`(根拠リンク)を再確認
+- ナレッジ画面の URL 形式(`kb` / `path` / `root` / `sheet` / `line` / フラグメント)の変更 → `chat-view`(根拠リンク)を再確認
+- ナレッジパスの形式(`knowledge-qa-system` 22)の変更
 
 ## Architecture
 
@@ -105,6 +108,11 @@ frontend/src/app/
 - `text-view.component.ts` / `csv-view.component.ts` / `html-view.component.ts` — 入力 `line`(該当行の強調とスクロール、テキスト・ソースへの切替)
 - `e2e/tests/knowledge-view.spec.ts` — 検索のシナリオ
 - `e2e/tests/knowledge.spec.ts`、`backend/scripts/generate-samples.ts` — 画像・書式・章リンクを含むサンプルとシナリオ
+- 表示するナレッジの切替(要件 9):
+  - `knowledge.page.ts` / `.html` — 選択欄、URL の `kb`、ナレッジパスの分割、ナレッジの名前の表示、Markdown の相対リンクの範囲
+  - `knowledge-search.component.ts` — 入力 `kb`(検索の対象、切替で結果を閉じる)
+  - `shared/markdown.component.ts` — 入力 `rootDir`(相対リンクをその中に収める)※`knowledge-qa-system` の部品
+  - `e2e/tests/knowledge-multi.spec.ts`(新規)、`e2e/scripts/start-server.sh`、`playwright.config.ts` — 複数構成のシナリオ
 
 ## System Flows
 
@@ -227,6 +235,23 @@ sequenceDiagram
     描画完了後に `MarkdownComponent.headingAt(index)` を `scrollIntoView({ block: 'start' })`。見出しがない・見つからないときは先頭。章(フラグメント)の指定があればそちらを優先する
   - その他の種類(全文検索の対象外)は `line` を無視する
 
+### 表示するナレッジの切替(要件 9)
+- **ナレッジパスと URL**: API と根拠リンクが使うパスはナレッジパス(複数構成では `<名前>/<ナレッジ内の相対パス>`)。URL の `path` もナレッジパスのままとし、
+  ファイルを開いていないときだけ `kb=<名前>` を付ける(`/knowledge?kb=system2`)。このため、チャットの根拠リンク(`/knowledge?path=system2/a.md`)と既存の URL はそのまま使え、
+  ファイルのナレッジは `path` の先頭から分かる(9.5)。単一構成では `kb` を使わず、従来の URL と同じになる(9.2)
+- **選択中のナレッジ** `kb: Signal<string | null>` は、`path` があれば `splitKnowledgePath(path, config.knowledge).kb`、なければ `kb` クエリ、どちらもなければ最初の名前(9.9)。
+  未登録の名前なら、ツリーとビューアの代わりに「ナレッジが見つかりません」を表示し、選択欄は残す(9.8)
+- **選択欄**(9.1): `config.knowledge.nested` のときだけ、検索欄の上に `<select>`(ラベル「ナレッジ」、選択肢は登録順の名前)を出す。
+  選ぶと `router.navigate(['/knowledge'], { queryParams: { kb } })` で移動し、開いていたファイル・章・行・シートを URL から外す(9.3)
+- **ツリー**: ルートの読み込みを `tree(kb)`(ナレッジパスの `<名前>`)にし、子の `path` はナレッジパスのまま扱う(展開・選択・URL はそのまま)。表示する名前は API の `name`。
+  `kb` が変わったらツリーを読み直す
+- **検索**(9.4): `KnowledgeSearchComponent` の入力 `kb` を API の `kb` に渡す。入力 `ready`(画面の設定を読み込んだか)が false の間は検索を始めない(ボタンも無効)。
+  `kb` がナレッジから別のナレッジに変わったときだけ `clear()` で結果を閉じる(9.3。未定 → 最初のナレッジは閉じない)。結果の `path` はナレッジパスなので、結果からのリンクは変えない
+- **ファイルの情報**(9.6): 複数構成では「ナレッジ: system1 ・ 手順.md ・ 12KB」のように、名前と、ナレッジ内の相対パスを表示する
+- **Markdown の相対リンク**(9.7): `MarkdownComponent` に `rootDir`(ナレッジの名前。単一構成では空)を渡し、`joinPath` の `..` が `rootDir` より上に出ないようにする。
+  画像・`knowledge://` 以外のリンクの解決も同じ
+- 原本(`root=originals`)のパスもナレッジパスで、`path` の先頭がナレッジの名前になる。選択中のナレッジは同じ規則で決まる
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -267,6 +292,13 @@ sequenceDiagram
 | 8.8, 8.9 | 件数・打ち切り・対象外・0 件 | KnowledgeSearchComponent |
 | 8.10 | 欄ごとのエラー | KnowledgeSearchComponent(details の path) |
 | 8.11 | 検索中・古い結果の破棄 | KnowledgeSearchComponent(seq) |
+| 9.1, 9.2 | 選択欄の表示 | KnowledgePage(config.knowledge.nested) |
+| 9.3 | 切替でツリーを替え、ファイル・検索を閉じる | KnowledgePage(navigate), KnowledgeSearchComponent(kb の変化で clear) |
+| 9.4 | 選択中のナレッジで検索 | KnowledgeSearchComponent(kb), KnowledgeService.search |
+| 9.5, 9.9 | URL と既定のナレッジ | KnowledgePage(kb), splitKnowledgePath |
+| 9.6 | ナレッジの名前の表示 | KnowledgePage |
+| 9.7 | 相対リンクを同じナレッジに収める | MarkdownComponent(rootDir)※依存 |
+| 9.8 | 未登録のナレッジ | KnowledgePage |
 | 4.8 | パーセントエンコード | MarkdownComponent.findAnchor(デコード後に比較)※依存, KnowledgePage(fragment をデコード) |
 
 ## Components and Interfaces
@@ -280,6 +312,7 @@ class KnowledgePage {
   onRendered(): void;                         // 現在の fragment へスクロール(なければ viewer を先頭へ)
 }
 ```
+- 追加(要件 9): `kb: Signal<string | null>`、`kbMissing: Signal<boolean>`、`selectKb(name: string): void`、`rootDir: Signal<string>`(複数構成ではナレッジの名前)
 - `open()` のエラー: `HttpErrorResponse` の 404 と 400 は「ファイルが見つかりません」、その他は `errorMessage`(2.10)
 - テンプレート: `<app-markdown [content] [baseDir] (renderComplete)="onRendered()" (anchorClick)="onAnchorClick($event)" />`
 
@@ -327,6 +360,7 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
 | 検索語・ディレクトリの正規表現の誤り | 該当する欄の下に理由(8.10) |
 | 検索の混雑(429)・通信失敗 | 結果の場所にエラーメッセージ |
 | 検索で一致なし | 「見つかりませんでした」(8.9) |
+| URL のナレッジが未登録 | 「ナレッジが見つかりません」と選択欄(9.8) |
 | `line` がファイルの行数を超える・見出しがない | エラーにせず先頭(Markdown)/ 最終行付近(テキスト)を表示 |
 | 画像が表示できない形式 | 「表示できない画像」の枠(3.6)。`<img>` の読み込み失敗時も同じ枠に切り替える |
 
@@ -356,4 +390,8 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
   - XML(5.1): サンプル XML の色分け
   - 8.x: 全文検索(部分一致・正規表現・大文字小文字)の結果と強調、ディレクトリの絞り込み(部分一致・正規表現)、バイナリ(Excel・画像・Word)が結果に出ない、
     ファイル名検索、一致した行からコードの該当行・Markdown の章へ移動、クリアでツリーに戻る、正規表現の誤りの表示、0 件
-  - 既存の 11.x / 12.x シナリオ(ツリー・種類別表示・原本・シート指定)は維持
+  - 既存の 11.x / 12.x シナリオ(ツリー・種類別表示・原本・シート指定)は維持。単一構成では選択欄が出ない(9.2)
+- Unit(切替): `splitKnowledgePath`(単一・複数・名前だけ・空)、KnowledgePage(選択欄の有無、`kb` の決め方、切替の移動先、名前の表示、未登録の名前、`rootDir`)、
+  KnowledgeSearchComponent(`kb` の送信と変化での clear)、MarkdownComponent(`rootDir` で `..` を止める)(9.1〜9.9)
+- E2E(複数構成、プロジェクト `multi`): 選択欄で切り替えるとツリーが変わる、検索が選択中のナレッジに限られる、根拠リンク(チャット)から別のナレッジのファイルを開くと選択欄もそのナレッジになる、
+  URL の再読込、ナレッジの名前の表示、原本 Excel への移動、相対リンクが別のナレッジへ出ない、未登録の名前(9.1、9.3〜9.9)

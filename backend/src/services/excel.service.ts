@@ -142,7 +142,12 @@ export const INDEXED_COLORS = [
   'FFFFFF',
 ];
 
-/** セル値を表示用文字列に変換する */
+/**
+ * セルの値を表示用の文字列に変換する。
+ *
+ * @param value - exceljs が読んだセルの値(数式・リッチテキスト・ハイパーリンクなどを含む)
+ * @returns 表示する文字列。値がなければ空文字
+ */
 export function cellText(value: ExcelJS.CellValue): string {
   if (value === null || value === undefined) return '';
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -158,24 +163,45 @@ export function cellText(value: ExcelJS.CellValue): string {
   return String(value);
 }
 
-/** 列幅(文字数)をピクセルにする(標準フォントの最大文字幅 7px) */
+/**
+ * 列幅をピクセルにする(標準フォントの最大文字幅を 7px として計算する)。
+ *
+ * @param chars - Excel の列幅(文字数)
+ * @returns 列幅(px)
+ */
 export function colWidthPx(chars: number): number {
   return Math.trunc(((256 * chars + Math.trunc(128 / 7)) / 256) * 7);
 }
 
-/** 行の高さ(pt)をピクセルにする */
+/**
+ * 行の高さをピクセルにする。
+ *
+ * @param pt - Excel の行の高さ(pt)
+ * @returns 行の高さ(px)
+ */
 export function rowHeightPx(pt: number): number {
   return Math.round((pt * 96) / 72);
 }
 
-/** tint(-1〜1)を適用する。負は暗く、正は明るくする */
+/**
+ * 色に tint を適用する。
+ *
+ * @param hex - 元の色('#rrggbb')
+ * @param tint - 明るさの補正(-1〜1)。負は暗く、正は明るくする
+ * @returns 補正した色('#rrggbb')
+ */
 function applyTint(hex: string, tint: number): string {
   const ch = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const out = ch.map((c) => Math.round(tint < 0 ? c * (1 + tint) : c + (255 - c) * tint));
   return out.map((c) => c.toString(16).padStart(2, '0')).join('');
 }
 
-/** exceljs の色指定(ARGB・テーマ色・インデックス色)を '#rrggbb' にする */
+/**
+ * exceljs の色指定(ARGB・テーマ色・インデックス色)を CSS の色にする。
+ *
+ * @param color - exceljs の色指定
+ * @returns '#rrggbb'。色の指定がない・解釈できなければ undefined
+ */
 export function toHexColor(color: (Partial<ExcelJS.Color> & { indexed?: number; tint?: number }) | undefined): string | undefined {
   if (!color) return undefined;
   let hex: string | undefined;
@@ -200,7 +226,12 @@ const V_ALIGN: Record<string, CellStyle['vAlign']> = { top: 'top', middle: 'midd
 const BORDER_STYLES = new Set<BorderStyle>(['thin', 'medium', 'thick', 'dashed', 'dotted', 'double']);
 const SIDES: BorderSide[] = ['top', 'right', 'bottom', 'left'];
 
-/** セルの書式を表示用の CellStyle にする。書式がなければ undefined */
+/**
+ * セルの書式を表示用の CellStyle にする。
+ *
+ * @param style - exceljs が読んだセルの書式
+ * @returns 表示用の書式。表示に使う書式がなければ undefined
+ */
 export function toCellStyle(style: Partial<ExcelJS.Style> | undefined): CellStyle | undefined {
   if (!style) return undefined;
   const out: CellStyle = {};
@@ -239,7 +270,12 @@ export function toCellStyle(style: Partial<ExcelJS.Style> | undefined): CellStyl
   return Object.keys(out).length ? out : undefined;
 }
 
-/** 'B3' → { row: 2, col: 1 }(0 始まり) */
+/**
+ * セル番地を行・列の番号にする(例: 'B3' → `{ row: 2, col: 1 }`)。
+ *
+ * @param addr - A1 形式のセル番地
+ * @returns 0 始まりの行・列の番号。番地として読めなければ undefined
+ */
 function parseAddress(addr: string): { row: number; col: number } | undefined {
   const m = /^\$?([A-Z]+)\$?(\d+)$/.exec(addr.trim().toUpperCase());
   if (!m) return undefined;
@@ -248,7 +284,14 @@ function parseAddress(addr: string): { row: number; col: number } | undefined {
   return { row: Number(m[2]) - 1, col: col - 1 };
 }
 
-/** 'A5:B6' 形式の結合を表示範囲に収めた MergeRange にする。範囲外・1 セルになるものは除く */
+/**
+ * 'A5:B6' 形式のセルの結合を、表示範囲に収めた MergeRange にする。
+ *
+ * @param ref - 結合の範囲(A1 形式)
+ * @param rowCount - 表示する行数
+ * @param colCount - 表示する列数
+ * @returns 表示範囲に収めた結合。範囲の外にある・収めると 1 セルになる・読めないものは undefined
+ */
 export function toMergeRange(ref: string, rowCount: number, colCount: number): MergeRange | undefined {
   const [a, b = a] = ref.split(':');
   const s = parseAddress(a);
@@ -428,19 +471,36 @@ async function load(file: string): Promise<Parsed> {
   return parsed;
 }
 
-/** テスト用: キャッシュを空にし、件数を返す */
+/**
+ * キャッシュを空にする(テスト用)。
+ *
+ * @returns 空にする前のキャッシュの件数
+ */
 export function clearExcelCache(): number {
   const n = cache.size;
   cache.clear();
   return n;
 }
 
-/** Excel(.xlsx/.xlsm)を読み込み、シートごとの表示用データ(参照専用)にする。戻り値は呼び出し側で変更してよい */
+/**
+ * Excel(.xlsx / .xlsm)を読み込み、シートごとの表示用データ(参照専用)にする。
+ *
+ * @param file - Excel ファイルの絶対パス
+ * @returns シートごとの表示用データ。キャッシュの複製なので、呼び出し側で変更してよい
+ */
 export async function readWorkbook(file: string): Promise<SheetView[]> {
   return structuredClone((await load(file)).sheets);
 }
 
-/** シート内の画像を返す。存在しない・表示できない画像は NOT_FOUND */
+/**
+ * シート内の画像を返す。
+ *
+ * @param file - Excel ファイルの絶対パス
+ * @param sheetIndex - シートの番号(0 始まり)
+ * @param imageIndex - シート内の画像の番号(0 始まり)
+ * @returns 画像の MIME タイプとデータ
+ * @throws AppError(NOT_FOUND) 画像が存在しない・表示できない形式のとき
+ */
 export async function readImage(file: string, sheetIndex: number, imageIndex: number): Promise<{ mime: string; data: Buffer }> {
   const img = (await load(file)).images[sheetIndex]?.[imageIndex];
   if (!img) throw new AppError('NOT_FOUND', '画像が見つかりません');

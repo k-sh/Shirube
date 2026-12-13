@@ -19,7 +19,11 @@ export class AuthService {
     }
   }
 
-  /** ログイン状態を確認(未確認の場合のみ通信) */
+  /**
+   * ログイン状態を確認する(まだ確認していないときだけ通信する)。
+   *
+   * @returns ログイン中の利用者。ログインしていなければ null
+   */
   async ensureLoaded(): Promise<User | null> {
     const current = this.user();
     if (current !== undefined) return current;
@@ -55,6 +59,6 @@ export class AuthService {
   /** 401 を受けたときに状態をクリアする */
   clear(): void {
     this.user.set(null);
-    this.config.update(({ systems: _systems, ...rest }) => rest);
+    this.config.update(({ systems: _systems, knowledge: _knowledge, ...rest }) => rest);
   }
 }

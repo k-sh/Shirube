@@ -7,7 +7,13 @@ import { TextViewComponent } from './text-view.component';
 
 export const HTML_URL_PREFIX = '/api/knowledge/html/';
 
-/** HTML の表示用 URL から、ナレッジのルートとパス(デコード済み)を取り出す */
+/**
+ * HTML の表示用配信口の URL から、ナレッジのルートとパスを取り出す。
+ *
+ * @param url - 調べる URL
+ * @param origin - この画面のオリジン(別のオリジンの URL は対象外)
+ * @returns ルートとデコードしたパス。表示用配信口の URL でなければ null
+ */
 export function parseHtmlUrl(url: URL, origin: string): { root: KnowledgeRoot; path: string } | null {
   if (url.origin !== origin || !url.pathname.startsWith(HTML_URL_PREFIX)) return null;
   const [root, ...rest] = url.pathname.slice(HTML_URL_PREFIX.length).split('/');
@@ -20,7 +26,7 @@ export function parseHtmlUrl(url: URL, origin: string): { root: KnowledgeRoot; p
 }
 
 /**
- * HTML の表示(knowledge-view 6)。スクリプトを許可しない枠(sandbox="allow-same-origin")に表示し、
+ * HTML の表示。スクリプトを許可しない枠(sandbox="allow-same-origin")に表示し、
  * 枠の高さを文書に合わせ、リンクの押下は画面側で処理する。
  */
 @Component({
@@ -61,7 +67,7 @@ export function parseHtmlUrl(url: URL, origin: string): { root: KnowledgeRoot; p
 })
 export class HtmlViewComponent {
   readonly file = input.required<KnowledgeFile>();
-  /** 強調する行(ソースがあれば「ソース」に切り替える。knowledge-view 8.7) */
+  /** 強調する行(ソースがあれば「ソース」に切り替える) */
   readonly line = input<number | null>(null);
   /** 同じ行の選び直しの連番(変わるたびに表示を選び直して行へ移動する) */
   readonly jump = input(0);
@@ -101,7 +107,13 @@ export class HtmlViewComponent {
     doc.addEventListener('click', (e) => this.onClick(e, doc));
   }
 
-  /** 枠の中のリンクの押下を処理する(既定の動作はさせない) */
+  /**
+   * 枠の中のリンクの押下を処理する(既定の動作はさせない)。
+   * 文書内の章へはスクロールし、ナレッジ内のファイルはナレッジ画面で、外部の URL は新しいタブで開く。
+   *
+   * @param e - 押下のイベント
+   * @param doc - 枠の中の文書
+   */
   onClick(e: Event, doc: Document): void {
     const a = (e.target as Element | null)?.closest?.('a[href]');
     if (!a) return;

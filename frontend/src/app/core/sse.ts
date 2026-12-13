@@ -1,4 +1,9 @@
-/** text/event-stream を読み取り、イベントごとに callback を呼ぶ */
+/**
+ * text/event-stream を読み取り、イベントごとに onEvent を呼ぶ。
+ *
+ * @param body - 応答の本文
+ * @param onEvent - イベントの名前と、JSON として読んだデータを受け取る関数
+ */
 export async function readSse(body: ReadableStream<Uint8Array>, onEvent: (event: string, data: unknown) => void): Promise<void> {
   const reader = body.getReader();
   const decoder = new TextDecoder();

@@ -7,7 +7,7 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 ## Boundary Context
 - **In scope**: タブの切替、アカウント管理、設定の編集、AGENTS.md の編集、SKILL の編集、監査ログとシステム情報の表示、期限切れファイルの即時削除
 - **Out of scope**: ナレッジ・原本ディレクトリの変更(環境変数でのみ設定)、利用者自身のパスワード変更(`account-view`)
-- **Adjacent expectations**: `knowledge-qa-system` 2(アカウント管理の規則)、11(期限削除)、14(管理設定の検証と反映)、15.5(ディレクトリは環境変数のみ)、17(モデル選択の規則)
+- **Adjacent expectations**: `knowledge-qa-system` 2(アカウント管理の規則)、11(期限削除)、14(管理設定の検証と反映)、15.5(ディレクトリは環境変数のみ)、17(モデル選択の規則)、22(複数のナレッジディレクトリ)
 
 ## Requirements
 
@@ -44,9 +44,11 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 **Objective:** As a 管理者, I want エージェントへの共通指示を画面で編集したい, so that 回答方針をすぐに調整できる
 
 #### Acceptance Criteria
-1. The 管理画面 shall AGENTS.md の内容を編集欄に表示し、置換されるプレースホルダ(`{{KNOWLEDGE_DIR}}`、`{{OUTPUT_DIR}}`)を説明する
+1. The 管理画面 shall AGENTS.md の内容を編集欄に表示し、置換されるプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`、`{{KNOWLEDGE_ROOT}}`、`{{OUTPUT_DIR}}`、`{{SYSTEMS}}`、`{{KNOWLEDGE_LIST}}`)を説明する
 2. When 管理者が保存を押した, the 管理画面 shall 保存し、完了メッセージを表示する
-3. If 読み込みまたは保存に失敗した, then the 管理画面 shall エラーメッセージを表示する
+3. If 読み込みまたは保存に失敗した(設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があって保存できない場合を含む), then the 管理画面 shall エラーメッセージを表示する
+4. The 管理画面 shall 使えるナレッジのプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`)ごとに、環境変数の名前・ナレッジの名前・置き換え後の値を表で表示する
+5. If 保存済みの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` がある, then the 管理画面 shall その変数の名前と、このままでは質問に回答できない旨を警告として表示する
 
 ### Requirement 4: SKILL タブ
 **Objective:** As a 管理者, I want SKILL を画面で追加・編集・削除したい, so that Copilot 用に作ったスキルを流用・調整できる
@@ -59,12 +61,16 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 5. When 管理者がファイルの削除を確認した, the 管理画面 shall ファイルを削除する(SKILL.md は削除できない)
 6. When 管理者がスキルの削除を確認した, the 管理画面 shall スキルを削除し一覧から除く
 7. If スキル名・ファイルパスが規則に違反する、または操作に失敗した, then the 管理画面 shall エラーメッセージを表示する
+8. The 管理画面 shall スキルの一覧の各スキルに、そのスキルのファイルに書かれた `{{KNOWLEDGE_DIR<番号>}}` から決まる参照するナレッジ(名前と環境変数の名前)を表示する
+9. If スキルのファイルに設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` がある, then the 管理画面 shall そのスキルに、その変数の名前と、このスキルが AI に渡されない旨を警告として表示する
+10. The 管理画面 shall SKILL のファイルの中の `{{KNOWLEDGE_DIR<番号>}}` がその番号のナレッジの作業ディレクトリ内の場所に置き換わることを説明し、要件 3.4 と同じプレースホルダの表を表示する
+11. If 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があってファイルを保存できない, then the 管理画面 shall 設定されていない変数の名前を示すエラーメッセージを表示し、編集中の内容を残す
 
 ### Requirement 5: 監査ログ・システム情報タブ
 **Objective:** As a 管理者, I want 遮断や管理操作の記録とシステムの状態を確認したい, so that 不正な利用や設定の誤りに気付ける
 
 #### Acceptance Criteria
-1. The 管理画面 shall ナレッジディレクトリ、原本ディレクトリ、CODEX_HOME、実行中 / 待機中のエージェント数、Node.js のバージョンを読み取り専用で表示し、ディレクトリは環境変数でのみ変更できることを示す
+1. The 管理画面 shall 登録されたナレッジごとの番号と、環境変数(`KNOWLEDGE_NAME<番号>`・`KNOWLEDGE_DIR<番号>`・`ORIGINALS_DIR<番号>`、従来の指定では `KNOWLEDGE_DIR`・`ORIGINALS_DIR`)の名前と値、CODEX_HOME、実行中 / 待機中のエージェント数、Node.js のバージョンを読み取り専用で表示し、ディレクトリは環境変数でのみ変更できることを示す
 2. When 管理者が「期限切れファイルを今すぐ削除」を押した, the 管理画面 shall クリーンアップを実行し、結果を表示する
 3. The 管理画面 shall 監査ログを日時・ユーザ・操作・詳細の表で表示し、「更新」で再読込できるようにする
 

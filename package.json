@@ -18,9 +18,9 @@
     "format": "npm --prefix backend run format && npm --prefix frontend run format && npm --prefix e2e run format && npm run format:tools",
     "format:check": "npm --prefix backend run format:check && npm --prefix frontend run format:check && npm --prefix e2e run format:check && npm run format:check:tools",
     "check": "npm run format:check && npm run lint",
-    "format:tools": "backend/node_modules/.bin/prettier --write \"scripts/**/*.mjs\" .lintstagedrc.mjs",
-    "format:check:tools": "backend/node_modules/.bin/prettier --check \"scripts/**/*.mjs\" .lintstagedrc.mjs",
-    "lint:tools": "backend/node_modules/.bin/eslint -c backend/eslint.tools.config.mjs scripts",
+    "format:tools": "backend/node_modules/.bin/prettier --write \"scripts/**/*.mjs\" .lintstagedrc.mjs eslint.tsdoc.mjs",
+    "format:check:tools": "backend/node_modules/.bin/prettier --check \"scripts/**/*.mjs\" .lintstagedrc.mjs eslint.tsdoc.mjs",
+    "lint:tools": "backend/node_modules/.bin/eslint -c backend/eslint.tools.config.mjs scripts eslint.tsdoc.mjs",
     "prepare": "husky",
     "postinstall": "npm --prefix backend install && npm --prefix frontend install && npm --prefix e2e install"
   },

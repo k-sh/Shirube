@@ -36,7 +36,14 @@ export class AuthService {
     }
   }
 
-  /** ログイン。失敗理由(ユーザ不在/パスワード誤り/停止)は区別せずに同じエラーにする */
+  /**
+   * ログインする。失敗の理由(ユーザ不在・パスワードの誤り・停止中)は区別せず、同じエラーにする。
+   *
+   * @param username - ユーザ名
+   * @param password - パスワード
+   * @returns ログインした利用者と、発行したトークン
+   * @throws AppError(UNAUTHENTICATED) ログインできないとき
+   */
   login(username: string, password: string): { user: UserRow; token: string } {
     const user = this.users.findByUsername(username);
     const ok = bcrypt.compareSync(password, user?.password_hash ?? DUMMY_HASH);
@@ -54,8 +61,11 @@ export class AuthService {
   }
 
   /**
-   * トークンを検証し、有効なユーザを返す(DB の最新状態で判定)。
-   * パスワードの変更・リセットより前に発行したトークン(版が古い)は無効
+   * トークンを検証し、有効なユーザを返す(DB の最新状態で判定する)。
+   * パスワードの変更・リセットより前に発行したトークン(版が古い)は無効。
+   *
+   * @param token - Cookie から取り出したトークン
+   * @returns 有効な利用者。トークンがない・無効・利用者が停止中なら undefined
    */
   verify(token: string | undefined): UserRow | undefined {
     if (!token) return undefined;
@@ -78,7 +88,13 @@ export class AuthService {
     this.audit.log(userId, 'password_changed');
   }
 
-  /** 管理者が存在しなければ初期管理者を作成する。生成したパスワードを返す(指定時は undefined) */
+  /**
+   * 管理者が存在しなければ初期管理者を作成する。
+   *
+   * @param username - 初期管理者のユーザ名
+   * @param password - 初期管理者のパスワード。省略するとランダムに生成する
+   * @returns 生成したパスワード。パスワードを指定したときと、管理者が既にいるときは undefined
+   */
   ensureInitialAdmin(username: string, password: string | undefined): string | undefined {
     if (this.users.countActiveAdmins() > 0) return undefined;
     const generated = password ? undefined : crypto.randomBytes(9).toString('base64url');
@@ -139,7 +155,13 @@ export class UserAdminService {
     this.audit.log(actorId, 'user_password_reset', { userId: id });
   }
 
-  /** ユーザと関連データ(セッション・メッセージ・ファイル)を削除する */
+  /**
+   * 利用者と関連データ(セッション・メッセージ・ファイル)を削除する。
+   *
+   * @param actorId - 操作する管理者の ID
+   * @param id - 削除する利用者の ID
+   * @throws AppError(FORBIDDEN) 自分自身、または最後の有効な管理者を削除しようとしたとき
+   */
   delete(actorId: number, id: number): void {
     const target = this.mustFind(id);
     if (id === actorId) throw new AppError('FORBIDDEN', '自分自身は削除できません');

@@ -117,7 +117,11 @@ export class ChatPage {
     }
   }
 
-  /** モデルを切り替える(セッションがあれば保存し、次の質問から使う) */
+  /**
+   * モデルを切り替える(セッションがあれば保存し、次の質問から使う)。
+   *
+   * @param value - 選んだモデル。空文字は既定のモデル
+   */
   async changeModel(value: string): Promise<void> {
     const model = value || null;
     const id = this.currentId();
@@ -145,7 +149,11 @@ export class ChatPage {
     await this.refreshMessages(id);
   }
 
-  /** 履歴を取り直す。別の画面で生成中なら、終わるまで間隔をあけて取り直す */
+  /**
+   * 履歴を取り直す。別の画面で生成中なら、終わるまで間隔をあけて取り直す。
+   *
+   * @param id - セッションの ID
+   */
   private async refreshMessages(id: string): Promise<void> {
     try {
       const res = await this.chat.messages(id);
@@ -173,7 +181,11 @@ export class ChatPage {
     await this.router.navigate(['/chat', id]);
   }
 
-  /** 回答の本文(Markdown)をコピーする */
+  /**
+   * 回答の本文(Markdown)をコピーする。
+   *
+   * @param m - コピーする回答
+   */
   async copyMessage(m: Message): Promise<void> {
     const ok = await copyText(m.content);
     this.copied.set({ id: m.id, ok });
@@ -209,7 +221,11 @@ export class ChatPage {
     }
   }
 
-  /** 現在のセッション ID(未作成なら作成する) */
+  /**
+   * 表示中のセッションの ID を返す(まだなければ作成する)。
+   *
+   * @returns セッションの ID
+   */
   private async ensureSession(): Promise<string> {
     const id = this.currentId();
     if (id) return id;
@@ -294,8 +310,11 @@ export class ChatPage {
   }
 
   /**
-   * SSE のイベントを反映する。sessionId は質問を送ったセッションで、今表示しているセッションと違えば
-   * (生成中に「チャット」やブラウザの戻るで移ったとき)一覧の更新だけ行い、メッセージ・進捗は入れない
+   * 回答の SSE イベントを画面に反映する。
+   *
+   * @param e - 受け取ったイベント
+   * @param sessionId - 質問を送ったセッションの ID。表示中のセッションと違えば
+   *   (生成中に「チャット」やブラウザの戻るで移ったとき)一覧の更新だけ行い、メッセージ・進捗は入れない
    */
   onEvent(e: ChatEvent, sessionId: string | null = this.currentId()): void {
     const visible = sessionId === this.currentId();
@@ -334,13 +353,21 @@ export class ChatPage {
     }
   }
 
-  /** 確認の選択肢を質問として送る */
+  /**
+   * 確認の選択肢を質問として送る。
+   *
+   * @param option - 選んだ選択肢
+   */
   async chooseOption(option: string): Promise<void> {
     this.input = option;
     await this.send();
   }
 
-  /** 同じ文言でも読み上げられるよう、いったん空にしてから入れる */
+  /**
+   * スクリーンリーダーに読み上げさせる(同じ文言でも読み上げられるよう、いったん空にしてから入れる)。
+   *
+   * @param text - 読み上げる文言
+   */
   private speak(text: string): void {
     this.announce.set('');
     setTimeout(() => this.announce.set(text), 0);
@@ -352,7 +379,12 @@ export class ChatPage {
   }
 }
 
-/** 経路の読み上げ用の表記(例: system1・本番・運用手順) */
+/**
+ * 経路を読み上げ用の表記にする(例: system1・本番・運用手順)。
+ *
+ * @param r - 経路の 1 段
+ * @returns システム・環境・エージェントを「・」でつないだ文字列
+ */
 export function routeLabel(r: RouteStep): string {
   return [r.system, r.environment, r.agent].filter(Boolean).join('・');
 }

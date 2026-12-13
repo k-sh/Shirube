@@ -37,7 +37,12 @@ export class LlmClient {
     return content;
   }
 
-  /** 接続確認(モデル一覧取得) */
+  /**
+   * 接続を確かめる(OpenAI 互換 API のモデル一覧を取得する)。
+   *
+   * @param ep - 接続先のベース URL と API キー
+   * @returns 接続先が返したモデル ID の一覧
+   */
   async ping(ep: Pick<Endpoint, 'baseUrl' | 'apiKey'>): Promise<string[]> {
     const res = await this.fetchFn(joinUrl(ep.baseUrl, '/models'), {
       headers: headers(ep.apiKey),

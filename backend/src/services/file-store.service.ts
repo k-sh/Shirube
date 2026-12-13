@@ -35,7 +35,13 @@ export function mimeOf(name: string): string {
   return MIME[path.extname(name).toLowerCase()] ?? 'application/octet-stream';
 }
 
-/** ファイル名から危険な文字を除去する(DB 保存・Content-Disposition 用) */
+/**
+ * ファイル名から危険な文字を除去する(DB への保存と Content-Disposition に使う)。
+ *
+ * @param name - 元のファイル名
+ * @returns ディレクトリ部分を除き、制御文字・パスに使えない記号を 1 文字ずつ `_` に、先頭に続く `.` をまとめて 1 つの `_` に
+ *   置き換え、200 文字までに切ったファイル名。空になったときは `file`
+ */
 export function sanitizeFileName(name: string): string {
   const base = path.basename(name.replace(/\\/g, '/'));
   const cleaned = base
@@ -87,7 +93,15 @@ export class FileStore {
     return this.store(userId, sessionId, null, 'upload', originalName, (dest) => fs.writeFileSync(dest, data, { mode: 0o600 }));
   }
 
-  /** AI が生成したファイルを登録する(メッセージへの紐付けは後で行う) */
+  /**
+   * AI が生成したファイルを複製して登録する(メッセージへの紐付けは後で行う)。
+   *
+   * @param userId - 質問した利用者の ID
+   * @param sessionId - セッションの ID
+   * @param srcPath - AI が書き出したファイルのパス
+   * @param name - 画面に出すファイル名
+   * @returns 登録したファイル
+   */
   registerOutput(userId: number, sessionId: string, srcPath: string, name: string): FileRow {
     return this.store(userId, sessionId, null, 'output', name, (dest) => {
       fs.copyFileSync(srcPath, dest);
@@ -121,7 +135,14 @@ export class FileStore {
     return path.join(this.filesDir, id);
   }
 
-  /** 所有者本人の有効なファイルのみ返す。期限切れ・他人のファイルは 404 */
+  /**
+   * 所有者本人の、保存期限内のファイルを返す。
+   *
+   * @param id - ファイルの ID
+   * @param userId - 所有者であるはずの利用者の ID
+   * @returns ファイルの情報
+   * @throws AppError(NOT_FOUND) ファイルがない・他人のファイル・保存期限切れのとき
+   */
   getOwned(id: string, userId: number): FileRow {
     const row = /^[0-9a-f-]{36}$/.test(id) ? this.repo.findById(id) : undefined;
     if (!row || row.user_id !== userId) throw new AppError('NOT_FOUND', 'ファイルが見つかりません');
@@ -135,7 +156,11 @@ export class FileStore {
     fs.rmSync(this.blobPath(id), { force: true });
   }
 
-  /** 期限切れファイルと古い実行ディレクトリを削除する */
+  /**
+   * 期限切れのファイルと古い実行ディレクトリを削除する。
+   *
+   * @returns 削除したファイルの数と実行ディレクトリの数
+   */
   cleanup(): { files: number; runs: number } {
     const expired = this.repo.listExpired(this.now().toISOString());
     for (const f of expired) {
@@ -155,7 +180,11 @@ export class FileStore {
     return { files: expired.length, runs };
   }
 
-  /** 起動時と設定間隔ごとにクリーンアップを実行する。停止関数を返す */
+  /**
+   * 起動時と、設定した間隔ごとにクリーンアップを実行する。
+   *
+   * @returns 定期実行を止める関数
+   */
   startScheduler(): () => void {
     let timer: NodeJS.Timeout | undefined;
     const tick = (): void => {

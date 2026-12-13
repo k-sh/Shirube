@@ -25,7 +25,7 @@ export const RULE_FORMAT_OPTIONS: Array<{ value: RuleFormat; label: string }> = 
   { value: 'html', label: 'HTML' },
 ];
 
-/** 表示形式の規則の編集(admin-view 2.11)。上の行から評価され、最初に一致した規則が使われる */
+/** 表示形式の規則の編集。上の行から評価され、最初に一致した規則が使われる */
 @Component({
   selector: 'app-format-rules',
   imports: [FormsModule],
@@ -100,7 +100,12 @@ export class FormatRulesComponent {
   }
 }
 
-/** API の検証エラーから、規則の行ごとのメッセージを取り出す */
+/**
+ * API の検証エラーから、表示形式の規則の行ごとのメッセージを取り出す。
+ *
+ * @param details - API が返した項目ごとの誤り
+ * @returns 行の番号(0 始まり)ごとの最初のメッセージ
+ */
 export function ruleErrors(details: Array<{ path: string; message: string }> | undefined): Record<number, string> {
   const out: Record<number, string> = {};
   for (const d of details ?? []) {

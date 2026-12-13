@@ -90,7 +90,8 @@ export function adminRoutes(c: Container): Router {
 
   // ---- AGENTS.md
   r.get('/agents-md', (_req, res) => {
-    res.json({ content: c.workspace.getAgentsMd() });
+    const content = c.workspace.getAgentsMd();
+    res.json({ content, missingVars: c.workspace.missingVars(content) });
   });
   r.put('/agents-md', (req, res) => {
     c.workspace.setAgentsMd(parse(contentSchema, req.body).content);
@@ -151,8 +152,7 @@ export function adminRoutes(c: Container): Router {
   });
   r.get('/system', (_req, res) => {
     res.json({
-      knowledgeDir: c.env.knowledgeDir,
-      originalsDir: c.env.originalsDir ?? null,
+      knowledgeBases: c.knowledge.bases.info(),
       codexHome: c.workspace.codexHome,
       runningAgents: c.semaphore.running,
       waitingAgents: c.semaphore.waiting,

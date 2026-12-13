@@ -18,6 +18,14 @@
 3. フロントエンドが未ビルドなら(または `E2E_REBUILD=1` なら)`ng build` を実行する
 4. 次の環境変数でバックエンドを起動する: `DATA_DIR=.work/data`、`KNOWLEDGE_DIR` / `ORIGINALS_DIR` = 生成したサンプル、`FRONTEND_DIST`、初期管理者 `admin` / `AdminPass123`、`LOGIN_RATE_LIMIT=1000`
 
+複数のナレッジ(knowledge-qa-system 22)は、2 つ目の `webServer`(`start-server.sh multi`、ポート `E2E_MULTI_PORT`、既定 3101)で確かめます。
+
+1. `e2e/.work-multi/` に同じサンプルを生成し、`system2/他のナレッジへ.md`(`../system1/運用手順.md` への相対リンク)を加える
+2. 画面のビルドは、2 つのサーバのうちロック(`e2e/.build-lock`)を取れた方が行い、もう一方は終わるまで待つ(再ビルドの指定 `E2E_REBUILD=1` は 1 つ目のサーバだけが行う。ビルドに失敗したら起動せずに終わる)
+3. `KNOWLEDGE_DIR1=<サンプル>/system1`、`KNOWLEDGE_NAME1=system1`、`ORIGINALS_DIR1=<原本ディレクトリ>`、`KNOWLEDGE_DIR2=<サンプル>/system2`、`KNOWLEDGE_NAME2=system2` で起動する(`DATA_DIR=.work-multi/data`)
+
+Playwright のプロジェクトは 2 つです。`single` は `*-multi.spec.ts` 以外を 1 つ目のサーバで、`multi` は `*-multi.spec.ts` を 2 つ目のサーバで実行します。`multi` のテストは初期管理者で操作します(利用者を作る `createUser` は 1 つ目のサーバに作るため)。
+
 サンプルナレッジ:
 
 | パス | 用途 |
@@ -42,7 +50,8 @@
 ```bash
 cd e2e
 npm install
-npm test                      # = playwright test --trace off
+npm test                      # = playwright test --trace off(single と multi の両方)
+npx playwright test --project multi   # 複数のナレッジのテストだけ
 E2E_REBUILD=1 npm test        # フロントエンドを再ビルドして実行
 npx playwright show-report    # HTML レポート(e2e/playwright-report)
 ```
@@ -219,6 +228,23 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 21.10 / 15.1 | テキストとして表示、隠しファイル・ナレッジ外へのリンクを検索しない | E2E + UT(B) + UT(F) | knowledge-view.spec.ts「21 / knowledge-qa-system 15」、search.test.ts、knowledge-search.spec.ts |
 | KV 8.11 | 検索中の表示・古い応答の破棄 | UT(F) | knowledge-search.spec.ts |
 
+### 複数のナレッジ(knowledge-qa-system 22、knowledge-view 9、admin-view 3.1 / 3.3〜3.5 / 4.8〜4.11 / 5.1)
+
+| 要件 | 内容 | 検証 | テスト |
+|---|---|---|---|
+| 22.1〜22.3 | `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` の読み込み・検証、従来の指定の互換 | E2E + UT(B) | multi サーバの起動、knowledge-bases.test.ts、env-db.test.ts |
+| 22.4 / 22.6 / 22.7 | 作業ディレクトリの `knowledge/<名前>`、根拠のナレッジパス、ナレッジごとの原本 | E2E + UT(B) | knowledge-multi.spec.ts「9.5 / 9.6」「9.5 原本」、knowledge-multi.test.ts |
+| 22.5 | ナレッジごとの提供と検索(`kb` は名前だけ)、ディレクトリの絞り込み、ナレッジをまたぐ `..` の拒否 | E2E + UT(B) + UT(F) | knowledge-multi.spec.ts「9.3 / 9.4」、knowledge-multi.test.ts、search.test.ts、knowledge-admin.service.spec.ts |
+| 22.8 / 22.11 / AV 3.1 / 3.4 / 4.8 / 4.10 | `{{KNOWLEDGE_DIR<番号>}}` の置換、`{{KNOWLEDGE_LIST}}`、ファイルの番号から決まる参照するナレッジ、プレースホルダの表 | E2E + UT(B) + UT(F) | admin-multi.spec.ts「3.4 / 4.10」「4.8 / 4.11」、knowledge-multi.test.ts、agent.test.ts、admin.spec.ts |
+| 22.9 / 22.10 / AV 3.3 / 3.5 / 4.9 / 4.11 | 未設定の番号の保存の拒否、保存済みのスキルを渡さない・AGENTS.md でエラー、管理画面の警告とエラー | E2E + UT(B) + UT(F) | admin-multi.spec.ts「4.8 / 4.11」、knowledge-multi.test.ts、admin.spec.ts |
+| 22.12 / AV 5.1 | システム情報のナレッジごとの番号と環境変数の名前・値(単一構成では名前の列なし・番号なしの変数名) | E2E + UT(B) + UT(F) | admin-multi.spec.ts「5.1」、admin-settings.spec.ts「14.5」、knowledge-multi.test.ts、api-knowledge-admin.test.ts、admin.spec.ts |
+| KV 9.1 / 9.3 / 9.9 | 選択欄、既定は最初のナレッジ、切替でツリーが替わりファイルを閉じる | E2E + UT(F) | knowledge-multi.spec.ts「9.1 / 9.3 / 9.9」、knowledge.page.spec.ts |
+| KV 9.2 | ナレッジが 1 つなら選択欄を出さない | E2E + UT(F) | knowledge.spec.ts「12.1」、knowledge.page.spec.ts |
+| KV 9.3 / 9.4 | 検索は選択中のナレッジの中だけ、切替で結果を閉じる(未定から決まったときは閉じない)、設定を読み込むまで検索しない | E2E + UT(F) | knowledge-multi.spec.ts「9.3 / 9.4」、knowledge-search.spec.ts |
+| KV 9.5 / 9.6 | URL・根拠リンクからそのファイルのナレッジを選ぶ、名前の表示、再読込 | E2E + UT(F) | knowledge-multi.spec.ts「9.5 / 9.6」「9.5 原本」、knowledge.page.spec.ts |
+| KV 9.7 | Markdown の相対リンクを同じナレッジの中に収める | E2E + UT(F) | knowledge-multi.spec.ts「9.7」、shared.spec.ts、knowledge.page.spec.ts |
+| KV 9.8 | 未登録のナレッジの表示と選び直し | E2E + UT(F) | knowledge-multi.spec.ts「9.8」、knowledge.page.spec.ts |
+
 ### Requirement 13: 管理者設定
 
 | AC | 内容 | 検証 | テスト |
@@ -282,9 +308,9 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 
 | 項目 | 結果 |
 |---|---|
-| 実施日 | 2026-12-12 |
-| テストケース | 99 件中 99 件合格 |
-| 所要時間 | 約 1 分(フロントエンドのビルドを除く) |
+| 実施日 | 2026-12-13 |
+| テストケース | 108 件中 108 件合格 |
+| 所要時間 | 約 2 分(フロントエンドのビルドを含む) |
 
 ### E2E で見つかり修正した不具合
 
@@ -397,3 +423,12 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 97 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
 | 98 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
 | 99 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |
+| 100 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.4 / 4.10 AGENTS.md・SKILL タブにプレースホルダと環境変数の表を出す | 合格 |
+| 101 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 4.8 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない | 合格 |
+| 102 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 5.1 システム情報にナレッジごとの番号と環境変数の名前・値を表示する | 合格 |
+| 103 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.1 / 9.3 / 9.9 最初のナレッジを表示し、選択欄で切り替えるとツリーが替わり、開いていたファイルが閉じる | 合格 |
+| 104 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.3 / 9.4 検索は選択中のナレッジの中だけで行い、切り替えると結果を閉じる | 合格 |
+| 105 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 / 9.6 チャットの根拠リンクから別のナレッジのファイルを開くと、そのナレッジを選び、名前を表示する(再読込でも同じ) | 合格 |
+| 106 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 原本 Excel もナレッジパスで開き、そのナレッジを選ぶ | 合格 |
+| 107 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.7 Markdown の相対リンクは同じナレッジの中のファイルとして開く(別のナレッジへは出ない) | 合格 |
+| 108 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.8 URL のナレッジが登録されていなければ「ナレッジが見つかりません」と表示し、選択欄で選び直せる | 合格 |

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cellText, MAX_COLS, MAX_ROWS, readWorkbook } from '../src/services/excel.service';
 import { frontMatterOriginal, frontMatterSheet, KnowledgeService, kindOf } from '../src/services/knowledge.service';
-import { makeKnowledge, tmpDir, write, writeXlsx } from './helpers';
+import { makeKnowledge, single, tmpDir, write, writeXlsx } from './helpers';
 
 describe('excel', () => {
   it('cellText は各種セル値を文字列化する', () => {
@@ -53,11 +53,13 @@ describe('excel', () => {
 
 describe('KnowledgeService', () => {
   let base: string;
+  let kdir: string;
   let k: KnowledgeService;
   beforeAll(async () => {
     base = tmpDir();
     const d = await makeKnowledge(base);
-    k = new KnowledgeService(d.knowledgeDir, d.originalsDir);
+    kdir = d.knowledgeDir;
+    k = new KnowledgeService(single(d.knowledgeDir, d.originalsDir));
   });
 
   it('kindOf / frontMatterOriginal', () => {
@@ -111,7 +113,7 @@ describe('KnowledgeService', () => {
   it('read: ディレクトリ・ルート外・巨大テキストは拒否', async () => {
     await expect(k.read('knowledge', 'sys')).rejects.toThrow('ファイルではありません');
     await expect(k.read('knowledge', 'leak-link.md')).rejects.toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
-    const big = write(k.knowledgeDir, 'big.txt', 'x'.repeat(2 * 1024 * 1024 + 1));
+    const big = write(kdir, 'big.txt', 'x'.repeat(2 * 1024 * 1024 + 1));
     await expect(k.read('knowledge', 'big.txt')).rejects.toThrow(expect.objectContaining({ code: 'TOO_LARGE' }));
     fs.rmSync(big);
   });
@@ -137,7 +139,7 @@ describe('KnowledgeService', () => {
     write(od, '.hidden/無し.xlsx', 'x');
     write(od, 'z/other.txt', 'x');
     fs.mkdirSync(path.join(od, 'a', '同じ.xlsm'));
-    const ks = new KnowledgeService(kd, od, 0);
+    const ks = new KnowledgeService(single(kd, od), 0);
     expect(ks.findOriginal('a/同じ.md')).toBe('a/同じ.xlsx');
     // sheet 指定が無ければ originalSheet は付けない
     const view = await ks.read('knowledge', 'a/同じ.md');
@@ -147,7 +149,7 @@ describe('KnowledgeService', () => {
     expect(ks.findOriginal('c/無し.md')).toBeUndefined();
     expect(ks.findOriginal('d/リンク.md')).toBeUndefined();
     // 索引のキャッシュ
-    const cached = new KnowledgeService(kd, od, 60_000);
+    const cached = new KnowledgeService(single(kd, od), 60_000);
     expect(cached.findOriginal('b/名前だけ.txt')).toBeDefined();
     expect(cached.findOriginal('b/名前だけ.txt')).toBeDefined();
   });
@@ -158,11 +160,11 @@ describe('KnowledgeService', () => {
     let deep = path.join(d, 'o');
     for (let i = 0; i < 12; i++) deep = path.join(deep, `l${i}`);
     write(deep, 'x.xlsx', 'x');
-    expect(new KnowledgeService(path.join(d, 'k'), path.join(d, 'o')).findOriginal('x.md')).toBeUndefined();
+    expect(new KnowledgeService(single(path.join(d, 'k'), path.join(d, 'o'))).findOriginal('x.md')).toBeUndefined();
   });
 
   it('list: 走査中に消えたファイル(stat の失敗)は飛ばし、一覧全体はエラーにしない', () => {
-    const real = fs.realpathSync(path.join(k.knowledgeDir, 'note.txt'));
+    const real = fs.realpathSync(path.join(kdir, 'note.txt'));
     const orig = fs.statSync;
     const spy = jest.spyOn(fs, 'statSync').mockImplementation(((p: fs.PathLike, o?: fs.StatSyncOptions) => {
       if (p === real) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
@@ -184,16 +186,16 @@ describe('KnowledgeService', () => {
     fs.symlinkSync(path.join(d, 'o', 'real'), path.join(d, 'o', 'link'));
     fs.mkdirSync(path.join(d, 'o', 'sys'));
     fs.symlinkSync(path.join(d, 'o', 'real', 'b.data'), path.join(d, 'o', 'sys', 'b.xlsx'));
-    const ks = new KnowledgeService(path.join(d, 'k'), path.join(d, 'o'));
+    const ks = new KnowledgeService(single(path.join(d, 'k'), path.join(d, 'o')));
     expect(ks.findOriginal('sys/a.md')).toBe('link/a.xlsx');
     expect(ks.findOriginal('sys/b.md')).toBe('sys/b.xlsx');
   });
 
   it('原本ディレクトリ未設定・不在', async () => {
-    const ks = new KnowledgeService(k.knowledgeDir, undefined);
+    const ks = new KnowledgeService(single(kdir));
     expect(ks.findOriginal('sys/手順.md')).toBeUndefined();
-    expect(() => ks.rootDir('originals')).toThrow('原本ディレクトリが設定されていません');
-    expect(new KnowledgeService(k.knowledgeDir, path.join(base, 'none')).findOriginal('sys/手順.md')).toBeUndefined();
+    expect(() => ks.resolveFile('originals', 'a.xlsx')).toThrow('原本ディレクトリが設定されていません');
+    expect(new KnowledgeService(single(kdir, path.join(base, 'none'))).findOriginal('sys/手順.md')).toBeUndefined();
     expect((await ks.read('knowledge', 'sys/手順.md')).original).toBeUndefined();
   });
 });

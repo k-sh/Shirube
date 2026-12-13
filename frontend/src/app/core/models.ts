@@ -16,6 +16,15 @@ export interface AppConfig {
   allowedExtensions: string[];
   /** 案内できるシステム(ログイン済みのときだけ返る) */
   systems?: string[];
+  /** 登録されたナレッジ(ログイン済みのときだけ返る) */
+  knowledge?: KnowledgeConfig;
+}
+
+/** 登録されたナレッジの名前(登録順)と、複数構成かどうか */
+export interface KnowledgeConfig {
+  names: string[];
+  /** 複数構成(`KNOWLEDGE_DIR<番号>`)なら true。ナレッジパスの先頭がナレッジの名前になる */
+  nested: boolean;
 }
 
 export interface ChatSession {
@@ -87,7 +96,7 @@ export type ChatEvent =
 export type KnowledgeKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'other';
 export type KnowledgeRoot = 'knowledge' | 'originals';
 
-/** テキストファイルの表示形式(knowledge-qa-system 要件 19) */
+/** テキストファイルの表示形式 */
 export type TextFormat = 'plain' | 'c' | 'makefile' | 'typescript' | 'yaml' | 'json' | 'sql' | 'xml' | 'csv' | 'tsv';
 export type RuleFormat = TextFormat | 'markdown' | 'html';
 
@@ -180,10 +189,12 @@ export interface KnowledgeFile {
   originalSheet?: string;
 }
 
-/** ナレッジの検索(knowledge-qa-system 21) */
+/** ナレッジの検索 */
 export type SearchMode = 'content' | 'name';
 
 export interface SearchParams {
+  /** 検索するナレッジの名前(複数構成では必須) */
+  kb?: string;
   q: string;
   mode: SearchMode;
   regex: boolean;
@@ -274,6 +285,35 @@ export interface Skill {
   name: string;
   description: string;
   files: string[];
+  /** 参照するナレッジ(ファイルに書かれた設定済みの `{{KNOWLEDGE_DIR<番号>}}`。番号順) */
+  knowledge: { variable: string; name: string | null }[];
+  /** 設定されていない番号のプレースホルダの環境変数の名前。あればこのスキルは AI に渡されない */
+  missingVars: string[];
+}
+
+/** AGENTS.md の内容と、設定されていない番号のプレースホルダの環境変数の名前 */
+export interface AgentsMd {
+  content: string;
+  missingVars: string[];
+}
+
+/** 管理画面に出すナレッジの情報(環境変数の名前と値、プレースホルダと置き換え後の値) */
+export interface KnowledgeBaseInfo {
+  index: number;
+  /** ナレッジの名前。単一構成では null */
+  name: string | null;
+  /** 名前の環境変数(`KNOWLEDGE_NAME<番号>`)。単一構成では null */
+  nameVar: string | null;
+  dir: string;
+  /** ナレッジディレクトリの環境変数(`KNOWLEDGE_DIR<番号>`。単一構成では `KNOWLEDGE_DIR`) */
+  dirVar: string;
+  originalsDir: string | null;
+  /** 原本ディレクトリの環境変数 */
+  originalsVar: string;
+  /** プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`) */
+  placeholder: string;
+  /** 置き換え後の値(作業ディレクトリの中の場所) */
+  workspacePath: string;
 }
 
 export interface AuditLog {
@@ -286,8 +326,8 @@ export interface AuditLog {
 }
 
 export interface SystemInfo {
-  knowledgeDir: string;
-  originalsDir: string | null;
+  /** 登録されたナレッジ(番号順) */
+  knowledgeBases: KnowledgeBaseInfo[];
   codexHome: string;
   runningAgents: number;
   waitingAgents: number;

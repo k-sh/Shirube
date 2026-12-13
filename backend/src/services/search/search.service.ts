@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { AppError } from '../../errors';
+import type { KnowledgeBase, KnowledgeBases } from '../knowledge-bases';
 import { realRoot } from '../safe-path';
 import type { FormatRule } from '../text-format';
 import {
@@ -23,7 +24,13 @@ export interface SearchWorkerSpec {
   execArgv: string[];
 }
 
-/** 自身と同じ拡張子の search-worker(.ts は開発・テスト時。tsx で読み込む) */
+/**
+ * 検索スレッドとして起動する search-worker の指定を作る。
+ *
+ * @param dir - search-worker を置いたディレクトリ
+ * @param ext - search-worker の拡張子。.ts(開発・テスト時)なら tsx で読み込む
+ * @returns 起動するファイルと Node.js の引数
+ */
 export function defaultWorkerSpec(dir = __dirname, ext = path.extname(__filename)): SearchWorkerSpec {
   return { file: path.join(dir, `search-worker${ext}`), execArgv: ext === '.ts' ? ['--import', 'tsx'] : [] };
 }
@@ -32,7 +39,7 @@ export function defaultWorkerSpec(dir = __dirname, ext = path.extname(__filename
 const WORKER_HEAP_MB = 256;
 
 /**
- * ナレッジの検索(knowledge-qa-system 21)。照合は検索ごとに起動する Worker で行い、
+ * ナレッジの検索。照合は検索ごとに起動する Worker で行い、
  * 時間を超えたら停止して途中までの結果を返す(正規表現が長引いても他の処理を止めない)
  */
 export class SearchService {
@@ -41,8 +48,14 @@ export class SearchService {
   /** 利用者ごとの実行中の検索(中止する関数) */
   private readonly byUser = new Map<number, () => void>();
 
+  /**
+   * @param bases - 登録されたナレッジ
+   * @param getRules - 表示形式の規則(管理設定)を返す関数
+   * @param limits - 上限(テストで小さくするときに渡す。省略した項目は SEARCH_LIMITS)
+   * @param worker - 検索スレッドのファイルと起動オプション
+   */
   constructor(
-    private readonly knowledgeDir: string,
+    private readonly bases: KnowledgeBases,
     private readonly getRules: () => FormatRule[],
     limits: Partial<SearchLimits> = {},
     private readonly worker: SearchWorkerSpec = defaultWorkerSpec(),
@@ -50,8 +63,15 @@ export class SearchService {
     this.limits = { ...SEARCH_LIMITS, ...limits };
   }
 
-  /** 検索語・ディレクトリの条件を検査する(誤りは欄を示す 400。21.6) */
-  compile(p: SearchParams): void {
+  /**
+   * 検索語・ディレクトリの条件と、検索するナレッジを検査する。
+   *
+   * @param p - 検索の条件
+   * @returns 検索するナレッジ
+   * @throws AppError(VALIDATION) 正規表現の誤りなど(details の path で欄 q / dir を示す)、または複数構成でナレッジの指定がない(path は kb)とき
+   * @throws AppError(NOT_FOUND) 複数構成で、登録されていないナレッジを指定したとき
+   */
+  compile(p: SearchParams): KnowledgeBase {
     try {
       buildRegExps(p);
     } catch (err) {
@@ -59,24 +79,46 @@ export class SearchService {
       const e = err as SearchInputError;
       throw new AppError('VALIDATION', e.message, [{ path: e.field, message: e.message }]);
     }
+    if (!this.bases.nested) return this.bases.list()[0];
+    if (!p.kb) throw new AppError('VALIDATION', '検索するナレッジを指定してください', [{ path: 'kb', message: '検索するナレッジを指定してください' }]);
+    // 名前としてだけ受け付ける(`system1/x` のようなパスは登録されていない名前として扱う)
+    const base = this.bases.get(p.kb);
+    if (!base) throw new AppError('NOT_FOUND', 'ナレッジが見つかりません');
+    return base;
   }
 
   /**
-   * 検索する。userId を渡すと、同じ利用者の実行中の検索を中止して置き換える(1 人が同時に使う枠は 1 つ。21.9)。
+   * 検索する。
    * 置き換える検索の枠は空くものとして数え、新しい検索を始められると決まってから中止する(混雑で始められないときは中止しない)。
-   * signal が中止されたら(要求元の切断)Worker を止めて枠を空ける
+   *
+   * @param p - 検索の条件
+   * @param userId - 検索する利用者の ID。渡すと、同じ利用者の実行中の検索を中止して置き換える(1 人が同時に使う枠は 1 つ)
+   * @param signal - 要求元の切断などで中止されたら、Worker を止めて枠を空ける
+   * @returns 検索の結果(上限や時間で打ち切ったときは途中までの結果と、打ち切った理由)
+   * @throws AppError(VALIDATION) 検索語・検索範囲が不正なとき(正規表現の誤りなど)、複数構成でナレッジの指定がないとき。呼び出した時点で投げる
+   * @throws AppError(CONFLICT) 始める前に中止されたとき(呼び出した時点で投げる)。
+   *   検索中に中止されたとき、同じ利用者の新しい検索で置き換えられたとき(Promise が reject される)
+   * @throws AppError(NOT_FOUND) 登録されていないナレッジを指定したとき、またはナレッジのディレクトリがないとき。呼び出した時点で投げる
+   * @throws AppError(RATE_LIMITED) 全体の同時実行数を超えるとき。呼び出した時点で投げる
+   * @throws AppError(INTERNAL) Worker を起動できないとき(呼び出した時点で投げる)、異常終了したとき(reject される)
    */
   search(p: SearchParams, userId?: number, signal?: AbortSignal): Promise<SearchResult> {
-    this.compile(p);
+    const base = this.compile(p);
     if (signal?.aborted) throw new AppError('CONFLICT', '検索を中止しました');
-    realRoot(this.knowledgeDir); // ナレッジディレクトリが無ければツリーと同じ 404
+    realRoot(base.dir); // ナレッジディレクトリが無ければツリーと同じ 404
     const previous = userId === undefined ? undefined : this.byUser.get(userId);
     if (this.running - (previous ? 1 : 0) >= this.limits.maxConcurrent) {
       throw new AppError('RATE_LIMITED', '検索が混み合っています。しばらくしてから再度お試しください');
     }
     let worker: Worker;
     try {
-      const data: SearchWorkerData = { root: this.knowledgeDir, params: p, rules: this.getRules(), limits: this.limits };
+      const data: SearchWorkerData = {
+        root: base.dir,
+        prefix: this.bases.nested ? `${base.name}/` : '',
+        params: p,
+        rules: this.getRules(),
+        limits: this.limits,
+      };
       worker = new Worker(this.worker.file, {
         workerData: data,
         execArgv: this.worker.execArgv,
@@ -120,7 +162,7 @@ export class SearchService {
       const aborted = (): void => finish(() => reject(new AppError('CONFLICT', '検索を中止しました')));
       signal?.addEventListener('abort', aborted, { once: true });
       if (userId !== undefined) this.byUser.set(userId, cancel);
-      // 1 行の照合が長引くと Worker は時間を確かめられないため、親が停止する(21.7、21.9)。件数は最後に届いた途中の件数
+      // 1 行の照合が長引くと Worker は時間を確かめられないため、親が停止する。件数は最後に届いた途中の件数
       const timer = setTimeout(() => finish(() => resolve(result({ ...stats, truncated: 'time' }))), this.limits.hardTimeMs);
       worker.on('message', (m: SearchWorkerMessage) => {
         if (m.type === 'done') return finish(() => resolve(result(m.done)));

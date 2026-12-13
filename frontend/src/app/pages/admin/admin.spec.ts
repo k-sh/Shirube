@@ -2,7 +2,7 @@ import { signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
-import type { AppSettings, User } from '../../core/models';
+import type { AppConfig, AppSettings, KnowledgeBaseInfo, Skill, User } from '../../core/models';
 import { AdminAgentsComponent } from './admin-agents.component';
 import { AdminAuditComponent } from './admin-audit.component';
 import { AdminSettingsComponent, fromLines, PROVIDER_DEFAULTS, toLines } from './admin-settings.component';
@@ -41,9 +41,34 @@ const settings = (): AppSettings => ({
   app: { title: 'T', welcomeMessage: 'W', systems: ['sys1', 'sys2'], formatRules: [{ type: 'ext', value: '.ddl', format: 'sql' }] },
 });
 
+const skill = (name: string, extra: Partial<Skill> = {}): Skill => ({
+  name,
+  description: 'd',
+  files: ['SKILL.md', 'ref.md'],
+  knowledge: [],
+  missingVars: [],
+  ...extra,
+});
+
+const kbInfo = (index: number, name: string | null, originalsDir: string | null): KnowledgeBaseInfo => ({
+  index,
+  name,
+  nameVar: name ? `KNOWLEDGE_NAME${index}` : null,
+  dir: `/k${index}`,
+  dirVar: name ? `KNOWLEDGE_DIR${index}` : 'KNOWLEDGE_DIR',
+  originalsDir,
+  originalsVar: name ? `ORIGINALS_DIR${index}` : 'ORIGINALS_DIR',
+  placeholder: `{{KNOWLEDGE_DIR${index}}}`,
+  workspacePath: name ? `knowledge/${name}/` : 'knowledge/',
+});
+
+const systemInfo = (knowledgeBases: KnowledgeBaseInfo[]) => ({ knowledgeBases, codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v22' });
+
 describe('管理画面', () => {
   let admin: Record<string, ReturnType<typeof vi.fn>>;
+  let config: ReturnType<typeof signal<AppConfig>>;
   beforeEach(() => {
+    config = signal<AppConfig>({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [], knowledge: { names: ['sys1', 'sys2'], nested: true } });
     admin = {
       users: vi.fn().mockResolvedValue([user(1, 'admin', { role: 'admin' }), user(2, 'bob')]),
       createUser: vi.fn().mockResolvedValue({}),
@@ -53,9 +78,9 @@ describe('管理画面', () => {
       settings: vi.fn().mockResolvedValue({ settings: settings(), allowMockAgent: true }),
       saveSettings: vi.fn(async (s: AppSettings) => s),
       testConnection: vi.fn().mockResolvedValue({ ok: true, message: '接続成功' }),
-      agentsMd: vi.fn().mockResolvedValue('# AGENTS'),
+      agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS', missingVars: [] }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
-      skills: vi.fn().mockResolvedValue([{ name: 'ks', description: 'd', files: ['SKILL.md', 'ref.md'] }]),
+      skills: vi.fn().mockResolvedValue([skill('ks')]),
       createSkill: vi.fn().mockResolvedValue([]),
       deleteSkill: vi.fn().mockResolvedValue(undefined),
       skillFile: vi.fn().mockResolvedValue('content'),
@@ -66,13 +91,13 @@ describe('管理画面', () => {
         { id: 1, user_id: 1, username: 'admin', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' },
         { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' },
       ]),
-      system: vi.fn().mockResolvedValue({ knowledgeDir: '/k', originalsDir: null, codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v22' }),
+      system: vi.fn().mockResolvedValue(systemInfo([kbInfo(1, 'sys1', '/o1'), kbInfo(3, 'sys2', null)])),
       cleanup: vi.fn().mockResolvedValue({ files: 2, runs: 1 }),
     };
     TestBed.configureTestingModule({
       providers: [
         { provide: AdminService, useValue: admin },
-        { provide: AuthService, useValue: { user: signal(user(1, 'admin', { role: 'admin' })) } },
+        { provide: AuthService, useValue: { user: signal(user(1, 'admin', { role: 'admin' })), config } },
       ],
     });
   });
@@ -330,6 +355,65 @@ describe('管理画面', () => {
   });
 
   describe('AdminAgentsComponent', () => {
+    it('プレースホルダの説明と、ナレッジのプレースホルダの表を出す', async () => {
+      const { el } = await create(AdminAgentsComponent);
+      expect(el.textContent).toContain('{{KNOWLEDGE_LIST}}');
+      expect(el.textContent).toContain('{{KNOWLEDGE_DIR<番号>}}');
+      expect(el.textContent).toContain('{{KNOWLEDGE_ROOT}} はすべてのナレッジ');
+      expect(el.textContent).toContain('ナレッジの一覧と、それぞれを参照するスキル');
+      const rows = [...el.querySelectorAll('[data-testid=knowledge-vars] tbody tr')].map((tr) =>
+        [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim()),
+      );
+      expect(rows).toEqual([
+        ['{{KNOWLEDGE_DIR1}}({{KNOWLEDGE_DIR}} も同じ)', 'KNOWLEDGE_DIR1', 'sys1', 'knowledge/sys1/'],
+        ['{{KNOWLEDGE_DIR3}}', 'KNOWLEDGE_DIR3', 'sys2', 'knowledge/sys2/'],
+        ['{{KNOWLEDGE_ROOT}}', '—', 'すべてのナレッジ', 'knowledge/'],
+      ]);
+      expect([...el.querySelectorAll('[data-testid=knowledge-vars] th')].map((th) => th.textContent)).toEqual([
+        'プレースホルダ',
+        '環境変数',
+        'ナレッジの名前',
+        '置き換え後',
+      ]);
+      expect(el.querySelector('[data-testid=agents-md-missing]')).toBeNull();
+    });
+
+    it('単一構成の表は名前の列を出さず、システム情報が読めなければ表を出さない', async () => {
+      admin['system'].mockResolvedValueOnce(systemInfo([kbInfo(1, null, null)]));
+      const { el } = await create(AdminAgentsComponent);
+      expect([...el.querySelectorAll('[data-testid=knowledge-vars] th')].map((th) => th.textContent)).toEqual(['プレースホルダ', '環境変数', '置き換え後']);
+      expect([...el.querySelectorAll('[data-testid=knowledge-vars] td')].map((td) => td.textContent?.trim())).toEqual([
+        '{{KNOWLEDGE_DIR1}}({{KNOWLEDGE_DIR}} も同じ)',
+        'KNOWLEDGE_DIR',
+        'knowledge/',
+        '{{KNOWLEDGE_ROOT}}',
+        '—',
+        'knowledge/',
+      ]);
+      admin['system'].mockRejectedValueOnce(new Error('x'));
+      const other = await create(AdminAgentsComponent);
+      expect(other.el.querySelector('[data-testid=knowledge-vars]')).toBeNull();
+      expect(other.c.error()).toBe('');
+    });
+
+    it('保存済みの AGENTS.md に設定されていない番号があれば警告し、保存できたら消す', async () => {
+      admin['agentsMd'].mockResolvedValueOnce({ content: '{{KNOWLEDGE_DIR2}}', missingVars: ['KNOWLEDGE_DIR2'] });
+      const { c, f, el } = await create(AdminAgentsComponent);
+      expect(el.querySelector('[data-testid=agents-md-missing]')?.textContent).toContain(
+        '環境変数 KNOWLEDGE_DIR2 が設定されていないため、このままでは質問に回答できません',
+      );
+      // 設定されていない番号のままの保存はサーバが拒む(内容は残す)
+      admin['saveAgentsMd'].mockRejectedValueOnce(new Error('設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR2'));
+      await c.save();
+      expect(c.error()).toContain('KNOWLEDGE_DIR2');
+      expect(c.content()).toBe('{{KNOWLEDGE_DIR2}}');
+      expect(c.missingVars()).toEqual(['KNOWLEDGE_DIR2']);
+      c.content.set('{{KNOWLEDGE_DIR1}}');
+      await c.save();
+      await f.whenStable();
+      expect(el.querySelector('[data-testid=agents-md-missing]')).toBeNull();
+    });
+
     it('読込・保存・失敗', async () => {
       const { c } = await create(AdminAgentsComponent);
       expect(c.content()).toBe('# AGENTS');
@@ -439,6 +523,45 @@ describe('管理画面', () => {
       expect(c.content()).toBe('B の内容');
     });
 
+    it('参照するナレッジ・設定されていない番号の警告・プレースホルダの表を出す', async () => {
+      admin['skills'].mockResolvedValue([
+        skill('ks', {
+          knowledge: [
+            { variable: 'KNOWLEDGE_DIR1', name: 'sys1' },
+            { variable: 'KNOWLEDGE_DIR3', name: 'sys2' },
+          ],
+        }),
+        skill('none'),
+        skill('old', { missingVars: ['KNOWLEDGE_DIR2', 'KNOWLEDGE_DIR4'] }),
+        skill('single', { knowledge: [{ variable: 'KNOWLEDGE_DIR1', name: null }] }),
+      ]);
+      const { el } = await create(AdminSkillsComponent);
+      expect([...el.querySelectorAll('[data-testid=skill-knowledge]')].map((d) => d.textContent?.trim())).toEqual([
+        '参照するナレッジ: sys1(KNOWLEDGE_DIR1)、sys2(KNOWLEDGE_DIR3)',
+        '参照するナレッジ: なし',
+        '参照するナレッジ: なし',
+        '参照するナレッジ: KNOWLEDGE_DIR1',
+      ]);
+      const warnings = el.querySelectorAll('[data-testid=skill-knowledge-missing]');
+      expect(warnings.length).toBe(1);
+      expect(warnings[0].textContent).toContain('環境変数 KNOWLEDGE_DIR2、KNOWLEDGE_DIR4 が設定されていないため、このスキルは AI に渡されません');
+      expect(el.querySelectorAll('[data-testid=knowledge-vars] tbody tr').length).toBe(3);
+      expect(el.querySelector('select')).toBeNull();
+    });
+
+    it('設定されていない番号で保存できないときはエラーを出し、内容を残す。システム情報が読めなければ表を出さない', async () => {
+      admin['system'].mockRejectedValueOnce(new Error('x'));
+      const { c, el } = await create(AdminSkillsComponent);
+      expect(el.querySelector('[data-testid=knowledge-vars]')).toBeNull();
+      await c.open('ks', 'SKILL.md');
+      c.content.set('{{KNOWLEDGE_DIR9}}');
+      admin['saveSkillFile'].mockRejectedValueOnce(new Error('設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR9'));
+      await c.save();
+      expect(c.error()).toContain('KNOWLEDGE_DIR9');
+      expect(c.content()).toBe('{{KNOWLEDGE_DIR9}}');
+      expect(c.selected()).toEqual({ skill: 'ks', path: 'SKILL.md' });
+    });
+
     it('作成失敗・一覧失敗', async () => {
       const { c, f, el } = await create(AdminSkillsComponent);
       admin['createSkill'].mockRejectedValue(new Error('スキル名は英小文字'));
@@ -455,11 +578,34 @@ describe('管理画面', () => {
   });
 
   describe('AdminAuditComponent', () => {
+    it('単一構成ではナレッジの名前の列を出さず、変数名は番号なし', async () => {
+      admin['system'].mockResolvedValue(systemInfo([kbInfo(1, null, null)]));
+      const { el } = await create(AdminAuditComponent);
+      expect([...el.querySelectorAll('[data-testid=sys-knowledge-bases] th')].map((th) => th.textContent)).toEqual([
+        '番号',
+        'ナレッジディレクトリ',
+        '原本ディレクトリ',
+      ]);
+      expect([...el.querySelectorAll('[data-testid=sys-knowledge-bases] td')].map((td) => td.textContent?.trim())).toEqual([
+        '1',
+        'KNOWLEDGE_DIR /k1',
+        'ORIGINALS_DIR なし(未設定)',
+      ]);
+    });
+
     it('監査ログ・システム情報・クリーンアップ', async () => {
       const { c, f, el } = await create(AdminAuditComponent);
       expect(el.querySelectorAll('[data-testid=audit-table] tbody tr').length).toBe(2);
-      expect(el.querySelector('[data-testid=sys-knowledge]')?.textContent).toBe('/k');
-      expect(el.textContent).toContain('(未設定)');
+      // ナレッジごとの番号と、環境変数の名前と値(原本がなければ「なし」)
+      const rows = [...el.querySelectorAll('[data-testid=sys-knowledge-bases] tbody tr')].map((tr) =>
+        [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim()),
+      );
+      expect(rows).toEqual([
+        ['1', 'KNOWLEDGE_NAME1 sys1', 'KNOWLEDGE_DIR1 /k1', 'ORIGINALS_DIR1 /o1'],
+        ['3', 'KNOWLEDGE_NAME3 sys2', 'KNOWLEDGE_DIR3 /k3', 'ORIGINALS_DIR3 なし(未設定)'],
+      ]);
+      expect(el.querySelectorAll('[data-testid=sys-knowledge-bases] th')[1].textContent).toBe('名前');
+      expect(el.textContent).toContain('KNOWLEDGE_DIR<番号>');
       await c.cleanup();
       expect(c.message()).toBe('ファイル 2 件、作業ディレクトリ 1 件を削除しました');
       await f.whenStable();

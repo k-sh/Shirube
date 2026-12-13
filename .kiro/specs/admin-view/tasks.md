@@ -32,3 +32,38 @@
   - 管理画面で保存した規則がナレッジ画面の表示形式に反映されることを確認でき、既存の E2E がすべて通る
   - _Depends: 3.1_
   - _Requirements: 2.11_
+
+> 番号 4 は、接続先のモデル一覧の spec(ブランチ `feature/per-question-model`)が使うため空けておく。
+
+- [x] 5. 複数のナレッジディレクトリ
+  > 前提: `knowledge-qa-system` のタスク 18.4(スキルの参照ナレッジ API)・18.5(`/api/config` の `knowledge`、`knowledgeBases`、`setSkillKnowledge`)。
+- [x] 5.1 SKILL タブにスキルごとの参照するナレッジを加える
+  - 各スキルに「すべてのナレッジ」と登録順の名前の選択欄が出て、選ぶとその場で保存されて完了メッセージが出る。失敗するとエラーが出て選択が元に戻る
+  - 見つからないナレッジのスキルに警告が出る。単一構成では選択欄が無効になる。`{{KNOWLEDGE_DIR}}` の置き換えの説明が出る。単体テストが通る
+  - _Boundary: AdminSkillsComponent_
+  - _Requirements: 4.8, 4.9, 4.10_
+- [x] 5.2 (P) AGENTS.md タブとシステム情報をナレッジに対応させる
+  - AGENTS.md タブに `{{KNOWLEDGE_LIST}}` の説明が出る。システム情報にナレッジごとの名前・ナレッジディレクトリ・原本ディレクトリ(なければ「なし」)の表が出て、単一構成では名前の列が出ない。単体テストが通る
+  - _Boundary: AdminAgentsComponent, AdminAuditComponent_
+  - _Requirements: 3.1, 5.1_
+- [x] 5.3 複数構成の E2E を追加する
+  - `multi` プロジェクトで、スキルの参照するナレッジを選ぶと `GET /api/admin/skills` に反映され、システム情報にナレッジごとのディレクトリが出ることを確認できる。既存の E2E がすべて通る
+  - _Depends: 5.1, 5.2_
+  - _Requirements: 4.8, 5.1_
+
+- [x] 6. ナレッジを番号付きの環境変数で指定する
+  > 前提: `knowledge-qa-system` のタスク 18.7・18.8(番号付きの環境変数、`KnowledgeBaseInfo`、`missingVars`、参照ナレッジの設定の廃止)。
+- [x] 6.1 SKILL タブ・AGENTS.md タブをプレースホルダの番号に対応させる
+  - AGENTS.md タブと SKILL タブに、プレースホルダ・環境変数・名前・置き換え後の値の表が出る(単一構成では名前の列が出ない)
+  - 各スキルに、ファイルに書かれた番号から決まる参照するナレッジが出て、未設定の番号のスキルには警告が出る。AGENTS.md に未設定の番号があれば警告が出る
+  - 未設定の番号を含む保存はエラーになり、編集欄の内容が残る。参照するナレッジの選択欄はなくなる。単体テストが通る
+  - _Boundary: KnowledgeVarsComponent, AdminSkillsComponent, AdminAgentsComponent, AdminService_
+  - _Requirements: 3.1, 3.3, 3.4, 3.5, 4.8, 4.9, 4.10, 4.11_
+- [x] 6.2 (P) システム情報にナレッジごとの環境変数の名前と値を出す
+  - 番号・名前・ナレッジディレクトリ・原本ディレクトリの各セルに変数名と値が出る。原本がなければ「なし」。単一構成では名前の列が出ず、変数名は番号なし。単体テストが通る
+  - _Boundary: AdminAuditComponent_
+  - _Requirements: 5.1_
+- [x] 6.3 複数構成の E2E を番号付きの指定に合わせる
+  - `multi` プロジェクトで、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表、システム情報の変数名を確認できる。既存の E2E がすべて通る
+  - _Depends: 6.1, 6.2_
+  - _Requirements: 3.4, 4.8, 4.11, 5.1_

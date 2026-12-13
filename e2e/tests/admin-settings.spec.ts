@@ -186,7 +186,11 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
 
   test('14.5 ナレッジ・原本ディレクトリは表示のみで画面から変更できない', async ({ page }) => {
     await page.getByTestId('tab-audit').click();
-    await expect(page.getByTestId('sys-knowledge')).toContainText('knowledge');
+    // ナレッジが 1 つの構成では名前の列を出さない(admin-view 5.1)
+    const table = page.getByTestId('sys-knowledge-bases');
+    await expect(table.locator('th')).toHaveText(['番号', 'ナレッジディレクトリ', '原本ディレクトリ']);
+    // 従来の指定(番号なし)の変数名と値を出す
+    await expect(table.locator('tbody td')).toHaveText(['1', /^KNOWLEDGE_DIR .*knowledge$/, /^ORIGINALS_DIR .*originals$/]);
     await expect(page.locator('input[name*="knowledge" i]')).toHaveCount(0);
     const xsrf = await xsrfToken(page.request);
     const res = await page.request.put('/api/admin/settings', { data: { knowledgeDir: '/' }, headers: { 'X-XSRF-TOKEN': xsrf } });

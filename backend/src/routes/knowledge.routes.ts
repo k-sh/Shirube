@@ -27,11 +27,12 @@ const searchQuery = z.object({
   case: flag,
   dir: z.string().max(SEARCH_LIMITS.maxDirLength, `ディレクトリの条件は ${SEARCH_LIMITS.maxDirLength} 文字以内で入力してください`).default(''),
   dirRegex: flag,
+  kb: z.string().max(64).optional(),
 });
 const RAW_INLINE = /^image\//;
 const htmlParams = z.object({ root: z.enum(['knowledge', 'originals']), path: z.array(z.string().min(1)).min(1).max(100) });
 
-/** HTML の表示用配信口の CSP(スクリプト・フォーム・外部通信を止め、同じ配信口の資源だけを許可する。knowledge-qa-system 20.1、20.2) */
+/** HTML の表示用配信口の CSP(スクリプト・フォーム・外部通信を止め、同じ配信口の資源だけを許可する) */
 export const HTML_VIEW_CSP =
   "sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
   "media-src 'self'; frame-ancestors 'self'; form-action 'none'; base-uri 'none'";
@@ -50,7 +51,7 @@ export function knowledgeRoutes(c: Container): Router {
     res.json({ file: await c.knowledge.read(q.root, q.path) });
   });
 
-  /** 検索は利用者ごとに回数を制限する(1 人で検索の枠を占有させない。knowledge-qa-system 21.9) */
+  /** 検索は利用者ごとに回数を制限する(1 人で検索の枠を占有させない) */
   const searchLimiter = rateLimit({
     windowMs: 60_000,
     limit: () => c.search.limits.ratePerMinute,
@@ -62,12 +63,20 @@ export function knowledgeRoutes(c: Container): Router {
     },
   });
 
-  /** ナレッジの検索(knowledge-qa-system 21)。入力の誤り(400)は回数に数えないよう、検査してから回数を数える */
+  /** ナレッジの検索。入力の誤り(400)は回数に数えないよう、検査してから回数を数える */
   r.get(
     '/search',
     (req, res, next) => {
       const q = parse(searchQuery, req.query);
-      const params: SearchParams = { q: q.q, mode: q.mode, regex: q.regex, caseSensitive: q.case, dirRegex: q.dirRegex, ...(q.dir ? { dir: q.dir } : {}) };
+      const params: SearchParams = {
+        q: q.q,
+        mode: q.mode,
+        regex: q.regex,
+        caseSensitive: q.case,
+        dirRegex: q.dirRegex,
+        ...(q.dir ? { dir: q.dir } : {}),
+        ...(q.kb ? { kb: q.kb } : {}),
+      };
       c.search.compile(params);
       res.locals.searchParams = params;
       next();

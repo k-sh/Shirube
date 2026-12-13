@@ -35,12 +35,21 @@ const ALIASES: Record<string, string> = {
   html: 'xml',
 };
 
-/** 対応する言語名か(大文字小文字は区別しない) */
+/**
+ * コードブロックの言語名を、highlight.js の言語名にする(大文字小文字は区別しない)。
+ *
+ * @param lang - コードブロックの言語名(別名も可)
+ * @returns highlight.js の言語名。対応していなければ undefined
+ */
 export function resolveLanguage(lang: string): string | undefined {
   return ALIASES[lang.toLowerCase()];
 }
 
-/** highlight.js のコアと対応言語だけを読み込む */
+/**
+ * highlight.js のコアと対応言語だけを読み込む。
+ *
+ * @returns 対応言語を登録した highlight.js
+ */
 async function loadHighlight(): Promise<HighlightApi> {
   const [core, c, makefile, typescript, yaml, json, sql, bash, javascript, python, xml] = await Promise.all([
     import('highlight.js/lib/core'),
@@ -68,7 +77,13 @@ export class HighlightService {
   /** テストで差し替え可能なローダ */
   loader: () => Promise<HighlightApi> = loadHighlight;
 
-  /** 色分け済みの HTML(span のみ)。対応外の言語・大きすぎる入力・失敗は null */
+  /**
+   * コードを色分けした HTML にする。
+   *
+   * @param code - コード
+   * @param lang - コードブロックの言語名
+   * @returns 色分け済みの HTML(span のみ)。対応外の言語・大きすぎる入力・失敗は null
+   */
   async highlight(code: string, lang: string): Promise<string | null> {
     const language = resolveLanguage(lang);
     if (!language || code.length > MAX_HIGHLIGHT_CHARS) return null;

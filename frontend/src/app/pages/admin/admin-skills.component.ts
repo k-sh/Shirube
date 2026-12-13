@@ -1,14 +1,22 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
-import type { Skill } from '../../core/models';
+import type { KnowledgeBaseInfo, Skill } from '../../core/models';
 import { errorMessage } from '../../core/util';
+import { KnowledgeVarsComponent } from './knowledge-vars.component';
 
 @Component({
   selector: 'app-admin-skills',
-  imports: [FormsModule],
+  imports: [FormsModule, KnowledgeVarsComponent],
   template: `
     <p class="muted">GitHub Copilot 互換の Agent Skills 形式(<code>&lt;スキル名&gt;/SKILL.md</code>)で管理します。保存すると Codex に同期されます。</p>
+    <p class="muted">
+      SKILL のファイルの <code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> は、その番号のナレッジの場所(下の表)、<code>{{ '{{KNOWLEDGE_ROOT}}' }}</code> はすべてのナレッジに置き換わります。
+      書いた番号のナレッジ(<code>{{ '{{KNOWLEDGE_ROOT}}' }}</code> ならすべて)が、そのスキルの参照するナレッジになります。設定されていない番号のプレースホルダは保存できません。
+    </p>
+    @if (bases().length) {
+      <app-knowledge-vars [bases]="bases()" />
+    }
     @if (error()) {
       <p class="error" role="alert" data-testid="skills-error">{{ error() }}</p>
     }
@@ -27,6 +35,12 @@ import { errorMessage } from '../../core/util';
             <li>
               <div class="skill-name">{{ s.name }}</div>
               <div class="muted small">{{ s.description }}</div>
+              <div class="skill-knowledge small" data-testid="skill-knowledge">参照するナレッジ: {{ knowledgeLabel(s) }}</div>
+              @if (s.missingVars.length) {
+                <p class="skill-knowledge-missing small" role="alert" data-testid="skill-knowledge-missing">
+                  環境変数 {{ s.missingVars.join('、') }} が設定されていないため、このスキルは AI に渡されません
+                </p>
+              }
               <ul>
                 @for (p of s.files; track p) {
                   <li>
@@ -72,9 +86,30 @@ export class AdminSkillsComponent {
   private openSeq = 0;
   newName = '';
   newDesc = '';
+  /** プレースホルダの表に出すナレッジ(読めなければ表を出さない) */
+  readonly bases = signal<KnowledgeBaseInfo[]>([]);
 
   constructor() {
     void this.load();
+    void this.loadBases();
+  }
+
+  private async loadBases(): Promise<void> {
+    try {
+      this.bases.set((await this.admin.system()).knowledgeBases);
+    } catch {
+      // 表は補助の情報なので、読めなくてもスキルは編集できる
+    }
+  }
+
+  /**
+   * スキルの参照するナレッジの表示(例 `system1(KNOWLEDGE_DIR1)`)。
+   *
+   * @param s - スキル
+   * @returns 参照するナレッジを「、」でつないだ文字列。なければ「なし」
+   */
+  knowledgeLabel(s: Skill): string {
+    return s.knowledge.length ? s.knowledge.map((k) => (k.name ? `${k.name}(${k.variable})` : k.variable)).join('、') : 'なし';
   }
 
   async load(): Promise<void> {

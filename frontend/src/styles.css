@@ -365,7 +365,7 @@ input[aria-invalid='true'] {
   border-color: var(--danger);
 }
 
-/* 表示形式の規則(admin-view 2.11) */
+/* 表示形式の規則(管理画面) */
 .format-rules .hint {
   margin: 0 0 var(--space-2);
   font-size: var(--text-xs);
@@ -1742,7 +1742,7 @@ button.tree-item:hover:not(:disabled) {
 .csv-table tbody tr:hover {
   background: var(--surface-hover);
 }
-/* HTML・Word・PowerPoint(knowledge-view 6、7) */
+/* HTML・Word・PowerPoint の表示 */
 .html-frame[hidden] {
   display: none;
 }
@@ -2035,6 +2035,20 @@ app-html-view {
   font-weight: 600;
   font-family: var(--font-mono);
 }
+.skill-knowledge {
+  margin-top: var(--space-1);
+  color: var(--muted);
+}
+.knowledge-vars {
+  margin-bottom: var(--space-3);
+}
+.agents-md-missing {
+  color: var(--warning);
+}
+.skill-knowledge-missing {
+  margin: var(--space-1) 0 0;
+  color: var(--warning);
+}
 .kv {
   display: grid;
   grid-template-columns: 220px 1fr;
@@ -2083,7 +2097,28 @@ app-html-view {
   }
 }
 
-/* ---------- ナレッジの検索(knowledge-view 8) ---------- */
+/* ---------- 表示するナレッジの選択(複数構成) ---------- */
+.kb-select {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-3);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.kb-select label {
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kb-select select {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+/* ---------- ナレッジの検索 ---------- */
 .search-form {
   padding: 0 var(--space-1) var(--space-3);
   margin-bottom: var(--space-2);

@@ -95,7 +95,12 @@ export class AdminSettingsComponent {
     return wireApi === 'responses' ? 'Responses API' : wireApi;
   }
 
-  /** 接続先種別を変えたら API 形式を自動設定し、ベース URL が空か他種別の既定値なら置き換える */
+  /**
+   * 接続先種別を変えたら API 形式を自動で設定し、ベース URL が空か他の種別の既定値なら置き換える。
+   *
+   * @param f - 編集中の設定(この関数が書き換える)
+   * @param provider - 選んだ接続先種別
+   */
   onProviderChange(f: AppSettings, provider: LlmProvider): void {
     const known = Object.values(PROVIDER_DEFAULTS).map((d) => d.baseUrl);
     f.llm.provider = provider;

@@ -12,8 +12,8 @@ describe('loadEnv', () => {
     expect(env.port).toBe(3000);
     expect(env.host).toBe('127.0.0.1');
     expect(env.dataDir).toBe(path.join(base, 'd'));
-    expect(env.knowledgeDir).toBe(path.join(base, 'knowledge'));
-    expect(env.originalsDir).toBeUndefined();
+    expect(env.knowledgeBases).toEqual([{ index: 1, name: 'default', dir: path.join(base, 'knowledge') }]);
+    expect(env.knowledgeNested).toBe(false);
     expect(env.frontendDist).toBeUndefined();
     expect(env.jwtSecret).toHaveLength(96);
     expect(env.initialAdmin).toEqual({ username: 'admin', password: undefined });
@@ -47,8 +47,7 @@ describe('loadEnv', () => {
       port: 8080,
       host: '0.0.0.0',
       dataDir: '/x/data',
-      knowledgeDir: path.join(base, 'k'),
-      originalsDir: path.join(base, 'o'),
+      knowledgeBases: [{ index: 1, name: 'default', dir: path.join(base, 'k'), originalsDir: path.join(base, 'o') }],
       frontendDist: path.join(base, 'f'),
       jwtSecret: 's',
       secureCookie: true,
