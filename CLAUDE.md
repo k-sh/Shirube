@@ -57,6 +57,7 @@ Skills are located in `.claude/skills/kiro-*/SKILL.md`
 - Human review required each phase; use `-y` only for intentional fast-track
 - Keep steering current and verify alignment with `/kiro-spec-status`
 - **Post-implementation review (mandatory)**: after source changes (backend / frontend / e2e / scripts), run `/code-review` and `/security-review` as the closing step of the work — as an extension of `/kiro-impl` after all tasks and final validation, or at the end of a series of changes outside it. Follow `.kiro/steering/review.md` for timing, scope, manual fallback and how to handle findings.
+- **Branches**: commit day-to-day work to `develop` (or a topic branch cut from it) and push `develop`. Never commit or push directly to `main`; `main` changes only by merging a release pull request from `develop`, which triggers the Release workflow. See `docs/development.md` (ブランチの運用 / バージョンとリリース).
 - Follow the user's instructions precisely, and within that scope act autonomously: gather the necessary context and complete the requested work end-to-end in this run, asking questions only when essential information is missing or the instructions are critically ambiguous.
 
 ## Steering Configuration

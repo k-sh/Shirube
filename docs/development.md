@@ -1,6 +1,6 @@
 # 開発者ガイド
 
-Shirube の開発に加わる人向けに、リポジトリの構成、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、バージョンとリリース、ライセンス確認を説明します。
+Shirube の開発に加わる人向けに、リポジトリの構成、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、ブランチの運用、バージョンとリリース、ライセンス確認を説明します。
 Shirube 自身のライセンスは Apache License 2.0 です(ルートの [`LICENSE`](../LICENSE))。
 製品の概要は [README](../README.md)、運用時の設定は [運用・管理ガイド](admin-guide.md) を参照してください。
 
@@ -71,6 +71,17 @@ npm run check           # 整形の確認 + ESLint
   - 整形の修正はそのままコミットに含まれます。ESLint のエラーが残るとコミットは中止され、作業ツリーは元に戻ります。
   - 設定は `.husky/pre-commit`、各パッケージの `.lintstagedrc.json`、ルートの `.lintstagedrc.mjs`(`scripts/` 用)です。
 
+## ブランチの運用
+
+| ブランチ | 役割 |
+|---|---|
+| `develop` | 開発用。ふだんの変更はすべてここにコミットする |
+| `main` | リリース用。リリースした状態だけを置く。直接コミットしない |
+
+- 変更は `develop` にコミットし、push します。大きな変更は `develop` から作業用のブランチ(例: `feature/<内容>`)を切り、終わったら `develop` へ取り込みます。
+- `main` を更新するのはリリースのときだけで、`develop` から `main` へのプルリクエストをマージして行います(下の「リリースの手順」)。
+- リリース後に見つかった不具合も、`develop` で直して次のリリース(パッチバージョン)として出します。
+
 ## バージョンとリリース
 
 - バージョン番号は [セマンティック バージョニング](https://semver.org/lang/ja/) に従い、リポジトリ全体で 1 つの番号を使います。ルート・`backend`・`frontend`・`e2e` の `package.json` と `package-lock.json` の `version` は、いつも同じ番号にします。
@@ -97,7 +108,7 @@ npm run check           # 整形の確認 + ESLint
    ```
 
 3. 手元で全テスト(`npm test`。E2E を含む)を通す
-4. 「Release vx.y.z」としてコミットし、`main` に push する。タグとリリースはワークフローが作る(手元でタグを打たない)
+4. 「Release vx.y.z」として `develop` にコミットして push し、`develop` から `main` へのプルリクエスト(題名「Release vx.y.z」)を作ってマージする。マージは「Create a merge commit」で行う。タグとリリースは、マージで `main` が更新されたときにワークフローが作る(手元でタグを打たない)
 5. Actions の「Release」の実行が成功し、GitHub の Releases に `vx.y.z` ができたことを確かめる。手元には `git fetch --tags` で取り込む
 
 ワークフローがタグを push するには、リポジトリの Settings → Actions → General → Workflow permissions が「Read and write permissions」である必要があります(ワークフローは `permissions: contents: write` を求めます)。
