@@ -220,7 +220,7 @@ SKILL と AGENTS.md の中のプレースホルダは、同期・実行のとき
 |---|---|---|
 | `{{KNOWLEDGE_DIR<番号>}}` | その番号のナレッジの作業ディレクトリ内の場所(例 `{{KNOWLEDGE_DIR1}}` → `knowledge/system1/`。番号なしの `KNOWLEDGE_DIR` のときは `knowledge/`) | SKILL と同じ |
 | `{{KNOWLEDGE_DIR}}` | `{{KNOWLEDGE_DIR1}}` と同じ | SKILL と同じ |
-| `{{KNOWLEDGE_ROOT}}` | すべてのナレッジを含む作業ディレクトリ内の場所 `knowledge/`(書いたスキルは、すべてのナレッジを参照する) | SKILL と同じ |
+| `{{KNOWLEDGE_ROOT}}` | すべてのナレッジを含む作業ディレクトリ内の場所 `knowledge/`(書いたスキルは、すべてのナレッジを参照する。各ナレッジはシンボリックリンクなので、検索ではリンクをたどる `rg -L` / `grep -R` を使う) | SKILL と同じ |
 | `{{KNOWLEDGE_LIST}}` | (置換しない) | ナレッジごとの場所と参照するスキルの箇条書き(例 `` - `knowledge/system1/`(system1、KNOWLEDGE_DIR1): スキル system1-search が参照する ``)。番号なしの `KNOWLEDGE_DIR` のときは `` - `knowledge/`: すべてのスキルが参照する `` |
 | `{{SYSTEMS}}` | 案内できるシステム | 案内できるシステム |
 | `{{OUTPUT_DIR}}` | 生成ファイルの出力先 | 生成ファイルの出力先 |
@@ -265,7 +265,7 @@ Shirube の狙いどおりに、質問ごとにふさわしいナレッジを選
 
 ## 原本 Excel の対応付け
 
-根拠ファイルに対応する原本 Excel は、根拠ファイルのナレッジの原本ディレクトリ(`ORIGINALS_DIR`、または `ORIGINALS_DIRS` のそのナレッジの項目)の中を、次の順で探します。
+根拠ファイルに対応する原本 Excel は、根拠ファイルのナレッジの原本ディレクトリ(`ORIGINALS_DIR`、または `ORIGINALS_DIR<番号>`)の中を、次の順で探します。
 
 1. Markdown のフロントマター `original:`(または `source_excel:` / `source:`)に書かれた原本ディレクトリ内の相対パス
 2. 原本ディレクトリ内の同じ相対パスで拡張子が `.xlsx` / `.xlsm` / `.xls` のファイル

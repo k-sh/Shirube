@@ -355,7 +355,9 @@ describe('AgentWorkspace(複数構成)', () => {
     expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe(
       '- `knowledge/a/`(a、KNOWLEDGE_DIR1): スキル knowledge-search、s2 が参照する\n- `knowledge/b/`(b、KNOWLEDGE_DIR2): スキル knowledge-search、s2 が参照する',
     );
-    expect(fs.readFileSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'), 'utf8')).toContain('rg -n -i --max-count 20 "<キーワード>" knowledge/');
+    expect(fs.readFileSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'), 'utf8')).toContain(
+      'rg -L -n -i --max-count 20 "<キーワード>" knowledge/',
+    );
   });
 
   it('起動時の警告: 未設定の番号を含む AGENTS.md・スキル', async () => {
