@@ -29,6 +29,7 @@ import { KnowledgeVarsComponent } from './knowledge-vars.component';
     <div class="row">
       <!-- 読み込めていない(空の)内容で上書きしないよう、読み込めるまで保存できない -->
       <button class="primary" type="button" (click)="save()" [disabled]="!loaded()" data-testid="save-agents-md">保存</button>
+      <button type="button" (click)="generate()" [disabled]="!loaded() || generating()" data-testid="agents-md-generate">設定から自動生成</button>
       @if (!loaded() && error()) {
         <button type="button" (click)="load()" data-testid="reload-agents-md">再読み込み</button>
       }
@@ -48,6 +49,8 @@ export class AdminAgentsComponent {
   readonly loaded = signal(false);
   /** 保存済みの AGENTS.md の、設定されていない番号のプレースホルダの環境変数の名前 */
   readonly missingVars = signal<string[]>([]);
+  /** 自動生成の取得中か */
+  readonly generating = signal(false);
   /** プレースホルダの表に出すナレッジ(読めなければ表を出さない) */
   readonly bases = signal<KnowledgeBaseInfo[]>([]);
 
@@ -86,6 +89,26 @@ export class AdminAgentsComponent {
       this.message.set('保存しました');
     } catch (e) {
       this.error.set(errorMessage(e));
+    }
+  }
+
+  /**
+   * 登録されたナレッジ・スキル・システムから組み立てた AGENTS.md を編集欄に入れる。保存はしない。
+   * 編集欄に内容があれば置き換えてよいか確かめ、取り消されたら何もしない。失敗したら編集欄は変えない。
+   */
+  async generate(): Promise<void> {
+    if (!this.loaded() || this.generating()) return;
+    if (this.content().trim() && !confirm('編集欄の内容を、設定から自動生成した内容に置き換えますか?保存するまで反映されません。')) return;
+    this.message.set('');
+    this.generating.set(true);
+    try {
+      this.content.set(await this.admin.generatedAgentsMd());
+      this.error.set('');
+      this.message.set('自動生成した内容を編集欄に入れました。確認して保存してください');
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    } finally {
+      this.generating.set(false);
     }
   }
 }

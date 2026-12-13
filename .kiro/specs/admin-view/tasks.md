@@ -89,7 +89,7 @@
 
 - [ ] 7. AGENTS.md の自動生成
   > 前提: `knowledge-qa-system` のタスク 19.1(`GET /api/admin/agents-md/generated`)。
-- [ ] 7.1 AGENTS.md タブに「設定から自動生成」ボタンを加える
+- [x] 7.1 AGENTS.md タブに「設定から自動生成」ボタンを加える
   - 押すと生成した内容が編集欄に入り、案内のメッセージが出る。保存はされない。編集欄が空でなければ確認が出て、取り消すと編集欄は変わらない。失敗するとエラーが出て編集欄は変わらない。単体テストが通る
   - _Boundary: AdminAgentsComponent, AdminService_
   - _Requirements: 3.6, 3.7, 3.8_

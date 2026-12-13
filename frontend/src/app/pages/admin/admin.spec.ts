@@ -83,6 +83,7 @@ describe('管理画面', () => {
       providerModels: vi.fn().mockResolvedValue({ ok: true, models: ['m', 'm2', 'llama3', 'Qwen2'], truncated: false }),
       agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS', missingVars: [] }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
+      generatedAgentsMd: vi.fn().mockResolvedValue('# 生成'),
       skills: vi.fn().mockResolvedValue([skill('ks')]),
       createSkill: vi.fn().mockResolvedValue([]),
       deleteSkill: vi.fn().mockResolvedValue(undefined),
@@ -764,6 +765,53 @@ describe('管理画面', () => {
       admin['agentsMd'].mockRejectedValue(new Error('x'));
       await c.load();
       expect(c.error()).toBe('x');
+    });
+
+    it('設定から自動生成: 確認して編集欄に入れ、保存はしない。取り消し・失敗では編集欄を変えない', async () => {
+      const { c, f, el } = await create(AdminAgentsComponent);
+      const button = el.querySelector('[data-testid=agents-md-generate]') as HTMLButtonElement;
+      expect(button.textContent).toContain('設定から自動生成');
+      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      button.click();
+      await f.whenStable();
+      expect(confirmSpy).toHaveBeenCalledWith('編集欄の内容を、設定から自動生成した内容に置き換えますか?保存するまで反映されません。');
+      expect(admin['generatedAgentsMd']).not.toHaveBeenCalled();
+      expect(c.content()).toBe('# AGENTS');
+      confirmSpy.mockReturnValue(true);
+      button.click();
+      await vi.waitFor(() => expect(c.content()).toBe('# 生成'));
+      await f.whenStable();
+      expect((el.querySelector('[data-testid=agents-md]') as HTMLTextAreaElement).value).toBe('# 生成');
+      expect(el.textContent).toContain('自動生成した内容を編集欄に入れました。確認して保存してください');
+      expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
+      expect(c.generating()).toBe(false);
+      // 失敗: エラーを出し、編集欄は変えない
+      admin['generatedAgentsMd'].mockRejectedValueOnce(new Error('生成できません'));
+      c.content.set('# 手で直した');
+      await c.generate();
+      expect(c.error()).toBe('生成できません');
+      expect(c.content()).toBe('# 手で直した');
+      // 空の編集欄は確認しない
+      confirmSpy.mockClear();
+      c.content.set('  ');
+      await c.generate();
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(c.content()).toBe('# 生成');
+      expect(c.error()).toBe('');
+      confirmSpy.mockRestore();
+    });
+
+    it('自動生成は読み込み前・取得中には動かない', async () => {
+      admin['agentsMd'].mockRejectedValueOnce(new Error('通信エラー'));
+      const { c, el } = await create(AdminAgentsComponent);
+      expect((el.querySelector('[data-testid=agents-md-generate]') as HTMLButtonElement).disabled).toBe(true);
+      await c.generate();
+      expect(admin['generatedAgentsMd']).not.toHaveBeenCalled();
+      c.loaded.set(true);
+      c.content.set('');
+      c.generating.set(true);
+      await c.generate();
+      expect(admin['generatedAgentsMd']).not.toHaveBeenCalled();
     });
 
     it('読み込みに失敗したら、空の内容で上書きできない(再読み込みで回復する)', async () => {

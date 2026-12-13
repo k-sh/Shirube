@@ -45,6 +45,14 @@ export class AdminService {
   async agentsMd(): Promise<AgentsMd> {
     return firstValueFrom(this.http.get<AgentsMd>('/api/admin/agents-md'));
   }
+  /**
+   * 設定から組み立てた AGENTS.md を取得する。保存はしない。
+   *
+   * @returns 自動生成した AGENTS.md の内容
+   */
+  async generatedAgentsMd(): Promise<string> {
+    return (await firstValueFrom(this.http.get<{ content: string }>('/api/admin/agents-md/generated'))).content;
+  }
   async saveAgentsMd(content: string): Promise<void> {
     await firstValueFrom(this.http.put('/api/admin/agents-md', { content }));
   }
