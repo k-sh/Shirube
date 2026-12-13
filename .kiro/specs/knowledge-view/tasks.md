@@ -155,7 +155,7 @@
   - 複数構成のファイルの情報にナレッジの名前とナレッジ内の相対パスが出て、Markdown の相対リンクが同じナレッジの中に収まる。単体テストが通る
   - _Boundary: KnowledgePage_
   - _Requirements: 9.1, 9.2, 9.3, 9.5, 9.6, 9.7, 9.8, 9.9_
-- [ ] 8.2 検索を選択中のナレッジに限る
+- [x] 8.2 検索を選択中のナレッジに限る
   - 検索が選択中のナレッジの `kb` で送られ、ナレッジを切り替えると結果が閉じる。単体テストが通る
   - _Depends: 8.1_
   - _Boundary: KnowledgeSearchComponent, KnowledgePage_

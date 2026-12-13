@@ -425,4 +425,25 @@ describe('KnowledgeSearchComponent', () => {
     f.destroy();
     expect(signal.aborted).toBe(true);
   });
+
+  it('選択中のナレッジ(kb)で検索し、ナレッジが変わったら結果を閉じる', async () => {
+    const { f, c, type, submit } = await create();
+    f.componentRef.setInput('kb', 'a');
+    await f.whenStable();
+    await type('search-q', 'E1');
+    await submit();
+    expect(search.mock.calls.at(-1)![0]).toMatchObject({ kb: 'a', q: 'E1' });
+    expect(c.active()).toBe(true);
+    // 検索中に切り替えたら、その応答は使わない
+    let resolve!: (v: unknown) => void;
+    search.mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    void c.run();
+    f.componentRef.setInput('kb', 'b');
+    await f.whenStable();
+    expect(c.active()).toBe(false);
+    resolve(result());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(c.result()).toBeNull();
+    expect(c.q()).toBe('E1');
+  });
 });

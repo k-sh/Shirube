@@ -14,7 +14,7 @@
       </div>
     }
     @if (!kbMissing()) {
-    <app-knowledge-search #search [selected]="selected()" (jump)="rejump($event)" />
+    <app-knowledge-search #search [selected]="selected()" [kb]="kb()" (jump)="rejump($event)" />
     <div class="tree-body" [hidden]="search.active()">
       <div class="tree-title">ナレッジ</div>
       @if (treeError()) {

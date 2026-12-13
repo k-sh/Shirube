@@ -528,6 +528,8 @@ describe('KnowledgePage', () => {
       expect(c.kb()).toBe('k2');
       expect(c.nodes().map((n) => n.path)).toEqual(['k2/d', 'k2/b.md']);
       expect(select(el)?.value).toBe('k2');
+      // 検索は選択中のナレッジで行う
+      expect((f.debugElement.query(By.directive(KnowledgeSearchComponent)).componentInstance as KnowledgeSearchComponent).kb()).toBe('k2');
     });
 
     it('ファイルの URL ではそのファイルのナレッジを選び、名前とナレッジ内の相対パスを出す', async () => {

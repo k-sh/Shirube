@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { KnowledgeService } from '../../core/knowledge.service';
 import type { KnowledgeRoot, SearchHit, SearchMode, SearchRange, SearchResult } from '../../core/models';
@@ -201,6 +201,8 @@ export class KnowledgeSearchComponent {
   private readonly svc = inject(KnowledgeService);
   /** 開いているファイル(結果の中で強調する) */
   readonly selected = input<{ root: KnowledgeRoot; path: string } | null>(null);
+  /** 検索するナレッジの名前(複数構成で選択中のナレッジ。単一構成では null) */
+  readonly kb = input<string | null>(null);
   /** 一致した行を選んだ(同じ行を選び直したとき、URL が変わらなくても移動し直すため) */
   readonly jump = output<{ path: string; line: number }>();
 
@@ -228,6 +230,13 @@ export class KnowledgeSearchComponent {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.abortPending());
+    // ナレッジを切り替えたら、前のナレッジの結果・検索中の要求を閉じる(入力した条件は残す)
+    let first = true;
+    effect(() => {
+      this.kb();
+      if (first) first = false;
+      else untracked(() => this.clear());
+    });
   }
 
   private abortPending(): void {
@@ -237,6 +246,7 @@ export class KnowledgeSearchComponent {
 
   async run(): Promise<void> {
     const q = this.q();
+    const kb = this.kb();
     if (!q.trim()) return;
     const seq = ++this.seq;
     this.abortPending();
@@ -250,6 +260,7 @@ export class KnowledgeSearchComponent {
     try {
       const r = await this.svc.search(
         {
+          ...(kb ? { kb } : {}),
           q,
           mode: this.mode(),
           regex: this.regex(),
