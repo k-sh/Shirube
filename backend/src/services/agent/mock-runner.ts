@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { KnowledgeBases } from '../knowledge-bases';
 import { AgentError, type AgentRunInput, type AgentRunner, type AgentRunResult } from './agent-runner';
 
 /**
@@ -20,13 +21,13 @@ export function extractQuestion(prompt: string): string {
  * - 「ファイル」を含む質問: outputs/result.csv を生成
  * - 「画像」: ナレッジ画像と表を含める / 「XSS」: 危険な HTML を含める
  * - 「不正図」: 構文不正な mermaid を含める / 「存在しない」: 存在しない・ルート外の根拠を含める
- * - 常にナレッジ内の Markdown を 1 件根拠として示し、mermaid 図を含める
+ * - 常にナレッジ内の Markdown を 1 件、ナレッジパスで根拠として示し、mermaid 図を含める
  * - 「どちら」を含む質問: 確認(問い返し)を返す
  * - それ以外: 登録済みの先頭スキルを途中通知し、経路(システムは根拠の先頭ディレクトリ)を末尾に書く。「経路不正」は不正な JSON
  */
 export class MockRunner implements AgentRunner {
   constructor(
-    private readonly knowledgeDir: string,
+    private readonly bases: KnowledgeBases,
     private readonly delayMs = 1500,
   ) {}
 
@@ -102,7 +103,7 @@ export class MockRunner implements AgentRunner {
    * 回答の根拠にする Markdown を選ぶ。
    *
    * @param q - 質問の本文
-   * @returns ファイル名(拡張子を除く)が質問に含まれる Markdown。なければ名前順で最初の Markdown(ナレッジ内の相対パス)。Markdown がなければ undefined
+   * @returns ファイル名(拡張子を除く)が質問に含まれる Markdown。なければ最初のナレッジの名前順で最初の Markdown(ナレッジパス)。Markdown がなければ undefined
    */
   private findMarkdown(q: string): string | undefined {
     const files: string[] = [];
@@ -115,7 +116,11 @@ export class MockRunner implements AgentRunner {
         else if (d.isFile() && d.name.endsWith('.md')) files.push(rel);
       }
     };
-    walk(this.knowledgeDir, '');
+    for (const b of this.bases.list()) {
+      const start = files.length;
+      walk(b.dir, '');
+      for (let i = start; i < files.length; i++) files[i] = this.bases.toKpath(b, files[i]);
+    }
     return files.find((f) => q.includes(path.basename(f, '.md'))) ?? files[0];
   }
 }

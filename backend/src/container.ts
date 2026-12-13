@@ -61,13 +61,18 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const bases = new KnowledgeBases(env.knowledgeBases, env.knowledgeNested);
   const knowledge = new KnowledgeService(bases, undefined, () => getSettings().app.formatRules);
   const search = new SearchService(bases, () => getSettings().app.formatRules);
-  const workspace = new AgentWorkspace(env.dataDir, env.knowledgeDir, () => getSettings().app.systems);
+  const workspace = new AgentWorkspace(
+    env.dataDir,
+    bases,
+    () => getSettings().app.systems,
+    () => getSettings().agent.skillKnowledge,
+  );
   const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);
   const runners: Partial<Record<AppSettings['agent']['runner'], AgentRunner>> = {
     codex: new CodexRunner(getSettings, workspace),
     direct: new DirectRunner(getSettings, workspace, llm),
-    ...(env.allowMockAgent ? { mock: new MockRunner(env.knowledgeDir) } : {}),
+    ...(env.allowMockAgent ? { mock: new MockRunner(bases) } : {}),
     ...overrides.runners,
   };
   const chat = new ChatService({

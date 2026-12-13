@@ -266,7 +266,7 @@
   - _Depends: 18.1_
   - _Boundary: CitationService, container_
   - _Requirements: 22.6_
-- [ ] 18.4 (P) 作業ディレクトリ・スキル・AGENTS.md をナレッジに対応させる
+- [x] 18.4 (P) 作業ディレクトリ・スキル・AGENTS.md をナレッジに対応させる
   - 複数構成で `runDir/knowledge/<名前>` に各ナレッジのリンクが置かれ、存在しないディレクトリは置かれない
   - `agent.skillKnowledge` が検証付きで保存でき、`PUT /api/admin/skills/:name/knowledge` で 1 件ずつ設定・解除できる(存在しないスキル・未登録の名前は 400)。スキルの削除で対応が消え、`GET /api/admin/skills` が `knowledge` と `knowledgeMissing` を返す
   - スキルのファイルの `{{KNOWLEDGE_DIR}}` がスキルごとのナレッジの場所(未設定・未登録は `knowledge/`)に、AGENTS.md の `{{KNOWLEDGE_LIST}}` がナレッジの一覧に置き換わる。既定 AGENTS.md が一覧を使う

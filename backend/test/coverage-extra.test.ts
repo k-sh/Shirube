@@ -54,7 +54,7 @@ describe('分岐の補完', () => {
 
   it('スキル内のシンボリックリンクは一覧に含めない', () => {
     const d = tmpDir();
-    const ws = new AgentWorkspace(d, d);
+    const ws = new AgentWorkspace(d, single(d));
     ws.createSkill('s', '');
     fs.symlinkSync('/etc/hostname', path.join(ws.skillsDir, 's', 'link'));
     expect(ws.listSkillFiles('s')).toEqual(['SKILL.md']);
