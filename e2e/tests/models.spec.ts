@@ -1,3 +1,5 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { expect, test } from '@playwright/test';
 import { ADMIN, ask, createUser, currentSessionId, loginUi, newChat, updateSettings } from './helpers';
 
@@ -129,6 +131,94 @@ test.describe('Requirement 13 / 7: LLM 接続設定', () => {
     } finally {
       await updateSettings({ llm: { maxConcurrent: 2 } });
       for (const p of pages) await p.context().close();
+    }
+  });
+});
+
+test.describe('admin-view Requirement 2.12〜2.16: 接続先のモデル一覧からの選択', () => {
+  // テスト用の OpenAI 互換の接続先(GET /v1/models だけを返す)
+  let server: Server;
+  let fail = false;
+  const auth: Array<string | undefined> = [];
+  test.beforeAll(async () => {
+    server = createServer((req, res) => {
+      auth.push(req.headers.authorization);
+      if (fail || req.url !== '/v1/models') {
+        res.writeHead(fail ? 500 : 404).end('error');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ object: 'list', data: [{ id: 'qwen3:8b' }, { id: 'llama3.1:8b' }, { id: 'phi4' }, { id: 'qwen3:8b' }] }));
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const { port } = server.address() as AddressInfo;
+    await updateSettings({ llm: { baseUrl: `http://127.0.0.1:${port}/v1`, apiKey: 'e2e-key', model: 'gpt-oss:20b', models: [] } });
+  });
+  test.afterAll(async () => {
+    await updateSettings({ llm: { baseUrl: 'http://127.0.0.1:11434/v1', apiKey: '', model: 'gpt-oss:20b', models: [] } });
+    await new Promise((r) => server.close(r));
+  });
+
+  test('2.12〜2.15 保存済みの接続先からモデルを取得し、一覧から選んで保存すると利用者の選択肢に反映される', async ({ page }) => {
+    await loginUi(page, ADMIN.username, ADMIN.password);
+    await page.goto('/admin');
+    await page.getByTestId('tab-settings').click();
+    await expect(page.getByTestId('provider-models')).toContainText('保存済みの接続先から取得します');
+    await page.getByTestId('provider-models-fetch').click();
+
+    const rows = page.getByTestId('provider-model');
+    // 重複を除き、名前順
+    await expect(rows.locator('code')).toHaveText(['llama3.1:8b', 'phi4', 'qwen3:8b']);
+    expect(auth.at(-1)).toBe('Bearer e2e-key');
+    // 既定のモデルが接続先にない
+    await expect(page.getByTestId('provider-models-missing')).toHaveText('接続先に見つからないモデル: gpt-oss:20b');
+
+    // 絞り込み
+    await page.getByTestId('provider-models-filter').fill('QWEN');
+    await expect(rows.locator('code')).toHaveText(['qwen3:8b']);
+    await expect(page.getByTestId('provider-models-count')).toHaveText('3 件中 1 件を表示');
+    await page.getByTestId('provider-model-selectable').check();
+    await page.getByTestId('provider-models-filter').fill('');
+
+    // 既定のモデルを選ぶと入力欄に反映され、見つからない表示が消える
+    const row = (m: string) => rows.filter({ has: page.locator('code', { hasText: m }) });
+    await row('llama3.1:8b').getByTestId('provider-model-default').check();
+    await expect(page.getByTestId('llm-model')).toHaveValue('llama3.1:8b');
+    await expect(page.getByTestId('llm-models')).toHaveValue('qwen3:8b');
+    await expect(row('llama3.1:8b').getByTestId('provider-model-selectable')).toBeDisabled();
+    await expect(page.getByTestId('provider-models-missing')).toHaveCount(0);
+    await page.getByTestId('save-settings').click();
+    await expect(page.getByTestId('settings-saved')).toBeVisible();
+
+    // 利用者のモデルの選択肢に反映される
+    const u = await createUser();
+    const ctx = await page.context().browser()!.newContext();
+    const user = await ctx.newPage();
+    try {
+      await loginUi(user, u.username, u.password);
+      await newChat(user);
+      await expect(user.getByTestId('model-select').locator('option')).toHaveText(['llama3.1:8b(既定)', 'qwen3:8b']);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('2.16 取得できないときは理由を表示し、手入力で保存できる', async ({ page }) => {
+    fail = true;
+    try {
+      await loginUi(page, ADMIN.username, ADMIN.password);
+      await page.goto('/admin');
+      await page.getByTestId('tab-settings').click();
+      await page.getByTestId('provider-models-fetch').click();
+      await expect(page.getByTestId('provider-models-error')).toContainText('HTTP 500');
+      await expect(page.getByTestId('provider-model')).toHaveCount(0);
+      await page.getByTestId('llm-models').fill('manual-model');
+      await page.getByTestId('save-settings').click();
+      await expect(page.getByTestId('settings-saved')).toBeVisible();
+      const s = (await (await page.request.get('/api/admin/settings')).json()).settings;
+      expect(s.llm.models).toEqual(['manual-model']);
+    } finally {
+      fail = false;
     }
   });
 });
