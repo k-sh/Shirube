@@ -2,7 +2,7 @@ import { signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
-import type { AppConfig, AppSettings, Skill, User } from '../../core/models';
+import type { AppConfig, AppSettings, KnowledgeBaseInfo, Skill, User } from '../../core/models';
 import { AdminAgentsComponent } from './admin-agents.component';
 import { AdminAuditComponent } from './admin-audit.component';
 import { AdminSettingsComponent, fromLines, PROVIDER_DEFAULTS, toLines } from './admin-settings.component';
@@ -25,7 +25,7 @@ const user = (id: number, username: string, extra: Partial<User> = {}): User => 
 const settings = (): AppSettings => ({
   llm: { provider: 'ollama', baseUrl: 'http://x/v1', apiKey: '', model: 'm', models: ['m2'], wireApi: 'responses', maxConcurrent: 2, timeoutSec: 300 },
   lightModel: { baseUrl: 'http://x/v1', apiKey: '', embeddingModel: 'e', summaryModel: '' },
-  agent: { runner: 'codex', codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '', skillKnowledge: {} },
+  agent: { runner: 'codex', codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '' },
   history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
   guardrail: {
     enabled: true,
@@ -45,10 +45,24 @@ const skill = (name: string, extra: Partial<Skill> = {}): Skill => ({
   name,
   description: 'd',
   files: ['SKILL.md', 'ref.md'],
-  knowledge: null,
-  knowledgeMissing: false,
+  knowledge: [],
+  missingVars: [],
   ...extra,
 });
+
+const kbInfo = (index: number, name: string | null, originalsDir: string | null): KnowledgeBaseInfo => ({
+  index,
+  name,
+  nameVar: name ? `KNOWLEDGE_NAME${index}` : null,
+  dir: `/k${index}`,
+  dirVar: name ? `KNOWLEDGE_DIR${index}` : 'KNOWLEDGE_DIR',
+  originalsDir,
+  originalsVar: name ? `ORIGINALS_DIR${index}` : 'ORIGINALS_DIR',
+  placeholder: `{{KNOWLEDGE_DIR${index}}}`,
+  workspacePath: name ? `knowledge/${name}/` : 'knowledge/',
+});
+
+const systemInfo = (knowledgeBases: KnowledgeBaseInfo[]) => ({ knowledgeBases, codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v22' });
 
 describe('管理画面', () => {
   let admin: Record<string, ReturnType<typeof vi.fn>>;
@@ -64,10 +78,9 @@ describe('管理画面', () => {
       settings: vi.fn().mockResolvedValue({ settings: settings(), allowMockAgent: true }),
       saveSettings: vi.fn(async (s: AppSettings) => s),
       testConnection: vi.fn().mockResolvedValue({ ok: true, message: '接続成功' }),
-      agentsMd: vi.fn().mockResolvedValue('# AGENTS'),
+      agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS', missingVars: [] }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
       skills: vi.fn().mockResolvedValue([skill('ks')]),
-      setSkillKnowledge: vi.fn().mockResolvedValue([skill('ks', { knowledge: 'sys2' })]),
       createSkill: vi.fn().mockResolvedValue([]),
       deleteSkill: vi.fn().mockResolvedValue(undefined),
       skillFile: vi.fn().mockResolvedValue('content'),
@@ -78,16 +91,7 @@ describe('管理画面', () => {
         { id: 1, user_id: 1, username: 'admin', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' },
         { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' },
       ]),
-      system: vi.fn().mockResolvedValue({
-        knowledgeBases: [
-          { name: 'sys1', dir: '/k', originalsDir: '/o1' },
-          { name: 'sys2', dir: '/k2', originalsDir: null },
-        ],
-        codexHome: '/c',
-        runningAgents: 0,
-        waitingAgents: 0,
-        nodeVersion: 'v22',
-      }),
+      system: vi.fn().mockResolvedValue(systemInfo([kbInfo(1, 'sys1', '/o1'), kbInfo(3, 'sys2', null)])),
       cleanup: vi.fn().mockResolvedValue({ files: 2, runs: 1 }),
     };
     TestBed.configureTestingModule({
@@ -351,10 +355,58 @@ describe('管理画面', () => {
   });
 
   describe('AdminAgentsComponent', () => {
-    it('プレースホルダの説明に {{KNOWLEDGE_LIST}} を出す', async () => {
+    it('プレースホルダの説明と、ナレッジのプレースホルダの表を出す', async () => {
       const { el } = await create(AdminAgentsComponent);
       expect(el.textContent).toContain('{{KNOWLEDGE_LIST}}');
+      expect(el.textContent).toContain('{{KNOWLEDGE_DIR<番号>}}');
       expect(el.textContent).toContain('ナレッジの一覧と、それぞれを参照するスキル');
+      const rows = [...el.querySelectorAll('[data-testid=knowledge-vars] tbody tr')].map((tr) =>
+        [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim()),
+      );
+      expect(rows).toEqual([
+        ['{{KNOWLEDGE_DIR1}}({{KNOWLEDGE_DIR}} も同じ)', 'KNOWLEDGE_DIR1', 'sys1', 'knowledge/sys1/'],
+        ['{{KNOWLEDGE_DIR3}}', 'KNOWLEDGE_DIR3', 'sys2', 'knowledge/sys2/'],
+      ]);
+      expect([...el.querySelectorAll('[data-testid=knowledge-vars] th')].map((th) => th.textContent)).toEqual([
+        'プレースホルダ',
+        '環境変数',
+        'ナレッジの名前',
+        '置き換え後',
+      ]);
+      expect(el.querySelector('[data-testid=agents-md-missing]')).toBeNull();
+    });
+
+    it('単一構成の表は名前の列を出さず、システム情報が読めなければ表を出さない', async () => {
+      admin['system'].mockResolvedValueOnce(systemInfo([kbInfo(1, null, null)]));
+      const { el } = await create(AdminAgentsComponent);
+      expect([...el.querySelectorAll('[data-testid=knowledge-vars] th')].map((th) => th.textContent)).toEqual(['プレースホルダ', '環境変数', '置き換え後']);
+      expect([...el.querySelectorAll('[data-testid=knowledge-vars] td')].map((td) => td.textContent?.trim())).toEqual([
+        '{{KNOWLEDGE_DIR1}}({{KNOWLEDGE_DIR}} も同じ)',
+        'KNOWLEDGE_DIR',
+        'knowledge/',
+      ]);
+      admin['system'].mockRejectedValueOnce(new Error('x'));
+      const other = await create(AdminAgentsComponent);
+      expect(other.el.querySelector('[data-testid=knowledge-vars]')).toBeNull();
+      expect(other.c.error()).toBe('');
+    });
+
+    it('保存済みの AGENTS.md に設定されていない番号があれば警告し、保存できたら消す', async () => {
+      admin['agentsMd'].mockResolvedValueOnce({ content: '{{KNOWLEDGE_DIR2}}', missingVars: ['KNOWLEDGE_DIR2'] });
+      const { c, f, el } = await create(AdminAgentsComponent);
+      expect(el.querySelector('[data-testid=agents-md-missing]')?.textContent).toContain(
+        '環境変数 KNOWLEDGE_DIR2 が設定されていないため、このままでは質問に回答できません',
+      );
+      // 設定されていない番号のままの保存はサーバが拒む(内容は残す)
+      admin['saveAgentsMd'].mockRejectedValueOnce(new Error('設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR2'));
+      await c.save();
+      expect(c.error()).toContain('KNOWLEDGE_DIR2');
+      expect(c.content()).toBe('{{KNOWLEDGE_DIR2}}');
+      expect(c.missingVars()).toEqual(['KNOWLEDGE_DIR2']);
+      c.content.set('{{KNOWLEDGE_DIR1}}');
+      await c.save();
+      await f.whenStable();
+      expect(el.querySelector('[data-testid=agents-md-missing]')).toBeNull();
     });
 
     it('読込・保存・失敗', async () => {
@@ -466,62 +518,43 @@ describe('管理画面', () => {
       expect(c.content()).toBe('B の内容');
     });
 
-    it('参照するナレッジを選ぶとその場で保存し、失敗したら選択を戻す', async () => {
-      admin['skills'].mockResolvedValue([skill('ks'), skill('old', { knowledgeMissing: true })]);
-      const { c, f, el } = await create(AdminSkillsComponent);
-      const selects = el.querySelectorAll<HTMLSelectElement>('[data-testid=skill-knowledge]');
-      expect([...selects[0].options].map((o) => [o.value, o.textContent?.trim()])).toEqual([
-        ['', 'すべてのナレッジ'],
-        ['sys1', 'sys1'],
-        ['sys2', 'sys2'],
+    it('参照するナレッジ・設定されていない番号の警告・プレースホルダの表を出す', async () => {
+      admin['skills'].mockResolvedValue([
+        skill('ks', {
+          knowledge: [
+            { variable: 'KNOWLEDGE_DIR1', name: 'sys1' },
+            { variable: 'KNOWLEDGE_DIR3', name: 'sys2' },
+          ],
+        }),
+        skill('none'),
+        skill('old', { missingVars: ['KNOWLEDGE_DIR2', 'KNOWLEDGE_DIR4'] }),
+        skill('single', { knowledge: [{ variable: 'KNOWLEDGE_DIR1', name: null }] }),
       ]);
-      expect(selects[0].disabled).toBe(false);
-      expect(selects[0].value).toBe('');
-      expect(el.querySelector('label[for="skill-knowledge-ks"]')?.textContent).toContain('参照するナレッジ');
-      // 見つからないナレッジのスキルには警告
+      const { el } = await create(AdminSkillsComponent);
+      expect([...el.querySelectorAll('[data-testid=skill-knowledge]')].map((d) => d.textContent?.trim())).toEqual([
+        '参照するナレッジ: sys1(KNOWLEDGE_DIR1)、sys2(KNOWLEDGE_DIR3)',
+        '参照するナレッジ: なし',
+        '参照するナレッジ: なし',
+        '参照するナレッジ: KNOWLEDGE_DIR1',
+      ]);
       const warnings = el.querySelectorAll('[data-testid=skill-knowledge-missing]');
       expect(warnings.length).toBe(1);
-      expect(warnings[0].textContent).toContain('設定されたナレッジが見つからないため、すべてのナレッジとして扱っています');
-      expect(el.textContent).toContain('knowledge/system1/');
-
-      admin['setSkillKnowledge'].mockRejectedValueOnce(new Error('通信エラー'));
-      selects[0].value = 'sys1';
-      selects[0].dispatchEvent(new Event('change'));
-      await vi.waitFor(() => expect(c.error()).toBe('通信エラー'));
-      expect(selects[0].value).toBe('');
-      selects[0].value = 'sys2';
-      selects[0].dispatchEvent(new Event('change'));
-      await vi.waitFor(() => expect(c.message()).toBe('スキル ks の参照するナレッジを「sys2」にしました'));
-      expect(admin['setSkillKnowledge']).toHaveBeenCalledWith('ks', 'sys2');
-      await f.whenStable();
-      expect(c.skills()[0].knowledge).toBe('sys2');
-      expect(el.querySelector<HTMLSelectElement>('[data-testid=skill-knowledge]')?.value).toBe('sys2');
-
-      // 「すべてのナレッジ」は null で解除する。失敗したらエラーを出し、選択を元に戻す
-      admin['setSkillKnowledge'].mockRejectedValueOnce(new Error('登録されていないナレッジです'));
-      const sel = el.querySelector<HTMLSelectElement>('[data-testid=skill-knowledge]') as HTMLSelectElement;
-      sel.value = '';
-      sel.dispatchEvent(new Event('change'));
-      await vi.waitFor(() => expect(c.error()).toBe('登録されていないナレッジです'));
-      expect(admin['setSkillKnowledge']).toHaveBeenLastCalledWith('ks', null);
-      expect(sel.value).toBe('sys2');
-      admin['setSkillKnowledge'].mockResolvedValueOnce([skill('ks')]);
-      sel.value = '';
-      sel.dispatchEvent(new Event('change'));
-      await vi.waitFor(() => expect(c.message()).toBe('スキル ks の参照するナレッジを「すべてのナレッジ」にしました'));
+      expect(warnings[0].textContent).toContain('環境変数 KNOWLEDGE_DIR2、KNOWLEDGE_DIR4 が設定されていないため、このスキルは AI に渡されません');
+      expect(el.querySelectorAll('[data-testid=knowledge-vars] tbody tr').length).toBe(2);
+      expect(el.querySelector('select')).toBeNull();
     });
 
-    it('単一構成では参照するナレッジを選べない(「すべてのナレッジ」だけ)', async () => {
-      config.set({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [], knowledge: { names: ['default'], nested: false } });
-      const { el } = await create(AdminSkillsComponent);
-      const sel = el.querySelector<HTMLSelectElement>('[data-testid=skill-knowledge]') as HTMLSelectElement;
-      expect(sel.disabled).toBe(true);
-      expect([...sel.options].map((o) => o.value)).toEqual(['']);
-      // 設定が届く前(ログイン直後)も単一構成と同じに扱う
-      config.set({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [] });
-      const other = await create(AdminSkillsComponent);
-      expect(other.c.nested()).toBe(false);
-      expect(other.c.kbNames()).toEqual([]);
+    it('設定されていない番号で保存できないときはエラーを出し、内容を残す。システム情報が読めなければ表を出さない', async () => {
+      admin['system'].mockRejectedValueOnce(new Error('x'));
+      const { c, el } = await create(AdminSkillsComponent);
+      expect(el.querySelector('[data-testid=knowledge-vars]')).toBeNull();
+      await c.open('ks', 'SKILL.md');
+      c.content.set('{{KNOWLEDGE_DIR9}}');
+      admin['saveSkillFile'].mockRejectedValueOnce(new Error('設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR9'));
+      await c.save();
+      expect(c.error()).toContain('KNOWLEDGE_DIR9');
+      expect(c.content()).toBe('{{KNOWLEDGE_DIR9}}');
+      expect(c.selected()).toEqual({ skill: 'ks', path: 'SKILL.md' });
     });
 
     it('作成失敗・一覧失敗', async () => {
@@ -540,36 +573,34 @@ describe('管理画面', () => {
   });
 
   describe('AdminAuditComponent', () => {
-    it('単一構成ではナレッジの名前の列を出さない', async () => {
-      config.set({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [], knowledge: { names: ['default'], nested: false } });
-      admin['system'].mockResolvedValue({
-        knowledgeBases: [{ name: 'default', dir: '/k', originalsDir: null }],
-        codexHome: '/c',
-        runningAgents: 0,
-        waitingAgents: 0,
-        nodeVersion: 'v22',
-      });
+    it('単一構成ではナレッジの名前の列を出さず、変数名は番号なし', async () => {
+      admin['system'].mockResolvedValue(systemInfo([kbInfo(1, null, null)]));
       const { el } = await create(AdminAuditComponent);
       expect([...el.querySelectorAll('[data-testid=sys-knowledge-bases] th')].map((th) => th.textContent)).toEqual([
+        '番号',
         'ナレッジディレクトリ',
         '原本ディレクトリ',
       ]);
-      expect([...el.querySelectorAll('[data-testid=sys-knowledge-bases] td')].map((td) => td.textContent?.trim())).toEqual(['/k', 'なし']);
+      expect([...el.querySelectorAll('[data-testid=sys-knowledge-bases] td')].map((td) => td.textContent?.trim())).toEqual([
+        '1',
+        'KNOWLEDGE_DIR /k1',
+        'ORIGINALS_DIR なし(未設定)',
+      ]);
     });
 
     it('監査ログ・システム情報・クリーンアップ', async () => {
       const { c, f, el } = await create(AdminAuditComponent);
       expect(el.querySelectorAll('[data-testid=audit-table] tbody tr').length).toBe(2);
-      // ナレッジごとの名前・ナレッジディレクトリ・原本ディレクトリ(なければ「なし」)
+      // ナレッジごとの番号と、環境変数の名前と値(原本がなければ「なし」)
       const rows = [...el.querySelectorAll('[data-testid=sys-knowledge-bases] tbody tr')].map((tr) =>
         [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim()),
       );
       expect(rows).toEqual([
-        ['sys1', '/k', '/o1'],
-        ['sys2', '/k2', 'なし'],
+        ['1', 'KNOWLEDGE_NAME1 sys1', 'KNOWLEDGE_DIR1 /k1', 'ORIGINALS_DIR1 /o1'],
+        ['3', 'KNOWLEDGE_NAME3 sys2', 'KNOWLEDGE_DIR3 /k3', 'ORIGINALS_DIR3 なし(未設定)'],
       ]);
-      expect(el.querySelectorAll('[data-testid=sys-knowledge-bases] th')[0].textContent).toBe('名前');
-      expect(el.textContent).toContain('KNOWLEDGE_DIRS');
+      expect(el.querySelectorAll('[data-testid=sys-knowledge-bases] th')[1].textContent).toBe('名前');
+      expect(el.textContent).toContain('KNOWLEDGE_DIR<番号>');
       await c.cleanup();
       expect(c.message()).toBe('ファイル 2 件、作業ディレクトリ 1 件を削除しました');
       await f.whenStable();

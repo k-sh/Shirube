@@ -2036,18 +2036,14 @@ app-html-view {
   font-family: var(--font-mono);
 }
 .skill-knowledge {
-  display: grid;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-  font-size: var(--text-sm);
-}
-.skill-knowledge label {
-  margin: 0;
+  margin-top: var(--space-1);
   color: var(--muted);
 }
-.skill-knowledge select {
-  width: 100%;
-  margin: 0;
+.knowledge-vars {
+  margin-bottom: var(--space-3);
+}
+.agents-md-missing {
+  color: var(--warning);
 }
 .skill-knowledge-missing {
   margin: var(--space-1) 0 0;

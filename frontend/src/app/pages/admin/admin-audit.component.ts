@@ -1,7 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { AdminService } from '../../core/admin.service';
-import { AuthService } from '../../core/auth.service';
 import type { AuditLog, SystemInfo } from '../../core/models';
 import { errorMessage } from '../../core/util';
 
@@ -18,6 +17,7 @@ import { errorMessage } from '../../core/util';
         <table class="grid small" data-testid="sys-knowledge-bases">
           <thead>
             <tr>
+              <th>番号</th>
               @if (nested()) {
                 <th>名前</th>
               }
@@ -26,13 +26,17 @@ import { errorMessage } from '../../core/util';
             </tr>
           </thead>
           <tbody>
-            @for (b of s.knowledgeBases; track b.name) {
+            @for (b of s.knowledgeBases; track b.index) {
               <tr>
+                <td>{{ b.index }}</td>
                 @if (nested()) {
-                  <td>{{ b.name }}</td>
+                  <td><code>{{ b.nameVar }}</code> {{ b.name }}</td>
                 }
-                <td>{{ b.dir }}</td>
-                <td>{{ b.originalsDir ?? 'なし' }}</td>
+                <td><code>{{ b.dirVar }}</code> {{ b.dir }}</td>
+                <td>
+                  <code>{{ b.originalsVar }}</code>
+                  {{ b.originalsDir ?? 'なし(未設定)' }}
+                </td>
               </tr>
             }
           </tbody>
@@ -42,7 +46,7 @@ import { errorMessage } from '../../core/util';
           <dt>実行中 / 待機中のエージェント</dt><dd>{{ s.runningAgents }} / {{ s.waitingAgents }}</dd>
           <dt>Node.js</dt><dd>{{ s.nodeVersion }}</dd>
         </dl>
-        <p class="muted small">ディレクトリはセキュリティのため環境変数(KNOWLEDGE_DIRS / ORIGINALS_DIRS、または KNOWLEDGE_DIR / ORIGINALS_DIR)でのみ変更できます。</p>
+        <p class="muted small">ディレクトリはセキュリティのため環境変数(KNOWLEDGE_DIR&lt;番号&gt; / KNOWLEDGE_NAME&lt;番号&gt; / ORIGINALS_DIR&lt;番号&gt;、または KNOWLEDGE_DIR / ORIGINALS_DIR)でのみ変更できます。</p>
         <button type="button" (click)="cleanup()" data-testid="run-cleanup">期限切れファイルを今すぐ削除</button>
         @if (message()) {
           <span class="success" role="status">{{ message() }}</span>
@@ -69,9 +73,8 @@ import { errorMessage } from '../../core/util';
 })
 export class AdminAuditComponent {
   private readonly admin = inject(AdminService);
-  private readonly auth = inject(AuthService);
-  /** 複数構成なら true(ナレッジの名前の列を出す) */
-  readonly nested = computed(() => !!this.auth.config().knowledge?.nested);
+  /** 複数構成(名前のあるナレッジ)なら true(ナレッジの名前の列を出す) */
+  readonly nested = computed(() => !!this.system()?.knowledgeBases.some((b) => b.name !== null));
   readonly logs = signal<AuditLog[]>([]);
   readonly system = signal<SystemInfo | null>(null);
   readonly error = signal('');

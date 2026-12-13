@@ -1,19 +1,22 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
-import { AuthService } from '../../core/auth.service';
-import type { Skill } from '../../core/models';
+import type { KnowledgeBaseInfo, Skill } from '../../core/models';
 import { errorMessage } from '../../core/util';
+import { KnowledgeVarsComponent } from './knowledge-vars.component';
 
 @Component({
   selector: 'app-admin-skills',
-  imports: [FormsModule],
+  imports: [FormsModule, KnowledgeVarsComponent],
   template: `
     <p class="muted">GitHub Copilot 互換の Agent Skills 形式(<code>&lt;スキル名&gt;/SKILL.md</code>)で管理します。保存すると Codex に同期されます。</p>
     <p class="muted">
-      SKILL のファイルの <code>{{ '{{KNOWLEDGE_DIR}}' }}</code> は、参照するナレッジの場所(例 <code>knowledge/system1/</code>。すべてのナレッジなら
-      <code>knowledge/</code>)に置き換わります。
+      SKILL のファイルの <code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> は、その番号のナレッジの場所(下の表)に置き換わります。
+      書いた番号のナレッジが、そのスキルの参照するナレッジになります。設定されていない番号のプレースホルダは保存できません。
     </p>
+    @if (bases().length) {
+      <app-knowledge-vars [bases]="bases()" />
+    }
     @if (error()) {
       <p class="error" role="alert" data-testid="skills-error">{{ error() }}</p>
     }
@@ -32,17 +35,11 @@ import { errorMessage } from '../../core/util';
             <li>
               <div class="skill-name">{{ s.name }}</div>
               <div class="muted small">{{ s.description }}</div>
-              <div class="skill-knowledge">
-                <label [for]="'skill-knowledge-' + s.name">参照するナレッジ</label>
-                <select [id]="'skill-knowledge-' + s.name" [disabled]="!nested()" (change)="setKnowledge(s, $any($event.target))" data-testid="skill-knowledge">
-                  <option value="" [selected]="s.knowledge === null">すべてのナレッジ</option>
-                  @for (n of kbNames(); track n) {
-                    <option [value]="n" [selected]="s.knowledge === n">{{ n }}</option>
-                  }
-                </select>
-              </div>
-              @if (s.knowledgeMissing) {
-                <p class="skill-knowledge-missing small" data-testid="skill-knowledge-missing">設定されたナレッジが見つからないため、すべてのナレッジとして扱っています</p>
+              <div class="skill-knowledge small" data-testid="skill-knowledge">参照するナレッジ: {{ knowledgeLabel(s) }}</div>
+              @if (s.missingVars.length) {
+                <p class="skill-knowledge-missing small" role="alert" data-testid="skill-knowledge-missing">
+                  環境変数 {{ s.missingVars.join('、') }} が設定されていないため、このスキルは AI に渡されません
+                </p>
               }
               <ul>
                 @for (p of s.files; track p) {
@@ -80,14 +77,6 @@ import { errorMessage } from '../../core/util';
 })
 export class AdminSkillsComponent {
   private readonly admin = inject(AdminService);
-  private readonly auth = inject(AuthService);
-  /** 複数構成なら true(単一構成ではスキルごとに選び分ける意味がないため、選択欄を無効にする) */
-  readonly nested = computed(() => !!this.auth.config().knowledge?.nested);
-  /** 選択欄に出すナレッジの名前(登録順。単一構成では出さない) */
-  readonly kbNames = computed(() => {
-    const k = this.auth.config().knowledge;
-    return k?.nested ? k.names : [];
-  });
   readonly skills = signal<Skill[]>([]);
   readonly selected = signal<{ skill: string; path: string } | null>(null);
   readonly error = signal('');
@@ -97,9 +86,30 @@ export class AdminSkillsComponent {
   private openSeq = 0;
   newName = '';
   newDesc = '';
+  /** プレースホルダの表に出すナレッジ(読めなければ表を出さない) */
+  readonly bases = signal<KnowledgeBaseInfo[]>([]);
 
   constructor() {
     void this.load();
+    void this.loadBases();
+  }
+
+  private async loadBases(): Promise<void> {
+    try {
+      this.bases.set((await this.admin.system()).knowledgeBases);
+    } catch {
+      // 表は補助の情報なので、読めなくてもスキルは編集できる
+    }
+  }
+
+  /**
+   * スキルの参照するナレッジの表示(例 `system1(KNOWLEDGE_DIR1)`)。
+   *
+   * @param s - スキル
+   * @returns 参照するナレッジを「、」でつないだ文字列。なければ「なし」
+   */
+  knowledgeLabel(s: Skill): string {
+    return s.knowledge.length ? s.knowledge.map((k) => (k.name ? `${k.name}(${k.variable})` : k.variable)).join('、') : 'なし';
   }
 
   async load(): Promise<void> {
@@ -130,22 +140,6 @@ export class AdminSkillsComponent {
     this.newName = this.newDesc = '';
     await this.load();
     await this.open(name, 'SKILL.md');
-  }
-
-  /**
-   * スキルが参照するナレッジをその場で保存する。失敗したら選択を元に戻す。
-   *
-   * @param s - スキル
-   * @param select - 選んだ選択欄(値が空なら「すべてのナレッジ」)
-   */
-  async setKnowledge(s: Skill, select: HTMLSelectElement): Promise<void> {
-    const knowledge = select.value || null;
-    const label = knowledge ?? 'すべてのナレッジ';
-    const ok = await this.run(
-      async () => this.skills.set(await this.admin.setSkillKnowledge(s.name, knowledge)),
-      `スキル ${s.name} の参照するナレッジを「${label}」にしました`,
-    );
-    if (!ok) select.value = s.knowledge ?? '';
   }
 
   async open(skill: string, path: string): Promise<void> {
