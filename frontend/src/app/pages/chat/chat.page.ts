@@ -1,4 +1,5 @@
 import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
@@ -13,7 +14,7 @@ import { RouteTrailComponent } from './route-trail.component';
 
 @Component({
   selector: 'app-chat-page',
-  imports: [FormsModule, RouterLink, MarkdownComponent, IconComponent, RouteTrailComponent, ClarifyCardComponent, ThoughtListComponent],
+  imports: [NgTemplateOutlet, FormsModule, RouterLink, MarkdownComponent, IconComponent, RouteTrailComponent, ClarifyCardComponent, ThoughtListComponent],
   templateUrl: './chat.page.html',
 })
 export class ChatPage {
@@ -25,6 +26,14 @@ export class ChatPage {
 
   readonly sessions = signal<ChatSession[]>([]);
   readonly currentId = signal<string | null>(null);
+  /** ピン留めしたセッション(ピン留めした日時の新しい順) */
+  readonly pinnedSessions = computed(() =>
+    this.sessions()
+      .filter((s) => s.pinnedAt !== null)
+      .sort((a, b) => (b.pinnedAt as string).localeCompare(a.pinnedAt as string)),
+  );
+  /** ピン留めしていないセッション(sessions の順。質問を送ると先頭へ移る) */
+  readonly recentSessions = computed(() => this.sessions().filter((s) => s.pinnedAt === null));
   readonly messages = signal<Message[]>([]);
   readonly pendingFiles = signal<FileInfo[]>([]);
   readonly busy = signal(false);
@@ -265,6 +274,21 @@ export class ChatPage {
     try {
       const updated = await this.chat.rename(s.id, title);
       this.sessions.update((list) => list.map((x) => (x.id === s.id ? updated : x)));
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  /**
+   * ピン留めを指定・解除する。成功したら一覧を読み直し、サーバの並び(外したものは更新日時の順の位置)に合わせる。
+   *
+   * @param s - 対象のセッション
+   */
+  async togglePin(s: ChatSession): Promise<void> {
+    try {
+      const updated = await this.chat.setPinned(s.id, s.pinnedAt === null);
+      this.sessions.update((list) => list.map((x) => (x.id === s.id ? updated : x)));
+      await this.loadSessions();
     } catch (e) {
       this.error.set(errorMessage(e));
     }

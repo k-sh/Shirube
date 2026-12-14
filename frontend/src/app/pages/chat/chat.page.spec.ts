@@ -60,6 +60,7 @@ describe('ChatPage', () => {
       models: vi.fn().mockResolvedValue({ models: ['base', 'fast', 'big'], defaultModel: 'base' }),
       setModel: vi.fn(async (id: string, model: string | null) => sess(id, id, model)),
       setSystem: vi.fn(async (id: string, system: string | null) => sess(id, id, null, system)),
+      setPinned: vi.fn(),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -883,6 +884,85 @@ describe('ChatPage', () => {
       await sent;
       expect(chat['ask']).toHaveBeenCalled();
       expect(chat['setSystem'].mock.invocationCallOrder[0]).toBeLessThan(chat['ask'].mock.invocationCallOrder[0]);
+    });
+  });
+
+  describe('セッションのピン留め', () => {
+    const pinned = (id: string, at: string): ChatSession => ({ ...sess(id), pinnedAt: at });
+    const titles = (el: HTMLElement, testid: string) => [...el.querySelectorAll(`[data-testid=${testid}] .session-title`)].map((b) => b.textContent?.trim());
+
+    it('ピン留めがなければ欄を分けず、見出しも出さない', async () => {
+      const { el } = await create();
+      expect(el.querySelector('.session-group-label')).toBeNull();
+      expect(el.querySelector('[data-testid=pinned-list]')).toBeNull();
+      expect(titles(el, 'session-list')).toEqual(['one', 'two']);
+      expect(el.querySelector('[data-testid=session-list]')?.getAttribute('aria-labelledby')).toBeNull();
+      const btn = el.querySelector('[data-testid=pin-session]')!;
+      expect(btn.getAttribute('aria-label')).toBe('ピン留め');
+      expect(btn.getAttribute('title')).toBe('ピン留め');
+      expect(el.querySelector('[data-testid=pin-mark]')).toBeNull();
+    });
+
+    it('ピン留めはピン留めした日時の新しい順に「ピン留め」の欄、残りは「最近」の欄に出し、印を付ける', async () => {
+      chat['list'].mockResolvedValue([sess('r1'), pinned('p1', '2026-01-01'), sess('r2'), pinned('p2', '2026-02-01')]);
+      const { el } = await create();
+      expect([...el.querySelectorAll('.session-group-label')].map((h) => h.textContent)).toEqual(['ピン留め', '最近']);
+      expect(titles(el, 'pinned-list')).toEqual(['p2', 'p1']);
+      expect(titles(el, 'session-list')).toEqual(['r1', 'r2']);
+      expect(el.querySelector('[data-testid=pinned-list]')?.getAttribute('aria-labelledby')).toBe('pinned-label');
+      expect(el.querySelector('[data-testid=session-list]')?.getAttribute('aria-labelledby')).toBe('recent-label');
+      expect(el.querySelectorAll('[data-testid=pinned-list] [data-testid=pin-mark]').length).toBe(2);
+      expect(el.querySelectorAll('[data-testid=session-list] [data-testid=pin-mark]').length).toBe(0);
+      const unpin = el.querySelector('[data-testid=pinned-list] [data-testid=pin-session]')!;
+      expect(unpin.getAttribute('aria-label')).toBe('ピン留めを外す');
+    });
+
+    it('すべてピン留めなら「最近」の欄を出さない', async () => {
+      chat['list'].mockResolvedValue([pinned('p1', '2026-01-01')]);
+      const { el } = await create();
+      expect([...el.querySelectorAll('.session-group-label')].map((h) => h.textContent)).toEqual(['ピン留め']);
+      expect(el.querySelector('[data-testid=session-list]')).toBeNull();
+    });
+
+    it('押すとピン留め・解除して一覧を読み直す。失敗したらエラーで一覧は変えない。生成中も押せる', async () => {
+      const { f, c, el } = await create();
+      chat['setPinned'].mockResolvedValueOnce(pinned('s2', '2026-03-01'));
+      chat['list'].mockResolvedValueOnce([pinned('s2', '2026-03-01'), sess('s1', 'one')]);
+      c.busy.set(true);
+      await f.whenStable();
+      const btn = el.querySelectorAll<HTMLButtonElement>('[data-testid=pin-session]')[1];
+      expect(btn.disabled).toBe(false);
+      btn.click();
+      await f.whenStable();
+      expect(chat['setPinned']).toHaveBeenCalledWith('s2', true);
+      expect(titles(el, 'pinned-list')).toEqual(['s2']);
+      expect(titles(el, 'session-list')).toEqual(['one']);
+
+      chat['setPinned'].mockResolvedValueOnce(sess('s2', 'two'));
+      chat['list'].mockResolvedValueOnce([sess('s1', 'one'), sess('s2', 'two')]);
+      await c.togglePin(c.sessions().find((s) => s.id === 's2')!);
+      await f.whenStable();
+      expect(chat['setPinned']).toHaveBeenLastCalledWith('s2', false);
+      expect(el.querySelector('[data-testid=pinned-list]')).toBeNull();
+      expect(titles(el, 'session-list')).toEqual(['one', 'two']);
+
+      chat['setPinned'].mockRejectedValueOnce(new Error('保存できません'));
+      const before = c.sessions();
+      await c.togglePin(before[0]);
+      expect(c.error()).toBe('保存できません');
+      expect(c.sessions()).toBe(before);
+    });
+
+    it('ピン留めしたセッションで質問しても「ピン留め」の欄の位置は変わらない', async () => {
+      chat['list'].mockResolvedValue([pinned('p1', '2026-02-01'), pinned('p2', '2026-01-01'), sess('r1')]);
+      params.next(convertToParamMap({ id: 'p2' }));
+      const { f, c, el } = await create();
+      c.onEvent({ type: 'user_message', message: msg(1, 'user'), session: { id: 'p2', title: 'p2' } }, 'p2');
+      await f.whenStable();
+      expect(titles(el, 'pinned-list')).toEqual(['p1', 'p2']);
+      c.onEvent({ type: 'user_message', message: msg(2, 'user'), session: { id: 'r1', title: 'r1' } }, 'r1');
+      await f.whenStable();
+      expect(titles(el, 'session-list')).toEqual(['r1']);
     });
   });
 });
