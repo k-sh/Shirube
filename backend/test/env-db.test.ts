@@ -73,10 +73,22 @@ describe('database', () => {
     const file = path.join(tmpDir(), 'sub', 'a.db');
     const db = openDatabase(file);
     expect(fs.existsSync(file)).toBe(true);
-    expect(db.pragma('user_version', { simple: true })).toBe(4);
+    expect(db.pragma('user_version', { simple: true })).toBe(5);
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(4);
+    expect(db.pragma('user_version', { simple: true })).toBe(5);
     db.close();
+  });
+  it('v5: 既存のメッセージの回答にかかった時間は null になる', () => {
+    const db = openDatabase(':memory:');
+    db.exec("INSERT INTO users (username, display_name, password_hash, role, is_active, created_at) VALUES ('u', 'u', 'x', 'user', 1, 't')");
+    db.exec("INSERT INTO chat_sessions (id, user_id, title, created_at, updated_at) VALUES ('s', 1, 't', 't', 't')");
+    // v4 の状態に戻して既存の行を作る
+    db.exec('ALTER TABLE messages DROP COLUMN duration_ms');
+    db.pragma('user_version = 4');
+    db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");
+    migrate(db);
+    expect(db.pragma('user_version', { simple: true })).toBe(5);
+    expect(db.prepare('SELECT duration_ms FROM messages').get()).toEqual({ duration_ms: null });
   });
   it('インメモリ DB', () => {
     const db = openDatabase(':memory:');
