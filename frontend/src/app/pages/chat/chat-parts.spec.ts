@@ -1,8 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { Clarify, RouteStep } from '../../core/models';
+import type { Clarify, RouteStep, ThoughtStep } from '../../core/models';
 import { ClarifyCardComponent } from './clarify-card.component';
 import { RouteTrailComponent } from './route-trail.component';
+import { ThoughtListComponent } from './thought-list.component';
 
 describe('RouteTrailComponent', () => {
   @Component({ imports: [RouteTrailComponent], template: '<app-route-trail [routes]="routes()" [pending]="pending()" />' })
@@ -95,5 +96,45 @@ describe('ClarifyCardComponent', () => {
     expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
     expect(buttons[1].querySelector('app-icon')).not.toBeNull();
     expect(buttons[0].querySelector('app-icon')).toBeNull();
+  });
+});
+
+describe('ThoughtListComponent', () => {
+  @Component({ imports: [ThoughtListComponent], template: '<app-thought-list [steps]="steps()" [follow]="follow()" />' })
+  class Host {
+    readonly steps = signal<ThoughtStep[]>([]);
+    readonly follow = signal(false);
+  }
+
+  it('考えとコマンドに印を付け、コマンドは等幅で、HTML として解釈しない', async () => {
+    const f = TestBed.createComponent(Host);
+    f.componentInstance.steps.set([
+      { kind: 'reasoning', text: '<img src=x onerror="window.__x=1">考える' },
+      { kind: 'command', text: 'rg x' },
+    ]);
+    await f.whenStable();
+    const el = f.nativeElement as HTMLElement;
+    const items = el.querySelectorAll('[data-testid=thought-step]');
+    expect([...items].map((i) => i.querySelector('.thought-kind')?.textContent)).toEqual(['考え', '実行']);
+    expect(items[0].querySelector('img')).toBeNull();
+    expect(items[0].querySelector('.thought-text')?.textContent).toBe('<img src=x onerror="window.__x=1">考える');
+    expect(items[1].querySelector('code.thought-text')?.textContent).toBe('rg x');
+    expect(el.querySelector('.thought-list')?.classList.contains('live')).toBe(false);
+  });
+
+  it('生成中の表示は追加のたびに末尾までスクロールする', async () => {
+    const f = TestBed.createComponent(Host);
+    f.componentInstance.follow.set(true);
+    f.componentInstance.steps.set([{ kind: 'reasoning', text: 'a' }]);
+    await f.whenStable();
+    const list = (f.nativeElement as HTMLElement).querySelector('.thought-list') as HTMLOListElement;
+    expect(list.classList.contains('live')).toBe(true);
+    Object.defineProperty(list, 'scrollHeight', { value: 500, configurable: true });
+    f.componentInstance.steps.set([
+      { kind: 'reasoning', text: 'a' },
+      { kind: 'command', text: 'b' },
+    ]);
+    await f.whenStable();
+    await vi.waitFor(() => expect(list.scrollTop).toBe(500));
   });
 });

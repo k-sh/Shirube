@@ -79,6 +79,12 @@
               @if (m.status === 'error') {
                 <div class="status-label danger" role="note"><app-icon name="warning" />エラー</div>
               }
+              @if (m.thoughts?.length) {
+                <details class="thoughts" data-testid="thoughts">
+                  <summary>思考の過程({{ m.thoughts?.length }} 件)</summary>
+                  <app-thought-list [steps]="m.thoughts ?? []" />
+                </details>
+              }
               @if (m.routes?.length) {
                 <app-route-trail [routes]="m.routes ?? []" />
               }
@@ -148,6 +154,9 @@
           <div class="progress-route"><app-route-trail [pending]="pendingAgents()" /></div>
         }
         <div class="progress" role="status" data-testid="progress"><span class="progress-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ progress() }}</div>
+        @if (busy() && liveThoughts().length) {
+          <div class="live-thoughts" data-testid="live-thoughts"><app-thought-list [steps]="liveThoughts()" [follow]="true" /></div>
+        }
       }
     </div>
 

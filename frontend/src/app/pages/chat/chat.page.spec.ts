@@ -558,6 +558,53 @@ describe('ChatPage', () => {
     }
   });
 
+  it('思考の過程: 生成中は順に出し、回答で消して折りたたみで残す。別のセッションの分は出さず、コピーに含めない', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('isSecureContext', true);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { c, f, el } = await create();
+    c.currentId.set('s1');
+    const steps = [
+      { kind: 'reasoning' as const, text: '対象を考える <b>太字</b>' },
+      { kind: 'command' as const, text: 'rg 手順 ./knowledge/' },
+    ];
+    chat['ask'].mockImplementation(async (_id: string, _q: string, _ids: string[], on: (e: ChatEvent) => void) => {
+      on({ type: 'user_message', message: msg(1, 'user'), session: { id: 's1', title: 'one' } });
+      on({ type: 'progress', text: '検索中' });
+      on({ type: 'thought', step: steps[0] });
+      f.detectChanges();
+      let live = el.querySelectorAll('[data-testid=live-thoughts] [data-testid=thought-step]');
+      expect(live).toHaveLength(1);
+      on({ type: 'thought', step: steps[1] });
+      // 表示していないセッションの思考の過程は入れない
+      c.onEvent({ type: 'thought', step: { kind: 'reasoning', text: '別' } }, 's9');
+      f.detectChanges();
+      live = el.querySelectorAll('[data-testid=live-thoughts] [data-testid=thought-step]');
+      expect([...live].map((l) => l.textContent?.trim())).toEqual(['考え対象を考える <b>太字</b>', '実行rg 手順 ./knowledge/']);
+      on({ type: 'assistant_message', message: msg(2, 'assistant', { content: '本文', thoughts: steps }) });
+      expect(c.liveThoughts()).toEqual([]);
+    });
+    c.input = '質問';
+    await c.send();
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=live-thoughts]')).toBeNull();
+    const details = el.querySelector('[data-testid=thoughts]') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.querySelector('summary')?.textContent).toBe('思考の過程(2 件)');
+    expect(details.querySelectorAll('[data-testid=thought-step]')).toHaveLength(2);
+    // コピーは本文だけ
+    (el.querySelector('[data-testid=copy-answer]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('本文'));
+    // 思考の過程のない回答には出さない。送信と画面の切り替えで生成中の一覧を空にする
+    c.messages.set([msg(3, 'assistant')]);
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=thoughts]')).toBeNull();
+    c.liveThoughts.set(steps);
+    await c.loadMessages(null);
+    expect(c.liveThoughts()).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
   it('経路: route イベントで途中の経路を出し、確定した経路で置き換えて読み上げる', async () => {
     const { c, f, el } = await create();
     c.currentId.set('s1');
