@@ -34,6 +34,34 @@ export function formatBytes(n: number): string {
 }
 
 /**
+ * 日時を、利用者の端末の時刻で `YYYY/MM/DD HH:mm`(秒を付けるなら `:ss` も)の形にする。
+ *
+ * @param iso - ISO 8601 の日時
+ * @param withSeconds - 秒まで出すか
+ * @returns 整形した日時。読めない日時は空文字
+ */
+export function formatDateTime(iso: string, withSeconds = false): string {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return '';
+  const p = (n: number): string => String(n).padStart(2, '0');
+  const time = `${p(d.getHours())}:${p(d.getMinutes())}${withSeconds ? `:${p(d.getSeconds())}` : ''}`;
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${time}`;
+}
+
+/**
+ * かかった時間を、1 分未満は小数 1 桁の秒(`12.3 秒`)、1 分以上は分と 2 桁の秒(`1 分 05 秒`)にする。
+ *
+ * @param ms - 時間(ミリ秒)。負の値は 0 とする
+ * @returns 整形した時間(四捨五入して 60.0 秒になるものは `1 分 00 秒`)
+ */
+export function formatDuration(ms: number): string {
+  const tenths = Math.round(Math.max(0, ms) / 100);
+  if (tenths < 600) return `${(tenths / 10).toFixed(1)} 秒`;
+  const secs = Math.round(Math.max(0, ms) / 1000);
+  return `${Math.floor(secs / 60)} 分 ${String(secs % 60).padStart(2, '0')} 秒`;
+}
+
+/**
  * ナレッジパスを、ナレッジの名前とナレッジ内の相対パスに分ける。
  *
  * @param path - ナレッジパス(複数構成では先頭がナレッジの名前)

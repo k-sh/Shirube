@@ -54,7 +54,7 @@
 
 - [ ] 5. 質問の日時と回答にかかった時間
   > 前提: `knowledge-qa-system` のタスク 20.1(`Message.durationMs`)。
-- [ ] 5.1 質問の日時と回答時間を表示する
+- [x] 5.1 質問の日時と回答時間を表示する
   - 質問の下に送った日時(`YYYY/MM/DD HH:mm`)が、回答のモデル名の隣に「回答時間 12.3 秒」「回答時間 1 分 05 秒」が出る。時間のない回答には出ない。`formatDateTime`・`formatDuration` の境界の単体テストが通り、チャット画面のカバレッジが維持される
   - _Boundary: ChatPage, core/util_
   - _Requirements: 2.8, 2.9_
