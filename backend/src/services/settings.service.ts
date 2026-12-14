@@ -254,6 +254,33 @@ export function resolveModel(s: AppSettings, model: string | null): string {
 }
 
 /**
+ * 利用者が指定した対象システムを検証する。
+ *
+ * @param s - 現在の設定
+ * @param system - 利用者が指定した対象システム
+ * @returns 指定された対象システム。null・undefined・空文字なら、指定なしの意味で null
+ * @throws AppError(VALIDATION) 案内できるシステムにないとき
+ */
+export function validateSystem(s: AppSettings, system: unknown): string | null {
+  if (system === null || system === undefined || system === '') return null;
+  if (typeof system !== 'string' || !s.app.systems.includes(system)) {
+    throw new AppError('VALIDATION', '指定できないシステムです', [{ path: 'system', message: '案内できるシステムから選択してください' }]);
+  }
+  return system;
+}
+
+/**
+ * セッションに保存された対象システムを、質問に使う対象システムへ解決する。
+ *
+ * @param s - 現在の設定
+ * @param system - セッションに保存された対象システム(null は指定なし)
+ * @returns 使う対象システム。案内できるシステムから外されていれば null(指定なし)
+ */
+export function resolveSystem(s: AppSettings, system: string | null): string | null {
+  return system && s.app.systems.includes(system) ? system : null;
+}
+
+/**
  * 保存されていた設定を、今の形にそろえる(古い形式の互換処理と、接続先種別から決まる値の補完)。
  *
  * @param raw - 保存されていた設定(この関数が直接書き換える)

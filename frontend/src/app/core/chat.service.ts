@@ -39,10 +39,16 @@ export class ChatService {
    * セッションを作成する。
    *
    * @param model - セッションで使うモデル。null なら既定のモデル
+   * @param system - セッションの対象システム。null なら指定なし
    * @returns 作成したセッション
    */
-  async create(model: string | null = null): Promise<ChatSession> {
-    return (await firstValueFrom(this.http.post<{ session: ChatSession }>('/api/sessions', model ? { model } : {}))).session;
+  async create(model: string | null = null, system: string | null = null): Promise<ChatSession> {
+    const body = { ...(model ? { model } : {}), ...(system ? { system } : {}) };
+    return (await firstValueFrom(this.http.post<{ session: ChatSession }>('/api/sessions', body))).session;
+  }
+
+  async setSystem(id: string, system: string | null): Promise<ChatSession> {
+    return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { system }))).session;
   }
 
   async setModel(id: string, model: string | null): Promise<ChatSession> {

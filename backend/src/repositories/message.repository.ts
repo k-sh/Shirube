@@ -30,6 +30,8 @@ export interface MessageRow {
   duration_ms: number | null;
   /** 思考の過程(ThoughtStep[] の JSON)。AI に渡す履歴と要約には使わない */
   thoughts: string | null;
+  /** 質問を受け付けたときの対象システム(質問のメッセージのみ。null は指定なし) */
+  system: string | null;
   created_at: string;
 }
 
@@ -40,6 +42,8 @@ export interface AssistantExtras {
   durationMs?: number;
   /** 思考の過程(空なら保存しない) */
   thoughts?: ThoughtStep[];
+  /** 対象システム(質問のメッセージに使う。null・undefined は指定なし) */
+  system?: string | null;
 }
 
 export interface MessageView {
@@ -55,6 +59,8 @@ export interface MessageView {
   durationMs: number | null;
   /** 思考の過程(ある回答のみ) */
   thoughts?: ThoughtStep[];
+  /** 対象システム(指定した質問のみ) */
+  system?: string;
   createdAt: string;
 }
 
@@ -70,6 +76,7 @@ export function toMessageView(m: MessageRow): MessageView {
     ...(m.clarify ? { clarify: JSON.parse(m.clarify) as Clarify } : {}),
     durationMs: m.duration_ms,
     ...(m.thoughts ? { thoughts: JSON.parse(m.thoughts) as ThoughtStep[] } : {}),
+    ...(m.system ? { system: m.system } : {}),
     createdAt: m.created_at,
   };
 }
@@ -88,7 +95,7 @@ export class MessageRepository {
   ): MessageRow {
     const info = this.db
       .prepare(
-        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, duration_ms, thoughts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, duration_ms, thoughts, system, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         sessionId,
@@ -101,6 +108,7 @@ export class MessageRepository {
         extras.clarify ? JSON.stringify(extras.clarify) : null,
         extras.durationMs ?? null,
         extras.thoughts?.length ? JSON.stringify(extras.thoughts) : null,
+        extras.system ?? null,
         nowIso(),
       );
     return this.db.prepare('SELECT * FROM messages WHERE id = ?').get(Number(info.lastInsertRowid)) as MessageRow;

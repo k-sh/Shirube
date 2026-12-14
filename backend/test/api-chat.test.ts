@@ -215,6 +215,44 @@ describe('質問応答(SSE)', () => {
     expect(msgs.filter((m: { role: string }) => m.role === 'user').every((m: { model: unknown }) => m.model === null)).toBe(true);
   });
 
+  it('対象システム: 作成・変更で保存し、指定を AI に渡して質問に記録、外されたら指定なし', async () => {
+    t.c.settings.update({ app: { systems: ['system1', 'system2'] } });
+    const a = await login(t.app);
+    const post = (body: object) => a.agent.post('/api/sessions').set('x-xsrf-token', a.xsrf).send(body);
+    expect((await post({ system: 'nope' })).status).toBe(400);
+    expect((await post({ system: 1 })).status).toBe(400);
+    expect((await post({ system: 'x'.repeat(41) })).status).toBe(400);
+    const sid = await newSession(a, { system: 'system1' });
+    expect((await a.agent.get('/api/sessions')).body.sessions[0].system).toBe('system1');
+    expect((await a.agent.get(`/api/sessions/${await newSession(a)}/messages`)).body.session.system).toBeNull();
+
+    let r = await ask(a, sid, 'q1');
+    expect(t.runner.inputs[0].prompt).toContain('ユーザは対象システムとして「system1」を指定しています');
+    expect(r.events[0].data.message).toMatchObject({ role: 'user', system: 'system1' });
+
+    const patch = (body: object) => a.agent.patch(`/api/sessions/${sid}`).set('x-xsrf-token', a.xsrf).send(body);
+    expect((await patch({ system: 'system2' })).body.session).toMatchObject({ system: 'system2' });
+    // 検証に失敗したら、一緒に送った他の項目も保存しない
+    expect((await patch({ system: 'nope', model: null, title: '変えない' })).status).toBe(400);
+    expect((await patch({ model: 'nope', system: null })).status).toBe(400);
+    expect(t.c.repos.sessions.findById(sid)).toMatchObject({ system: 'system2', title: 'q1' });
+    await ask(a, sid, 'q2');
+    expect(t.runner.inputs[1].prompt).toContain('「system2」');
+    // 前の質問は、そのときの対象システムを添えて履歴に入る
+    expect(t.runner.inputs[1].prompt).toContain('### ユーザ\n[対象システム: system1]\nq1');
+
+    // 管理者が案内できるシステムから外した → 指定なし
+    t.c.settings.update({ app: { systems: ['system1'] } });
+    r = await ask(a, sid, 'q3');
+    expect(t.runner.inputs[2].prompt).not.toContain('対象システムの指定');
+    expect(r.events[0].data.message).not.toHaveProperty('system');
+    // 指定なしに戻す
+    expect((await patch({ system: null })).body.session).toMatchObject({ system: null });
+    const msgs = (await a.agent.get(`/api/sessions/${sid}/messages`)).body.messages;
+    expect(msgs.filter((m: { role: string }) => m.role === 'user').map((m: { system?: string }) => m.system)).toEqual(['system1', 'system2', undefined]);
+    expect(msgs.filter((m: { role: string }) => m.role === 'assistant').every((m: object) => !('system' in m))).toBe(true);
+  });
+
   it('AI エラーはエラーメッセージとして保存', async () => {
     const a = await login(t.app);
     const sid = await newSession(a);

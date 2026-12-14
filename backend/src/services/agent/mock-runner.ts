@@ -34,6 +34,9 @@ export class MockRunner implements AgentRunner {
 
   async run(input: AgentRunInput): Promise<AgentRunResult> {
     const q = extractQuestion(input.prompt);
+    // 対象システムの指定(今回の質問より前の節だけを見る)
+    const head = input.prompt.slice(0, input.prompt.lastIndexOf('## 今回の質問'));
+    const designated = /^## 対象システムの指定\nユーザは対象システムとして「([^」\n]+)」/m.exec(head)?.[1];
     input.onProgress('モック: ナレッジを検索しています…');
     const agent = input.skills?.[0];
     const clarifying = q.includes('どちら');
@@ -61,6 +64,7 @@ export class MockRunner implements AgentRunner {
     const agentsMd = path.join(input.runDir, 'AGENTS.md');
     const agentsHead = fs.existsSync(agentsMd) ? fs.readFileSync(agentsMd, 'utf8').split('\n')[0] : '(なし)';
     lines.push(`- モデル: ${input.model}`);
+    lines.push(`- 対象システムの指定: ${designated ?? 'なし'}`);
     lines.push(`- AGENTS.md 先頭: ${agentsHead}`);
     const skillsDir = path.join(input.runDir, '.github', 'skills');
     const skills = fs.existsSync(skillsDir) ? fs.readdirSync(skillsDir).sort().join(', ') : '';
@@ -98,8 +102,9 @@ export class MockRunner implements AgentRunner {
     if (q.includes('経路不正')) {
       lines.push('', '```shirube', '{"routes": [', '```');
     } else if (agent) {
-      const system = cite?.includes('/') ? cite.split('/')[0] : 'knowledge';
-      const route = { system, environment: '本番', agent, reason: `モック: 質問の言葉から ${system} を選びました` };
+      const system = designated ?? (cite?.includes('/') ? cite.split('/')[0] : 'knowledge');
+      const reason = designated ? `モック: 指定された ${system} を調べました` : `モック: 質問の言葉から ${system} を選びました`;
+      const route = { system, environment: '本番', agent, reason };
       lines.push('', '```shirube', JSON.stringify({ routes: [route] }), '```');
     }
     return { text: lines.join('\n') };

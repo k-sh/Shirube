@@ -8,7 +8,14 @@ import type { ChatEvent, ChatSession, FileInfo, Message } from '../../core/model
 import { MermaidService } from '../../shared/mermaid.service';
 import { ChatPage, routeLabel } from './chat.page';
 
-const sess = (id: string, title = id, model: string | null = null): ChatSession => ({ id, title, model, createdAt: '', updatedAt: '' });
+const sess = (id: string, title = id, model: string | null = null, system: string | null = null): ChatSession => ({
+  id,
+  title,
+  model,
+  system,
+  createdAt: '',
+  updatedAt: '',
+});
 const file = (id: string, extra: Partial<FileInfo> = {}): FileInfo => ({
   id,
   name: `${id}.txt`,

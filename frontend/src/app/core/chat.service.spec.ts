@@ -21,7 +21,7 @@ describe('ChatService', () => {
   afterEach(() => http.verify());
 
   it('セッション CRUD とメッセージ取得', async () => {
-    const s = { id: 's1', title: 't', model: null, createdAt: '', updatedAt: '' };
+    const s = { id: 's1', title: 't', model: null, system: null, createdAt: '', updatedAt: '' };
     let p: Promise<unknown> = svc.list();
     http.expectOne('/api/sessions').flush({ sessions: [s] });
     expect(await p).toEqual([s]);
@@ -32,6 +32,16 @@ describe('ChatService', () => {
     const created = http.expectOne({ method: 'POST', url: '/api/sessions' });
     expect(created.request.body).toEqual({ model: 'fast' });
     created.flush({ session: s });
+    await p;
+    p = svc.create(null, 'system1');
+    const withSystem = http.expectOne({ method: 'POST', url: '/api/sessions' });
+    expect(withSystem.request.body).toEqual({ system: 'system1' });
+    withSystem.flush({ session: s });
+    await p;
+    p = svc.setSystem('s1', 'system2');
+    const ps = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });
+    expect(ps.request.body).toEqual({ system: 'system2' });
+    ps.flush({ session: s });
     await p;
     p = svc.models();
     http.expectOne('/api/models').flush({ models: ['a'], defaultModel: 'a' });

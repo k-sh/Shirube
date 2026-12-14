@@ -33,7 +33,7 @@ export class ContextBuilder {
     const history: HistoryItem[] = this.messages
       .listBySession(session.id)
       .filter((m) => m.id !== excludeMessageId && m.status === 'ok')
-      .map((m) => ({ role: m.role, content: m.content }));
+      .map((m) => ({ role: m.role, content: m.system ? `[対象システム: ${m.system}]\n${m.content}` : m.content }));
 
     let summary = session.summary;
     let summarizedCount = Math.min(session.summarized_count, history.length);
@@ -60,9 +60,10 @@ export class ContextBuilder {
  * @param ctx - 会話の要約と直近の履歴
  * @param question - 今回の質問
  * @param attachments - 添付ファイルの名前(attachments/ に置いたもの)
+ * @param system - 利用者が指定した対象システム(null・省略は指定なし)
  * @returns プロンプト本文
  */
-export function renderPrompt(ctx: BuiltContext, question: string, attachments: string[]): string {
+export function renderPrompt(ctx: BuiltContext, question: string, attachments: string[], system: string | null = null): string {
   const parts: string[] = [];
   if (ctx.summary) parts.push(`## これまでの会話の要約\n${ctx.summary}`);
   if (ctx.recent.length) {
@@ -70,6 +71,12 @@ export function renderPrompt(ctx: BuiltContext, question: string, attachments: s
   }
   if (attachments.length) {
     parts.push('## 添付ファイル(attachments/ ディレクトリ)\n' + attachments.map((a) => `- attachments/${a}`).join('\n'));
+  }
+  if (system) {
+    parts.push(
+      `## 対象システムの指定\nユーザは対象システムとして「${system}」を指定しています。${system} についてだけ調べて回答してください。\n` +
+        'システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。',
+    );
   }
   parts.push(`## 今回の質問\n${question}`);
   return parts.join('\n\n');

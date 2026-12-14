@@ -134,6 +134,17 @@ describe('ContextBuilder', () => {
     expect(renderPrompt(ctx, 'now', [])).not.toContain('SECRET_THOUGHT');
   });
 
+  it('対象システムを指定した質問は、履歴と要約の入力に対象システムを添える', async () => {
+    const { repos, sess, cb, summarize } = setup(2, 1);
+    repos.messages.add(sess.id, 'user', 'q1', 'ok', [], null, { system: 'system1' });
+    repos.messages.add(sess.id, 'assistant', 'a1');
+    repos.messages.add(sess.id, 'user', 'q2', 'ok', [], null, { system: 'system2' });
+    const cur = repos.messages.add(sess.id, 'user', 'now', 'ok', [], null, { system: 'system2' });
+    const ctx = await cb.build(repos.sessions.findById(sess.id)!, cur.id);
+    expect(summarize.mock.calls[0][1].map((i) => i.content)).toEqual(['[対象システム: system1]\nq1', 'a1']);
+    expect(ctx.recent.map((r) => r.content)).toEqual(['[対象システム: system2]\nq2']);
+  });
+
   it('閾値超過で古い履歴を要約し、再超過時は増分のみ要約する', async () => {
     const { repos, sess, cb, summarize } = setup(4, 2);
     for (let i = 1; i <= 5; i++) repos.messages.add(sess.id, i % 2 ? 'user' : 'assistant', `m${i}`);
@@ -176,5 +187,11 @@ describe('ContextBuilder', () => {
     expect(p).toContain('## これまでの会話の要約\nS');
     expect(p).toContain('### ユーザ\na\n\n### アシスタント\nb');
     expect(p).toContain('- attachments/f.txt');
+    expect(p).not.toContain('対象システムの指定');
+    const d = renderPrompt({ summary: null, recent: [], compressed: false }, 'Q', [], 'system1');
+    expect(d).toBe(
+      '## 対象システムの指定\nユーザは対象システムとして「system1」を指定しています。system1 についてだけ調べて回答してください。\n' +
+        'システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。\n\n## 今回の質問\nQ',
+    );
   });
 });
