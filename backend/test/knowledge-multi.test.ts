@@ -237,6 +237,27 @@ describe('CitationService(複数構成)', () => {
 });
 
 describe('AgentWorkspace(複数構成)', () => {
+  it('思考の過程から取り除くパス: 作業ディレクトリとナレッジディレクトリ(実体のパスを含む)', async () => {
+    const base = tmpDir();
+    const bases = await makeMulti(base);
+    // ナレッジ b はリンク経由の指定(実体のパスも置き換える)
+    fs.symlinkSync(path.join(base, 'k-b'), path.join(base, 'link-b'), 'dir');
+    const list = [bases.list()[0], { ...bases.list()[1], dir: path.join(base, 'link-b') }, { index: 3, name: 'gone', dir: path.join(base, 'none') }];
+    const ws = new AgentWorkspace(path.join(base, 'data'), new KnowledgeBases(list, true));
+    const run = path.join(base, 'run');
+    fs.mkdirSync(run);
+    const masks = ws.pathMasks(run);
+    expect(masks).toEqual(
+      expect.arrayContaining([
+        { from: run, to: '.' },
+        { from: path.join(base, 'k-a'), to: './knowledge/a/' },
+        { from: path.join(base, 'link-b'), to: './knowledge/b/' },
+        { from: fs.realpathSync(path.join(base, 'k-b')), to: './knowledge/b/' },
+        { from: path.join(base, 'none'), to: './knowledge/gone/' },
+      ]),
+    );
+  });
+
   it('作業ディレクトリに knowledge/<名前> のリンクを置く(存在しないナレッジは置かない)', async () => {
     const base = tmpDir();
     const bases = await makeMulti(base);

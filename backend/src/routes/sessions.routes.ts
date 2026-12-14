@@ -95,6 +95,8 @@ export function sessionRoutes(c: Container): Router {
       if (!res.writableEnded) controller.abort();
     });
     const emit = (e: ChatEvent): void => {
+      // 応答を終えた後・接続が切れた後には書かない
+      if (res.writableEnded || res.destroyed) return;
       res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
     };
     await c.chat.execute(prepared, emit, controller.signal);

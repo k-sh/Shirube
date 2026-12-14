@@ -97,7 +97,8 @@ export class CodexRunner implements AgentRunner {
       input.signal.addEventListener('abort', onAbort);
 
       const handleLine = (line: string): void => {
-        if (!line.trim()) return;
+        // 終わった後(時間切れ・中止の後に残りが届いた場合)は、進捗・思考の過程を知らせない
+        if (settled || !line.trim()) return;
         let ev: CodexEvent;
         try {
           ev = JSON.parse(line) as CodexEvent;

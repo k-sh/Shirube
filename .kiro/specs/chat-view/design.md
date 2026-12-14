@@ -157,7 +157,7 @@ class ClarifyCardComponent {
   - `formatDuration(ms)`: 60 秒未満は小数 1 桁の秒(`0.4 秒`、`12.3 秒`。59.95 秒以上は 1 分として扱う)、60 秒以上は `1 分 05 秒`(秒は四捨五入、2 桁)。負の値は 0 とする
 - 見た目は既存のモデル名(`model-label`)と同じ控えめな文字(`--muted`、小さい文字)にそろえる
 - **思考の過程**(要件 9):
-  - 生成中(9.1): 進捗の下に `ThoughtListComponent`(testid `live-thoughts`)で `liveThoughts` を出す。高さを抑え(最大 12rem)、内側でスクロールし、追加のたびに末尾までスクロールする。進捗と同じく `role="status"` の外に置き、読み上げは進捗の文言だけにする(1 件ずつ読み上げると煩わしいため)
+  - 生成中(9.1): 進捗の下に `ThoughtListComponent`(testid `live-thoughts`)で `liveThoughts` を出す。生成中の質問のセッション(`liveSession`)を表示しているときだけ出す。生成中に別のセッションへ移っても集め続け(消さない)、戻ると離れていた間の分も含めて出す。回答の受信(表示していなくても)と送信の終了で空にする。高さを抑え(最大 12rem)、内側でスクロールし、追加のたびに末尾までスクロールする。進捗と同じく `role="status"` の外に置き、読み上げは進捗の文言だけにする(1 件ずつ読み上げると煩わしいため)
   - 回答(9.2): 経路の上に `<details class="thoughts" data-testid="thoughts">`。`<summary>` は「思考の過程(N 件)」。既定は閉じた状態。開くと `ThoughtListComponent`
   - 1 件の表示(9.3): `reasoning` は印「考え」と本文(`white-space: pre-wrap` の補間)、`command` は印「実行」と `<code>` の本文。Markdown の部品は使わない
   - コピー(9.4): `copyMessage` は従来どおり `m.content`(と確認の問い)だけを写す

@@ -336,13 +336,21 @@ describe('CodexRunner', () => {
   it('タイムアウトで SIGTERM→SIGKILL', async () => {
     jest.useFakeTimers();
     const m = make(10);
-    const p = m.runner.run(runInput(m.runDir));
+    const thoughts: unknown[] = [];
+    const input = runInput(m.runDir, { onThought: (t) => thoughts.push(t) });
+    const p = m.runner.run(input);
     jest.advanceTimersByTime(10_000);
     await expect(p).rejects.toThrow('タイムアウトしました(10 秒)');
     jest.advanceTimersByTime(20);
     expect(m.child.killed).toEqual(['SIGTERM', 'SIGKILL']);
-    m.child.emit('close', null);
+    // 終わった後に届いた出力は知らせない(応答を終えた後に書かない)
     jest.useRealTimers();
+    m.child.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'reasoning', text: '遅れて届いた' } }) + '\n');
+    m.child.stdout.write(JSON.stringify({ type: 'item.started', item: { type: 'reasoning' } }));
+    await new Promise((r) => setImmediate(r));
+    m.child.emit('close', null);
+    expect(thoughts).toEqual([]);
+    expect(input.progress).toEqual(['AI を起動しています…']);
   });
 
   it('中断シグナルで停止', async () => {

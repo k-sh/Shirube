@@ -154,7 +154,7 @@
           <div class="progress-route"><app-route-trail [pending]="pendingAgents()" /></div>
         }
         <div class="progress" role="status" data-testid="progress"><span class="progress-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ progress() }}</div>
-        @if (busy() && liveThoughts().length) {
+        @if (busy() && liveThoughts().length && liveSession() === currentId()) {
           <div class="live-thoughts" data-testid="live-thoughts"><app-thought-list [steps]="liveThoughts()" [follow]="true" /></div>
         }
       }

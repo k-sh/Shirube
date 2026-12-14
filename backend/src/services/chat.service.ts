@@ -141,9 +141,9 @@ export class ChatService {
 
       // 3. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
-      thoughts = new ThoughtCollector(runDir);
-      const collector = thoughts;
       const { outputDir, attachmentsDir, skills } = this.d.workspace.prepareRun(runDir);
+      thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir));
+      const collector = thoughts;
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
       const prompt = renderPrompt(ctx, q.content, attachmentNames);
 

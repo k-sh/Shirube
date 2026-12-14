@@ -10,7 +10,7 @@ import type { ThoughtStep } from '../../core/models';
   template: `
     <ol class="thought-list" [class.live]="follow()" #list data-testid="thought-list">
       @for (s of steps(); track $index) {
-        <li class="thought-step" [class]="'thought-step ' + s.kind" data-testid="thought-step">
+        <li class="thought-step" [class.command]="s.kind === 'command'" [class.reasoning]="s.kind === 'reasoning'" data-testid="thought-step">
           <span class="thought-kind">{{ s.kind === 'command' ? '実行' : '考え' }}</span>
           @if (s.kind === 'command') {
             <code class="thought-text">{{ s.text }}</code>

@@ -576,11 +576,10 @@ describe('ChatPage', () => {
       let live = el.querySelectorAll('[data-testid=live-thoughts] [data-testid=thought-step]');
       expect(live).toHaveLength(1);
       on({ type: 'thought', step: steps[1] });
-      // 表示していないセッションの思考の過程は入れない
-      c.onEvent({ type: 'thought', step: { kind: 'reasoning', text: '別' } }, 's9');
       f.detectChanges();
       live = el.querySelectorAll('[data-testid=live-thoughts] [data-testid=thought-step]');
       expect([...live].map((l) => l.textContent?.trim())).toEqual(['考え対象を考える <b>太字</b>', '実行rg 手順 ./knowledge/']);
+      expect(live[1].classList.contains('command')).toBe(true);
       on({ type: 'assistant_message', message: msg(2, 'assistant', { content: '本文', thoughts: steps }) });
       expect(c.liveThoughts()).toEqual([]);
     });
@@ -603,6 +602,41 @@ describe('ChatPage', () => {
     await c.loadMessages(null);
     expect(c.liveThoughts()).toEqual([]);
     vi.unstubAllGlobals();
+  });
+
+  it('思考の過程: 生成中のセッションを離れている間も集め、戻ると続きから出す。回答は離れていても一覧を空にする', async () => {
+    const { c, f, el } = await create();
+    c.currentId.set('s1');
+    chat['messages'].mockResolvedValue({ messages: [], busy: true });
+    let release!: () => void;
+    chat['ask'].mockImplementation(async (_id: string, _q: string, _ids: string[], on: (e: ChatEvent) => void) => {
+      on({ type: 'user_message', message: msg(1, 'user'), session: { id: 's1', title: 'one' } });
+      on({ type: 'thought', step: { kind: 'reasoning', text: 'a' } });
+      // 別のセッションへ移る。その間に届いた分も集める
+      c.currentId.set('s2');
+      await c.loadMessages('s2');
+      on({ type: 'thought', step: { kind: 'command', text: 'b' } });
+      expect(c.liveThoughts()).toHaveLength(2);
+      f.detectChanges();
+      expect(el.querySelector('[data-testid=live-thoughts]')).toBeNull();
+      // 生成中のセッションへ戻る: 集めた分を消さない
+      c.currentId.set('s1');
+      await c.loadMessages('s1');
+      expect(c.liveThoughts()).toHaveLength(2);
+      f.detectChanges();
+      expect(el.querySelectorAll('[data-testid=live-thoughts] [data-testid=thought-step]')).toHaveLength(2);
+      // 離れている間に回答が届いても一覧を空にする
+      c.currentId.set('s2');
+      on({ type: 'assistant_message', message: msg(2, 'assistant') });
+      expect(c.liveThoughts()).toEqual([]);
+      await new Promise<void>((r) => (release = r));
+    });
+    c.input = '質問';
+    const sending = c.send();
+    await vi.waitFor(() => expect(release).toBeDefined());
+    release();
+    await sending;
+    expect(c.liveThoughts()).toEqual([]);
   });
 
   it('経路: route イベントで途中の経路を出し、確定した経路で置き換えて読み上げる', async () => {

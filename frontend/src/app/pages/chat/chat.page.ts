@@ -54,6 +54,8 @@ export class ChatPage {
   readonly pendingAgents = signal<string[]>([]);
   /** 生成中に thought で受け取った思考の過程(送信ごと・回答の受信で空にする) */
   readonly liveThoughts = signal<ThoughtStep[]>([]);
+  /** この画面で生成中の質問のセッション(生成中の思考の過程は、このセッションを表示しているときだけ出す) */
+  readonly liveSession = signal<string | null>(null);
   /** 読み上げ用の領域に入れる文言(経路が決まったとき・確認を受けたとき) */
   readonly announce = signal('');
   /** 確認のメッセージ ID → 直後の利用者の質問が選択肢と一致したらその文言 */
@@ -151,7 +153,8 @@ export class ChatPage {
     // 前のセッションの進捗(別の画面で生成中など)を持ち越さない。この画面で生成中のセッションに戻ったときは生成中と示す
     this.progress.set(id !== null && id === this.streamingId ? '回答を生成しています…' : '');
     this.pendingAgents.set([]);
-    this.liveThoughts.set([]);
+    // 思考の過程は生成中の質問のもの。生成中は画面を移っても消さず、戻ったときに離れていた間の分も含めて出す(表示は生成中のセッションだけ)
+    if (this.streamingId === null) this.liveThoughts.set([]);
     if (!id) return;
     await this.refreshMessages(id);
   }
@@ -290,6 +293,7 @@ export class ChatPage {
     try {
       id = await this.ensureSession();
       this.streamingId = id;
+      this.liveSession.set(id);
       this.input = '';
       this.pendingFiles.set([]);
       const sid = id;
@@ -312,6 +316,8 @@ export class ChatPage {
       this.error.set(errorMessage(e));
     } finally {
       this.streamingId = null;
+      this.liveSession.set(null);
+      this.liveThoughts.set([]);
       this.busy.set(false);
       if (id === null || this.currentId() === id) this.progress.set('');
     }
@@ -349,14 +355,15 @@ export class ChatPage {
         }
         break;
       case 'thought':
-        if (visible) this.liveThoughts.update((l) => [...l, e.step]);
+        // 生成中のセッションを離れている間も集める(戻ったときに続きから出す。表示は生成中のセッションだけ)
+        this.liveThoughts.update((l) => [...l, e.step]);
         break;
       case 'assistant_message':
+        this.liveThoughts.set([]);
         if (!visible) break;
         append(e.message);
         this.progress.set('');
         this.pendingAgents.set([]);
-        this.liveThoughts.set([]);
         if (e.message.clarify) this.speak(`確認があります: ${e.message.clarify.question}`);
         else if (e.message.routes?.length) this.speak(`${e.message.routes.map(routeLabel).join('、')}を選びました`);
         break;
