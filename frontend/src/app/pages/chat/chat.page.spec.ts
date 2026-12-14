@@ -953,6 +953,29 @@ describe('ChatPage', () => {
       expect(c.sessions()).toBe(before);
     });
 
+    it('二度押しは保存の完了まで受け付けない', async () => {
+      const { f, c } = await create();
+      let finish!: () => void;
+      chat['setPinned'].mockImplementationOnce(() => new Promise((r) => (finish = () => r({ ...sess('s1', 'one'), pinnedAt: '2026-01-01' }))));
+      const first = c.togglePin(c.sessions()[0]);
+      await c.togglePin(c.sessions()[0]);
+      expect(chat['setPinned']).toHaveBeenCalledTimes(1);
+      finish();
+      await first;
+      await f.whenStable();
+      expect(chat['setPinned']).toHaveBeenCalledWith('s1', true);
+    });
+
+    it('一覧にまだないセッションで質問しても、ピン留めとして扱わない', async () => {
+      chat['list'].mockResolvedValue([pinned('p1', '2026-02-01'), pinned('p2', '2026-01-01')]);
+      const { f, c, el } = await create();
+      c.onEvent({ type: 'user_message', message: msg(1, 'user'), session: { id: 'new', title: '新しい' } }, 'new');
+      await f.whenStable();
+      expect(titles(el, 'pinned-list')).toEqual(['p1', 'p2']);
+      expect(titles(el, 'session-list')).toEqual(['新しい']);
+      expect(c.sessions()[0]).toMatchObject({ id: 'new', pinnedAt: null, model: null, system: null });
+    });
+
     it('ピン留めしたセッションで質問しても「ピン留め」の欄の位置は変わらない', async () => {
       chat['list'].mockResolvedValue([pinned('p1', '2026-02-01'), pinned('p2', '2026-01-01'), sess('r1')]);
       params.next(convertToParamMap({ id: 'p2' }));

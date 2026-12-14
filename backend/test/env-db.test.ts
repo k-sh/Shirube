@@ -87,6 +87,7 @@ describe('database', () => {
     db.exec('ALTER TABLE messages DROP COLUMN thoughts');
     db.exec('ALTER TABLE messages DROP COLUMN system');
     db.exec('ALTER TABLE chat_sessions DROP COLUMN system');
+    db.exec('DROP INDEX idx_sessions_user_pinned');
     db.exec('ALTER TABLE chat_sessions DROP COLUMN pinned_at');
     db.pragma('user_version = 4');
     db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");

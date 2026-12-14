@@ -48,6 +48,11 @@ describe('セッション API', () => {
 
     expect((await patch(s2, { pinned: false })).body.session).toMatchObject({ pinnedAt: null, updatedAt: '2000-01-02' });
     expect(await order()).toEqual([s1, s3, s2]);
+    // 一覧はピン留めの順の索引を使う
+    const plan = t.c.db
+      .prepare('EXPLAIN QUERY PLAN SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, rowid DESC')
+      .all(1) as { detail: string }[];
+    expect(plan.map((p) => p.detail).join(' ')).toContain('idx_sessions_user_pinned');
     // 他人のセッションはピン留めできない
     t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
     const b = await login(t.app, 'bob', 'password1');

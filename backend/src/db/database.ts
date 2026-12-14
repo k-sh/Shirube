@@ -90,6 +90,7 @@ const MIGRATIONS: string[] = [
   // v8: セッションのピン留め(ピン留めした日時。NULL はピン留めなし)
   `
   ALTER TABLE chat_sessions ADD COLUMN pinned_at TEXT;
+  CREATE INDEX idx_sessions_user_pinned ON chat_sessions(user_id, pinned_at IS NULL, pinned_at DESC, updated_at DESC);
   `,
 ];
 

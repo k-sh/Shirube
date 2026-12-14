@@ -1,60 +1,49 @@
 <div class="chat-layout">
   <aside class="sidebar" aria-label="セッション一覧">
     <button class="primary new-chat" type="button" (click)="newChat()" [disabled]="busy()" data-testid="new-chat"><app-icon name="plus" />新しいチャット</button>
-    @if (pinnedSessions().length) {
-      <h2 class="session-group-label" id="pinned-label">ピン留め</h2>
-      <ul class="session-list" aria-labelledby="pinned-label" data-testid="pinned-list">
-        @for (s of pinnedSessions(); track s.id) {
-          <ng-container [ngTemplateOutlet]="sessionItem" [ngTemplateOutletContext]="{ $implicit: s }" />
-        }
-      </ul>
-      @if (recentSessions().length) {
-        <h2 class="session-group-label" id="recent-label">最近</h2>
+    @for (g of sessionGroups(); track g.key) {
+      @if (g.label) {
+        <h2 class="session-group-label" [id]="g.key + '-label'">{{ g.label }}</h2>
       }
-    }
-    @if (!pinnedSessions().length || recentSessions().length) {
-      <ul class="session-list" [attr.aria-labelledby]="pinnedSessions().length ? 'recent-label' : null" data-testid="session-list">
-        @for (s of recentSessions(); track s.id) {
-          <ng-container [ngTemplateOutlet]="sessionItem" [ngTemplateOutletContext]="{ $implicit: s }" />
+      <ul class="session-list" [attr.aria-labelledby]="g.label ? g.key + '-label' : null" [attr.data-testid]="g.testid">
+        @for (s of g.sessions; track s.id) {
+          <li [class.active]="s.id === currentId()" [class.pinned]="!!s.pinnedAt" data-testid="session-item">
+            @if (editingId() === s.id) {
+              <input
+                class="rename-input"
+                [(ngModel)]="editTitle"
+                (keydown.enter)="commitRename(s)"
+                (keydown.escape)="editingId.set(null)"
+                (blur)="commitRename(s)"
+                aria-label="セッション名"
+                data-testid="rename-input"
+              />
+            } @else {
+              @if (s.pinnedAt) {
+                <span class="pin-mark" aria-hidden="true" data-testid="pin-mark"><app-icon name="pin" [size]="12" /></span>
+              }
+              <button type="button" class="session-title" (click)="select(s.id)" [title]="s.title">{{ s.title }}</button>
+              <span class="session-actions">
+                <button
+                  type="button"
+                  class="icon"
+                  [title]="s.pinnedAt ? 'ピン留めを外す' : 'ピン留め'"
+                  [attr.aria-label]="s.pinnedAt ? 'ピン留めを外す' : 'ピン留め'"
+                  (click)="togglePin(s)"
+                  data-testid="pin-session"
+                >
+                  <app-icon [name]="s.pinnedAt ? 'pin-off' : 'pin'" />
+                </button>
+                <button type="button" class="icon" title="名前を変更" aria-label="名前を変更" (click)="startRename(s)" data-testid="rename-session"><app-icon name="pencil" /></button>
+                <button type="button" class="icon" title="削除" aria-label="削除" (click)="remove(s)" data-testid="delete-session"><app-icon name="trash" /></button>
+              </span>
+            }
+          </li>
         } @empty {
           <li class="muted empty">まだ会話はありません</li>
         }
       </ul>
     }
-    <ng-template #sessionItem let-s>
-        <li [class.active]="s.id === currentId()" [class.pinned]="s.pinnedAt !== null" data-testid="session-item">
-          @if (editingId() === s.id) {
-            <input
-              class="rename-input"
-              [(ngModel)]="editTitle"
-              (keydown.enter)="commitRename(s)"
-              (keydown.escape)="editingId.set(null)"
-              (blur)="commitRename(s)"
-              aria-label="セッション名"
-              data-testid="rename-input"
-            />
-          } @else {
-            @if (s.pinnedAt !== null) {
-              <span class="pin-mark" aria-hidden="true" data-testid="pin-mark"><app-icon name="pin" [size]="12" /></span>
-            }
-            <button type="button" class="session-title" (click)="select(s.id)" [title]="s.title">{{ s.title }}</button>
-            <span class="session-actions">
-              <button
-                type="button"
-                class="icon"
-                [title]="s.pinnedAt !== null ? 'ピン留めを外す' : 'ピン留め'"
-                [attr.aria-label]="s.pinnedAt !== null ? 'ピン留めを外す' : 'ピン留め'"
-                (click)="togglePin(s)"
-                data-testid="pin-session"
-              >
-                <app-icon [name]="s.pinnedAt !== null ? 'pin-off' : 'pin'" />
-              </button>
-              <button type="button" class="icon" title="名前を変更" aria-label="名前を変更" (click)="startRename(s)" data-testid="rename-session"><app-icon name="pencil" /></button>
-              <button type="button" class="icon" title="削除" aria-label="削除" (click)="remove(s)" data-testid="delete-session"><app-icon name="trash" /></button>
-            </span>
-          }
-        </li>
-    </ng-template>
   </aside>
 
   <section class="chat-main">
