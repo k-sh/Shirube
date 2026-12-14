@@ -12,7 +12,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** 網羅率(%)に応じたバッジの色 */
+/**
+ * 網羅率(%)に応じたバッジの色を返す。
+ *
+ * @param pct - 網羅率(%。0〜100)
+ * @returns shields.io の色の名前
+ */
 export function colorOf(pct) {
   if (pct >= 95) return 'brightgreen';
   if (pct >= 90) return 'green';
@@ -22,13 +27,25 @@ export function colorOf(pct) {
   return 'red';
 }
 
-/** 小数第 1 位で切り捨てて表示する(99.96% を 100% と見せないため) */
+/**
+ * 網羅率を小数第 1 位で切り捨てて表示する(99.96% を 100% と見せないため)。
+ *
+ * @param pct - 網羅率(%)
+ * @returns 表示する文字列(例 `99.9%`、`100%`)
+ */
 export function formatPct(pct) {
   const floored = Math.floor(pct * 10) / 10;
   return `${Number.isInteger(floored) ? floored.toFixed(0) : floored.toFixed(1)}%`;
 }
 
-/** coverage-summary.json の内容からバッジの JSON を作る */
+/**
+ * coverage-summary.json の内容からバッジの JSON を作る。
+ *
+ * @param summary - coverage-summary.json の内容
+ * @param label - バッジのラベル
+ * @returns shields.io の endpoint 形式の JSON
+ * @throws Error 命令網羅率(0〜100 の数値)がないとき
+ */
 export function badgeOf(summary, label) {
   const pct = summary?.total?.statements?.pct;
   if (typeof pct !== 'number' || !Number.isFinite(pct) || pct < 0 || pct > 100) {
