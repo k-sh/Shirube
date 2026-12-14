@@ -45,6 +45,16 @@ export class ChatPage {
     const choices = this.modelChoices();
     return model && choices?.models.includes(model) && model !== choices.defaultModel ? model : '';
   });
+  /** 案内できるシステム(対象システムの選択肢) */
+  readonly systems = computed(() => this.auth.config().systems ?? []);
+  /** セッション作成前(新しいチャット)に選んだ対象システム。null は指定なし */
+  readonly draftSystem = signal<string | null>(null);
+  /** 対象システムの選択欄に表示する値(''=自動。管理者が外したシステムも自動扱い) */
+  readonly selectedSystem = computed(() => {
+    const id = this.currentId();
+    const system = id ? (this.sessions().find((s) => s.id === id)?.system ?? null) : this.draftSystem();
+    return system && this.systems().includes(system) ? system : '';
+  });
   /** 既定以外の選択肢 */
   readonly otherModels = computed(() => {
     const c = this.modelChoices();
@@ -145,6 +155,29 @@ export class ChatPage {
     }
   }
 
+  /**
+   * 対象システムを切り替える(セッションがあれば保存し、次の質問から使う)。
+   *
+   * @param value - 選んだ対象システム。空文字は自動(指定なし)
+   * @param select - 選択欄。保存に失敗したら、その表示を元に戻す
+   */
+  async changeSystem(value: string, select?: HTMLSelectElement): Promise<void> {
+    if (this.busy()) return;
+    const system = value || null;
+    const id = this.currentId();
+    if (!id) {
+      this.draftSystem.set(system);
+      return;
+    }
+    try {
+      const updated = await this.chat.setSystem(id, system);
+      this.sessions.update((list) => list.map((x) => (x.id === id ? updated : x)));
+    } catch (e) {
+      this.error.set(errorMessage(e));
+      if (select) select.value = this.selectedSystem();
+    }
+  }
+
   async loadMessages(id: string | null): Promise<void> {
     clearTimeout(this.pollTimer);
     this.messages.set([]);
@@ -239,7 +272,7 @@ export class ChatPage {
   private async ensureSession(): Promise<string> {
     const id = this.currentId();
     if (id) return id;
-    const s = await this.chat.create(this.draftModel());
+    const s = await this.chat.create(this.draftModel(), this.draftSystem());
     this.sessions.update((list) => [s, ...list]);
     this.currentId.set(s.id);
     this.skipLoadFor = s.id;

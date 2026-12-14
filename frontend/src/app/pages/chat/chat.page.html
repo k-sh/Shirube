@@ -42,6 +42,24 @@
           </select>
         </label>
       }
+      @if (systems().length) {
+        <label class="model-select system-select">
+          <span class="model-select-label">対象システム</span>
+          <!-- ngModel は使わない(保存に失敗して元に戻した後も、選択肢の selected で表示を確実に合わせるため) -->
+          <select
+            #systemSelect
+            (change)="changeSystem(systemSelect.value, systemSelect)"
+            [disabled]="busy()"
+            aria-label="対象システム"
+            data-testid="system-select"
+          >
+            <option value="" [selected]="selectedSystem() === ''">自動(質問から判断)</option>
+            @for (s of systems(); track s) {
+              <option [value]="s" [selected]="selectedSystem() === s">{{ s }}</option>
+            }
+          </select>
+        </label>
+      }
     </header>
 
     <div class="messages" #scroller data-testid="messages">
@@ -54,7 +72,18 @@
               <p class="welcome-systems-label">案内できるシステム</p>
               <ul>
                 @for (s of auth.config().systems; track s) {
-                  <li class="welcome-system-chip">{{ s }}</li>
+                  <li>
+                    <button
+                      type="button"
+                      class="welcome-system-chip"
+                      [attr.aria-pressed]="selectedSystem() === s"
+                      [disabled]="busy()"
+                      title="対象システムに選ぶ"
+                      (click)="changeSystem(s)"
+                    >
+                      {{ s }}
+                    </button>
+                  </li>
                 }
               </ul>
             </div>
@@ -69,6 +98,11 @@
           <div class="bubble">
             @if (m.role === 'user') {
               <div class="user-text">{{ m.content }}</div>
+              @if (m.system) {
+                <div class="question-system" title="対象システム" data-testid="question-system">
+                  <span class="sr-only">対象システム: </span>{{ m.system }}
+                </div>
+              }
               @if (formatDateTime(m.createdAt); as time) {
                 <time class="message-time" [attr.datetime]="m.createdAt" [title]="formatDateTime(m.createdAt, true)" data-testid="message-time">{{ time }}</time>
               }
