@@ -54,6 +54,26 @@ function answerText(m: MessageRow): string {
   return [`確認: ${c.question}`, ...(c.reason ? [`理由: ${c.reason}`] : []), ...c.options.map((o) => `- ${o}`)].join('\n');
 }
 
+/**
+ * 写しに残す質問の本文を作る。確認(問い返し)への回答として送られた質問なら、元の質問までさかのぼり、
+ * 確認の問いと選んだ答えを添える(選んだ選択肢だけでは何を聞いたか分からないため)。
+ *
+ * @param list - セッションのメッセージ(古い順)
+ * @param qi - 質問のメッセージの位置
+ * @returns 質問の本文
+ */
+function questionText(list: MessageRow[], qi: number): string {
+  const answers: string[] = [];
+  let i = qi;
+  // 直前が確認の回答で、その前に質問がある間はさかのぼる
+  while (i >= 2 && list[i - 1].role === 'assistant' && list[i - 1].clarify && list[i - 2].role === 'user') {
+    const c = JSON.parse(list[i - 1].clarify as string) as Clarify;
+    answers.unshift(`(確認「${c.question}」への回答: ${list[i].content})`);
+    i -= 2;
+  }
+  return [list[i].content, ...answers].join('\n');
+}
+
 export function toFeedbackSummary(r: FeedbackListRow): FeedbackSummary {
   return {
     id: r.id,
@@ -117,7 +137,7 @@ export class FeedbackService {
       .reverse()
       .find((x) => x.role === 'user');
     const snapshot: FeedbackSnapshot = {
-      question: question?.content ?? '',
+      question: question ? questionText(list, list.indexOf(question)) : '',
       system: question?.system ?? null,
       answer: answerText(m),
       thoughts: m.thoughts,

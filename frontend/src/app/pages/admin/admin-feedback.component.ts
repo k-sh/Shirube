@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
@@ -15,6 +16,16 @@ import { DiffViewComponent } from './diff-view.component';
 export const FEEDBACK_PAGE = 50;
 /** 改善案に使えるフィードバックの件数の上限 */
 export const PROPOSAL_MAX = 20;
+
+/**
+ * ファイルがない(404)エラーか。
+ *
+ * @param e - エラー
+ * @returns 404 なら true
+ */
+function notFound(e: unknown): boolean {
+  return e instanceof HttpErrorResponse && e.status === 404;
+}
 
 /** 改善案の変更の適用の状態 */
 interface ApplyState {
@@ -236,9 +247,10 @@ export class AdminFeedbackComponent {
         offset,
       });
       if (seq !== this.seq) return;
-      this.items.set(reset ? page.items : [...this.items(), ...page.items]);
+      // 読み込みの間に並びが変わって同じ行が返っても、重ねて出さない
+      const known = new Set(reset ? [] : this.items().map((f) => f.id));
+      this.items.set([...(reset ? [] : this.items()), ...page.items.filter((f) => !known.has(f.id))]);
       this.total.set(page.total);
-      if (reset) this.selected.set(new Set([...this.selected()].filter((id) => page.items.some((f) => f.id === id))));
       this.error.set('');
     } catch (e) {
       if (seq === this.seq) this.error.set(errorMessage(e));
@@ -298,6 +310,7 @@ export class AdminFeedbackComponent {
     try {
       await this.admin.deleteFeedback(f.id);
       if (this.detail()?.id === f.id) this.detail.set(null);
+      if (this.selected().has(f.id)) this.toggle(f.id, false);
       await this.load(true);
     } catch (e) {
       this.error.set(errorMessage(e));
@@ -349,13 +362,23 @@ export class AdminFeedbackComponent {
   async apply(c: ProposalChange): Promise<void> {
     if (!confirm(`${c.path} を${c.action === 'create' ? '新規作成' : '上書き'}します。よろしいですか?`)) return;
     this.setApply(c.path, { state: 'applying' });
+    const isAgents = c.path === 'AGENTS.md';
+    const [, name, ...rest] = c.path.split('/');
+    const rel = rest.join('/');
     try {
-      if (c.path === 'AGENTS.md') {
-        await this.admin.saveAgentsMd(c.after);
-      } else {
-        const [, name, ...rest] = c.path.split('/');
-        await this.admin.saveSkillFile(name, rest.join('/'), c.after);
+      // 改善案を作った後に編集された内容を、黙って上書きしない
+      const current = isAgents
+        ? (await this.admin.agentsMd()).content
+        : await this.admin.skillFile(name, rel).catch((e: unknown) => (notFound(e) ? null : Promise.reject(e)));
+      if (current !== c.before) {
+        this.setApply(c.path, {
+          state: 'error',
+          message: '改善案を作った後に、このファイルが変更されています。改善案を作り直すか、内容をコピーして手で反映してください',
+        });
+        return;
       }
+      if (isAgents) await this.admin.saveAgentsMd(c.after);
+      else await this.admin.saveSkillFile(name, rel, c.after);
       this.setApply(c.path, { state: 'applied' });
       this.proposal.update((p) => p && { ...p, changes: p.changes.map((x) => (x.path === c.path ? { ...x, before: c.after } : x)) });
     } catch (e) {

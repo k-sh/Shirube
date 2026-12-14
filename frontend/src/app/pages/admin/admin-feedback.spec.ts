@@ -46,6 +46,8 @@ describe('AdminFeedbackComponent', () => {
       deleteFeedback: vi.fn().mockResolvedValue(undefined),
       proposals: vi.fn(),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
+      agentsMd: vi.fn().mockResolvedValue({ content: 'a\nb\n', missingVars: [] }),
+      skillFile: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 404 })),
       saveSkillFile: vi.fn().mockResolvedValue(undefined),
     };
     chat = { models: vi.fn().mockResolvedValue({ models: ['base', 'big'], defaultModel: 'base' }) };
@@ -93,7 +95,8 @@ describe('AdminFeedbackComponent', () => {
     expect(admin['feedback']).toHaveBeenLastCalledWith({ rating: 'bad', status: undefined, hasMemo: true, limit: FEEDBACK_PAGE, offset: 0 });
     expect(all(el, 'feedback-row').length).toBe(1);
     expect(el.querySelector('[data-testid=load-more]')!.textContent).toContain('1 / 3');
-    admin['feedback'].mockResolvedValue({ items: [item(4), item(5)], total: 3 });
+    // 並びが変わって同じ行が返っても重ねない
+    admin['feedback'].mockResolvedValue({ items: [item(3), item(4), item(5)], total: 3 });
     el.querySelector<HTMLElement>('[data-testid=load-more]')!.click();
     await tick();
     await f.whenStable();
@@ -243,10 +246,16 @@ describe('AdminFeedbackComponent', () => {
     expect(admin['proposals']).toHaveBeenLastCalledWith(expect.any(Array), null);
     await f.whenStable();
     expect(el.querySelector('[data-testid=proposal-error]')!.textContent).toContain('改善案を読み取れませんでした');
-    // 絞り込みで一覧から消えたものは選択から外す
-    c.selected.set(new Set([1, 99]));
+    // 読み直しても選択は残し、削除したものだけ外す
+    c.selected.set(new Set([1, 2, 99]));
     await c.load(true);
-    expect([...c.selected()]).toEqual([1]);
+    expect([...c.selected()]).toEqual([1, 2, 99]);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await c.remove(c.items()[0]);
+    expect([...c.selected()]).toEqual([2, 99]);
+    await c.remove(item(5));
+    expect([...c.selected()]).toEqual([2, 99]);
+    vi.mocked(window.confirm).mockRestore();
   });
 
   it('改善案: モデルの一覧が取れなくても既定のモデルで作れる', async () => {
@@ -282,6 +291,11 @@ describe('AdminFeedbackComponent', () => {
     expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
     expect(confirmSpy).toHaveBeenCalledWith('AGENTS.md を上書きします。よろしいですか?');
     confirmSpy.mockReturnValue(true);
+    // 改善案を作った後に変わっていたら上書きしない
+    admin['agentsMd'].mockResolvedValueOnce({ content: 'edited', missingVars: [] });
+    await c.apply(proposal.changes[0]);
+    expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
+    expect(c.applyState()['AGENTS.md']).toMatchObject({ state: 'error', message: expect.stringContaining('変更されています') });
     (cards[0].querySelector('[data-testid=apply-change]') as HTMLButtonElement).click();
     await tick();
     await f.whenStable();
@@ -296,6 +310,13 @@ describe('AdminFeedbackComponent', () => {
     expect(admin['saveSkillFile']).toHaveBeenCalledWith('ks', 'references/notes.md', '# メモ\n');
     await f.whenStable();
     expect(all(el, 'proposal-change')[1].querySelector('[data-testid=change-error]')!.textContent).toContain('未設定のプレースホルダ');
+    // 新規のはずのファイルができていたら上書きしない。読めないときはエラー
+    admin['skillFile'].mockResolvedValueOnce('別の内容');
+    await c.apply(c.proposal()!.changes[1]);
+    expect(c.applyState()['skills/ks/references/notes.md'].message).toContain('変更されています');
+    admin['skillFile'].mockRejectedValueOnce(httpError('読めません', 500));
+    await c.apply(c.proposal()!.changes[1]);
+    expect(c.applyState()['skills/ks/references/notes.md'].message).toContain('読めません');
     await c.apply(c.proposal()!.changes[1]);
     expect(c.applyState()['skills/ks/references/notes.md'].state).toBe('applied');
     confirmSpy.mockRestore();

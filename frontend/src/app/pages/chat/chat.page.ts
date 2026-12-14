@@ -271,11 +271,6 @@ export class ChatPage {
   }
 
   /**
-   * 回答の本文(Markdown)をコピーする。
-   *
-   * @param m - コピーする回答
-   */
-  /**
    * 回答のフィードバックの保存・取り消しを一覧に反映する。
    *
    * @param id - 回答のメッセージの ID
@@ -291,6 +286,11 @@ export class ChatPage {
     );
   }
 
+  /**
+   * 回答の本文(Markdown)をコピーする。
+   *
+   * @param m - コピーする回答
+   */
   async copyMessage(m: Message): Promise<void> {
     const ok = await copyText(m.content);
     this.copied.set({ id: m.id, ok });

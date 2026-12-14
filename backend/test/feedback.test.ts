@@ -45,7 +45,9 @@ describe('回答へのフィードバック', () => {
     expect(list.find((m) => m.role === 'user')).not.toHaveProperty('feedback');
 
     // 更新すると評価とメモが変わり、状態が未対応に戻る。写しは最初のまま
+    await new Promise((r) => setTimeout(r, 5));
     t.c.repos.feedback.setStatus([row.id], 'done');
+    expect(t.c.repos.feedback.findById(row.id)!.updated_at > row.updated_at).toBe(true);
     expect((await put(sid, mid, { rating: 'good' })).body.feedback).toEqual({ rating: 'good', memo: '' });
     expect(t.c.repos.feedback.findByMessage(mid)).toMatchObject({ id: row.id, rating: 'good', memo: '', status: 'open', question: '手順は?' });
 
@@ -65,6 +67,15 @@ describe('回答へのフィードバック', () => {
     await put(sid, mid, { rating: 'bad', memo: 'm' }, b).expect(200);
     expect(t.c.repos.feedback.findByMessage(mid)!.answer).toBe('確認: どちら?\n理由: r\n- system1\n- system2');
 
+    // 確認に選択肢で答えた後の回答は、元の質問までさかのぼり、確認の問いと答えを添える(確認が続いても)
+    const mid2 = answerId(await ask(b, sid, 'system1'));
+    t.runner.impl = async () => ({ text: '答え' });
+    const mid3 = answerId(await ask(b, sid, '本番'));
+    await put(sid, mid3, { rating: 'good' }, b).expect(200);
+    expect(t.c.repos.feedback.findByMessage(mid3)!.question).toBe('どっち\n(確認「どちら?」への回答: system1)\n(確認「どちら?」への回答: 本番)');
+    expect(mid2).toBeLessThan(mid3);
+
+    await del(sid, mid3, b).expect(200);
     await b.agent.delete(`/api/sessions/${sid}`).set('x-xsrf-token', b.xsrf).expect(200);
     const [kept] = t.c.repos.feedback.list({ limit: 10, offset: 0 }).items;
     expect(kept).toMatchObject({ message_id: null, question: 'どっち', memo: 'm', display_name: 'ボブ' });

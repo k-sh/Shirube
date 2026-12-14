@@ -137,17 +137,28 @@ describe('フィードバックからの改善案', () => {
     await propose({ ids: [id] }, await login(t.app, 'bob', 'password1')).expect(403);
   });
 
-  it('長いファイルは上限で省略する', async () => {
+  it('長いファイルは上限で省略し、途中までのファイル・省いたファイルの変更は除く', async () => {
     const id = await feedback('手順は?', 'bad', 'm'.repeat(PROPOSAL_LIMITS.memo));
     t.c.settings.update({ agent: { runner: 'direct' } });
     const name = skill();
     for (let i = 0; i < 7; i++) t.c.workspace.writeSkillFile(name, `references/r${i}.md`, 'x'.repeat(PROPOSAL_LIMITS.file + 1));
     t.c.workspace.createSkill('zz-other', '別');
-    t.llm.chatImpl = () => '{"summary":"s","changes":[]}';
-    await propose({ ids: [id] }).expect(200);
+    t.c.workspace.setAgentsMd('a'.repeat(PROPOSAL_LIMITS.file + 1));
+    const changes = [
+      { path: 'AGENTS.md', content: 'short' },
+      { path: `skills/${name}/references/r0.md`, content: 'short' },
+      { path: 'skills/zz-other/SKILL.md', content: 'short' },
+      { path: `skills/${name}/SKILL.md`, content: 'short' },
+      { path: 'skills/zz-other/references/new.md', content: '新規' },
+    ];
+    t.llm.chatImpl = () => JSON.stringify({ summary: 's', changes });
+    const p = (await propose({ ids: [id] }).expect(200)).body.proposal;
+    expect(p.changes.map((c: { path: string }) => c.path)).toEqual([`skills/${name}/SKILL.md`, 'skills/zz-other/references/new.md']);
+    expect(p.ignored).toBe(3);
     const user = t.llm.chatCalls.at(-1)![1].content;
     expect(user).toContain('…(以下略)');
-    expect(user).toContain('(長さの上限のため、以降のファイルは省略しました)');
+    expect(user).toContain('(長いため途中までです。このファイルは変更しないでください)');
+    expect(user).toContain('(長さの上限のため、以降のファイルは省略しました。省略したファイルは変更しないでください)');
     expect(user).not.toContain('## skills/zz-other/');
   });
 
@@ -164,7 +175,7 @@ describe('フィードバックからの改善案', () => {
   });
 
   it('質問のない写し(質問の前にない確認など)は「(なし)」と書く', () => {
-    const text = t.c.improvement.userPrompt([{ rating: 'bad', memo: '', question: '', system: null, answer: 'a', thoughts: null, routes: null }], 'md');
+    const { text } = t.c.improvement.userPrompt([{ rating: 'bad', memo: '', question: '', system: null, answer: 'a', thoughts: null, routes: null }], 'md');
     expect(text).toContain('### 質問\n(なし)');
   });
 });

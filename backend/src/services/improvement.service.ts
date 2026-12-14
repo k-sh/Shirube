@@ -122,12 +122,16 @@ export class ImprovementService {
     const skills = this.d.workspace.listSkills();
     const agentsMd = this.d.workspace.getAgentsMd();
     let text: string;
+    /** 全文を AI に見せたファイル(これ以外の既存のファイルの変更は受け付けない) */
+    let shown: Set<string> | null = null;
     if (s.agent.runner === 'mock') {
       text = mockOutput(rows.length, agentsMd, skills[0]?.name);
     } else {
+      const prompt = this.userPrompt(rows, agentsMd);
+      shown = prompt.shown;
       const messages: ChatMessage[] = [
         { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: this.userPrompt(rows, agentsMd) },
+        { role: 'user', content: prompt.text },
       ];
       const release = await this.d.semaphore.acquire();
       try {
@@ -142,6 +146,7 @@ export class ImprovementService {
       parseProposalJson(text),
       agentsMd,
       skills.map((x) => x.name),
+      shown,
     );
   }
 
@@ -150,26 +155,42 @@ export class ImprovementService {
    *
    * @param rows - 選んだフィードバック
    * @param agentsMd - 今の AGENTS.md(プレースホルダを置き換える前)
-   * @returns プロンプト
+   * @returns プロンプトと、全文を見せたファイルのパス(途中までのファイル・省いたファイルは含まない)
    */
   userPrompt(
     rows: Array<{ rating: string; memo: string; question: string; system: string | null; answer: string; thoughts: string | null; routes: string | null }>,
     agentsMd: string,
-  ): string {
-    const parts: string[] = ['# 今の AGENTS.md', '````markdown', clip(agentsMd, PROPOSAL_LIMITS.file) || '(空)', '````', '', '# 今のスキル'];
+  ): { text: string; shown: Set<string> } {
+    const shown = new Set<string>();
+    /**
+     * ファイルの内容をプロンプトの 1 節にする。上限で途中までにしたファイルには、変更しないよう添える。
+     *
+     * @param path - 改善案でのパス
+     * @param content - ファイルの内容
+     * @param max - 渡す上限の文字数
+     * @returns プロンプトの行
+     */
+    const block = (path: string, content: string, max: number): string[] => {
+      const body = clip(content, max);
+      const whole = body === content;
+      if (whole) shown.add(path);
+      return [...(whole ? [] : ['(長いため途中までです。このファイルは変更しないでください)']), '````markdown', body || '(空)', '````'];
+    };
+    const parts: string[] = ['# 今の AGENTS.md', ...block('AGENTS.md', agentsMd, PROPOSAL_LIMITS.file), '', '# 今のスキル'];
     let budget: number = PROPOSAL_LIMITS.files;
     const skills = this.d.workspace.listSkills();
     if (!skills.length) parts.push('(スキルはありません)');
     for (const sk of skills) {
       parts.push(`## skills/${sk.name}/`, `ファイル: ${sk.files.join(', ')}`);
       for (const f of sk.files.filter((x) => x.endsWith('.md'))) {
-        const body = clip(this.d.workspace.readSkillFile(sk.name, f), Math.min(PROPOSAL_LIMITS.file, budget));
-        budget -= Array.from(body).length;
-        parts.push(`### skills/${sk.name}/${f}`, '````markdown', body, '````');
+        const content = this.d.workspace.readSkillFile(sk.name, f);
+        const max = Math.min(PROPOSAL_LIMITS.file, budget);
+        budget -= Math.min(Array.from(content).length, max);
+        parts.push(`### skills/${sk.name}/${f}`, ...block(`skills/${sk.name}/${f}`, content, max));
         if (budget <= 0) break;
       }
       if (budget <= 0) {
-        parts.push('(長さの上限のため、以降のファイルは省略しました)');
+        parts.push('(長さの上限のため、以降のファイルは省略しました。省略したファイルは変更しないでください)');
         break;
       }
     }
@@ -195,16 +216,26 @@ export class ImprovementService {
         clip(r.answer, PROPOSAL_LIMITS.answer),
       );
     });
-    return parts.join('\n');
+    return { text: parts.join('\n'), shown };
   }
 
-  private toResult(out: z.infer<typeof outputSchema>, agentsMd: string, skillNames: string[]): ProposalResult {
+  /**
+   * AI の出力を検証して改善案にする。
+   *
+   * @param out - AI の出力
+   * @param agentsMd - 今の AGENTS.md
+   * @param skillNames - 既存のスキルの名前
+   * @param shown - 全文を AI に見せたファイル(null は制限なし。モック)。これ以外の既存のファイルの変更は、見ていない部分を消すおそれがあるため除く
+   * @returns 改善案
+   */
+  private toResult(out: z.infer<typeof outputSchema>, agentsMd: string, skillNames: string[], shown: Set<string> | null): ProposalResult {
     const changes: ProposalChange[] = [];
     let ignored = 0;
     for (const c of out.changes) {
       const before = this.currentContent(c.path, agentsMd, skillNames);
       const ok =
         before !== undefined &&
+        (before === null || shown === null || shown.has(c.path)) &&
         c.content.trim() !== '' &&
         Buffer.byteLength(c.content) <= CONTENT_MAX_BYTES &&
         c.content !== before &&

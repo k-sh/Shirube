@@ -135,8 +135,9 @@ export class FeedbackRepository {
    * @returns 変えた件数
    */
   setStatus(ids: number[], status: FeedbackStatus): number {
-    const stmt = this.db.prepare('UPDATE feedback SET status = ? WHERE id = ?');
-    return this.db.transaction(() => ids.reduce((n, id) => n + stmt.run(status, id).changes, 0))();
+    const stmt = this.db.prepare('UPDATE feedback SET status = ?, updated_at = ? WHERE id = ?');
+    const now = nowIso();
+    return this.db.transaction(() => ids.reduce((n, id) => n + stmt.run(status, now, id).changes, 0))();
   }
 
   delete(id: number): boolean {
