@@ -70,6 +70,12 @@ export interface Clarify {
   options: string[];
 }
 
+/** 思考の過程の 1 件(AI の思考の要約、または AI が実行したコマンド) */
+export interface ThoughtStep {
+  kind: 'reasoning' | 'command';
+  text: string;
+}
+
 export interface Message {
   id: number;
   role: 'user' | 'assistant';
@@ -84,6 +90,8 @@ export interface Message {
   clarify?: Clarify;
   /** 質問を受け付けてから回答を保存するまでの時間(ミリ秒)。質問のメッセージと、記録前の回答は null */
   durationMs: number | null;
+  /** 思考の過程(ある回答のみ) */
+  thoughts?: ThoughtStep[];
   createdAt: string;
   files: FileInfo[];
 }
@@ -92,6 +100,7 @@ export type ChatEvent =
   | { type: 'user_message'; message: Message; session: { id: string; title: string } }
   | { type: 'progress'; text: string }
   | { type: 'route'; agent: string }
+  | { type: 'thought'; step: ThoughtStep }
   | { type: 'assistant_message'; message: Message }
   | { type: 'done' };
 

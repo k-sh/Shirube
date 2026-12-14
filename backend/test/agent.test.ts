@@ -236,6 +236,26 @@ describe('CodexRunner', () => {
     expect(routes).toEqual(['sys1-search']);
   });
 
+  it('思考の要約の完了とコマンドの開始を思考の過程として知らせる', async () => {
+    const { child, runner, runDir } = make();
+    const steps: unknown[] = [];
+    const p = runner.run(runInput(runDir, { onThought: (s) => steps.push(s) }));
+    const ev = (o: object) => JSON.stringify(o) + '\n';
+    child.stdout.write(ev({ type: 'item.started', item: { type: 'reasoning' } }));
+    child.stdout.write(ev({ type: 'item.completed', item: { type: 'reasoning', text: '**手順を探す**' } }));
+    child.stdout.write(ev({ type: 'item.completed', item: { type: 'reasoning' } }));
+    child.stdout.write(ev({ type: 'item.started', item: { type: 'command_execution', command: 'rg 手順 knowledge/' } }));
+    child.stdout.write(ev({ type: 'item.completed', item: { type: 'command_execution', command: 'rg 手順 knowledge/' } }));
+    child.stdout.write(ev({ type: 'item.completed', item: { type: 'agent_message', text: 'A' } }));
+    child.stdout.end();
+    child.emit('close', 0);
+    await p;
+    expect(steps).toEqual([
+      { kind: 'reasoning', text: '**手順を探す**' },
+      { kind: 'command', text: 'rg 手順 knowledge/' },
+    ]);
+  });
+
   it('登録済みスキルが渡されなければ途中通知しない', async () => {
     const { child, runner, runDir } = make();
     const routes: string[] = [];
@@ -429,6 +449,15 @@ describe('MockRunner', () => {
     expect(bad.text).toContain('```shirube\n{"routes": [\n```');
     const none = await new MockRunner(single(kd)).run(runInput(base, { prompt: 'q' }));
     expect(none.text).not.toContain('shirube');
+    const steps: Array<{ kind: string; text: string }> = [];
+    await new MockRunner(single(kd)).run(runInput(base, { prompt: 'q', onThought: (s) => steps.push(s) }));
+    expect(steps.map((s) => s.kind)).toEqual(['reasoning', 'command', 'reasoning']);
+    expect(steps[1].text).toBe(`rg -L -n "手順" ${base}/knowledge/`);
+    const quiet: unknown[] = [];
+    await new MockRunner(single(kd)).run(runInput(base, { prompt: '思考なし', onThought: (s) => quiet.push(s) }));
+    expect(quiet).toEqual([]);
+    // onThought がなくても動く
+    await new MockRunner(single(kd)).run(runInput(base, { prompt: 'q' }));
     const clarify = await new MockRunner(single(kd)).run(runInput(base, { prompt: 'どちらの手順?', skills: ['s1'] }));
     expect(clarify.text).toContain('"clarify"');
     expect(clarify.text).toContain('"options":["system1","system2","どちらも調べる"]');

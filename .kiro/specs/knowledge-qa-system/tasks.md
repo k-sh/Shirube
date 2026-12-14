@@ -347,7 +347,7 @@
   - _Requirements: 3.7_
 
 - [ ] 21. 思考の過程
-- [ ] 21.1 思考の過程を受け取り、送って保存する
+- [x] 21.1 思考の過程を受け取り、送って保存する
   - CodexRunner が reasoning の完了とコマンドの開始を `onThought` で知らせ、MockRunner が模擬の思考の過程を出す
   - ChatService が整えた思考の過程を SSE `thought` で送り、回答(正常・確認・エラー)とともに `thoughts` に保存する(マイグレーション v6)。`GET /api/sessions/:id/messages` と `assistant_message` の `thoughts` で返る
   - 作業ディレクトリの絶対パスが置き換わり、1 件 2,000 文字・100 件の上限が守られる。保存済みの思考の過程が AI に渡す履歴と要約の入力に入らない。フロントエンドの型が API と一致する。100% で通る

@@ -7,7 +7,8 @@ import type { Repositories } from '../repositories';
 import { toMessageView, type MessageView } from '../repositories/message.repository';
 import type { SessionRow } from '../repositories/session.repository';
 import type { UserRow } from '../repositories/user.repository';
-import { AgentError, type AgentRunner, type Semaphore } from './agent/agent-runner';
+import { AgentError, type AgentRunner, type Semaphore, type ThoughtStep } from './agent/agent-runner';
+import { ThoughtCollector } from './agent/thoughts';
 import type { AgentWorkspace } from './agent/agent-workspace';
 import type { CitationService } from './citation.service';
 import { extractRoute } from './route.service';
@@ -29,6 +30,7 @@ export type ChatEvent =
   | { type: 'user_message'; message: MessageWithFiles; session: { id: string; title: string } }
   | { type: 'progress'; text: string }
   | { type: 'route'; agent: string }
+  | { type: 'thought'; step: ThoughtStep }
   | { type: 'assistant_message'; message: MessageWithFiles };
 
 export interface PreparedQuestion {
@@ -96,6 +98,8 @@ export class ChatService {
     this.inFlight.add(session.id);
     let runDir: string | undefined;
     let model: string | null = null;
+    // 思考の過程(作業ディレクトリを用意してから集める。履歴と要約には使わない)
+    let thoughts: ThoughtCollector | undefined;
     try {
       const isFirst = repos.messages.countBySession(session.id) === 0;
       const userMsg = repos.messages.add(session.id, 'user', q.content);
@@ -137,6 +141,8 @@ export class ChatService {
 
       // 3. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
+      thoughts = new ThoughtCollector(runDir);
+      const collector = thoughts;
       const { outputDir, attachmentsDir, skills } = this.d.workspace.prepareRun(runDir);
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
       const prompt = renderPrompt(ctx, q.content, attachmentNames);
@@ -160,6 +166,10 @@ export class ChatService {
           signal,
           onProgress: (t) => emit({ type: 'progress', text: t }),
           onRoute: (agent) => emit({ type: 'route', agent }),
+          onThought: (step) => {
+            const added = collector.add(step);
+            if (added) emit({ type: 'thought', step: added });
+          },
           skills,
         }));
       } finally {
@@ -176,6 +186,7 @@ export class ChatService {
         routes: route.routes,
         clarify: route.clarify,
         durationMs: elapsed(),
+        thoughts: collector.steps,
       });
       repos.files.attachToMessage(
         outputs.map((f) => f.id),
@@ -188,7 +199,10 @@ export class ChatService {
       if (!known) console.error('[chat] unexpected error', e);
       const message = known ? (e as Error).message : '内部エラーが発生しました';
       repos.audit.log(user.id, 'agent_error', { sessionId: session.id, message: (e as Error).message });
-      const msg = repos.messages.add(session.id, 'assistant', `エラー: ${message}`, 'error', [], model, { durationMs: elapsed() });
+      const msg = repos.messages.add(session.id, 'assistant', `エラー: ${message}`, 'error', [], model, {
+        durationMs: elapsed(),
+        thoughts: thoughts?.steps,
+      });
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
     } finally {
       this.inFlight.delete(session.id);

@@ -106,6 +106,9 @@ export class CodexRunner implements AgentRunner {
         }
         const itemType = ev.item?.type ?? '';
         if (ev.type === 'item.started' && PROGRESS[itemType]) input.onProgress(PROGRESS[itemType]);
+        // 思考の過程: 思考の要約は完了時に本文がそろう。コマンドは実行の開始時に知らせる
+        if (ev.type === 'item.completed' && itemType === 'reasoning' && ev.item?.text) input.onThought?.({ kind: 'reasoning', text: ev.item.text });
+        if (ev.type === 'item.started' && itemType === 'command_execution' && ev.item?.command) input.onThought?.({ kind: 'command', text: ev.item.command });
         if (ev.type === 'item.started' && itemType === 'command_execution' && ev.item?.command && input.onRoute) {
           const skill = skillFromCommand(ev.item.command, input.skills ?? []);
           if (skill && !notified.has(skill)) {

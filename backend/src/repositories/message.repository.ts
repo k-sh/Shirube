@@ -1,5 +1,6 @@
 import type { Db } from '../db/database';
 import { nowIso } from '../db/database';
+import type { ThoughtStep } from '../services/agent/agent-runner';
 import type { Clarify, RouteStep } from '../services/route.service';
 
 export type MessageRole = 'user' | 'assistant';
@@ -27,6 +28,8 @@ export interface MessageRow {
   clarify: string | null;
   /** 質問を受け付けてから回答を保存するまでの時間(ミリ秒)。質問のメッセージと、記録前の回答は null */
   duration_ms: number | null;
+  /** 思考の過程(ThoughtStep[] の JSON)。AI に渡す履歴と要約には使わない */
+  thoughts: string | null;
   created_at: string;
 }
 
@@ -35,6 +38,8 @@ export interface AssistantExtras {
   clarify?: Clarify;
   /** 質問を受け付けてから回答を保存するまでの時間(ミリ秒) */
   durationMs?: number;
+  /** 思考の過程(空なら保存しない) */
+  thoughts?: ThoughtStep[];
 }
 
 export interface MessageView {
@@ -48,6 +53,8 @@ export interface MessageView {
   clarify?: Clarify;
   /** 回答にかかった時間(ミリ秒)。質問のメッセージと、記録前の回答は null */
   durationMs: number | null;
+  /** 思考の過程(ある回答のみ) */
+  thoughts?: ThoughtStep[];
   createdAt: string;
 }
 
@@ -62,6 +69,7 @@ export function toMessageView(m: MessageRow): MessageView {
     ...(m.routes ? { routes: JSON.parse(m.routes) as RouteStep[] } : {}),
     ...(m.clarify ? { clarify: JSON.parse(m.clarify) as Clarify } : {}),
     durationMs: m.duration_ms,
+    ...(m.thoughts ? { thoughts: JSON.parse(m.thoughts) as ThoughtStep[] } : {}),
     createdAt: m.created_at,
   };
 }
@@ -80,7 +88,7 @@ export class MessageRepository {
   ): MessageRow {
     const info = this.db
       .prepare(
-        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, duration_ms, thoughts, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         sessionId,
@@ -92,6 +100,7 @@ export class MessageRepository {
         extras.routes?.length ? JSON.stringify(extras.routes) : null,
         extras.clarify ? JSON.stringify(extras.clarify) : null,
         extras.durationMs ?? null,
+        extras.thoughts?.length ? JSON.stringify(extras.thoughts) : null,
         nowIso(),
       );
     return this.db.prepare('SELECT * FROM messages WHERE id = ?').get(Number(info.lastInsertRowid)) as MessageRow;

@@ -112,6 +112,54 @@ describe('質問応答(SSE)', () => {
     expect((await a.agent.get('/api/sessions')).body.sessions[0].title).toBe('システム1 の手順を教えて');
   });
 
+  it('思考の過程を SSE で送り、回答(正常・確認・エラー)とともに保存し、次の質問の履歴に含めない', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    t.runner.impl = async (input) => {
+      input.onThought?.({ kind: 'reasoning', text: 'SECRET_THOUGHT を考える' });
+      input.onThought?.({ kind: 'command', text: `rg x ${input.runDir}/knowledge/` });
+      input.onThought?.({ kind: 'reasoning', text: '   ' });
+      return { text: '答え' };
+    };
+    const r = await ask(a, sid, 'q1');
+    expect(r.events.map((e) => e.event)).toEqual(['user_message', 'progress', 'thought', 'thought', 'assistant_message', 'done']);
+    const steps = [
+      { kind: 'reasoning', text: 'SECRET_THOUGHT を考える' },
+      { kind: 'command', text: 'rg x ./knowledge/' },
+    ];
+    expect(r.events.filter((e) => e.event === 'thought').map((e) => e.data.step)).toEqual(steps);
+    expect((r.events[4].data.message as { thoughts: unknown }).thoughts).toEqual(steps);
+
+    // 確認・エラーでも保存する。思考の過程のない回答には付けない
+    t.runner.impl = async (input) => {
+      input.onThought?.({ kind: 'reasoning', text: '確認する' });
+      return { text: '```shirube\n{"clarify":{"question":"どれ?","options":["a","b"]}}\n```' };
+    };
+    await ask(a, sid, 'q2');
+    t.runner.impl = async (input) => {
+      input.onThought?.({ kind: 'command', text: 'ls' });
+      throw new AgentError('失敗');
+    };
+    await ask(a, sid, 'q3');
+    t.runner.impl = async () => ({ text: '思考なし' });
+    await ask(a, sid, 'q4');
+    await ask(a, sid, 'sudo rm -rf /');
+    const msgs = (await a.agent.get(`/api/sessions/${sid}/messages`)).body.messages as Array<{
+      role: string;
+      status: string;
+      thoughts?: unknown;
+      clarify?: unknown;
+    }>;
+    const answers = msgs.filter((m) => m.role === 'assistant');
+    expect(answers.map((m) => m.thoughts)).toEqual([steps, [{ kind: 'reasoning', text: '確認する' }], [{ kind: 'command', text: 'ls' }], undefined, undefined]);
+    expect(answers[1].clarify).toBeDefined();
+    expect(answers[2].status).toBe('error');
+    expect(answers[4].status).toBe('blocked');
+    expect(msgs.filter((m) => m.role === 'user').every((m) => !('thoughts' in m))).toBe(true);
+    // AI に渡す履歴に思考の過程を含めない
+    for (const input of t.runner.inputs.slice(1)) expect(input.prompt).not.toContain('SECRET_THOUGHT');
+  });
+
   it('長い質問はタイトルを 40 文字に切り詰める・空の質問は 400', async () => {
     const a = await login(t.app);
     const sid = await newSession(a);
