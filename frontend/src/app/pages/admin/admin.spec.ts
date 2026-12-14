@@ -2,6 +2,7 @@ import { signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
+import { ChatService } from '../../core/chat.service';
 import type { AppConfig, AppSettings, KnowledgeBaseInfo, Skill, User } from '../../core/models';
 import { AdminAgentsComponent } from './admin-agents.component';
 import { AdminAuditComponent } from './admin-audit.component';
@@ -97,11 +98,13 @@ describe('管理画面', () => {
       ]),
       system: vi.fn().mockResolvedValue(systemInfo([kbInfo(1, 'sys1', '/o1'), kbInfo(3, 'sys2', null)])),
       cleanup: vi.fn().mockResolvedValue({ files: 2, runs: 1 }),
+      feedback: vi.fn().mockResolvedValue({ items: [], total: 0 }),
     };
     TestBed.configureTestingModule({
       providers: [
         { provide: AdminService, useValue: admin },
         { provide: AuthService, useValue: { user: signal(user(1, 'admin', { role: 'admin' })), config } },
+        { provide: ChatService, useValue: { models: vi.fn().mockResolvedValue({ models: ['m'], defaultModel: 'm' }) } },
       ],
     });
   });
@@ -117,7 +120,7 @@ describe('管理画面', () => {
   it('AdminPage: タブ切替', async () => {
     const { c, f, el } = await create(AdminPage);
     expect(el.querySelector('app-admin-users')).not.toBeNull();
-    for (const t of ['settings', 'agents', 'skills', 'audit'] as const) {
+    for (const t of ['settings', 'agents', 'skills', 'feedback', 'audit'] as const) {
       c.tab.set(t);
       await f.whenStable();
       expect(el.querySelector(`app-admin-${t}`)).not.toBeNull();
