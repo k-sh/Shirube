@@ -1,5 +1,5 @@
 export type ErrorCode =
-  'VALIDATION' | 'BAD_PATH' | 'UNAUTHENTICATED' | 'FORBIDDEN' | 'CSRF' | 'NOT_FOUND' | 'CONFLICT' | 'TOO_LARGE' | 'RATE_LIMITED' | 'INTERNAL';
+  'VALIDATION' | 'BAD_PATH' | 'UNAUTHENTICATED' | 'FORBIDDEN' | 'CSRF' | 'NOT_FOUND' | 'CONFLICT' | 'TOO_LARGE' | 'RATE_LIMITED' | 'UPSTREAM' | 'INTERNAL';
 
 const STATUS: Record<ErrorCode, number> = {
   VALIDATION: 400,
@@ -11,6 +11,8 @@ const STATUS: Record<ErrorCode, number> = {
   CONFLICT: 409,
   TOO_LARGE: 413,
   RATE_LIMITED: 429,
+  /** 接続先(LLM など)のエラー・応答を読めないとき */
+  UPSTREAM: 502,
   INTERNAL: 500,
 };
 

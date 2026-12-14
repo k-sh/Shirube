@@ -386,7 +386,7 @@
   - マイグレーション v9 で `feedback` 表が加わる。利用者は自分の回答(正常・確認)に評価とメモを保存・更新・取り消しでき、写し(質問・対象システム・思考の過程・回答・経路・モデル)が記録され、会話を削除しても残る。遮断・エラー・質問・他人への指定は拒否される。メッセージの API に `feedback` が付く。管理 API で一覧(絞り込み・ページ)・詳細・状態・削除ができ、利用者は使えない。履歴と要約に入らない。フロントエンドの型が API と一致する。100% で通る
   - _Boundary: database, FeedbackRepository, sessions.routes, ChatService, admin.routes, core/models, core/chat.service, core/admin.service_
   - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9_
-- [ ] 24.2 フィードバックから改善案を作る
+- [x] 24.2 フィードバックから改善案を作る
   - `POST /api/admin/feedback/proposals` が、モックでは決まった改善案を、それ以外は LLM の出力から読み取った改善案(要約・変更・除外の件数)を返す。プロンプトに AGENTS.md・スキルのファイル・フィードバックが長さを制限して入り、references への切り出しとプレースホルダの保持の指示が入る。対象外のパス・重複・空・変化なしが除かれ、読めない出力と LLM のエラーはエラーになる。保存しない。監査ログが残る。100% で通る
   - _Depends: 24.1_
   - _Boundary: ImprovementService, ProposalGenerator, admin.routes, core/admin.service_

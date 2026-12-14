@@ -400,3 +400,22 @@ export interface FeedbackFilter {
   limit?: number;
   offset?: number;
 }
+
+/** 改善案の 1 ファイルの変更 */
+export interface ProposalChange {
+  /** 'AGENTS.md' | 'skills/<名前>/SKILL.md' | 'skills/<名前>/references/<…>.md' */
+  path: string;
+  action: 'create' | 'update';
+  reason: string;
+  /** 今の内容(新規は null) */
+  before: string | null;
+  after: string;
+}
+
+/** フィードバックからの改善案(保存されない) */
+export interface ProposalResult {
+  summary: string;
+  changes: ProposalChange[];
+  /** 対象外などで除いた変更の件数 */
+  ignored: number;
+}

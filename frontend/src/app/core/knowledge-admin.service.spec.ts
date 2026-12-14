@@ -164,6 +164,10 @@ describe('AdminService', () => {
       ),
     ).toBe(2);
     await call(svc.deleteFeedback(3), 'DELETE', '/api/admin/feedback/3', { ok: true });
+    const proposal = { summary: 's', changes: [], ignored: 0 };
+    expect(
+      await call(svc.proposals([1, 2], 'big'), 'POST', '/api/admin/feedback/proposals', { proposal }, (b) => expect(b).toEqual({ ids: [1, 2], model: 'big' })),
+    ).toEqual(proposal);
   });
 
   it('監査ログ・システム・クリーンアップ', async () => {

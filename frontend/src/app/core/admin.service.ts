@@ -10,6 +10,7 @@ import type {
   FeedbackFilter,
   FeedbackStatus,
   FeedbackSummary,
+  ProposalResult,
   ProviderModels,
   Role,
   Skill,
@@ -125,6 +126,16 @@ export class AdminService {
   }
   async deleteFeedback(id: number): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/admin/feedback/${id}`));
+  }
+  /**
+   * 選んだフィードバックから AGENTS.md・SKILL の改善案を作る(保存はしない)。
+   *
+   * @param ids - フィードバックの ID(1〜20 件)
+   * @param model - 使うモデル(null は既定のモデル)
+   * @returns 改善案
+   */
+  async proposals(ids: number[], model: string | null): Promise<ProposalResult> {
+    return (await firstValueFrom(this.http.post<{ proposal: ProposalResult }>('/api/admin/feedback/proposals', { ids, model }))).proposal;
   }
 
   async auditLogs(limit = 200): Promise<AuditLog[]> {

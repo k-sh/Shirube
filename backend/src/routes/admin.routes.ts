@@ -6,6 +6,8 @@ import { requireAdmin } from '../middleware/auth';
 import { parse } from '../middleware/validate';
 import { toPublicUser } from '../repositories/user.repository';
 import { toFeedbackDetail, toFeedbackSummary } from '../services/feedback.service';
+import { PROPOSAL_MAX_FEEDBACK } from '../services/improvement.service';
+import { resolveModel, validateModel } from '../services/settings.service';
 
 const usernameRe = /^[A-Za-z0-9._@-]{3,50}$/;
 const roleSchema = z.enum(['admin', 'user']);
@@ -30,6 +32,10 @@ const feedbackQuery = z.object({
   hasMemo: z.enum(['true', 'false']).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
+});
+const proposalSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(PROPOSAL_MAX_FEEDBACK),
+  model: z.string().max(200).nullable().optional(),
 });
 const feedbackStatusSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(100), status: z.enum(['open', 'done']) });
 
@@ -182,6 +188,15 @@ export function adminRoutes(c: Container): Router {
   r.patch('/feedback', (req, res) => {
     const body = parse(feedbackStatusSchema, req.body);
     res.json({ updated: c.repos.feedback.setStatus(body.ids, body.status) });
+  });
+  r.post('/feedback/proposals', async (req, res) => {
+    const body = parse(proposalSchema, req.body);
+    const s = c.settings.get();
+    const model = resolveModel(s, validateModel(s, body.model));
+    const ids = [...new Set(body.ids)];
+    const proposal = await c.improvement.propose(ids, model);
+    c.repos.audit.log(actor(req), 'feedback_proposal', { count: ids.length });
+    res.json({ proposal });
   });
   r.delete('/feedback/:id', (req, res) => {
     const id = parse(idParam, req.params.id);
