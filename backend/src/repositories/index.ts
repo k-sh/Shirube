@@ -1,4 +1,5 @@
 import type { Db } from '../db/database';
+import { AnswerStatsRepository } from './answer-stats.repository';
 import { AuditRepository } from './audit.repository';
 import { FeedbackRepository } from './feedback.repository';
 import { FileRepository } from './file.repository';
@@ -15,6 +16,7 @@ export interface Repositories {
   settings: SettingsRepository;
   audit: AuditRepository;
   feedback: FeedbackRepository;
+  answerStats: AnswerStatsRepository;
 }
 
 export function createRepositories(db: Db): Repositories {
@@ -26,5 +28,6 @@ export function createRepositories(db: Db): Repositories {
     settings: new SettingsRepository(db),
     audit: new AuditRepository(db),
     feedback: new FeedbackRepository(db),
+    answerStats: new AnswerStatsRepository(db),
   };
 }

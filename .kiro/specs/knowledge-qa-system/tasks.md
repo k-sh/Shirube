@@ -407,7 +407,7 @@
   - _Requirements: 28.1_
 
 - [ ] 26. 利用状況の統計
-- [ ] 26.1 回答ごとの統計用の記録を残す
+- [x] 26.1 回答ごとの統計用の記録を残す
   - マイグレーション v10 で `answer_stats` が加わり、既存の回答から記録が作られる。回答(正常・確認・遮断・エラー)を保存すると記録が加わり、本文を含まず、会話・アカウントを削除しても残る。100% で通る
   - _Boundary: database, AnswerStatsRepository, ChatService_
   - _Requirements: 29.1, 29.2_
