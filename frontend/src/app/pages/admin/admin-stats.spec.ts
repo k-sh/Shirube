@@ -154,3 +154,47 @@ describe('AdminStatsComponent', () => {
     expect(rateText(2, 1)).toBe('67%');
   });
 });
+
+describe('AdminStatsComponent のグラフ', () => {
+  it('日ごとの値を 3 つのグラフに渡す', async () => {
+    const daily = [
+      { date: '2026-03-09', questions: 2, avgDurationMs: 1500, good: 1, bad: 0 },
+      { date: '2026-03-10', questions: 0, avgDurationMs: null, good: 0, bad: 2 },
+    ];
+    TestBed.configureTestingModule({ providers: [{ provide: AdminService, useValue: { stats: vi.fn().mockResolvedValue(stats({ daily })) } }] });
+    const f = TestBed.createComponent(AdminStatsComponent);
+    await f.whenStable();
+    await tick();
+    await f.whenStable();
+    const c = f.componentInstance;
+    expect(c.questionPoints()).toEqual([
+      { date: '2026-03-09', value: 2 },
+      { date: '2026-03-10', value: 0 },
+    ]);
+    expect(c.durationPoints().map((p) => p.value)).toEqual([1500, null]);
+    expect(c.ratingPoints().map((p) => [p.value, p.value2])).toEqual([
+      [1, 0],
+      [0, 2],
+    ]);
+    const el = f.nativeElement as HTMLElement;
+    expect([...el.querySelectorAll('app-stats-chart figcaption')].map((x) => x.textContent)).toEqual(['質問の数', '平均応答時間', '評価']);
+    expect(el.querySelector('[data-testid=chart-duration] [data-testid=chart-table] tbody tr')?.textContent).toContain('1.5 秒');
+  });
+});
+
+describe('AdminStatsComponent の読み込み前', () => {
+  it('統計がなければグラフの値は空、棒は 0。SKILL がすべて 0 回なら棒は 0', async () => {
+    let resolve!: (v: UsageStats) => void;
+    TestBed.configureTestingModule({ providers: [{ provide: AdminService, useValue: { stats: vi.fn(() => new Promise((r) => (resolve = r))) } }] });
+    const f = TestBed.createComponent(AdminStatsComponent);
+    await f.whenStable();
+    const c = f.componentInstance;
+    expect(c.questionPoints()).toEqual([]);
+    expect(c.durationPoints()).toEqual([]);
+    expect(c.ratingPoints()).toEqual([]);
+    expect(c.share(3)).toBe(0);
+    resolve(stats({ skills: [{ name: 'a', registered: true, uses: 0, avgDurationMs: null, good: 0, bad: 0 }] }));
+    await tick();
+    expect(c.share(0)).toBe(0);
+  });
+});

@@ -1,8 +1,9 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
 import type { StatsDays, UsageStats } from '../../core/models';
 import { errorMessage, formatDuration } from '../../core/util';
+import { ChartPoint, StatsChartComponent } from './stats-chart.component';
 
 /** 選べる期間(直近の日数) */
 export const STATS_PERIODS: readonly StatsDays[] = [7, 30, 90];
@@ -34,7 +35,7 @@ export function rateText(good: number, bad: number): string {
  */
 @Component({
   selector: 'app-admin-stats',
-  imports: [FormsModule],
+  imports: [FormsModule, StatsChartComponent],
   template: `
     <p class="muted" data-testid="stats-note">
       統計は回答ごとの記録から数えます。記録は会話やアカウントを削除しても残ります(この機能を入れる前に削除された会話は含まれません)。評価はフィードバックを付けた日で数えます
@@ -87,6 +88,14 @@ export function rateText(good: number, bad: number): string {
       @if (!s.summary.questions) {
         <p class="muted" data-testid="stats-empty">この期間の記録はありません</p>
       } @else {
+        <section class="card">
+          <h3>日ごとの推移</h3>
+          <div class="stats-charts">
+            <app-stats-chart kind="bar" label="質問の数" [names]="['質問']" [points]="questionPoints()" data-testid="chart-questions" />
+            <app-stats-chart kind="line" label="平均応答時間" [names]="['平均応答時間']" [points]="durationPoints()" [format]="formatMs" data-testid="chart-duration" />
+            <app-stats-chart kind="diverging" label="評価" [names]="['役に立った', '役に立たなかった']" [points]="ratingPoints()" data-testid="chart-rating" />
+          </div>
+        </section>
         <section class="card">
           <h3>SKILL ごと</h3>
           <table class="grid small stats-table" data-testid="stats-skills">
@@ -182,6 +191,10 @@ export class AdminStatsComponent implements OnInit {
   readonly error = signal('');
   readonly duration = durationText;
   readonly rate = rateText;
+  readonly formatMs = formatDuration;
+  readonly questionPoints = computed<ChartPoint[]>(() => (this.stats()?.daily ?? []).map((d) => ({ date: d.date, value: d.questions })));
+  readonly durationPoints = computed<ChartPoint[]>(() => (this.stats()?.daily ?? []).map((d) => ({ date: d.date, value: d.avgDurationMs })));
+  readonly ratingPoints = computed<ChartPoint[]>(() => (this.stats()?.daily ?? []).map((d) => ({ date: d.date, value: d.good, value2: d.bad })));
   /** 最後に送った要求の番号(遅れて返った古い応答を捨てる) */
   private seq = 0;
 

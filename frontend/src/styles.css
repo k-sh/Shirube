@@ -2807,3 +2807,118 @@ app-html-view {
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: var(--space-4);
 }
+.stats-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--space-5);
+}
+.stats-chart {
+  margin: 0;
+  min-width: 0;
+}
+.stats-chart-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--fg-secondary);
+  margin-bottom: var(--space-1);
+}
+.stats-legend {
+  display: flex;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--fg-secondary);
+}
+.stats-legend .swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+.stats-legend .swatch.good,
+.stats-chart .bar.good {
+  fill: var(--chart-good);
+  background: var(--chart-good);
+}
+.stats-legend .swatch.bad,
+.stats-chart .bar.bad {
+  fill: var(--chart-bad);
+  background: var(--chart-bad);
+}
+.stats-chart-plot {
+  position: relative;
+  border-radius: var(--radius-sm);
+}
+.stats-chart-plot:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.stats-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.stats-chart .grid-line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.stats-chart .axis {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.stats-chart .tick {
+  font-size: 11px;
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.stats-chart .bar {
+  fill: var(--chart-1);
+}
+.stats-chart .line {
+  fill: none;
+  stroke: var(--chart-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.stats-chart .dot {
+  fill: var(--chart-1);
+  stroke: var(--panel);
+  stroke-width: 1;
+}
+.stats-chart .crosshair {
+  stroke: var(--fg-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.stats-chart .hit {
+  fill: transparent;
+}
+.stats-tooltip {
+  position: absolute;
+  top: 0;
+  transform: translateX(8px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+.stats-tooltip.flip {
+  transform: translateX(calc(-100% - 8px));
+}
+.stats-chart-table summary {
+  font-size: var(--text-xs);
+  color: var(--link);
+  cursor: pointer;
+  margin-top: var(--space-1);
+}
