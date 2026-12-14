@@ -7,7 +7,7 @@
 
 **Users**: 一般利用者(質問・ナレッジ閲覧)と管理者(アカウント・AI 設定・AGENTS.md・SKILL 管理)。
 **Impact**: 既存システムの spec 分割に伴う再構成。新たに Excel の表示用レイアウト情報と画像 API、章付きリンク、作業ディレクトリからの相対パスで書いた Markdown リンクによる根拠(要件 12)、
-選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)、ナレッジの検索(要件 21)、複数のナレッジディレクトリ(要件 22)、設定からの AGENTS.md の自動生成(14.11、14.12)、回答にかかった時間の保存(3.7)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
+選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)、ナレッジの検索(要件 21)、複数のナレッジディレクトリ(要件 22)、設定からの AGENTS.md の自動生成(14.11、14.12)、回答にかかった時間の保存(3.7)、思考の過程(要件 23)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
 
 ### Goals
 - 履歴付き対話を、要約圧縮でコンテキスト量を一定に保ちつつ実現する
@@ -50,7 +50,7 @@
 ### Revalidation Triggers
 - Codex CLI のフラグ・JSONL イベント形式・skills 探索パス・wire_api の対応の変更
 - Agent Skills(SKILL.md)仕様の変更
-- REST API / SSE イベント / `core/models.ts` の型(特に `SheetView`、`Message`、`ChatSession`、`RouteStep`、`Clarify`)の変更 → 依存する画面 spec を再確認
+- REST API / SSE イベント / `core/models.ts` の型(特に `SheetView`、`Message`、`ChatSession`、`RouteStep`、`Clarify`、`ThoughtStep`)の変更 → 依存する画面 spec を再確認
 - 経路・確認の出力形式(` ```shirube ` ブロックの JSON)の変更 → 既存の AGENTS.md を使っている環境の案内(`docs/admin-guide.md`)と `chat-view` を再確認
 - `DESIGN.md` のトークン名の変更 → `styles.css` と各画面のクラスを再確認
 - `MarkdownComponent` の入出力(`content` / `baseDir` / `renderComplete` / `anchorClick` / `findAnchor`)と章の名前の規則の変更 → `chat-view`、`knowledge-view` を再確認
@@ -202,6 +202,15 @@ frontend/public/favicon.svg            # ブランドの印
   - `backend/src/repositories/message.repository.ts` — `add` の `extras.durationMs`、`MessageRow` / 応答の `durationMs`
   - `backend/src/services/chat.service.ts` — 質問を受け付けた時刻(`execute` の開始)から回答の保存までを計り、遮断・エラー・確認を含む回答に保存する
   - `frontend/src/app/core/models.ts` — `Message.durationMs`
+
+- 思考の過程(要件 23):
+  - `backend/src/services/agent/agent-runner.ts` — `ThoughtStep`、`AgentRunInput.onThought`
+  - `backend/src/services/agent/thoughts.ts`(新規)— `ThoughtCollector`(上限・作業ディレクトリの置き換え)
+  - `backend/src/services/agent/codex-runner.ts` — `reasoning` の完了と `command_execution` の開始を `onThought` へ
+  - `backend/src/services/agent/mock-runner.ts` — 模擬の思考の過程
+  - `backend/src/db/database.ts` — マイグレーション v6: `messages.thoughts` 列(TEXT、JSON。既存行は NULL)
+  - `backend/src/repositories/message.repository.ts`・`services/chat.service.ts` — 保存と SSE `thought` イベント
+  - `frontend/src/app/core/models.ts` — `ThoughtStep`、`Message.thoughts`、`ChatEvent` の `thought`
 
 ## System Flows
 
@@ -421,6 +430,24 @@ sequenceDiagram
 - 選択肢への回答(18.5): 画面は選んだ文言を通常の質問として送る。サーバに特別な処理はない(履歴に確認の本文が残るため、AI は文脈を理解できる)
 - 表示の安全(18.7): 経路・理由・確認はプレーンテキストとして JSON で返し、画面は補間(テキスト)でのみ表示する
 
+### 思考の過程(要件 23)
+```typescript
+interface ThoughtStep { kind: 'reasoning' | 'command'; text: string }
+interface AgentRunInput { /* 既存 */ onThought?: (step: ThoughtStep) => void }
+class ThoughtCollector {
+  constructor(runDir: string);
+  add(step: ThoughtStep): ThoughtStep | null;  // 整えて記録し、送るものを返す。上限を超えたら null
+  readonly steps: ThoughtStep[];
+}
+```
+- CodexRunner(23.1): `item.completed` の `reasoning`(`item.text` があるもの)を `kind: 'reasoning'`、`item.started` の `command_execution`(`item.command`)を `kind: 'command'` として `onThought` を呼ぶ。
+  `codex exec --json` はアイテム単位で出力するため、思考は要約のまとまりごとに届く(トークン単位では流れない)。思考の本文を返すかはモデルと Codex の設定(`model_reasoning_summary` など。管理設定の追加の TOML で変えられる)による
+- ChatService: 実行ごとに `ThoughtCollector` を作り、`onThought` で受けたものを `add` で整えて SSE `{type:'thought', step}` で送る(23.1)。回答の保存(正常・確認・エラー)で `steps` が空でなければ `thoughts` に JSON で保存する(23.2)。遮断は AI を実行しないので保存しない
+- 整え方(23.4、23.5): 前後の空白を除き、空なら捨てる。`runDir` の絶対パス(末尾の `/` あり・なし)を `.` に置き換える。2,000 文字を超えたら切り詰めて `…` を付ける。100 件を超えたら捨てる
+- 会話履歴と要約(23.3): `ContextBuilder` と `Summarizer` はメッセージの `role` と `content` だけを使い、`thoughts` 列を読まない。テストで、保存済みの思考の過程がプロンプトと要約の入力に入らないことを確かめる
+- 表示の安全: 思考の過程はプレーンテキストとして JSON で返し、画面は補間(テキスト)でのみ表示する(Markdown・HTML として解釈しない)
+- ガードレール・経路の検出・根拠のリンク化は従来どおり最終の回答本文だけを対象にする
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -428,6 +455,7 @@ sequenceDiagram
 | 2.1〜2.8 | アカウント管理の規則 | UserRepository, admin.routes |
 | 3.1〜3.6 | セッションと会話履歴の保存 | SessionRepository, MessageRepository, sessions.routes |
 | 3.7 | 回答にかかった時間 | ChatService.execute(開始時刻), MessageRepository(`duration_ms`) |
+| 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
 | 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
 | 5.1〜5.6 | 会話履歴の圧縮 | ContextBuilder, Summarizer |
 | 6.1〜6.7 | ガードレール | GuardrailService, AuditRepository, CodexRunner(sandbox) |
@@ -766,13 +794,14 @@ erDiagram
   messages ||--o{ files : "attached/output"
   users { int id PK; text username UK; text display_name; text password_hash; text role; int is_active; text created_at }
   chat_sessions { text id PK; int user_id FK; text title; text model; text summary; int summarized_count; text created_at; text updated_at }
-  messages { int id PK; text session_id FK; text role; text content; text status; text citations; text model; text routes; text clarify; int duration_ms; text created_at }
+  messages { int id PK; text session_id FK; text role; text content; text status; text citations; text model; text routes; text clarify; int duration_ms; text thoughts; text created_at }
   files { text id PK; int user_id FK; text session_id; int message_id; text kind; text original_name; text mime; int size; text created_at; text expires_at }
   settings { text key PK; text value }
   audit_logs { int id PK; int user_id; text action; text detail; text created_at }
 ```
 - `routes`(`RouteStep[]` の JSON)と `clarify`(`Clarify` の JSON)はマイグレーション v3 で追加し、既存行は NULL(経路なし)
 - `duration_ms`(回答にかかった時間。3.7)はマイグレーション v5 で追加し、既存行と質問のメッセージは NULL。API の `Message.durationMs` は `number | null`。計測は `performance.now()` の差を整数(ミリ秒)に丸める(時計の変更の影響を受けない)
+- `thoughts`(思考の過程。`ThoughtStep[]` の JSON。要件 23)はマイグレーション v6 で追加し、既存行・質問・遮断・思考の過程のない回答は NULL。API の `Message.thoughts` は、ある場合だけ付ける
 - `Message`(API・画面の型)に `routes?: RouteStep[]` と `clarify?: Clarify` を加える。確認のメッセージも `status` は `ok`
 - 外部キーは `ON DELETE CASCADE`(ユーザ削除 → セッション・メッセージ・ファイル行)。ファイル実体は削除処理で併せて消す
 
@@ -816,6 +845,7 @@ erDiagram
   - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
   - buildAgentsMd: 単一・複数構成、スキルなし・`{{KNOWLEDGE_ROOT}}` のスキル・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
   - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
+  - ThoughtCollector: 空の除外、作業ディレクトリの置き換え、2,000 文字の切り詰め、100 件の上限。CodexRunner: `reasoning`・`command_execution` から `onThought`、本文のない reasoning は無視。ChatService: SSE `thought` の順序、正常・確認・エラーでの保存、遮断・思考なしでは保存しない。ContextBuilder / Summarizer: 保存済みの思考の過程を含めない(23.1〜23.5)
   - 管理 API: `GET /api/admin/agents-md/generated` が保存せずに内容を返し、未設定の番号のスキルを含めず、管理者以外は 403
   - text-format / KnowledgeService: 既定の拡張子・ファイル名、規則(ext / name / dir、順序、markdown 指定、画像・Excel は対象外、originals では dir を使わない)、
     独自拡張子・拡張子なしの内容判定(UTF-8・NUL・途中で切れた多バイト文字)、一覧と表示での `format`(19.1〜19.4、19.6)
