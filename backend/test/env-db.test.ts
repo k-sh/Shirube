@@ -73,23 +73,26 @@ describe('database', () => {
     const file = path.join(tmpDir(), 'sub', 'a.db');
     const db = openDatabase(file);
     expect(fs.existsSync(file)).toBe(true);
-    expect(db.pragma('user_version', { simple: true })).toBe(6);
+    expect(db.pragma('user_version', { simple: true })).toBe(7);
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(6);
+    expect(db.pragma('user_version', { simple: true })).toBe(7);
     db.close();
   });
-  it('v5・v6: 既存のメッセージの回答にかかった時間・思考の過程は null になる', () => {
+  it('v5〜v7: 既存のメッセージの回答にかかった時間・思考の過程・対象システムは null になる', () => {
     const db = openDatabase(':memory:');
     db.exec("INSERT INTO users (username, display_name, password_hash, role, is_active, created_at) VALUES ('u', 'u', 'x', 'user', 1, 't')");
     db.exec("INSERT INTO chat_sessions (id, user_id, title, created_at, updated_at) VALUES ('s', 1, 't', 't', 't')");
     // v4 の状態に戻して既存の行を作る
     db.exec('ALTER TABLE messages DROP COLUMN duration_ms');
     db.exec('ALTER TABLE messages DROP COLUMN thoughts');
+    db.exec('ALTER TABLE messages DROP COLUMN system');
+    db.exec('ALTER TABLE chat_sessions DROP COLUMN system');
     db.pragma('user_version = 4');
     db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(6);
-    expect(db.prepare('SELECT duration_ms, thoughts FROM messages').get()).toEqual({ duration_ms: null, thoughts: null });
+    expect(db.pragma('user_version', { simple: true })).toBe(7);
+    expect(db.prepare('SELECT duration_ms, thoughts, system FROM messages').get()).toEqual({ duration_ms: null, thoughts: null, system: null });
+    expect(db.prepare('SELECT system FROM chat_sessions').get()).toEqual({ system: null });
   });
   it('インメモリ DB', () => {
     const db = openDatabase(':memory:');

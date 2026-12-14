@@ -8,7 +8,14 @@ import type { ChatEvent, ChatSession, FileInfo, Message } from '../../core/model
 import { MermaidService } from '../../shared/mermaid.service';
 import { ChatPage, routeLabel } from './chat.page';
 
-const sess = (id: string, title = id, model: string | null = null): ChatSession => ({ id, title, model, createdAt: '', updatedAt: '' });
+const sess = (id: string, title = id, model: string | null = null, system: string | null = null): ChatSession => ({
+  id,
+  title,
+  model,
+  system,
+  createdAt: '',
+  updatedAt: '',
+});
 const file = (id: string, extra: Partial<FileInfo> = {}): FileInfo => ({
   id,
   name: `${id}.txt`,
@@ -51,6 +58,7 @@ describe('ChatPage', () => {
       ask: vi.fn().mockResolvedValue(undefined),
       models: vi.fn().mockResolvedValue({ models: ['base', 'fast', 'big'], defaultModel: 'base' }),
       setModel: vi.fn(async (id: string, model: string | null) => sess(id, id, model)),
+      setSystem: vi.fn(async (id: string, system: string | null) => sess(id, id, null, system)),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -445,7 +453,7 @@ describe('ChatPage', () => {
     expect(c.selectedModel()).toBe('fast');
     c.input = 'q';
     await c.send();
-    expect(chat['create']).toHaveBeenCalledWith('fast');
+    expect(chat['create']).toHaveBeenCalledWith('fast', null);
 
     // 既存セッション: 変更を保存。既定を選ぶと null
     c.sessions.set([sess('s1', 'one', 'big'), sess('s2', 'two', 'removed')]);
@@ -739,5 +747,141 @@ describe('ChatPage', () => {
   it('スクロール対象が無くてもエラーにならない', async () => {
     const { c } = await create();
     expect(() => (c as unknown as { scrollToBottom(): void }).scrollToBottom.call({ scroller: () => undefined })).not.toThrow();
+  });
+
+  describe('対象システムの指定', () => {
+    const setSystems = (systems?: string[]) =>
+      (TestBed.inject(AuthService).config as ReturnType<typeof signal<object>>).set({ title: 'QA', welcomeMessage: 'ようこそ', systems });
+    const select = (el: HTMLElement) => el.querySelector<HTMLSelectElement>('[data-testid=system-select]');
+    async function choose(f: { whenStable: () => Promise<unknown> }, el: HTMLElement, value: string) {
+      const s = select(el)!;
+      s.value = value;
+      s.dispatchEvent(new Event('change'));
+      await f.whenStable();
+    }
+
+    it('案内できるシステムがなければ選択欄を出さない', async () => {
+      const { el } = await create();
+      expect(select(el)).toBeNull();
+      setSystems([]);
+      TestBed.tick();
+      expect(select(el)).toBeNull();
+    });
+
+    it('選択欄は自動と案内できるシステム。新規チャットでは作成時に指定する', async () => {
+      setSystems(['system1', 'system2']);
+      const { f, c, el } = await create();
+      const s = select(el)!;
+      expect(s.getAttribute('aria-label')).toBe('対象システム');
+      expect([...s.options].map((o) => [o.value, o.textContent?.trim()])).toEqual([
+        ['', '自動(質問から判断)'],
+        ['system1', 'system1'],
+        ['system2', 'system2'],
+      ]);
+      await choose(f, el, 'system2');
+      expect(c.draftSystem()).toBe('system2');
+      expect(chat['setSystem']).not.toHaveBeenCalled();
+      c.input = '質問';
+      await c.send();
+      expect(chat['create']).toHaveBeenCalledWith(null, 'system2');
+    });
+
+    it('既存のセッションでは保存し、失敗したらエラーを出して元に戻す。外されたシステムは自動', async () => {
+      setSystems(['system1', 'system2']);
+      chat['list'].mockResolvedValue([sess('s1', 'one', null, 'system1'), sess('s2', 'two', null, 'removed')]);
+      params.next(convertToParamMap({ id: 's1' }));
+      const { f, c, el } = await create();
+      expect(select(el)!.value).toBe('system1');
+      await choose(f, el, 'system2');
+      expect(chat['setSystem']).toHaveBeenCalledWith('s1', 'system2');
+      expect(c.selectedSystem()).toBe('system2');
+
+      chat['setSystem'].mockRejectedValueOnce(new Error('保存できません'));
+      await choose(f, el, '');
+      expect(chat['setSystem']).toHaveBeenLastCalledWith('s1', null);
+      expect(c.error()).toBe('保存できません');
+      expect(select(el)!.value).toBe('system2');
+      // 失敗した選択欄なしの呼び出し(ウェルカムのシステム)は、表示を変えない
+      chat['setSystem'].mockRejectedValueOnce(new Error('x'));
+      await c.changeSystem('system1');
+      expect(c.selectedSystem()).toBe('system2');
+
+      params.next(convertToParamMap({ id: 's2' }));
+      await f.whenStable();
+      expect(c.selectedSystem()).toBe('');
+      expect(select(el)!.value).toBe(''); // 一覧にまだないセッション
+      params.next(convertToParamMap({ id: 'unknown' }));
+      await f.whenStable();
+      expect(c.selectedSystem()).toBe('');
+    });
+
+    it('生成中は選べない', async () => {
+      setSystems(['system1']);
+      const { f, c, el } = await create();
+      c.busy.set(true);
+      await f.whenStable();
+      expect(select(el)!.disabled).toBe(true);
+      await c.changeSystem('system1');
+      expect(c.draftSystem()).toBeNull();
+    });
+
+    it('指定した質問に対象システムを出す', async () => {
+      chat['messages'].mockResolvedValue({ messages: [msg(1, 'user', { system: 'system1' }), msg(2, 'assistant'), msg(3, 'user')], busy: false });
+      params.next(convertToParamMap({ id: 's1' }));
+      const { el } = await create();
+      const chips = el.querySelectorAll('[data-testid=question-system]');
+      expect(chips.length).toBe(1);
+      expect(chips[0].textContent?.replace(/\s+/g, ' ').trim()).toBe('対象システム: system1');
+      expect(chips[0].getAttribute('title')).toBe('対象システム');
+    });
+
+    it('ウェルカムのシステムを押すと対象システムに選ぶ', async () => {
+      setSystems(['system1', 'system2']);
+      const { f, c, el } = await create();
+      const chips = [...el.querySelectorAll<HTMLButtonElement>('.welcome-system-chip')];
+      expect(chips.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+      chips[1].click();
+      await f.whenStable();
+      expect(c.draftSystem()).toBe('system2');
+      expect(chips.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+      expect(select(el)!.value).toBe('system2');
+      expect(chips[1].title).toBe('自動(質問から判断)に戻す');
+      // もう一度押すと自動に戻る
+      chips[1].click();
+      await f.whenStable();
+      expect(c.draftSystem()).toBeNull();
+      expect(chips.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    });
+
+    it('新規チャットで選んだ後に外されたシステムは、作成時に送らない', async () => {
+      setSystems(['system1', 'system2']);
+      const { f, c, el } = await create();
+      await choose(f, el, 'system1');
+      setSystems(['system2']);
+      await f.whenStable();
+      expect(select(el)!.value).toBe('');
+      c.input = '質問';
+      await c.send();
+      expect(chat['create']).toHaveBeenCalledWith(null, null);
+    });
+
+    it('送信は保存中の対象システム・モデルの変更が終わるのを待つ', async () => {
+      setSystems(['system1', 'system2']);
+      params.next(convertToParamMap({ id: 's1' }));
+      let finish!: () => void;
+      chat['setSystem'].mockImplementationOnce(
+        (id: string, system: string | null) => new Promise((resolve) => (finish = () => resolve(sess(id, id, null, system)))),
+      );
+      const { f, c, el } = await create();
+      void choose(f, el, 'system2');
+      c.input = '質問';
+      const sent = c.send();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(chat['ask']).not.toHaveBeenCalled();
+      finish();
+      await sent;
+      expect(chat['ask']).toHaveBeenCalled();
+      expect(chat['setSystem'].mock.invocationCallOrder[0]).toBeLessThan(chat['ask'].mock.invocationCallOrder[0]);
+    });
   });
 });

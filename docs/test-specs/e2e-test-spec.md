@@ -309,7 +309,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 項目 | 結果 |
 |---|---|
 | 実施日 | 2026-12-13 |
-| テストケース | 113 件中 113 件合格 |
+| テストケース | 115 件中 115 件合格 |
 | 所要時間 | 約 2 分(フロントエンドのビルドを含む) |
 
 ### E2E で見つかり修正した不具合
@@ -422,18 +422,20 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 96 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.1 / 8.2 / 8.4 / 8.5 確認の選択肢を押すと質問として送られ、回答済みになる | 合格 |
 | 97 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.3 確認中も入力欄から自由に質問できる(回答済みにはならない) | 合格 |
 | 98 | routes.spec.ts | chat-view Requirement 2.7: ウェルカムの案内できるシステム › 案内できるシステムを設定するとウェルカムに一覧が出る | 合格 |
-| 99 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
-| 100 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
-| 101 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
-| 102 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
-| 103 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |
-| 104 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.4 / 4.10 AGENTS.md・SKILL タブにプレースホルダと環境変数の表を出す | 合格 |
-| 105 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.6 / 3.7 AGENTS.md を設定から自動生成し、保存するまで反映しない | 合格 |
-| 106 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 4.8 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない | 合格 |
-| 107 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 5.1 システム情報にナレッジごとの番号と環境変数の名前・値を表示する | 合格 |
-| 108 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.1 / 9.3 / 9.9 最初のナレッジを表示し、選択欄で切り替えるとツリーが替わり、開いていたファイルが閉じる | 合格 |
-| 109 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.3 / 9.4 検索は選択中のナレッジの中だけで行い、切り替えると結果を閉じる | 合格 |
-| 110 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 / 9.6 チャットの根拠リンクから別のナレッジのファイルを開くと、そのナレッジを選び、名前を表示する(再読込でも同じ) | 合格 |
-| 111 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 原本 Excel もナレッジパスで開き、そのナレッジを選ぶ | 合格 |
-| 112 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.7 Markdown の相対リンクは同じナレッジの中のファイルとして開く(別のナレッジへは出ない) | 合格 |
-| 113 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.8 URL のナレッジが登録されていなければ「ナレッジが見つかりません」と表示し、選択欄で選び直せる | 合格 |
+| 99 | routes.spec.ts | chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定 › 10.1 / 10.3 / 10.6 / 24.3 対象システムを選んで送ると AI に指定が渡り、質問に名前が出て、再読み込み後も残る | 合格 |
+| 100 | routes.spec.ts | chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定 › 10.7 ウェルカムのシステムを押すと対象システムに選ばれる | 合格 |
+| 101 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
+| 102 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
+| 103 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
+| 104 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
+| 105 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |
+| 106 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.4 / 4.10 AGENTS.md・SKILL タブにプレースホルダと環境変数の表を出す | 合格 |
+| 107 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.6 / 3.7 AGENTS.md を設定から自動生成し、保存するまで反映しない | 合格 |
+| 108 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 4.8 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない | 合格 |
+| 109 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 5.1 システム情報にナレッジごとの番号と環境変数の名前・値を表示する | 合格 |
+| 110 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.1 / 9.3 / 9.9 最初のナレッジを表示し、選択欄で切り替えるとツリーが替わり、開いていたファイルが閉じる | 合格 |
+| 111 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.3 / 9.4 検索は選択中のナレッジの中だけで行い、切り替えると結果を閉じる | 合格 |
+| 112 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 / 9.6 チャットの根拠リンクから別のナレッジのファイルを開くと、そのナレッジを選び、名前を表示する(再読込でも同じ) | 合格 |
+| 113 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 原本 Excel もナレッジパスで開き、そのナレッジを選ぶ | 合格 |
+| 114 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.7 Markdown の相対リンクは同じナレッジの中のファイルとして開く(別のナレッジへは出ない) | 合格 |
+| 115 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.8 URL のナレッジが登録されていなければ「ナレッジが見つかりません」と表示し、選択欄で選び直せる | 合格 |

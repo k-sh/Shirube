@@ -45,6 +45,16 @@ export class ChatPage {
     const choices = this.modelChoices();
     return model && choices?.models.includes(model) && model !== choices.defaultModel ? model : '';
   });
+  /** 案内できるシステム(対象システムの選択肢) */
+  readonly systems = computed(() => this.auth.config().systems ?? []);
+  /** セッション作成前(新しいチャット)に選んだ対象システム。null は指定なし */
+  readonly draftSystem = signal<string | null>(null);
+  /** 対象システムの選択欄に表示する値(''=自動。管理者が外したシステムも自動扱い) */
+  readonly selectedSystem = computed(() => {
+    const id = this.currentId();
+    const system = id ? (this.sessions().find((s) => s.id === id)?.system ?? null) : this.draftSystem();
+    return system && this.systems().includes(system) ? system : '';
+  });
   /** 既定以外の選択肢 */
   readonly otherModels = computed(() => {
     const c = this.modelChoices();
@@ -75,6 +85,8 @@ export class ChatPage {
   private skipLoadFor: string | null = null;
   /** この画面で回答を生成中のセッション(生成中に別のセッションへ移っても、その回答を今の画面に入れない) */
   private streamingId: string | null = null;
+  /** 保存中のセッションの設定(モデル・対象システム)。送信はこの完了を待ち、変更前の設定で質問しない */
+  private settingSave: Promise<void> = Promise.resolve();
   /** 別の画面で生成中のセッションの完了を確かめるタイマー */
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   /** 生成中の確認の間隔(ミリ秒。テストで短くできる) */
@@ -137,12 +149,50 @@ export class ChatPage {
       this.draftModel.set(model);
       return;
     }
-    try {
-      const updated = await this.chat.setModel(id, model);
-      this.sessions.update((list) => list.map((x) => (x.id === id ? updated : x)));
-    } catch (e) {
-      this.error.set(errorMessage(e));
+    await this.saveSetting(async () => {
+      try {
+        const updated = await this.chat.setModel(id, model);
+        this.sessions.update((list) => list.map((x) => (x.id === id ? updated : x)));
+      } catch (e) {
+        this.error.set(errorMessage(e));
+      }
+    });
+  }
+
+  /**
+   * セッションの設定を保存する。送信が保存の完了を待てるよう、保存中の処理として記録する。
+   *
+   * @param save - 保存の処理(失敗は自分で扱う)
+   */
+  private async saveSetting(save: () => Promise<void>): Promise<void> {
+    const run = this.settingSave.then(save);
+    this.settingSave = run;
+    await run;
+  }
+
+  /**
+   * 対象システムを切り替える(セッションがあれば保存し、次の質問から使う)。
+   *
+   * @param value - 選んだ対象システム。空文字は自動(指定なし)
+   * @param select - 選択欄。保存に失敗したら、その表示を元に戻す
+   */
+  async changeSystem(value: string, select?: HTMLSelectElement): Promise<void> {
+    if (this.busy()) return;
+    const system = value || null;
+    const id = this.currentId();
+    if (!id) {
+      this.draftSystem.set(system);
+      return;
     }
+    await this.saveSetting(async () => {
+      try {
+        const updated = await this.chat.setSystem(id, system);
+        this.sessions.update((list) => list.map((x) => (x.id === id ? updated : x)));
+      } catch (e) {
+        this.error.set(errorMessage(e));
+        if (select) select.value = this.selectedSystem();
+      }
+    });
   }
 
   async loadMessages(id: string | null): Promise<void> {
@@ -239,7 +289,8 @@ export class ChatPage {
   private async ensureSession(): Promise<string> {
     const id = this.currentId();
     if (id) return id;
-    const s = await this.chat.create(this.draftModel());
+    // 対象システムは表示中の値で作る(選んだ後に案内できるシステムから外されたものは送らない)
+    const s = await this.chat.create(this.draftModel(), this.selectedSystem() || null);
     this.sessions.update((list) => [s, ...list]);
     this.currentId.set(s.id);
     this.skipLoadFor = s.id;
@@ -291,6 +342,8 @@ export class ChatPage {
     let id: string | null = null;
     let accepted = false;
     try {
+      // 保存中のモデル・対象システムの変更を、この質問に反映させる
+      await this.settingSave;
       id = await this.ensureSession();
       this.streamingId = id;
       this.liveSession.set(id);

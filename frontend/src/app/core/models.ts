@@ -32,6 +32,8 @@ export interface ChatSession {
   title: string;
   /** 選択したモデル(null は既定のモデル) */
   model: string | null;
+  /** 指定した対象システム(null は指定なし) */
+  system: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -92,6 +94,8 @@ export interface Message {
   durationMs: number | null;
   /** 思考の過程(ある回答のみ) */
   thoughts?: ThoughtStep[];
+  /** 対象システム(指定した質問のみ) */
+  system?: string;
   createdAt: string;
   files: FileInfo[];
 }

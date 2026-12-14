@@ -94,6 +94,11 @@ frontend/src/app/pages/chat/
 | 9.1 | 生成中の思考の過程 | ChatPage(`liveThoughts`、`onEvent` の `thought`)、ThoughtListComponent |
 | 9.2 | 回答の思考の過程(折りたたみ) | chat.page.html(`<details class="thoughts">`、testid `thoughts`)、ThoughtListComponent |
 | 9.3 | 思考とコマンドの表示 | ThoughtListComponent(補間・`<code>`・アイコン `brain` / `terminal`) |
+| 10.1 | 対象システム選択欄 | chat.page.html(testid `system-select`)、ChatPage(`systems`、`selectedSystem`) |
+| 10.2、10.3 | 新規・既存での指定 | ChatPage.changeSystem、ChatService(core)`create(model, system)`・`setSystem` |
+| 10.4、10.5 | 生成中の無効・外されたシステム | chat.page.html(`[disabled]="busy()"`)、ChatPage.selectedSystem |
+| 10.6 | 質問の対象システム | chat.page.html(testid `question-system`) |
+| 10.7 | ウェルカムのシステムで選ぶ | chat.page.html(`welcome-system-chip` を `<button>` に) |
 | 9.4 | コピーに含めない | ChatPage.copyMessage(本文だけ。変更なし) |
 | 2.9 | 回答にかかった時間 | chat.page.html(answer-footer、testid `answer-duration`)、`formatDuration`(core/util) |
 | 3.1〜3.4 | 回答のコピー | ChatPage.copyMessage(`copied`), copyText |
@@ -120,6 +125,9 @@ class ChatPage {
   send(): Promise<void>; onKeydown(ev: KeyboardEvent): void; onEvent(e: ChatEvent): void;
   onFiles(ev: Event): Promise<void>; removePending(f: FileInfo): void;
   changeModel(value: string): Promise<void>;          // '' は既定のモデル
+  changeSystem(value: string): Promise<void>;         // '' は自動(指定なし)
+  readonly draftSystem: Signal<string | null>;        // 新規チャットで選んだ対象システム
+  readonly selectedSystem: Signal<string>;            // 表示する選択('' は自動。外されたシステムも '')
   copyMessage(m: Message): Promise<void>;             // copied を 2 秒表示
   chooseOption(option: string): Promise<void>;        // input に入れて send()
   readonly pendingAgents: Signal<string[]>;           // 生成中に route で受け取ったエージェント(送信ごとに空にする)
@@ -162,12 +170,21 @@ class ClarifyCardComponent {
   - 1 件の表示(9.3): `reasoning` はアイコン `brain` と本文(`white-space: pre-wrap` の補間)、`command` はアイコン `terminal` と `<code>` の本文。アイコンは読み上げず(`aria-hidden`)、読み上げ用の文言(`sr-only` の「考え」「実行」)と `title`(「考え」「実行したコマンド」)を付ける。Markdown の部品は使わない
   - コピー(9.4): `copyMessage` は従来どおり `m.content`(と確認の問い)だけを写す
 
+- **対象システムの指定**(要件 10):
+  - 選択欄(10.1): モデル選択欄の隣に「対象システム」の `<select>`(`aria-label="対象システム"`)。選択肢は「自動(質問から判断)」(値 '')と `auth.config().systems`(登録順)。システムが 0 件なら出さない
+  - 選ぶ(10.2、10.3): モデルと同じ流れ。新規チャットでは `draftSystem` に持ち、セッション作成で送る。既存のセッションでは `PATCH` で保存し、成功したら一覧のセッションを差し替える。失敗したらエラーを出し、選択を元に戻す(`selectedSystem` はセッションの値から作るため、差し替えなければ戻る)
+  - 生成中は無効(10.4)。セッションの値が `systems` にないときは ''(自動)を表示する(10.5)
+  - 質問の対象(10.6): 質問の吹き出しの日時の隣に、`m.system` があればチップ(testid `question-system`、`title="対象システム"`)で名前を出す
+  - ウェルカム(10.7): 「案内できるシステム」のチップを `<button type="button">` にし、押すと `changeSystem(名前)`。選ばれているものに `aria-pressed="true"` を付ける。生成中は押せない
+  - コピー(要件 3)は従来どおり本文だけを写す
+
 ## Testing Strategy
 - Unit(`chat.page.spec.ts`): 一覧・選択・失敗表示、新規・送信中の無効、改名・削除、添付、Enter / IME、SSE の反映、遮断 / エラー表示、
   送信しない条件、スクロール、モデル選択と失敗、回答のコピー(1.1〜6.7)、`route` イベントと途中の経路、読み上げの文言、確認の選択と自由入力、
   回答済みの判定(2.7、7.3〜7.5、8.2〜8.4)、質問の日時・回答にかかった時間の表示と、時間のない回答で出さないこと(2.8、2.9)
 - Unit(`util.spec.ts`): `formatDateTime`・`formatDuration` の境界(ゼロ埋め、読めない日時、0・59.94・59.95・60・3600 秒、負の値)
 - Unit(`chat.page.spec.ts`): `thought` イベントで生成中の一覧に加わり、送信・回答の受信で消えること、回答の折りたたみと件数、思考の過程のない回答に出さないこと、コピーに含めないこと(9.1、9.2、9.4)
+- Unit(`chat.page.spec.ts`): 対象システム選択欄の表示・0 件で出さない・新規と既存での指定・失敗で元に戻す・外されたシステムは自動・生成中は無効・質問のチップ・ウェルカムのチップで選ぶ(10.1〜10.7)
 - Unit(`chat-parts.spec.ts`): ThoughtListComponent のアイコンと読み上げ用の文言・コマンドの等幅・HTML として解釈しないこと(9.3)。経路の段・環境なし・理由の開閉・見極め中・区切りの `aria-hidden`、確認の選択肢・回答済み・無効(7.1、7.2、7.6、8.1、8.5)
 - E2E: `chat.spec.ts`(1.x、2.x)、`guardrail.spec.ts`(2.4)、`files.spec.ts`(4.x)、`knowledge.spec.ts`(5.x)、`models.spec.ts`(6.x、2.2 の順番待ち)、
   `rendering.spec.ts`(3.x)、`routes.spec.ts`(新規。MockRunner の経路と確認で 7.x、8.x、2.7)、`chat.spec.ts` に 2.8・2.9(送信後と再読み込み後に日時と回答時間が出る)、9.x(MockRunner の思考の過程が生成中に出て、回答で折りたたまれ、再読み込み後も開ける)

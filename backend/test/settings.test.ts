@@ -1,6 +1,15 @@
 import { openDatabase } from '../src/db/database';
 import { SettingsRepository } from '../src/repositories/settings.repository';
-import { availableModels, defaultSettings, resolveModel, SECRET_MASK, SettingsService, validateModel } from '../src/services/settings.service';
+import {
+  availableModels,
+  defaultSettings,
+  resolveModel,
+  resolveSystem,
+  SECRET_MASK,
+  SettingsService,
+  validateModel,
+  validateSystem,
+} from '../src/services/settings.service';
 
 function svc(allowMockAgent = false, defaultRunner?: 'codex' | 'mock') {
   const repo = new SettingsRepository(openDatabase(':memory:'));
@@ -37,6 +46,17 @@ describe('SettingsService', () => {
     });
     repo.set('app', { history: { compressThreshold: -1 } });
     expect(new SettingsService(repo, { allowMockAgent: false }).get()).toEqual(defaultSettings());
+  });
+
+  it('対象システム: 案内できるシステムだけを許し、外されたものは指定なしへ解決', () => {
+    const { s } = svc();
+    const next = s.update({ app: { systems: ['system1', 'system2'] } });
+    expect(validateSystem(next, 'system2')).toBe('system2');
+    for (const v of [null, undefined, '']) expect(validateSystem(next, v)).toBeNull();
+    for (const v of ['other', 1]) expect(() => validateSystem(next, v)).toThrow(expect.objectContaining({ code: 'VALIDATION' }));
+    expect(resolveSystem(next, 'system1')).toBe('system1');
+    expect(resolveSystem(next, 'removed')).toBeNull();
+    expect(resolveSystem(next, null)).toBeNull();
   });
 
   it('選択可能なモデル: 既定のモデルを先頭に重複なし、空白除去、許可外は拒否・既定へ解決', () => {

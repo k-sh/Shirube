@@ -26,6 +26,23 @@ export function extractQuestion(prompt: string): string {
  * - 思考の過程: 考え・実行したコマンド(作業ディレクトリの絶対パスを含む)・考えの 3 件を出す。「思考なし」を含む質問では出さない
  * - それ以外: 登録済みの先頭スキルを途中通知し、経路(システムは根拠の先頭ディレクトリ)を末尾に書く。「経路不正」は不正な JSON
  */
+/**
+ * プロンプトから対象システムの指定を取り出す(今回の質問の直前の節だけを見る。履歴の中の同じ文言は見ない)。
+ *
+ * @param prompt - エージェントに渡したプロンプト全体
+ * @returns 指定された対象システム。指定がなければ undefined
+ */
+export function designatedSystem(prompt: string): string | undefined {
+  const q = prompt.lastIndexOf('\n\n## 今回の質問\n');
+  if (q < 0) return undefined;
+  const s = prompt.lastIndexOf('## 対象システムの指定\n', q);
+  if (s < 0 || (s > 0 && prompt.slice(s - 2, s) !== '\n\n')) return undefined;
+  const section = prompt.slice(s, q);
+  // 指定の節と今回の質問の間に、ほかの節・見出しがないこと
+  if (/\n##/.test(section)) return undefined;
+  return /^## 対象システムの指定\nユーザは対象システムとして「([^」\n]+)」/.exec(section)?.[1];
+}
+
 export class MockRunner implements AgentRunner {
   constructor(
     private readonly bases: KnowledgeBases,
@@ -34,6 +51,7 @@ export class MockRunner implements AgentRunner {
 
   async run(input: AgentRunInput): Promise<AgentRunResult> {
     const q = extractQuestion(input.prompt);
+    const designated = designatedSystem(input.prompt);
     input.onProgress('モック: ナレッジを検索しています…');
     const agent = input.skills?.[0];
     const clarifying = q.includes('どちら');
@@ -61,6 +79,7 @@ export class MockRunner implements AgentRunner {
     const agentsMd = path.join(input.runDir, 'AGENTS.md');
     const agentsHead = fs.existsSync(agentsMd) ? fs.readFileSync(agentsMd, 'utf8').split('\n')[0] : '(なし)';
     lines.push(`- モデル: ${input.model}`);
+    lines.push(`- 対象システムの指定: ${designated ?? 'なし'}`);
     lines.push(`- AGENTS.md 先頭: ${agentsHead}`);
     const skillsDir = path.join(input.runDir, '.github', 'skills');
     const skills = fs.existsSync(skillsDir) ? fs.readdirSync(skillsDir).sort().join(', ') : '';
@@ -98,8 +117,9 @@ export class MockRunner implements AgentRunner {
     if (q.includes('経路不正')) {
       lines.push('', '```shirube', '{"routes": [', '```');
     } else if (agent) {
-      const system = cite?.includes('/') ? cite.split('/')[0] : 'knowledge';
-      const route = { system, environment: '本番', agent, reason: `モック: 質問の言葉から ${system} を選びました` };
+      const system = designated ?? (cite?.includes('/') ? cite.split('/')[0] : 'knowledge');
+      const reason = designated ? `モック: 指定された ${system} を調べました` : `モック: 質問の言葉から ${system} を選びました`;
+      const route = { system, environment: '本番', agent, reason };
       lines.push('', '```shirube', JSON.stringify({ routes: [route] }), '```');
     }
     return { text: lines.join('\n') };

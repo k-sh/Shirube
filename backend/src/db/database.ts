@@ -82,6 +82,11 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE messages ADD COLUMN thoughts TEXT;
   `,
+  // v7: 対象システム(セッションの指定と、質問を受け付けたときの指定。NULL は指定なし)
+  `
+  ALTER TABLE chat_sessions ADD COLUMN system TEXT;
+  ALTER TABLE messages ADD COLUMN system TEXT;
+  `,
 ];
 
 /**

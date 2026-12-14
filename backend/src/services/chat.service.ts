@@ -15,7 +15,7 @@ import { extractRoute } from './route.service';
 import { renderPrompt, type ContextBuilder } from './context-builder.service';
 import { sanitizeFileName, type FileStore } from './file-store.service';
 import type { GuardrailService } from './guardrail.service';
-import { resolveModel, type AppSettings } from './settings.service';
+import { resolveModel, resolveSystem, type AppSettings } from './settings.service';
 import { truncate } from './summarizer.service';
 
 export const DEFAULT_SESSION_TITLE = '新しいチャット';
@@ -102,7 +102,9 @@ export class ChatService {
     let thoughts: ThoughtCollector | undefined;
     try {
       const isFirst = repos.messages.countBySession(session.id) === 0;
-      const userMsg = repos.messages.add(session.id, 'user', q.content);
+      // 対象システムは受け付けたときのものを質問に記録する(外されたシステムは指定なし)
+      const system = resolveSystem(this.d.getSettings(), session.system);
+      const userMsg = repos.messages.add(session.id, 'user', q.content, 'ok', [], null, { system });
       repos.files.attachToMessage(
         q.files.map((f) => f.id),
         userMsg.id,
@@ -145,7 +147,7 @@ export class ChatService {
       thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir));
       const collector = thoughts;
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
-      const prompt = renderPrompt(ctx, q.content, attachmentNames);
+      const prompt = renderPrompt(ctx, q.content, attachmentNames, system);
 
       // 4. エージェント実行(同時実行数制限)
       model = resolveModel(this.d.getSettings(), session.model);
