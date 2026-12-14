@@ -51,7 +51,7 @@ test.describe('chat-view Requirement 7 / 8: 経路の表示と確認(問い返�
     await expect(card.locator('button.primary')).toHaveCount(0);
 
     await options.nth(0).click();
-    await expect(page.getByTestId('message-user').last()).toHaveText('system1');
+    await expect(page.getByTestId('message-user').last().locator('.user-text')).toHaveText('system1');
     await expect(page.getByTestId('message-assistant')).toHaveCount(2, { timeout: 20_000 });
     await expect(options.nth(0)).toHaveClass(/chosen/);
     for (let i = 0; i < 3; i++) await expect(options.nth(i)).toBeDisabled();

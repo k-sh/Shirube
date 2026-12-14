@@ -123,6 +123,24 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(page.getByTestId('message-assistant')).toHaveCount(1);
   });
 
+  test('chat-view 2.8 / 2.9 / 3.7 質問の日時と回答時間を表示し、再読み込み後も同じく表示する', async ({ page }) => {
+    const before = Date.now();
+    await ask(page, '日時の確認');
+    const time = page.getByTestId('message-user').last().getByTestId('message-time');
+    await expect(time).toHaveText(/^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/);
+    // 端末の時刻で表示する(送信の前後 1 分の範囲)
+    const shown = new Date((await time.getAttribute('datetime')) as string).getTime();
+    expect(shown).toBeGreaterThanOrEqual(before - 1000);
+    expect(shown).toBeLessThanOrEqual(Date.now() + 1000);
+    const duration = lastAnswer(page).getByTestId('answer-duration');
+    await expect(duration).toHaveText(/^回答時間 (\d+\.\d 秒|\d+ 分 \d{2} 秒)$/);
+    const text = await duration.textContent();
+    const label = await time.textContent();
+    await page.reload();
+    await expect(page.getByTestId('message-user').last().getByTestId('message-time')).toHaveText(label as string);
+    await expect(lastAnswer(page).getByTestId('answer-duration')).toHaveText(text as string);
+  });
+
   test('4.4 AI 実行エラー時はエラー状態のメッセージとして保存される', async ({ page }) => {
     await ask(page, 'エラー を起こして');
     await expect(lastAnswer(page)).toHaveClass(/error/);
