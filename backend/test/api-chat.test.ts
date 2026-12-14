@@ -23,6 +23,42 @@ describe('セッション API', () => {
     t = await setup();
   });
 
+  it('ピン留め: 一覧の先頭にピン留めした日時の新しい順、更新日時は変えない、外すと更新日時の順へ', async () => {
+    const a = await login(t.app);
+    const [s1, s2, s3] = [await newSession(a), await newSession(a), await newSession(a)];
+    const set = (id: string, at: string) => t.c.db.prepare('UPDATE chat_sessions SET updated_at = ? WHERE id = ?').run(at, id);
+    set(s1, '2000-01-01');
+    set(s2, '2000-01-02');
+    set(s3, '2000-01-03');
+    const patch = (id: string, body: object) => a.agent.patch(`/api/sessions/${id}`).set('x-xsrf-token', a.xsrf).send(body);
+    const order = async () => ((await a.agent.get('/api/sessions')).body.sessions as { id: string }[]).map((s) => s.id);
+    expect(await order()).toEqual([s3, s2, s1]);
+    expect((await a.agent.get('/api/sessions')).body.sessions[0].pinnedAt).toBeNull();
+
+    const r = await patch(s1, { pinned: true });
+    expect(r.body.session.pinnedAt).toEqual(expect.any(String));
+    expect(r.body.session.updatedAt).toBe('2000-01-01');
+    t.c.db.prepare("UPDATE chat_sessions SET pinned_at = '2001-01-01' WHERE id = ?").run(s1);
+    await patch(s2, { pinned: true });
+    expect(await order()).toEqual([s2, s1, s3]);
+    // すでにピン留めしたものを再指定しても日時は変わらない
+    expect((await patch(s1, { pinned: true })).body.session.pinnedAt).toBe('2001-01-01');
+    expect((await patch(s1, { pinned: 'yes' })).status).toBe(400);
+    expect((await patch(s1, { pinned: null })).status).toBe(400);
+
+    expect((await patch(s2, { pinned: false })).body.session).toMatchObject({ pinnedAt: null, updatedAt: '2000-01-02' });
+    expect(await order()).toEqual([s1, s3, s2]);
+    // 一覧はピン留めの順の索引を使う
+    const plan = t.c.db
+      .prepare('EXPLAIN QUERY PLAN SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, rowid DESC')
+      .all(1) as { detail: string }[];
+    expect(plan.map((p) => p.detail).join(' ')).toContain('idx_sessions_user_pinned');
+    // 他人のセッションはピン留めできない
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const b = await login(t.app, 'bob', 'password1');
+    expect((await b.agent.patch(`/api/sessions/${s3}`).set('x-xsrf-token', b.xsrf).send({ pinned: true })).status).toBe(404);
+  });
+
   it('作成・一覧(新しい順)・改名・削除', async () => {
     const a = await login(t.app);
     const s1 = await newSession(a);

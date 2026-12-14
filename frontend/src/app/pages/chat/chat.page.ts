@@ -11,6 +11,15 @@ import { ClarifyCardComponent } from './clarify-card.component';
 import { ThoughtListComponent } from './thought-list.component';
 import { RouteTrailComponent } from './route-trail.component';
 
+/** サイドバーのセッション一覧の欄 */
+interface SessionGroup {
+  key: 'pinned' | 'recent';
+  /** 見出し(null は見出しなし) */
+  label: string | null;
+  testid: string;
+  sessions: ChatSession[];
+}
+
 @Component({
   selector: 'app-chat-page',
   imports: [FormsModule, RouterLink, MarkdownComponent, IconComponent, RouteTrailComponent, ClarifyCardComponent, ThoughtListComponent],
@@ -25,6 +34,25 @@ export class ChatPage {
 
   readonly sessions = signal<ChatSession[]>([]);
   readonly currentId = signal<string | null>(null);
+  /** ピン留めしたセッション(ピン留めした日時の新しい順) */
+  readonly pinnedSessions = computed(() =>
+    this.sessions()
+      .filter((s) => !!s.pinnedAt)
+      .sort((a, b) => (b.pinnedAt as string).localeCompare(a.pinnedAt as string)),
+  );
+  /** ピン留めしていないセッション(sessions の順。質問を送ると先頭へ移る) */
+  readonly recentSessions = computed(() => this.sessions().filter((s) => !s.pinnedAt));
+  /** サイドバーの欄。ピン留めがなければ見出しなしの 1 つ、あれば「ピン留め」と「最近」(空なら出さない) */
+  readonly sessionGroups = computed<SessionGroup[]>(() => {
+    const pinned = this.pinnedSessions();
+    const recent = this.recentSessions();
+    if (!pinned.length) return [{ key: 'recent', label: null, testid: 'session-list', sessions: recent }];
+    const groups: SessionGroup[] = [{ key: 'pinned', label: 'ピン留め', testid: 'pinned-list', sessions: pinned }];
+    if (recent.length) groups.push({ key: 'recent', label: '最近', testid: 'session-list', sessions: recent });
+    return groups;
+  });
+  /** ピン留めの保存中のセッション(二度押しで同じ要求を重ねない) */
+  private readonly pinPending = new Set<string>();
   readonly messages = signal<Message[]>([]);
   readonly pendingFiles = signal<FileInfo[]>([]);
   readonly busy = signal(false);
@@ -270,6 +298,27 @@ export class ChatPage {
     }
   }
 
+  /**
+   * ピン留めを指定・解除する。成功したら一覧を読み直し、サーバの並び(外したものは更新日時の順の位置)に合わせる。
+   *
+   * @param s - 対象のセッション
+   */
+  async togglePin(s: ChatSession): Promise<void> {
+    if (this.pinPending.has(s.id)) return;
+    this.pinPending.add(s.id);
+    // 押した時点の一覧の状態から、指定か解除かを決める
+    const pinned = !!this.sessions().find((x) => x.id === s.id)?.pinnedAt;
+    try {
+      const updated = await this.chat.setPinned(s.id, !pinned);
+      this.sessions.update((list) => list.map((x) => (x.id === s.id ? updated : x)));
+      await this.loadSessions();
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    } finally {
+      this.pinPending.delete(s.id);
+    }
+  }
+
   async remove(s: ChatSession): Promise<void> {
     if (!confirm(`「${s.title}」を削除しますか?`)) return;
     try {
@@ -395,7 +444,9 @@ export class ChatPage {
         this.sessions.update((list) => {
           const rest = list.filter((s) => s.id !== e.session.id);
           const cur = list.find((s) => s.id === e.session.id);
-          return [{ ...(cur as ChatSession), id: e.session.id, title: e.session.title }, ...rest];
+          // 一覧にまだない(読み込み前・失敗)セッションは、設定なし・ピン留めなしとして加える
+          const base: ChatSession = cur ?? { id: e.session.id, title: '', model: null, system: null, pinnedAt: null, createdAt: '', updatedAt: '' };
+          return [{ ...base, title: e.session.title }, ...rest];
         });
         break;
       case 'progress':

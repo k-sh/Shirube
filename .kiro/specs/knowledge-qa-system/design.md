@@ -471,6 +471,16 @@ function renderPrompt(ctx: BuiltContext, question: string, attachments: string[]
 - MockRunner: プロンプトに指定の節があれば、経路のシステムをその名前にする(E2E で指定が AI に渡ることを確かめるため)
 - 名前の扱い: システム名は管理設定の値(40 文字まで)に一致するものだけを保存するため、プロンプトに入るのは管理者が設定した文字列だけになる
 
+### セッションのピン留め(要件 25)
+```typescript
+interface SessionRow { /* 既存 */ pinned_at: string | null }   // マイグレーション v8: chat_sessions.pinned_at
+interface PublicSession { /* 既存 */ pinnedAt: string | null }  // null はピン留めなし
+class SessionRepository { setPinned(id: string, pinned: boolean): void }  // 真ならいまの日時(すでにピン留めなら変えない)、偽なら NULL。updated_at は変えない
+```
+- API(25.1、25.4): `PATCH /api/sessions/:id` の `{pinned?: boolean}`(他の項目と同時に送れる。真偽値以外は 400)
+- 一覧(25.2): `ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, rowid DESC`
+- 更新日時(25.3): `setPinned` は `updated_at` を更新しない(質問・名前の変更だけが更新する)
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -478,6 +488,7 @@ function renderPrompt(ctx: BuiltContext, question: string, attachments: string[]
 | 2.1〜2.8 | アカウント管理の規則 | UserRepository, admin.routes |
 | 3.1〜3.6 | セッションと会話履歴の保存 | SessionRepository, MessageRepository, sessions.routes |
 | 3.7 | 回答にかかった時間 | ChatService.execute(開始時刻), MessageRepository(`duration_ms`) |
+| 25.1〜25.4 | セッションのピン留め | sessions.routes(`pinned`), SessionRepository(`pinned_at`・`setPinned`・一覧の順) |
 | 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
 | 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
 | 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
@@ -748,7 +759,7 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | POST | /api/auth/password | パスワード変更 | user |
 | GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` と `knowledge: { names, nested }` も) | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
-| PATCH/DELETE | /api/sessions/:id | 名称・モデル・対象システムの変更(`{title?, model?, system?}`)/ 削除 | owner |
+| PATCH/DELETE | /api/sessions/:id | 名称・モデル・対象システム・ピン留めの変更(`{title?, model?, system?, pinned?}`)/ 削除 | owner |
 | GET | /api/models | 選択可能モデルとデフォルトモデル | user |
 | GET | /api/sessions/:id/messages | メッセージ(+ファイル) | owner |
 | POST | /api/sessions/:id/messages | 質問(SSE: user_message / progress / route / assistant_message / error) | owner |
@@ -825,6 +836,7 @@ erDiagram
 ```
 - `routes`(`RouteStep[]` の JSON)と `clarify`(`Clarify` の JSON)はマイグレーション v3 で追加し、既存行は NULL(経路なし)
 - `duration_ms`(回答にかかった時間。3.7)はマイグレーション v5 で追加し、既存行と質問のメッセージは NULL。API の `Message.durationMs` は `number | null`。計測は `performance.now()` の差を整数(ミリ秒)に丸める(時計の変更の影響を受けない)
+- `chat_sessions.pinned_at`(ピン留めした日時。要件 25)はマイグレーション v8 で追加し、既存行は NULL(ピン留めなし)
 - `chat_sessions.system` / `messages.system`(対象システム。要件 24)はマイグレーション v7 で追加し、既存行は NULL(指定なし)。`messages.system` は質問のメッセージだけに入る
 - `thoughts`(思考の過程。`ThoughtStep[]` の JSON。要件 23)はマイグレーション v6 で追加し、既存行・質問・遮断・思考の過程のない回答は NULL。API の `Message.thoughts` は、ある場合だけ付ける
 - `Message`(API・画面の型)に `routes?: RouteStep[]` と `clarify?: Clarify` を加える。確認のメッセージも `status` は `ok`
@@ -870,6 +882,7 @@ erDiagram
   - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
   - buildAgentsMd: 単一・複数構成、スキルなし・`{{KNOWLEDGE_ROOT}}` のスキル・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
   - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
+  - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
   - 対象システム: セッションの作成・変更での保存と 400(案内できるシステムにない名前)、外されたシステムを指定なしとして扱う、質問のメッセージへの記録、プロンプトの指定の節(指定なしでは出さない)、履歴と要約の入力に添える(24.1〜24.6)
   - ThoughtCollector: 空の除外、作業ディレクトリの置き換え、2,000 文字の切り詰め、100 件の上限。CodexRunner: `reasoning`・`command_execution` から `onThought`、本文のない reasoning は無視。ChatService: SSE `thought` の順序、正常・確認・エラーでの保存、遮断・思考なしでは保存しない。ContextBuilder / Summarizer: 保存済みの思考の過程を含めない(23.1〜23.5)
   - 管理 API: `GET /api/admin/agents-md/generated` が保存せずに内容を返し、未設定の番号のスキルを含めず、管理者以外は 403

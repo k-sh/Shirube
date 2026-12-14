@@ -370,6 +370,17 @@
   - _Depends: 22.1_
   - _Requirements: 24.1, 24.3_
 
+- [x] 23. セッションのピン留め
+- [x] 23.1 ピン留めを保存し、一覧の順に反映する
+  - マイグレーション v8 で `chat_sessions.pinned_at` が加わり、既存の行は null のまま読める
+  - `PATCH /api/sessions/:id` の `pinned` で指定・解除でき、真偽値以外は 400。セッションの API に `pinnedAt` が返る。一覧はピン留めした日時の新しい順 → 更新日時の新しい順に並び、ピン留めで更新日時は変わらない。フロントエンドの型が API と一致する。100% で通る
+  - _Boundary: database, SessionRepository, sessions.routes, core/models, core/chat.service_
+  - _Requirements: 25.1, 25.2, 25.3, 25.4_
+- [x] 23.2 ドキュメントとテスト仕様書を追随させる
+  - `CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 23.1_
+  - _Requirements: 25.1, 25.2_
+
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
 - 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す

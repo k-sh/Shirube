@@ -62,6 +62,17 @@ export class ChatService {
     return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { model }))).session;
   }
 
+  /**
+   * セッションのピン留めを指定・解除する。
+   *
+   * @param id - セッションの ID
+   * @param pinned - ピン留めするなら true
+   * @returns 保存後のセッション
+   */
+  async setPinned(id: string, pinned: boolean): Promise<ChatSession> {
+    return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { pinned }))).session;
+  }
+
   async rename(id: string, title: string): Promise<ChatSession> {
     return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { title }))).session;
   }
