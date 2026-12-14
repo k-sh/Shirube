@@ -225,3 +225,43 @@ test.describe('Requirement 5: 会話履歴の圧縮', () => {
     await expect(lastAnswer(page)).toContainText('コンテキスト要約: あり');
   });
 });
+
+test.describe('chat-view Requirement 11: セッションのピン留め', () => {
+  test('11.1〜11.5 ピン留めすると「ピン留め」の欄に移って再読み込み後も残り、外すと「最近」に戻る', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    for (const q of ['一つ目の会話', '二つ目の会話', '三つ目の会話']) {
+      await newChat(page);
+      await ask(page, q);
+    }
+    const recent = page.getByTestId('session-list');
+    await expect(recent.locator('.session-title')).toHaveText(['三つ目の会話', '二つ目の会話', '一つ目の会話']);
+    await expect(page.locator('.session-group-label')).toHaveCount(0);
+
+    // 一番古い会話をピン留め
+    await recent.getByTestId('session-item').filter({ hasText: '一つ目' }).hover();
+    await recent.getByTestId('session-item').filter({ hasText: '一つ目' }).getByRole('button', { name: 'ピン留め', exact: true }).click();
+    const pinned = page.getByTestId('pinned-list');
+    await expect(pinned.locator('.session-title')).toHaveText(['一つ目の会話']);
+    await expect(pinned.getByTestId('pin-mark')).toHaveCount(1);
+    await expect(page.locator('.session-group-label')).toHaveText(['ピン留め', '最近']);
+    await expect(recent.locator('.session-title')).toHaveText(['三つ目の会話', '二つ目の会話']);
+
+    // ピン留めしていない会話で質問すると「最近」の先頭へ、ピン留めは上に残る
+    await recent.getByTestId('session-item').filter({ hasText: '二つ目' }).locator('.session-title').click();
+    await ask(page, '追加の質問');
+    await expect(recent.locator('.session-title')).toHaveText(['二つ目の会話', '三つ目の会話']);
+    await expect(pinned.locator('.session-title')).toHaveText(['一つ目の会話']);
+
+    await page.reload();
+    await expect(page.getByTestId('pinned-list').locator('.session-title')).toHaveText(['一つ目の会話']);
+
+    // 外すと「最近」の更新日時の順の位置(一番古い)に戻る
+    const item = page.getByTestId('pinned-list').getByTestId('session-item');
+    await item.hover();
+    await item.getByRole('button', { name: 'ピン留めを外す' }).click();
+    await expect(page.getByTestId('pinned-list')).toHaveCount(0);
+    await expect(page.locator('.session-group-label')).toHaveCount(0);
+    await expect(page.getByTestId('session-list').locator('.session-title')).toHaveText(['二つ目の会話', '三つ目の会話', '一つ目の会話']);
+  });
+});
