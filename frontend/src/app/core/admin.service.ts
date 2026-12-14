@@ -2,7 +2,20 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { STRICT_CODEC } from './knowledge.service';
-import type { AgentsMd, AppSettings, AuditLog, ProviderModels, Role, Skill, SystemInfo, User } from './models';
+import type {
+  AgentsMd,
+  AppSettings,
+  AuditLog,
+  FeedbackDetail,
+  FeedbackFilter,
+  FeedbackStatus,
+  FeedbackSummary,
+  ProviderModels,
+  Role,
+  Skill,
+  SystemInfo,
+  User,
+} from './models';
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
@@ -87,6 +100,31 @@ export class AdminService {
   async deleteSkillFile(name: string, path: string): Promise<void> {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     await firstValueFrom(this.http.delete(`/api/admin/skills/${name}/files`, { params }));
+  }
+
+  /**
+   * フィードバックを新しい順に取得する。
+   *
+   * @param f - 絞り込みとページ(指定のない項目は送らない)
+   * @returns 該当するフィードバックと、絞り込みに該当する件数
+   */
+  async feedback(f: FeedbackFilter = {}): Promise<{ items: FeedbackSummary[]; total: number }> {
+    let params = new HttpParams();
+    if (f.rating) params = params.set('rating', f.rating);
+    if (f.status) params = params.set('status', f.status);
+    if (f.hasMemo) params = params.set('hasMemo', 'true');
+    if (f.limit !== undefined) params = params.set('limit', f.limit);
+    if (f.offset !== undefined) params = params.set('offset', f.offset);
+    return firstValueFrom(this.http.get<{ items: FeedbackSummary[]; total: number }>('/api/admin/feedback', { params }));
+  }
+  async feedbackDetail(id: number): Promise<FeedbackDetail> {
+    return (await firstValueFrom(this.http.get<{ feedback: FeedbackDetail }>(`/api/admin/feedback/${id}`))).feedback;
+  }
+  async setFeedbackStatus(ids: number[], status: FeedbackStatus): Promise<number> {
+    return (await firstValueFrom(this.http.patch<{ updated: number }>('/api/admin/feedback', { ids, status }))).updated;
+  }
+  async deleteFeedback(id: number): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/admin/feedback/${id}`));
   }
 
   async auditLogs(limit = 200): Promise<AuditLog[]> {

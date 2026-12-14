@@ -98,6 +98,8 @@ export interface Message {
   thoughts?: ThoughtStep[];
   /** 対象システム(指定した質問のみ) */
   system?: string;
+  /** 自分のフィードバック(ある回答のみ) */
+  feedback?: Feedback;
   createdAt: string;
   files: FileInfo[];
 }
@@ -353,4 +355,48 @@ export interface SystemInfo {
   runningAgents: number;
   waitingAgents: number;
   nodeVersion: string;
+}
+
+export type FeedbackRating = 'good' | 'bad';
+export type FeedbackStatus = 'open' | 'done';
+
+/** 回答への自分のフィードバック */
+export interface Feedback {
+  rating: FeedbackRating;
+  /** 任意のメモ(空文字は未記入) */
+  memo: string;
+}
+
+/** 管理画面のフィードバックの一覧の 1 行(質問・回答・メモは冒頭 200 文字) */
+export interface FeedbackSummary {
+  id: number;
+  rating: FeedbackRating;
+  memo: string;
+  question: string;
+  system: string | null;
+  answer: string;
+  thoughtCount: number;
+  /** 利用者の表示名(アカウントが削除されていれば null) */
+  userName: string | null;
+  status: FeedbackStatus;
+  /** 元の回答がまだあるか */
+  messageExists: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 管理画面のフィードバックの詳細 */
+export interface FeedbackDetail extends Omit<FeedbackSummary, 'thoughtCount'> {
+  thoughts: ThoughtStep[];
+  routes: RouteStep[];
+  model: string | null;
+}
+
+/** 管理画面のフィードバックの絞り込み */
+export interface FeedbackFilter {
+  rating?: FeedbackRating;
+  status?: FeedbackStatus;
+  hasMemo?: boolean;
+  limit?: number;
+  offset?: number;
 }

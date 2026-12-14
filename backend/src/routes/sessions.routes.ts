@@ -8,6 +8,7 @@ import { parse } from '../middleware/validate';
 import { toPublicFile } from '../repositories/file.repository';
 import { toPublicSession, type SessionRow } from '../repositories/session.repository';
 import { DEFAULT_SESSION_TITLE, type ChatEvent } from '../services/chat.service';
+import { FEEDBACK_MEMO_MAX } from '../services/feedback.service';
 import { validateModel, validateSystem } from '../services/settings.service';
 
 const titleSchema = z.object({ title: z.string().trim().min(1).max(100) });
@@ -18,6 +19,8 @@ const patchSchema = z
   .refine((b) => b.title !== undefined || b.model !== undefined || b.system !== undefined || b.pinned !== undefined, {
     message: 'title・model・system・pinned のいずれかを指定してください',
   });
+const feedbackSchema = z.object({ rating: z.enum(['good', 'bad']), memo: z.string().max(FEEDBACK_MEMO_MAX).default('') });
+const messageIdParam = z.coerce.number().int().positive();
 const askSchema = z.object({
   content: z.string().max(100_000),
   fileIds: z.array(z.string().max(64)).max(10).default([]),
@@ -70,6 +73,19 @@ export function sessionRoutes(c: Container): Router {
   r.get('/:id/messages', (req, res) => {
     const s = owned(req);
     res.json({ session: toPublicSession(s), messages: c.chat.listMessages(s.id), busy: c.chat.isBusy(s.id) });
+  });
+
+  // 回答へのフィードバック(評価と任意のメモ。写しは管理者が改善に使う)
+  r.put('/:id/messages/:messageId/feedback', (req, res) => {
+    const s = owned(req);
+    const body = parse(feedbackSchema, req.body);
+    const messageId = parse(messageIdParam, req.params.messageId);
+    res.json({ feedback: c.feedback.save(s.id, messageId, req.user!.id, body.rating, body.memo) });
+  });
+  r.delete('/:id/messages/:messageId/feedback', (req, res) => {
+    const s = owned(req);
+    c.feedback.remove(s.id, parse(messageIdParam, req.params.messageId));
+    res.json({ ok: true });
   });
 
   // 添付アップロード(メモリに受けて検証後に保存)

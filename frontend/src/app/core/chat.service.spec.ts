@@ -56,6 +56,14 @@ describe('ChatService', () => {
     expect(pp.request.body).toEqual({ pinned: true });
     pp.flush({ session: s });
     await p;
+    p = svc.setFeedback('s1', 5, { rating: 'bad', memo: 'm' });
+    const pf = http.expectOne({ method: 'PUT', url: '/api/sessions/s1/messages/5/feedback' });
+    expect(pf.request.body).toEqual({ rating: 'bad', memo: 'm' });
+    pf.flush({ feedback: { rating: 'bad', memo: 'm' } });
+    expect(await p).toEqual({ rating: 'bad', memo: 'm' });
+    p = svc.deleteFeedback('s1', 5);
+    http.expectOne({ method: 'DELETE', url: '/api/sessions/s1/messages/5/feedback' }).flush({ ok: true });
+    await p;
     p = svc.rename('s1', 'n');
     const r = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });
     expect(r.request.body).toEqual({ title: 'n' });
