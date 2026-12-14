@@ -85,6 +85,8 @@ export class ChatPage {
   private skipLoadFor: string | null = null;
   /** この画面で回答を生成中のセッション(生成中に別のセッションへ移っても、その回答を今の画面に入れない) */
   private streamingId: string | null = null;
+  /** 保存中のセッションの設定(モデル・対象システム)。送信はこの完了を待ち、変更前の設定で質問しない */
+  private settingSave: Promise<void> = Promise.resolve();
   /** 別の画面で生成中のセッションの完了を確かめるタイマー */
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   /** 生成中の確認の間隔(ミリ秒。テストで短くできる) */
@@ -147,12 +149,25 @@ export class ChatPage {
       this.draftModel.set(model);
       return;
     }
-    try {
-      const updated = await this.chat.setModel(id, model);
-      this.sessions.update((list) => list.map((x) => (x.id === id ? updated : x)));
-    } catch (e) {
-      this.error.set(errorMessage(e));
-    }
+    await this.saveSetting(async () => {
+      try {
+        const updated = await this.chat.setModel(id, model);
+        this.sessions.update((list) => list.map((x) => (x.id === id ? updated : x)));
+      } catch (e) {
+        this.error.set(errorMessage(e));
+      }
+    });
+  }
+
+  /**
+   * セッションの設定を保存する。送信が保存の完了を待てるよう、保存中の処理として記録する。
+   *
+   * @param save - 保存の処理(失敗は自分で扱う)
+   */
+  private async saveSetting(save: () => Promise<void>): Promise<void> {
+    const run = this.settingSave.then(save);
+    this.settingSave = run;
+    await run;
   }
 
   /**
@@ -169,13 +184,15 @@ export class ChatPage {
       this.draftSystem.set(system);
       return;
     }
-    try {
-      const updated = await this.chat.setSystem(id, system);
-      this.sessions.update((list) => list.map((x) => (x.id === id ? updated : x)));
-    } catch (e) {
-      this.error.set(errorMessage(e));
-      if (select) select.value = this.selectedSystem();
-    }
+    await this.saveSetting(async () => {
+      try {
+        const updated = await this.chat.setSystem(id, system);
+        this.sessions.update((list) => list.map((x) => (x.id === id ? updated : x)));
+      } catch (e) {
+        this.error.set(errorMessage(e));
+        if (select) select.value = this.selectedSystem();
+      }
+    });
   }
 
   async loadMessages(id: string | null): Promise<void> {
@@ -272,7 +289,8 @@ export class ChatPage {
   private async ensureSession(): Promise<string> {
     const id = this.currentId();
     if (id) return id;
-    const s = await this.chat.create(this.draftModel(), this.draftSystem());
+    // 対象システムは表示中の値で作る(選んだ後に案内できるシステムから外されたものは送らない)
+    const s = await this.chat.create(this.draftModel(), this.selectedSystem() || null);
     this.sessions.update((list) => [s, ...list]);
     this.currentId.set(s.id);
     this.skipLoadFor = s.id;
@@ -324,6 +342,8 @@ export class ChatPage {
     let id: string | null = null;
     let accepted = false;
     try {
+      // 保存中のモデル・対象システムの変更を、この質問に反映させる
+      await this.settingSave;
       id = await this.ensureSession();
       this.streamingId = id;
       this.liveSession.set(id);

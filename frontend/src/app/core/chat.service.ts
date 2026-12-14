@@ -47,6 +47,13 @@ export class ChatService {
     return (await firstValueFrom(this.http.post<{ session: ChatSession }>('/api/sessions', body))).session;
   }
 
+  /**
+   * セッションの対象システムを保存する。
+   *
+   * @param id - セッションの ID
+   * @param system - 対象システム。null なら指定なし
+   * @returns 保存後のセッション
+   */
   async setSystem(id: string, system: string | null): Promise<ChatSession> {
     return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { system }))).session;
   }

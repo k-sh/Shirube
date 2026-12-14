@@ -26,6 +26,23 @@ export function extractQuestion(prompt: string): string {
  * - 思考の過程: 考え・実行したコマンド(作業ディレクトリの絶対パスを含む)・考えの 3 件を出す。「思考なし」を含む質問では出さない
  * - それ以外: 登録済みの先頭スキルを途中通知し、経路(システムは根拠の先頭ディレクトリ)を末尾に書く。「経路不正」は不正な JSON
  */
+/**
+ * プロンプトから対象システムの指定を取り出す(今回の質問の直前の節だけを見る。履歴の中の同じ文言は見ない)。
+ *
+ * @param prompt - エージェントに渡したプロンプト全体
+ * @returns 指定された対象システム。指定がなければ undefined
+ */
+export function designatedSystem(prompt: string): string | undefined {
+  const q = prompt.lastIndexOf('\n\n## 今回の質問\n');
+  if (q < 0) return undefined;
+  const s = prompt.lastIndexOf('## 対象システムの指定\n', q);
+  if (s < 0 || (s > 0 && prompt.slice(s - 2, s) !== '\n\n')) return undefined;
+  const section = prompt.slice(s, q);
+  // 指定の節と今回の質問の間に、ほかの節・見出しがないこと
+  if (/\n##/.test(section)) return undefined;
+  return /^## 対象システムの指定\nユーザは対象システムとして「([^」\n]+)」/.exec(section)?.[1];
+}
+
 export class MockRunner implements AgentRunner {
   constructor(
     private readonly bases: KnowledgeBases,
@@ -34,9 +51,7 @@ export class MockRunner implements AgentRunner {
 
   async run(input: AgentRunInput): Promise<AgentRunResult> {
     const q = extractQuestion(input.prompt);
-    // 対象システムの指定(今回の質問より前の節だけを見る)
-    const head = input.prompt.slice(0, input.prompt.lastIndexOf('## 今回の質問'));
-    const designated = /^## 対象システムの指定\nユーザは対象システムとして「([^」\n]+)」/m.exec(head)?.[1];
+    const designated = designatedSystem(input.prompt);
     input.onProgress('モック: ナレッジを検索しています…');
     const agent = input.skills?.[0];
     const clarifying = q.includes('どちら');

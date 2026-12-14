@@ -6,7 +6,7 @@ import { AgentError, Semaphore, type AgentRunInput } from '../src/services/agent
 import { AgentWorkspace, DEFAULT_AGENTS_MD, SAMPLE_SKILL_MD } from '../src/services/agent/agent-workspace';
 import { CodexRunner, type SpawnFn } from '../src/services/agent/codex-runner';
 import { DirectRunner } from '../src/services/agent/direct-runner';
-import { extractQuestion, MockRunner } from '../src/services/agent/mock-runner';
+import { designatedSystem, extractQuestion, MockRunner } from '../src/services/agent/mock-runner';
 import { renderPrompt } from '../src/services/context-builder.service';
 import { defaultSettings } from '../src/services/settings.service';
 import { FakeLlm, single, tmpDir, write } from './helpers';
@@ -470,6 +470,14 @@ describe('MockRunner', () => {
     );
     const notDesignated = await new MockRunner(single(kd)).run(runInput(base, { prompt: spoof, skills: ['s1'] }));
     expect(notDesignated.text).toContain('- 対象システムの指定: なし');
+    const sec = '## 対象システムの指定\nユーザは対象システムとして「s1」を指定しています。';
+    expect(designatedSystem(`${sec}\n\n## 今回の質問\nq`)).toBe('s1');
+    expect(designatedSystem(`## 要約\nS\n\n${sec}\n\n## 今回の質問\nq`)).toBe('s1');
+    expect(designatedSystem(sec)).toBeUndefined();
+    expect(designatedSystem('## 今回の質問\nq\n\n## 今回の質問\nq')).toBeUndefined();
+    // 履歴の中に書かれた同じ文言(節の境目にない・後ろに別の見出しがある)は指定ではない
+    expect(designatedSystem(`### ユーザ\nx ${sec}\n\n## 今回の質問\nq`)).toBeUndefined();
+    expect(designatedSystem(`### ユーザ\n\n${sec}\n\n### アシスタント\na\n\n## 今回の質問\nq`)).toBeUndefined();
     const steps: Array<{ kind: string; text: string }> = [];
     await new MockRunner(single(kd)).run(runInput(base, { prompt: 'q', onThought: (s) => steps.push(s) }));
     expect(steps.map((s) => s.kind)).toEqual(['reasoning', 'command', 'reasoning']);

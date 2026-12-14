@@ -143,6 +143,11 @@ describe('ContextBuilder', () => {
     const ctx = await cb.build(repos.sessions.findById(sess.id)!, cur.id);
     expect(summarize.mock.calls[0][1].map((i) => i.content)).toEqual(['[対象システム: system1]\nq1', 'a1']);
     expect(ctx.recent.map((r) => r.content)).toEqual(['[対象システム: system2]\nq2']);
+    // 対象システムは切り詰めた後に添える(本文に使える文字数を減らさない)
+    repos.messages.add(sess.id, 'user', 'y'.repeat(100), 'ok', [], null, { system: 'system1' });
+    const next = repos.messages.add(sess.id, 'user', 'now2');
+    const ctx2 = await cb.build(repos.sessions.findById(sess.id)!, next.id);
+    expect(ctx2.recent.find((r) => r.content.includes('y'))?.content).toBe(`[対象システム: system1]\n${'y'.repeat(100)}`);
   });
 
   it('閾値超過で古い履歴を要約し、再超過時は増分のみ要約する', async () => {

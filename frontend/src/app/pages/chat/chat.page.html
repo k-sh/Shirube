@@ -78,8 +78,8 @@
                       class="welcome-system-chip"
                       [attr.aria-pressed]="selectedSystem() === s"
                       [disabled]="busy()"
-                      title="対象システムに選ぶ"
-                      (click)="changeSystem(s)"
+                      [title]="selectedSystem() === s ? '自動(質問から判断)に戻す' : '対象システムに選ぶ'"
+                      (click)="changeSystem(selectedSystem() === s ? '' : s)"
                     >
                       {{ s }}
                     </button>
