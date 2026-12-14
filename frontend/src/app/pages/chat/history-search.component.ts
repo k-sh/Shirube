@@ -48,15 +48,9 @@ export interface HistoryHit {
             <ul class="history-list" aria-labelledby="history-label">
               @for (h of r.results; track h.session.id) {
                 <li class="history-item" [class.active]="h.session.id === currentId()" data-testid="history-item">
-                  <button type="button" class="history-title" [disabled]="disabled()" [title]="h.session.title" (click)="openSession.emit(h.session.id)" data-testid="history-title">
-                    @for (part of split(h.session.title, h.titleRanges); track $index) {
-                      @if (part.hit) {
-                        <mark>{{ part.text }}</mark>
-                      } @else {
-                        {{ part.text }}
-                      }
-                    }
-                  </button>
+                  <button type="button" class="history-title" [disabled]="disabled()" [title]="h.session.title" (click)="openSession.emit(h.session.id)" data-testid="history-title"
+                    >@for (part of split(h.session.title, h.titleRanges); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {{{ part.text }}}}</button
+                  >
                   @if (h.matches.length) {
                     <ul class="history-matches">
                       @for (m of h.matches; track m.messageId) {

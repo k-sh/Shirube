@@ -385,7 +385,7 @@ describe('HistorySearchComponent', () => {
     const items = all(el, 'history-item');
     expect(items).toHaveLength(2);
     const title = items[0].querySelector('[data-testid=history-title]')!;
-    expect(title.textContent?.replace(/\s+/g, '')).toBe('夜間バッチの調査');
+    expect(title.textContent).toBe('夜間バッチの調査');
     expect([...title.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['夜間']);
     const matches = all(items[0], 'history-match');
     expect(matches).toHaveLength(2);
@@ -398,6 +398,7 @@ describe('HistorySearchComponent', () => {
     expect(q(items[0], 'history-more')?.textContent).toBe('ほか 3 件');
     // 名前だけの一致。HTML として解釈しない
     expect(items[1].querySelector('i')).toBeNull();
+    expect(items[1].querySelector('[data-testid=history-title]')?.textContent).toBe('<i>夜間</i>メモ');
     expect(items[1].querySelector('mark')?.textContent).toBe('夜間');
     expect(all(items[1], 'history-match')).toHaveLength(0);
     expect(q(items[1], 'history-more')).toBeNull();

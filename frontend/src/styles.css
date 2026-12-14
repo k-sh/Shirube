@@ -862,8 +862,9 @@ a.chip:hover {
 .sidebar .history-match:hover:not(:disabled) {
   background: var(--surface-hover);
 }
-.history-match {
+.sidebar .history-match {
   font-size: var(--text-sm);
+  white-space: normal;
 }
 .history-match-text {
   display: -webkit-box;
