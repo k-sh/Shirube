@@ -1301,7 +1301,8 @@ button.send {
 .welcome-system-chip:hover:not(:disabled) {
   background: var(--surface-hover);
 }
-.welcome-system-chip[aria-pressed='true'] {
+.welcome-system-chip[aria-pressed='true'],
+.welcome-system-chip[aria-pressed='true']:hover:not(:disabled) {
   border-color: var(--primary);
   background: var(--wine-50);
   color: var(--wine-800);
