@@ -1,7 +1,14 @@
 <div class="chat-layout">
   <aside class="sidebar" aria-label="セッション一覧">
     <button class="primary new-chat" type="button" (click)="newChat()" [disabled]="busy()" data-testid="new-chat"><app-icon name="plus" />新しいチャット</button>
-    @for (g of sessionGroups(); track g.key) {
+    <app-history-search
+      [disabled]="busy()"
+      [currentId]="currentId()"
+      (activeChange)="searching.set($event)"
+      (openSession)="select($event)"
+      (openMessage)="openHit($event.sessionId, $event.messageId)"
+    />
+    @for (g of searching() ? [] : sessionGroups(); track g.key) {
       @if (g.label) {
         <h2 class="session-group-label" [id]="g.key + '-label'">{{ g.label }}</h2>
       }
@@ -109,7 +116,12 @@
         </div>
       }
       @for (m of messages(); track m.id) {
-        <article [class]="'message ' + m.role + ' ' + m.status" [attr.data-testid]="'message-' + m.role">
+        <article
+          [class]="'message ' + m.role + ' ' + m.status"
+          [class.message-focus]="flashMessageId() === m.id"
+          [attr.data-message-id]="m.id"
+          [attr.data-testid]="'message-' + m.role"
+        >
           @if (m.role !== 'user') {
             <div class="avatar" aria-hidden="true"><app-icon name="signpost" /></div>
           }

@@ -1,5 +1,5 @@
 import type { Db } from '../db/database';
-import { nowIso } from '../db/database';
+import { likeContains, nowIso } from '../db/database';
 import type { ThoughtStep } from '../services/agent/agent-runner';
 import type { Clarify, RouteStep } from '../services/route.service';
 
@@ -81,6 +81,14 @@ export function toMessageView(m: MessageRow): MessageView {
   };
 }
 
+/** 質問履歴の検索で一致した質問 */
+export interface QuestionHitRow {
+  id: number;
+  session_id: string;
+  content: string;
+  created_at: string;
+}
+
 export class MessageRepository {
   constructor(private readonly db: Db) {}
 
@@ -120,5 +128,22 @@ export class MessageRepository {
 
   countBySession(sessionId: string): number {
     return (this.db.prepare('SELECT COUNT(*) AS c FROM messages WHERE session_id = ?').get(sessionId) as { c: number }).c;
+  }
+
+  /**
+   * 利用者のセッションの質問(利用者が送ったメッセージ)から、すべての語を含むものを新しい順に返す。英字の大文字・小文字は区別しない。
+   *
+   * @param userId - 利用者の ID
+   * @param terms - 探す語(1 つ以上)
+   * @returns 一致した質問
+   */
+  searchQuestions(userId: number, terms: string[]): QuestionHitRow[] {
+    const where = terms.map(() => "m.content LIKE ? ESCAPE '\\'").join(' AND ');
+    return this.db
+      .prepare(
+        `SELECT m.id, m.session_id, m.content, m.created_at FROM messages m JOIN chat_sessions s ON s.id = m.session_id
+         WHERE s.user_id = ? AND m.role = 'user' AND ${where} ORDER BY m.created_at DESC, m.id DESC`,
+      )
+      .all(userId, ...terms.map(likeContains)) as QuestionHitRow[];
   }
 }

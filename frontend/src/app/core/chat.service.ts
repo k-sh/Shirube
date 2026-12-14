@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
-import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices } from './models';
+import type { ChatEvent, ChatSession, Feedback, FileInfo, HistorySearchResult, Message, ModelChoices } from './models';
 import { readSse } from './sse';
 import { readCookie } from './util';
 
@@ -60,6 +60,16 @@ export class ChatService {
 
   async setModel(id: string, model: string | null): Promise<ChatSession> {
     return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { model }))).session;
+  }
+
+  /**
+   * 自分の質問履歴とセッション名を検索する。
+   *
+   * @param q - 検索語(空白で区切った語のすべてを含むものが一致する)
+   * @returns セッションごとの結果
+   */
+  async searchHistory(q: string): Promise<HistorySearchResult> {
+    return firstValueFrom(this.http.get<HistorySearchResult>('/api/sessions/search', { params: { q } }));
   }
 
   /**

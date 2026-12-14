@@ -2,46 +2,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { KnowledgeService } from '../../core/knowledge.service';
-import type { KnowledgeRoot, SearchHit, SearchMode, SearchRange, SearchResult } from '../../core/models';
-import { errorMessage, knowledgeQuery } from '../../core/util';
+import type { KnowledgeRoot, SearchHit, SearchMode, SearchResult } from '../../core/models';
+import { errorMessage, knowledgeQuery, splitRanges } from '../../core/util';
 import { IconComponent, type IconName } from '../../shared/icon.component';
 import { KIND_ICON } from './kind-icon';
 import { markdownHeadingLines } from '../../shared/markdown.component';
-
-/** 文字列の一部分(hit は検索語に一致した部分) */
-export interface TextPart {
-  text: string;
-  hit: boolean;
-}
-
-/**
- * 一致位置で文字列を分ける(範囲は並べ替え・重なりの統合・文字列の範囲への切り詰めを行う)。
- *
- * @param text - 分ける文字列(一致した行)
- * @param ranges - 一致位置。[開始, 終了) の文字位置(0 始まり)の組
- * @returns 一致した部分かどうかの印を付けた、文字列の断片の並び
- */
-export function splitRanges(text: string, ranges: SearchRange[] = []): TextPart[] {
-  const merged: SearchRange[] = [];
-  const sorted = ranges
-    .map(([s, e]): SearchRange => [Math.max(0, s), Math.min(text.length, e)])
-    .filter(([s, e]) => e > s)
-    .sort((a, b) => a[0] - b[0]);
-  for (const [s, e] of sorted) {
-    const last = merged[merged.length - 1];
-    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
-    else merged.push([s, e]);
-  }
-  const parts: TextPart[] = [];
-  let pos = 0;
-  for (const [s, e] of merged) {
-    if (s > pos) parts.push({ text: text.slice(pos, s), hit: false });
-    parts.push({ text: text.slice(s, e), hit: true });
-    pos = e;
-  }
-  if (pos < text.length) parts.push({ text: text.slice(pos), hit: false });
-  return parts;
-}
 
 /**
  * Markdown の指定の行以前に始まる最後の見出しが、何番目の見出しかを求める。
