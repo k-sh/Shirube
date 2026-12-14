@@ -74,6 +74,10 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0;
   `,
+  // v5: 回答にかかった時間(ミリ秒。質問のメッセージと、これより前の回答は NULL)
+  `
+  ALTER TABLE messages ADD COLUMN duration_ms INTEGER;
+  `,
 ];
 
 /**

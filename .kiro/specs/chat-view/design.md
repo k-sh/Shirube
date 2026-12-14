@@ -4,7 +4,7 @@
 **Purpose**: チャット画面(`/chat`、`/chat/<id>`)で、セッションの切替、質問の送信と回答の表示、回答のコピー、添付、根拠、モデル選択、
 経路の表示、確認(問い返し)への回答を提供する。
 **Users**: 質問する利用者。
-**Impact**: 既存実装(`ChatPage`)に、経路の表示(要件 7)・確認への回答(要件 8)・ウェルカムのシステム一覧(2.7)を加える。
+**Impact**: 既存実装(`ChatPage`)に、経路の表示(要件 7)・確認への回答(要件 8)・ウェルカムのシステム一覧(2.7)、質問の日時と回答にかかった時間(2.8、2.9)を加える。
 見た目は `DESIGN.md`(8.2、9.13、9.14)に従う。DESIGN.md による既存部分の見た目の変更は実装済み。
 
 ### Goals
@@ -90,6 +90,8 @@ frontend/src/app/pages/chat/
 | 2.4, 2.5 | 遮断・エラー表示 | chat.page.html(status-label) |
 | 2.6 | 最新へスクロール | ChatPage.scrollToBottom(effect) |
 | 2.7 | ウェルカム・案内できるシステム | chat.page.html(welcome、`auth.config().systems` のチップ) |
+| 2.8 | 質問の日時 | chat.page.html(`<time>`、testid `message-time`)、`formatDateTime`(core/util) |
+| 2.9 | 回答にかかった時間 | chat.page.html(answer-footer、testid `answer-duration`)、`formatDuration`(core/util) |
 | 3.1〜3.4 | 回答のコピー | ChatPage.copyMessage(`copied`), copyText |
 | 4.1〜4.3 | 添付・アップロード中・拒否 | ChatPage.onFiles / removePending(uploading, error) |
 | 4.4 | ファイルリンク・期限切れ | chat.page.html(file-list) |
@@ -140,11 +142,16 @@ class ClarifyCardComponent {
 - 読み上げの文言: 経路は「system1・本番・運用手順を選びました」、確認は「確認があります: <問い>」。同じ文言の連続を避けるため、毎回いったん空にしてから入れる
 - 確認のメッセージでは回答の本文を出さず、カードだけを出す(コピーは問いと理由を写す)
 - 選択肢の文言は補間で表示し、HTML として解釈しない
+- **質問の日時**(2.8): 質問の吹き出しの下に `<time [attr.datetime]="m.createdAt" data-testid="message-time">` で `formatDateTime(m.createdAt)`(端末の時刻、`YYYY/MM/DD HH:mm`、ゼロ埋め)を出す。秒までの日時は `title` に入れる。読めない日時は何も出さない
+- **回答にかかった時間**(2.9): 回答の `answer-footer` のモデル名の隣に「回答時間 <formatDuration(m.durationMs)>」(testid `answer-duration`)を出す。`durationMs` が null なら出さない
+  - `formatDuration(ms)`: 60 秒未満は小数 1 桁の秒(`0.4 秒`、`12.3 秒`。59.95 秒以上は 1 分として扱う)、60 秒以上は `1 分 05 秒`(秒は四捨五入、2 桁)。負の値は 0 とする
+- 見た目は既存のモデル名(`model-label`)と同じ控えめな文字(`--muted`、小さい文字)にそろえる
 
 ## Testing Strategy
 - Unit(`chat.page.spec.ts`): 一覧・選択・失敗表示、新規・送信中の無効、改名・削除、添付、Enter / IME、SSE の反映、遮断 / エラー表示、
   送信しない条件、スクロール、モデル選択と失敗、回答のコピー(1.1〜6.7)、`route` イベントと途中の経路、読み上げの文言、確認の選択と自由入力、
-  回答済みの判定(2.7、7.3〜7.5、8.2〜8.4)
+  回答済みの判定(2.7、7.3〜7.5、8.2〜8.4)、質問の日時・回答にかかった時間の表示と、時間のない回答で出さないこと(2.8、2.9)
+- Unit(`util.spec.ts`): `formatDateTime`・`formatDuration` の境界(ゼロ埋め、読めない日時、0・59.94・59.95・60・3600 秒、負の値)
 - Unit(`chat-parts.spec.ts`): 経路の段・環境なし・理由の開閉・見極め中・区切りの `aria-hidden`、確認の選択肢・回答済み・無効(7.1、7.2、7.6、8.1、8.5)
 - E2E: `chat.spec.ts`(1.x、2.x)、`guardrail.spec.ts`(2.4)、`files.spec.ts`(4.x)、`knowledge.spec.ts`(5.x)、`models.spec.ts`(6.x、2.2 の順番待ち)、
-  `rendering.spec.ts`(3.x)、`routes.spec.ts`(新規。MockRunner の経路と確認で 7.x、8.x、2.7)
+  `rendering.spec.ts`(3.x)、`routes.spec.ts`(新規。MockRunner の経路と確認で 7.x、8.x、2.7)、`chat.spec.ts` に 2.8・2.9(送信後と再読み込み後に日時と回答時間が出る)

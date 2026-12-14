@@ -25,12 +25,16 @@ export interface MessageRow {
   routes: string | null;
   /** 問い返し(Clarify の JSON) */
   clarify: string | null;
+  /** 質問を受け付けてから回答を保存するまでの時間(ミリ秒)。質問のメッセージと、記録前の回答は null */
+  duration_ms: number | null;
   created_at: string;
 }
 
 export interface AssistantExtras {
   routes?: RouteStep[];
   clarify?: Clarify;
+  /** 質問を受け付けてから回答を保存するまでの時間(ミリ秒) */
+  durationMs?: number;
 }
 
 export interface MessageView {
@@ -42,6 +46,8 @@ export interface MessageView {
   model: string | null;
   routes?: RouteStep[];
   clarify?: Clarify;
+  /** 回答にかかった時間(ミリ秒)。質問のメッセージと、記録前の回答は null */
+  durationMs: number | null;
   createdAt: string;
 }
 
@@ -55,6 +61,7 @@ export function toMessageView(m: MessageRow): MessageView {
     model: m.model,
     ...(m.routes ? { routes: JSON.parse(m.routes) as RouteStep[] } : {}),
     ...(m.clarify ? { clarify: JSON.parse(m.clarify) as Clarify } : {}),
+    durationMs: m.duration_ms,
     createdAt: m.created_at,
   };
 }
@@ -72,7 +79,9 @@ export class MessageRepository {
     extras: AssistantExtras = {},
   ): MessageRow {
     const info = this.db
-      .prepare('INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
       .run(
         sessionId,
         role,
@@ -82,6 +91,7 @@ export class MessageRepository {
         model,
         extras.routes?.length ? JSON.stringify(extras.routes) : null,
         extras.clarify ? JSON.stringify(extras.clarify) : null,
+        extras.durationMs ?? null,
         nowIso(),
       );
     return this.db.prepare('SELECT * FROM messages WHERE id = ?').get(Number(info.lastInsertRowid)) as MessageRow;

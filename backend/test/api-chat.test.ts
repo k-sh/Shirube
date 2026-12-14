@@ -87,6 +87,7 @@ describe('質問応答(SSE)', () => {
     const sid = await newSession(a);
     t.runner.impl = async (input) => {
       input.onProgress('検索中');
+      await new Promise((r) => setTimeout(r, 30));
       return { text: '答え knowledge://sys/手順.md' };
     };
     const r = await ask(a, sid, '  システム1   の手順を教えて  ');
@@ -95,8 +96,14 @@ describe('質問応答(SSE)', () => {
     const msg = r.events[3].data.message as { content: string; citations: unknown[]; status: string };
     expect(msg.status).toBe('ok');
     expect(msg.citations).toEqual([{ path: 'sys/手順.md', original: 'sys/手順書.xlsx', originalSheet: '2' }]);
+    // 回答にかかった時間(ミリ秒)は回答にだけ付く
+    expect((r.events[0].data.message as { durationMs: unknown }).durationMs).toBeNull();
+    const duration = (msg as unknown as { durationMs: number }).durationMs;
+    // AI の実行(30ms)を含む時間
+    expect(Number.isInteger(duration) && duration >= 25).toBe(true);
     const list = (await a.agent.get(`/api/sessions/${sid}/messages`)).body;
     expect(list.messages.map((m: { role: string }) => m.role)).toEqual(['user', 'assistant']);
+    expect(list.messages.map((m: { durationMs: unknown }) => m.durationMs)).toEqual([null, duration]);
     expect(list.busy).toBe(false);
     // 2 回目以降はタイトルを変えない & 履歴がプロンプトに含まれる
     await ask(a, sid, '続きは?');
@@ -121,6 +128,7 @@ describe('質問応答(SSE)', () => {
     const msg = r.events.find((e) => e.event === 'assistant_message')!.data.message as { status: string; content: string };
     expect(msg.status).toBe('blocked');
     expect(msg.content).toContain('お答えできません');
+    expect((msg as unknown as { durationMs: unknown }).durationMs).toEqual(expect.any(Number));
     expect(t.runner.inputs).toHaveLength(0);
     const log = t.c.repos.audit.list(5).find((l) => l.action === 'guardrail_blocked')!;
     expect(JSON.parse(log.detail!)).toMatchObject({ reason: 'pattern' });
@@ -166,7 +174,12 @@ describe('質問応答(SSE)', () => {
       throw new AgentError('タイムアウト');
     };
     let r = await ask(a, sid, 'q');
-    expect(r.events[r.events.length - 2].data.message).toMatchObject({ status: 'error', content: 'エラー: タイムアウト', model: 'gpt-oss:20b' });
+    expect(r.events[r.events.length - 2].data.message).toMatchObject({
+      status: 'error',
+      content: 'エラー: タイムアウト',
+      model: 'gpt-oss:20b',
+      durationMs: expect.any(Number),
+    });
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     t.runner.impl = async () => {
       throw new Error('secret detail');

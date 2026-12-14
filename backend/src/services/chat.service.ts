@@ -90,6 +90,9 @@ export class ChatService {
   async execute(q: PreparedQuestion, emit: (e: ChatEvent) => void, signal: AbortSignal): Promise<void> {
     const { repos } = this.d;
     const { user, session } = q;
+    // 回答にかかった時間は、質問を受け付けたときから計る(時計の変更の影響を受けない単調な時刻を使う)
+    const startedAt = performance.now();
+    const elapsed = (): number => Math.round(performance.now() - startedAt);
     this.inFlight.add(session.id);
     let runDir: string | undefined;
     let model: string | null = null;
@@ -118,7 +121,9 @@ export class ChatService {
           score: verdict.score,
           question: truncate(q.content, 200),
         });
-        const msg = repos.messages.add(session.id, 'assistant', this.d.getSettings().guardrail.blockMessage, 'blocked');
+        const msg = repos.messages.add(session.id, 'assistant', this.d.getSettings().guardrail.blockMessage, 'blocked', [], null, {
+          durationMs: elapsed(),
+        });
         emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
         return;
       }
@@ -167,7 +172,11 @@ export class ChatService {
       // 経路・確認のブロックは根拠の検出対象にしないため、先に取り出す
       const route = extractRoute(text, { skills, systems: this.d.getSettings().app.systems });
       const { content, citations } = this.d.citation.linkify(route.content, urlMap);
-      const msg = repos.messages.add(session.id, 'assistant', content, 'ok', citations, model, { routes: route.routes, clarify: route.clarify });
+      const msg = repos.messages.add(session.id, 'assistant', content, 'ok', citations, model, {
+        routes: route.routes,
+        clarify: route.clarify,
+        durationMs: elapsed(),
+      });
       repos.files.attachToMessage(
         outputs.map((f) => f.id),
         msg.id,
@@ -179,7 +188,7 @@ export class ChatService {
       if (!known) console.error('[chat] unexpected error', e);
       const message = known ? (e as Error).message : '内部エラーが発生しました';
       repos.audit.log(user.id, 'agent_error', { sessionId: session.id, message: (e as Error).message });
-      const msg = repos.messages.add(session.id, 'assistant', `エラー: ${message}`, 'error', [], model);
+      const msg = repos.messages.add(session.id, 'assistant', `エラー: ${message}`, 'error', [], model, { durationMs: elapsed() });
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
     } finally {
       this.inFlight.delete(session.id);

@@ -69,6 +69,9 @@
           <div class="bubble">
             @if (m.role === 'user') {
               <div class="user-text">{{ m.content }}</div>
+              @if (formatDateTime(m.createdAt); as time) {
+                <time class="message-time" [attr.datetime]="m.createdAt" [title]="formatDateTime(m.createdAt, true)" data-testid="message-time">{{ time }}</time>
+              }
             } @else {
               @if (m.status === 'blocked') {
                 <div class="status-label warning" role="note"><app-icon name="warning" />ガードレールにより遮断されました</div>
@@ -96,6 +99,9 @@
                     <app-icon name="copy" />コピー
                   }
                 </button>
+                @if (m.durationMs !== null && m.durationMs !== undefined) {
+                  <span class="answer-duration" data-testid="answer-duration">回答時間 {{ formatDuration(m.durationMs) }}</span>
+                }
                 @if (m.model) {
                   <span class="model-label" data-testid="answer-model">{{ m.model }}</span>
                 }

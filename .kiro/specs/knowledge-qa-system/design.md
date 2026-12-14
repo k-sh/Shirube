@@ -7,7 +7,7 @@
 
 **Users**: 一般利用者(質問・ナレッジ閲覧)と管理者(アカウント・AI 設定・AGENTS.md・SKILL 管理)。
 **Impact**: 既存システムの spec 分割に伴う再構成。新たに Excel の表示用レイアウト情報と画像 API、章付きリンク、作業ディレクトリからの相対パスで書いた Markdown リンクによる根拠(要件 12)、
-選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)、ナレッジの検索(要件 21)、複数のナレッジディレクトリ(要件 22)、設定からの AGENTS.md の自動生成(14.11、14.12)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
+選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)、ナレッジの検索(要件 21)、複数のナレッジディレクトリ(要件 22)、設定からの AGENTS.md の自動生成(14.11、14.12)、回答にかかった時間の保存(3.7)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
 
 ### Goals
 - 履歴付き対話を、要約圧縮でコンテキスト量を一定に保ちつつ実現する
@@ -196,6 +196,12 @@ frontend/public/favicon.svg            # ブランドの印
   - `backend/src/routes/admin.routes.ts` — `GET /api/admin/agents-md/generated`
   - `frontend/src/app/core/admin.service.ts` — `generatedAgentsMd()`
   - `docs/admin-guide.md`・`CHANGELOG.md` — 自動生成の使い方
+
+- 回答にかかった時間(3.7):
+  - `backend/src/db/database.ts` — マイグレーション v5: `messages.duration_ms` 列(INTEGER、既存行は NULL)
+  - `backend/src/repositories/message.repository.ts` — `add` の `extras.durationMs`、`MessageRow` / 応答の `durationMs`
+  - `backend/src/services/chat.service.ts` — 質問を受け付けた時刻(`execute` の開始)から回答の保存までを計り、遮断・エラー・確認を含む回答に保存する
+  - `frontend/src/app/core/models.ts` — `Message.durationMs`
 
 ## System Flows
 
@@ -421,6 +427,7 @@ sequenceDiagram
 | 1.1〜1.8 | 認証とアクセス制御 | AuthService(backend), auth.routes, middleware/auth, UserRepository |
 | 2.1〜2.8 | アカウント管理の規則 | UserRepository, admin.routes |
 | 3.1〜3.6 | セッションと会話履歴の保存 | SessionRepository, MessageRepository, sessions.routes |
+| 3.7 | 回答にかかった時間 | ChatService.execute(開始時刻), MessageRepository(`duration_ms`) |
 | 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
 | 5.1〜5.6 | 会話履歴の圧縮 | ContextBuilder, Summarizer |
 | 6.1〜6.7 | ガードレール | GuardrailService, AuditRepository, CodexRunner(sandbox) |
@@ -759,12 +766,13 @@ erDiagram
   messages ||--o{ files : "attached/output"
   users { int id PK; text username UK; text display_name; text password_hash; text role; int is_active; text created_at }
   chat_sessions { text id PK; int user_id FK; text title; text model; text summary; int summarized_count; text created_at; text updated_at }
-  messages { int id PK; text session_id FK; text role; text content; text status; text citations; text model; text routes; text clarify; text created_at }
+  messages { int id PK; text session_id FK; text role; text content; text status; text citations; text model; text routes; text clarify; int duration_ms; text created_at }
   files { text id PK; int user_id FK; text session_id; int message_id; text kind; text original_name; text mime; int size; text created_at; text expires_at }
   settings { text key PK; text value }
   audit_logs { int id PK; int user_id; text action; text detail; text created_at }
 ```
 - `routes`(`RouteStep[]` の JSON)と `clarify`(`Clarify` の JSON)はマイグレーション v3 で追加し、既存行は NULL(経路なし)
+- `duration_ms`(回答にかかった時間。3.7)はマイグレーション v5 で追加し、既存行と質問のメッセージは NULL。API の `Message.durationMs` は `number | null`。計測は `performance.now()` の差を整数(ミリ秒)に丸める(時計の変更の影響を受けない)
 - `Message`(API・画面の型)に `routes?: RouteStep[]` と `clarify?: Clarify` を加える。確認のメッセージも `status` は `ok`
 - 外部キーは `ON DELETE CASCADE`(ユーザ削除 → セッション・メッセージ・ファイル行)。ファイル実体は削除処理で併せて消す
 
@@ -807,6 +815,7 @@ erDiagram
     画像記法、`#章` の保持(存在確認は `#` より前)、`knowledge://`・絶対パス・裸のパスの互換、コードブロック除外(9.6、12.1、12.2、12.6、12.7)
   - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
   - buildAgentsMd: 単一・複数構成、スキルなし・`{{KNOWLEDGE_ROOT}}` のスキル・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
+  - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
   - 管理 API: `GET /api/admin/agents-md/generated` が保存せずに内容を返し、未設定の番号のスキルを含めず、管理者以外は 403
   - text-format / KnowledgeService: 既定の拡張子・ファイル名、規則(ext / name / dir、順序、markdown 指定、画像・Excel は対象外、originals では dir を使わない)、
     独自拡張子・拡張子なしの内容判定(UTF-8・NUL・途中で切れた多バイト文字)、一覧と表示での `format`(19.1〜19.4、19.6)

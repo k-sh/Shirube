@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
 import type { ChatEvent, ChatSession, FileInfo, Message, ModelChoices, RouteStep } from '../../core/models';
-import { copyText, errorMessage, formatBytes, knowledgeQuery } from '../../core/util';
+import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery } from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { IconComponent } from '../../shared/icon.component';
 import { ClarifyCardComponent } from './clarify-card.component';
@@ -75,6 +75,8 @@ export class ChatPage {
   /** 生成中の確認の間隔(ミリ秒。テストで短くできる) */
   pollIntervalMs = 3000;
   readonly formatBytes = formatBytes;
+  readonly formatDateTime = formatDateTime;
+  readonly formatDuration = formatDuration;
   readonly knowledgeQuery = knowledgeQuery;
 
   constructor() {

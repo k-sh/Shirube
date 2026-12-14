@@ -28,6 +28,7 @@ const msg = (id: number, role: 'user' | 'assistant', extra: Partial<Message> = {
   status: 'ok',
   citations: [],
   model: null,
+  durationMs: null,
   createdAt: '',
   files: [],
   ...extra,
@@ -473,6 +474,39 @@ describe('ChatPage', () => {
     expect(c.otherModels()).toEqual([]);
     expect(el.querySelector('[data-testid=model-select]')).toBeNull();
     expect(el.querySelector('[data-testid=answer-model]')?.textContent).toBe('fast');
+  });
+
+  it('質問の日時と回答時間を表示し、時間のない回答・読めない日時には出さない', async () => {
+    const at = new Date(2026, 11, 14, 9, 5, 7).toISOString();
+    chat['messages'].mockResolvedValue({
+      messages: [
+        msg(1, 'user', { createdAt: at }),
+        msg(2, 'assistant', { durationMs: 65_400, model: 'fast', createdAt: at }),
+        msg(3, 'user', { createdAt: 'bad' }),
+        msg(4, 'assistant', { status: 'blocked' }),
+        msg(5, 'assistant', { status: 'error', durationMs: 1234 }),
+        // 古いサーバの応答など、durationMs のない回答
+        msg(6, 'assistant', { durationMs: undefined as unknown as null }),
+      ],
+      busy: false,
+    });
+    params.next(convertToParamMap({ id: 's1' }));
+    const { f, el } = await create();
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    const times = el.querySelectorAll('[data-testid=message-time]');
+    expect(times).toHaveLength(1);
+    expect(times[0].textContent).toBe('2026/12/14 09:05');
+    expect(times[0].getAttribute('datetime')).toBe(at);
+    expect(times[0].getAttribute('title')).toBe('2026/12/14 09:05:07');
+    const assistants = el.querySelectorAll('[data-testid=message-assistant]');
+    expect(assistants[0].querySelector('[data-testid=answer-duration]')?.textContent).toBe('回答時間 1 分 05 秒');
+    expect(assistants[0].querySelector('[data-testid=answer-model]')?.textContent).toBe('fast');
+    // この機能より前の回答には出さない。回答には日時を出さない
+    expect(assistants[1].querySelector('[data-testid=answer-duration]')).toBeNull();
+    expect(assistants[2].querySelector('[data-testid=answer-duration]')?.textContent).toBe('回答時間 1.2 秒');
+    expect(assistants[3].querySelector('[data-testid=answer-duration]')).toBeNull();
+    expect(el.querySelectorAll('[data-testid=message-assistant] [data-testid=message-time]')).toHaveLength(0);
   });
 
   it('回答のコピー: Markdown 本文をコピーし、結果を 2 秒表示する(失敗時も表示)', async () => {

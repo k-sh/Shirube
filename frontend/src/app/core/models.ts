@@ -82,6 +82,8 @@ export interface Message {
   routes?: RouteStep[];
   /** 問い返し(確認のメッセージのみ) */
   clarify?: Clarify;
+  /** 質問を受け付けてから回答を保存するまでの時間(ミリ秒)。質問のメッセージと、記録前の回答は null */
+  durationMs: number | null;
   createdAt: string;
   files: FileInfo[];
 }
