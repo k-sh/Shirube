@@ -450,6 +450,27 @@ class ThoughtCollector {
 - 表示の安全: 思考の過程はプレーンテキストとして JSON で返し、画面は補間(テキスト)でのみ表示する(Markdown・HTML として解釈しない)
 - ガードレール・経路の検出・根拠のリンク化は従来どおり最終の回答本文だけを対象にする
 
+### 対象システムの指定(要件 24)
+```typescript
+interface SessionRow { /* 既存 */ system: string | null }      // マイグレーション v7: chat_sessions.system
+interface PublicSession { /* 既存 */ system: string | null }
+interface MessageView { /* 既存 */ system?: string }            // 質問のメッセージだけ。ある場合だけ付ける(messages.system)
+function validateSystem(s: AppSettings, system: unknown): string | null; // null / undefined → null。案内できるシステムにない → AppError(VALIDATION)
+function resolveSystem(s: AppSettings, system: string | null): string | null; // 外されていたら null(24.6)
+function renderPrompt(ctx: BuiltContext, question: string, attachments: string[], system?: string | null): string;
+```
+- API(24.1、24.2): `POST /api/sessions` の `{model?, system?}`、`PATCH /api/sessions/:id` の `{title?, model?, system?}`。`system` は文字列(40 文字まで)か null。検証は `validateSystem`(モデルの `validateModel` と同じ形)
+- ChatService(24.3〜24.6): 質問の受付時に `resolveSystem(settings, session.system)` で対象システムを決め、質問のメッセージの `system` に保存する。対象システムがあれば `renderPrompt` が「今回の質問」の前に次の節を加える。
+  ```
+  ## 対象システムの指定
+  ユーザは対象システムとして「<名前>」を指定しています。<名前> についてだけ調べて回答してください。
+  システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。
+  ```
+  指示はプロンプトで渡し、AGENTS.md(管理者が編集できる)は変えない。経路の照合・確認の取り出し(要件 18)は従来どおり
+- 会話履歴と要約(24.5): `ContextBuilder` は対象システムのある質問の履歴の本文の先頭に `[対象システム: <名前>]` の 1 行を加えてから、直近の履歴と要約の入力に使う(質問ごとに対象が変わっても AI が取り違えないため)。思考の過程は従来どおり含めない
+- MockRunner: プロンプトに指定の節があれば、経路のシステムをその名前にする(E2E で指定が AI に渡ることを確かめるため)
+- 名前の扱い: システム名は管理設定の値(40 文字まで)に一致するものだけを保存するため、プロンプトに入るのは管理者が設定した文字列だけになる
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -457,6 +478,7 @@ class ThoughtCollector {
 | 2.1〜2.8 | アカウント管理の規則 | UserRepository, admin.routes |
 | 3.1〜3.6 | セッションと会話履歴の保存 | SessionRepository, MessageRepository, sessions.routes |
 | 3.7 | 回答にかかった時間 | ChatService.execute(開始時刻), MessageRepository(`duration_ms`) |
+| 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
 | 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
 | 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
 | 5.1〜5.6 | 会話履歴の圧縮 | ContextBuilder, Summarizer |
@@ -726,7 +748,7 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | POST | /api/auth/password | パスワード変更 | user |
 | GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` と `knowledge: { names, nested }` も) | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
-| PATCH/DELETE | /api/sessions/:id | 名称・モデル変更(`{title?, model?}`)/ 削除 | owner |
+| PATCH/DELETE | /api/sessions/:id | 名称・モデル・対象システムの変更(`{title?, model?, system?}`)/ 削除 | owner |
 | GET | /api/models | 選択可能モデルとデフォルトモデル | user |
 | GET | /api/sessions/:id/messages | メッセージ(+ファイル) | owner |
 | POST | /api/sessions/:id/messages | 質問(SSE: user_message / progress / route / assistant_message / error) | owner |
@@ -803,6 +825,7 @@ erDiagram
 ```
 - `routes`(`RouteStep[]` の JSON)と `clarify`(`Clarify` の JSON)はマイグレーション v3 で追加し、既存行は NULL(経路なし)
 - `duration_ms`(回答にかかった時間。3.7)はマイグレーション v5 で追加し、既存行と質問のメッセージは NULL。API の `Message.durationMs` は `number | null`。計測は `performance.now()` の差を整数(ミリ秒)に丸める(時計の変更の影響を受けない)
+- `chat_sessions.system` / `messages.system`(対象システム。要件 24)はマイグレーション v7 で追加し、既存行は NULL(指定なし)。`messages.system` は質問のメッセージだけに入る
 - `thoughts`(思考の過程。`ThoughtStep[]` の JSON。要件 23)はマイグレーション v6 で追加し、既存行・質問・遮断・思考の過程のない回答は NULL。API の `Message.thoughts` は、ある場合だけ付ける
 - `Message`(API・画面の型)に `routes?: RouteStep[]` と `clarify?: Clarify` を加える。確認のメッセージも `status` は `ok`
 - 外部キーは `ON DELETE CASCADE`(ユーザ削除 → セッション・メッセージ・ファイル行)。ファイル実体は削除処理で併せて消す
@@ -847,6 +870,7 @@ erDiagram
   - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
   - buildAgentsMd: 単一・複数構成、スキルなし・`{{KNOWLEDGE_ROOT}}` のスキル・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
   - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
+  - 対象システム: セッションの作成・変更での保存と 400(案内できるシステムにない名前)、外されたシステムを指定なしとして扱う、質問のメッセージへの記録、プロンプトの指定の節(指定なしでは出さない)、履歴と要約の入力に添える(24.1〜24.6)
   - ThoughtCollector: 空の除外、作業ディレクトリの置き換え、2,000 文字の切り詰め、100 件の上限。CodexRunner: `reasoning`・`command_execution` から `onThought`、本文のない reasoning は無視。ChatService: SSE `thought` の順序、正常・確認・エラーでの保存、遮断・思考なしでは保存しない。ContextBuilder / Summarizer: 保存済みの思考の過程を含めない(23.1〜23.5)
   - 管理 API: `GET /api/admin/agents-md/generated` が保存せずに内容を返し、未設定の番号のスキルを含めず、管理者以外は 403
   - text-format / KnowledgeService: 既定の拡張子・ファイル名、規則(ext / name / dir、順序、markdown 指定、画像・Excel は対象外、originals では dir を使わない)、

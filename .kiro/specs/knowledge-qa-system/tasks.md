@@ -358,6 +358,18 @@
   - _Depends: 21.1_
   - _Requirements: 23.1, 23.2_
 
+- [ ] 22. 対象システムの指定
+- [ ] 22.1 対象システムを保存し、AI に指示する
+  - マイグレーション v7 で `chat_sessions.system` と `messages.system` が加わり、既存の行は null のまま読める
+  - `POST /api/sessions` と `PATCH /api/sessions/:id` で対象システムを保存でき、案内できるシステムにない名前は 400 になる。セッションの API に `system` が返る
+  - 対象システムのあるセッションでは、プロンプトに指定の節が入り、質問のメッセージに `system` が保存されて返る。外されたシステムと指定なしでは節が入らない。履歴と要約の入力で質問に対象システムが添えられる。フロントエンドの型が API と一致する。100% で通る
+  - _Boundary: database, SessionRepository, MessageRepository, sessions.routes, settings.service, ChatService, ContextBuilder, core/models, core/chat.service_
+  - _Requirements: 24.1, 24.2, 24.3, 24.4, 24.5, 24.6_
+- [ ] 22.2 ドキュメントとテスト仕様書を追随させる
+  - `docs/admin-guide.md`(対象システムの指定と AI への指示)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 22.1_
+  - _Requirements: 24.1, 24.3_
+
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
 - 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す
