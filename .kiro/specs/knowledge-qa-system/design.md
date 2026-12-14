@@ -481,6 +481,34 @@ class SessionRepository { setPinned(id: string, pinned: boolean): void }  // 真
 - 一覧(25.2): `ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, rowid DESC`
 - 更新日時(25.3): `setPinned` は `updated_at` を更新しない(質問・名前の変更だけが更新する)
 
+### 質問履歴の検索(要件 28)
+```typescript
+type SearchRange = [number, number];                 // 文字列内の一致位置 [開始, 終了)(UTF-16 の位置。ナレッジの検索と同じ形)
+interface HistoryMatch {
+  messageId: number; createdAt: string;
+  text: string;                                      // 改行を空白にした 1 行。100 文字まで(28.6)
+  before: boolean; after: boolean;                   // 先頭・末尾を切ったか
+  ranges: SearchRange[];                             // text の中の各語の一致位置
+}
+interface HistoryResult {
+  session: PublicSession;
+  titleRanges: SearchRange[];                        // セッション名の中の一致位置(名前が一致しなければ空)
+  matchCount: number;                                // 一致した質問の件数(28.3)
+  matches: HistoryMatch[];                           // 新しい順に 3 件まで
+}
+class MessageRepository { searchQuestions(userId: number, terms: string[]): QuestionHitRow[] }  // 質問だけ。新しい順
+class SessionRepository { searchTitles(userId: number, terms: string[]): SessionRow[] }
+function searchHistory(repos, userId: number, query: string): { results: HistoryResult[]; truncated: boolean }  // services/history-search.ts
+```
+- API(28.1、28.7): `GET /api/sessions/search?q=<検索語>`(user。自分のセッションだけ)。`q` を前後の空白を除いて 1〜200 文字、空白(`\s`。全角の空白を含む)で区切った語が 1〜10 個でなければ 400(`VALIDATION`)
+- 照合(28.2): SQL の `LIKE ? ESCAPE '\'` を語ごとに AND でつなぐ(語の `%`・`_`・`\` は `\` で無効にする)。SQLite の `LIKE` は英字(ASCII)だけ大文字・小文字を区別しないため、一致位置の計算も英字だけを小文字にそろえて `indexOf` で探す(同じ規則で照合する)
+  - 質問: `messages` を `chat_sessions` と結び、`chat_sessions.user_id = ? AND messages.role = 'user'` に限る(28.1)。`ORDER BY messages.created_at DESC, messages.id DESC`
+  - セッション名: `chat_sessions.user_id = ? AND title LIKE …`(28.4)
+- まとめ方(28.3〜28.5): 質問の一致をセッションごとに数え、新しい順の先頭 3 件を `matches` にする。名前だけが一致したセッションは `matchCount: 0`・`matches: []`。並びの基準は最も新しい一致した質問の `createdAt`(なければ `session.updatedAt`)の降順、同じなら `rowid` の降順。31 件以上なら先頭 30 件と `truncated: true`
+- 周辺の本文(28.6): 改行(`\r\n`・`\n`・`\r`)を空白にし、最初の一致の 20 文字前から 100 文字を切り出す(末尾に近ければ末尾から 100 文字)。切り出しの端がサロゲートペアを割らないようにずらす。切り出した中で各語の一致位置をすべて求めて `ranges` にする(端で切れた一致は切り出しの範囲に収める)
+- 件数: 検索は利用者のセッション・質問の数に比例する走査(索引は使わない)。利用者 1 人の質問の数(数千件程度)を前提とし、全文検索の索引(FTS)は使わない
+- 本文はテキストとして返し、画面は HTML として解釈しない(chat-view 13)
+
 ### 回答へのフィードバック(要件 26)
 ```typescript
 type FeedbackRating = 'good' | 'bad';
@@ -544,6 +572,7 @@ class ImprovementService {
 | 26.1〜26.9 | 回答へのフィードバック | FeedbackRepository, sessions.routes(`/messages/:messageId/feedback`), ChatService.listMessages(`feedback`), admin.routes(`/feedback`) |
 | 27.1〜27.8 | フィードバックからの改善案 | ImprovementService, ProposalGenerator(LLM / Mock), admin.routes(`/feedback/proposals`) |
 | 25.1〜25.4 | セッションのピン留め | sessions.routes(`pinned`), SessionRepository(`pinned_at`・`setPinned`・一覧の順) |
+| 28.1〜28.7 | 質問履歴の検索 | sessions.routes(`/search`), searchHistory(services/history-search), MessageRepository.searchQuestions, SessionRepository.searchTitles |
 | 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
 | 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
 | 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
@@ -715,8 +744,8 @@ interface FormatRule { type: 'ext' | 'name' | 'dir'; value: string; format: Text
 // FileView に htmlUrl?: string(html)、preview?: { ok: boolean; reason?: string }(word / powerpoint)を加える
 // TreeEntry / FileView に format?: TextFormat(kind === 'text' のとき)を加える
 ```
-- 規則の検証(zod): 100 件まで。`ext` は `^\.?[A-Za-z0-9_+-]{1,20}$`(保存時に `.` 付きの小文字へ正規化)、`name` は 1〜100 文字で `/`・`\\`・NUL を含まず `.`・`..` でない、
-  `dir` はナレッジ内の相対パス(先頭 `/`・`\\`・`..` のセグメント・NUL を含まない。末尾の `/` は除く)、`format` は列挙値。違反は項目を特定できる 400
+- 規則の検証(zod): 100 件まで。`ext` は `^\.?[A-Za-z0-9_+-]{1,20}$`(保存時に `.` 付きの小文字へ正規化)、`name` は 1〜100 文字で `/`・`\`・NUL を含まず `.`・`..` でない、
+  `dir` はナレッジ内の相対パス(先頭 `/`・`\`・`..` のセグメント・NUL を含まない。末尾の `/` は除く)、`format` は列挙値。違反は項目を特定できる 400
 - 原本探索: ① Markdown フロントマター `original:` / `source_excel:`(ORIGINALS_DIR 相対)② ORIGINALS_DIR 内の同一相対パスで拡張子違い ③ ORIGINALS_DIR 全体の同名(拡張子違い)を索引から検索
 - フロントマター `sheet:` を `originalSheet` として返す。画面は `sheet` クエリで受け取り、数値は 1 始まりの番号、それ以外はシート名として初期選択(同名シート優先)
 - Excel は `ExcelService` で読む(下記)
@@ -814,6 +843,7 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | POST | /api/auth/password | パスワード変更 | user |
 | GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` と `knowledge: { names, nested }` も) | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
+| GET | /api/sessions/search | 自分の質問履歴とセッション名の検索(`?q=`) | user |
 | PATCH/DELETE | /api/sessions/:id | 名称・モデル・対象システム・ピン留めの変更(`{title?, model?, system?, pinned?}`)/ 削除 | owner |
 | GET | /api/models | 選択可能モデルとデフォルトモデル | user |
 | GET | /api/sessions/:id/messages | メッセージ(+ファイル) | owner |
@@ -940,6 +970,7 @@ erDiagram
   - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
   - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
   - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)
+  - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)
   - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
   - 対象システム: セッションの作成・変更での保存と 400(案内できるシステムにない名前)、外されたシステムを指定なしとして扱う、質問のメッセージへの記録、プロンプトの指定の節(指定なしでは出さない)、履歴と要約の入力に添える(24.1〜24.6)
   - ThoughtCollector: 空の除外、作業ディレクトリの置き換え、2,000 文字の切り詰め、100 件の上限。CodexRunner: `reasoning`・`command_execution` から `onThought`、本文のない reasoning は無視。ChatService: SSE `thought` の順序、正常・確認・エラーでの保存、遮断・思考なしでは保存しない。ContextBuilder / Summarizer: 保存済みの思考の過程を含めない(23.1〜23.5)
