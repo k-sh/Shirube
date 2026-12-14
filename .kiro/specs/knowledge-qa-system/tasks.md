@@ -335,13 +335,13 @@
   - _Depends: 19.1_
   - _Requirements: 14.11, 14.12_
 
-- [ ] 20. 回答にかかった時間
+- [x] 20. 回答にかかった時間
 - [x] 20.1 回答にかかった時間を保存して返す
   - マイグレーション v5 で `messages.duration_ms` が加わり、既存の行は null のまま読める
   - 回答(正常・遮断・エラー・確認)に、質問を受け付けてからの時間(ミリ秒)が保存され、SSE の `assistant_message` と `GET /api/sessions/:id/messages` の `durationMs` で返る。質問のメッセージは null。フロントエンドの型が API と一致する。100% で通る
   - _Boundary: database, MessageRepository, ChatService, core/models_
   - _Requirements: 3.7_
-- [ ] 20.2 ドキュメントとテスト仕様書を追随させる
+- [x] 20.2 ドキュメントとテスト仕様書を追随させる
   - `CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
   - _Depends: 20.1_
   - _Requirements: 3.7_
