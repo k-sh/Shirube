@@ -53,6 +53,11 @@
   --danger: #b3261e;
   --danger-bg: #fdedeb;
   --danger-border: #f3c2bc;
+
+  /* グラフ(DESIGN.md 2.5。生成り色・白の地で dataviz の検証を通した色) */
+  --chart-1: var(--wine-500);
+  --chart-good: #3a6ea5;
+  --chart-bad: #c4622d;
   --info: #285a8c;
   --info-bg: #edf3fa;
   --info-border: #c3d6ec;
@@ -2734,4 +2739,71 @@ app-html-view {
   border-left: 3px solid var(--warning);
   pointer-events: none;
   z-index: 2;
+}
+/* 統計タブ */
+.stats-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.stats-filters label > select {
+  width: auto;
+  margin-top: 0;
+}
+.stats-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-4);
+}
+.stats-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+.stats-kpi-label {
+  font-size: var(--text-sm);
+  color: var(--fg-secondary);
+}
+.stats-kpi-value {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.stats-kpi-sub {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.stats-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.stats-table tr.muted {
+  color: var(--muted);
+}
+.stats-uses-col {
+  width: 30%;
+}
+.stats-bar-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.stats-bar {
+  display: inline-block;
+  height: 10px;
+  min-width: 0;
+  border-radius: 0 2px 2px 0;
+  background: var(--chart-1);
+}
+.stats-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-4);
 }
