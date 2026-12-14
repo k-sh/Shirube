@@ -92,6 +92,26 @@ const MIGRATIONS: string[] = [
   ALTER TABLE chat_sessions ADD COLUMN pinned_at TEXT;
   CREATE INDEX idx_sessions_user_pinned ON chat_sessions(user_id, pinned_at IS NULL, pinned_at DESC, updated_at DESC);
   `,
+  // v9: 回答へのフィードバックと、保存したときの質問・思考の過程・回答の写し(会話・アカウントを消しても残す)
+  `
+  CREATE TABLE feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id INTEGER UNIQUE REFERENCES messages(id) ON DELETE SET NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    rating TEXT NOT NULL CHECK (rating IN ('good', 'bad')),
+    memo TEXT NOT NULL DEFAULT '',
+    question TEXT NOT NULL,
+    system TEXT,
+    answer TEXT NOT NULL,
+    thoughts TEXT,
+    routes TEXT,
+    model TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_feedback_status ON feedback(status, created_at);
+  `,
 ];
 
 /**

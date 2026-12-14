@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
-import type { ChatEvent, ChatSession, FileInfo, Message, ModelChoices } from './models';
+import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices } from './models';
 import { readSse } from './sse';
 import { readCookie } from './util';
 
@@ -71,6 +71,22 @@ export class ChatService {
    */
   async setPinned(id: string, pinned: boolean): Promise<ChatSession> {
     return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { pinned }))).session;
+  }
+
+  /**
+   * 回答へのフィードバックを保存する(すでにあれば評価とメモを更新する)。
+   *
+   * @param sessionId - セッションの ID
+   * @param messageId - 回答のメッセージの ID
+   * @param feedback - 評価と任意のメモ
+   * @returns 保存した評価とメモ
+   */
+  async setFeedback(sessionId: string, messageId: number, feedback: Feedback): Promise<Feedback> {
+    return (await firstValueFrom(this.http.put<{ feedback: Feedback }>(`/api/sessions/${sessionId}/messages/${messageId}/feedback`, feedback))).feedback;
+  }
+
+  async deleteFeedback(sessionId: string, messageId: number): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/sessions/${sessionId}/messages/${messageId}/feedback`));
   }
 
   async rename(id: string, title: string): Promise<ChatSession> {

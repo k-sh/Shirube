@@ -151,6 +151,25 @@ describe('AdminService', () => {
     await call(svc.deleteSkillFile('n', 'a+b.md'), 'DELETE', '/api/admin/skills/n/files', {}, (_b, p) => expect(p.toString()).toBe('path=a%2Bb.md'));
   });
 
+  it('フィードバック', async () => {
+    const page = { items: [], total: 0 };
+    expect(await call(svc.feedback(), 'GET', '/api/admin/feedback', page, (_b, p) => expect(p.toString()).toBe(''))).toEqual(page);
+    await call(svc.feedback({ rating: 'bad', status: 'open', hasMemo: true, limit: 50, offset: 100 }), 'GET', '/api/admin/feedback', page, (_b, p) =>
+      expect(p.toString()).toBe('rating=bad&status=open&hasMemo=true&limit=50&offset=100'),
+    );
+    expect(await call(svc.feedbackDetail(3), 'GET', '/api/admin/feedback/3', { feedback: { id: 3 } })).toEqual({ id: 3 });
+    expect(
+      await call(svc.setFeedbackStatus([1, 2], 'done'), 'PATCH', '/api/admin/feedback', { updated: 2 }, (b) =>
+        expect(b).toEqual({ ids: [1, 2], status: 'done' }),
+      ),
+    ).toBe(2);
+    await call(svc.deleteFeedback(3), 'DELETE', '/api/admin/feedback/3', { ok: true });
+    const proposal = { summary: 's', changes: [], ignored: 0 };
+    expect(
+      await call(svc.proposals([1, 2], 'big'), 'POST', '/api/admin/feedback/proposals', { proposal }, (b) => expect(b).toEqual({ ids: [1, 2], model: 'big' })),
+    ).toEqual(proposal);
+  });
+
   it('監査ログ・システム・クリーンアップ', async () => {
     expect(await call(svc.auditLogs(), 'GET', '/api/admin/audit-logs', { logs: [1] }, (_b, p) => expect(p.get('limit')).toBe('200'))).toEqual([1]);
     expect(await call(svc.system(), 'GET', '/api/admin/system', { knowledgeBases: [] })).toEqual({ knowledgeBases: [] });

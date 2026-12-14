@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AppError } from '../errors';
 import { toPublicFile, type FileRow, type PublicFile } from '../repositories/file.repository';
+import type { FeedbackRating } from '../repositories/feedback.repository';
 import type { Repositories } from '../repositories';
 import { toMessageView, type MessageView } from '../repositories/message.repository';
 import type { SessionRow } from '../repositories/session.repository';
@@ -24,6 +25,8 @@ const MAX_OUTPUT_FILES = 20;
 
 export interface MessageWithFiles extends MessageView {
   files: PublicFile[];
+  /** 自分のフィードバック(ある回答のみ) */
+  feedback?: { rating: FeedbackRating; memo: string };
 }
 
 export type ChatEvent =
@@ -215,10 +218,15 @@ export class ChatService {
   listMessages(sessionId: string): MessageWithFiles[] {
     const files = this.d.repos.files.listBySession(sessionId);
     const now = new Date();
-    return this.d.repos.messages.listBySession(sessionId).map((m) => ({
-      ...toMessageView(m),
-      files: files.filter((f) => f.message_id === m.id).map((f) => toPublicFile(f, now)),
-    }));
+    const feedback = this.d.repos.feedback.mapBySession(sessionId);
+    return this.d.repos.messages.listBySession(sessionId).map((m) => {
+      const fb = feedback.get(m.id);
+      return {
+        ...toMessageView(m),
+        files: files.filter((f) => f.message_id === m.id).map((f) => toPublicFile(f, now)),
+        ...(fb ? { feedback: { rating: fb.rating, memo: fb.memo } } : {}),
+      };
+    });
   }
 
   private withFiles(sessionId: string, messageId: number): MessageWithFiles {

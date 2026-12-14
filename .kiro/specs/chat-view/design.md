@@ -102,6 +102,7 @@ frontend/src/app/pages/chat/
 | 11.1、11.4 | ピン留めのボタンと印 | chat.page.html(testid `pin-session`・`pin-mark`、アイコン `pin` / `pin-off`) |
 | 11.2、11.3、11.5 | 欄の分け方と並び | ChatPage(`pinnedSessions`・`recentSessions`)、togglePin |
 | 11.6、11.7 | 失敗・生成中 | ChatPage.togglePin |
+| 12.1〜12.7 | 回答へのフィードバック | FeedbackBarComponent(評価のボタン・メモ欄・保存済みのメモ)、ChatService(core)`setFeedback`・`deleteFeedback` |
 | 9.4 | コピーに含めない | ChatPage.copyMessage(本文だけ。変更なし) |
 | 2.9 | 回答にかかった時間 | chat.page.html(answer-footer、testid `answer-duration`)、`formatDuration`(core/util) |
 | 3.1〜3.4 | 回答のコピー | ChatPage.copyMessage(`copied`), copyText |
@@ -191,12 +192,20 @@ class ClarifyCardComponent {
   - 失敗(11.6): エラーを出し、一覧は変えない。生成中(11.7): ボタンは無効にしない
   - アイコン: lucide の `Pin`・`PinOff` を `IconComponent` に加える
 
+- **回答へのフィードバック**(要件 12):
+  - `FeedbackBarComponent`(`app-feedback-bar`。入力 `sessionId`・`message`、出力 `changed(Feedback | null)`): 回答のコピーの隣(`answer-actions` の中)に、アイコン `thumbs-up` / `thumbs-down` のボタン(`aria-label`・`title` は「役に立った」「役に立たなかった」、`aria-pressed`)。遮断・エラーの回答と生成中の回答には出さない(12.1)
+  - 押す(12.2): 楽観的に選択状態にして `PUT`(今のメモを保つ)。選択中を押したら `DELETE`。失敗したら元に戻してエラーを出す(12.6)。成功したら `changed` で親のメッセージの `feedback` を差し替える
+  - メモ(12.3、12.4): 評価を保存した直後に、ラベル付きの `<textarea>`(2,000 文字まで)と「保存」「閉じる」を開く。ラベルは評価で変える(「どう調べるとよかったか(任意)」/「メモ(任意)」)。「役に立たなかった」の例(placeholder): 「例: system2 の運用手順書も見てほしかった。『夜間バッチ』は『日次処理』とも書かれている」。保存したメモは回答の下に「メモ: …」(テキスト)と「編集」で出す
+  - 共有の表示(12.5): メモ欄の下に「フィードバックは改善のため、質問・思考の過程・回答とともに管理者に共有されます(会話を削除しても残ります)」
+  - 読み込み(12.7): `GET /api/sessions/:id/messages` の `feedback` から表示する
+
 ## Testing Strategy
 - Unit(`chat.page.spec.ts`): 一覧・選択・失敗表示、新規・送信中の無効、改名・削除、添付、Enter / IME、SSE の反映、遮断 / エラー表示、
   送信しない条件、スクロール、モデル選択と失敗、回答のコピー(1.1〜6.7)、`route` イベントと途中の経路、読み上げの文言、確認の選択と自由入力、
   回答済みの判定(2.7、7.3〜7.5、8.2〜8.4)、質問の日時・回答にかかった時間の表示と、時間のない回答で出さないこと(2.8、2.9)
 - Unit(`util.spec.ts`): `formatDateTime`・`formatDuration` の境界(ゼロ埋め、読めない日時、0・59.94・59.95・60・3600 秒、負の値)
 - Unit(`chat.page.spec.ts`): `thought` イベントで生成中の一覧に加わり、送信・回答の受信で消えること、回答の折りたたみと件数、思考の過程のない回答に出さないこと、コピーに含めないこと(9.1、9.2、9.4)
+- Unit(`chat-parts.spec.ts`): FeedbackBarComponent の表示条件・押す・取り消す・失敗で戻す・メモ欄のラベル・保存・編集・共有の表示(12.1〜12.7)
 - Unit(`chat.page.spec.ts`): ピン留めの欄と見出し・並び・印・押して移る・外して戻る・質問の送信で位置を保つ・失敗でエラー(11.1〜11.7)
 - Unit(`chat.page.spec.ts`): 対象システム選択欄の表示・0 件で出さない・新規と既存での指定・失敗で元に戻す・外されたシステムは自動・生成中は無効・質問のチップ・ウェルカムのチップで選ぶ(10.1〜10.7)
 - Unit(`chat-parts.spec.ts`): ThoughtListComponent のアイコンと読み上げ用の文言・コマンドの等幅・HTML として解釈しないこと(9.3)。経路の段・環境なし・理由の開閉・見極め中・区切りの `aria-hidden`、確認の選択肢・回答済み・無効(7.1、7.2、7.6、8.1、8.5)

@@ -5,6 +5,9 @@ import { AppError } from '../errors';
 import { requireAdmin } from '../middleware/auth';
 import { parse } from '../middleware/validate';
 import { toPublicUser } from '../repositories/user.repository';
+import { toFeedbackDetail, toFeedbackSummary } from '../services/feedback.service';
+import { PROPOSAL_MAX_FEEDBACK } from '../services/improvement.service';
+import { resolveModel, validateModel } from '../services/settings.service';
 
 const usernameRe = /^[A-Za-z0-9._@-]{3,50}$/;
 const roleSchema = z.enum(['admin', 'user']);
@@ -23,6 +26,18 @@ const contentSchema = z.object({ content: z.string().max(1024 * 1024) });
 const skillCreateSchema = z.object({ name: z.string().max(64), description: z.string().max(1024).default('') });
 const skillFileQuery = z.object({ path: z.string().min(1).max(500) });
 const testSchema = z.object({ target: z.enum(['llm', 'embedding', 'summary']) });
+const feedbackQuery = z.object({
+  rating: z.enum(['good', 'bad']).optional(),
+  status: z.enum(['open', 'done']).optional(),
+  hasMemo: z.enum(['true', 'false']).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+const proposalSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(PROPOSAL_MAX_FEEDBACK),
+  model: z.string().max(200).nullable().optional(),
+});
+const feedbackStatusSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(100), status: z.enum(['open', 'done']) });
 
 export function adminRoutes(c: Container): Router {
   const r = Router();
@@ -156,6 +171,37 @@ export function adminRoutes(c: Container): Router {
     c.workspace.deleteSkillFile(String(req.params.name), path);
     resync();
     c.repos.audit.log(actor(req), 'skill_file_deleted', { name: req.params.name, path });
+    res.json({ ok: true });
+  });
+
+  // ---- feedback(利用者のフィードバックと写し)
+  r.get('/feedback', (req, res) => {
+    const q = parse(feedbackQuery, req.query);
+    const { items, total } = c.repos.feedback.list({ rating: q.rating, status: q.status, hasMemo: q.hasMemo === 'true', limit: q.limit, offset: q.offset });
+    res.json({ items: items.map(toFeedbackSummary), total });
+  });
+  r.get('/feedback/:id', (req, res) => {
+    const row = c.repos.feedback.findById(parse(idParam, req.params.id));
+    if (!row) throw new AppError('NOT_FOUND', 'フィードバックが見つかりません');
+    res.json({ feedback: toFeedbackDetail(row) });
+  });
+  r.patch('/feedback', (req, res) => {
+    const body = parse(feedbackStatusSchema, req.body);
+    res.json({ updated: c.repos.feedback.setStatus(body.ids, body.status) });
+  });
+  r.post('/feedback/proposals', async (req, res) => {
+    const body = parse(proposalSchema, req.body);
+    const s = c.settings.get();
+    const model = resolveModel(s, validateModel(s, body.model));
+    const ids = [...new Set(body.ids)];
+    const proposal = await c.improvement.propose(ids, model);
+    c.repos.audit.log(actor(req), 'feedback_proposal', { count: ids.length });
+    res.json({ proposal });
+  });
+  r.delete('/feedback/:id', (req, res) => {
+    const id = parse(idParam, req.params.id);
+    if (!c.repos.feedback.delete(id)) throw new AppError('NOT_FOUND', 'フィードバックが見つかりません');
+    c.repos.audit.log(actor(req), 'feedback_deleted', { id });
     res.json({ ok: true });
   });
 

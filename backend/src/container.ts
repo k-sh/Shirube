@@ -9,6 +9,8 @@ import { DirectRunner } from './services/agent/direct-runner';
 import { MockRunner } from './services/agent/mock-runner';
 import { AuthService, UserAdminService } from './services/auth.service';
 import { ChatService } from './services/chat.service';
+import { FeedbackService } from './services/feedback.service';
+import { ImprovementService } from './services/improvement.service';
 import { absoluteMounts, CitationService } from './services/citation.service';
 import { ContextBuilder } from './services/context-builder.service';
 import { FileStore } from './services/file-store.service';
@@ -34,6 +36,8 @@ export interface Container {
   workspace: AgentWorkspace;
   semaphore: Semaphore;
   chat: ChatService;
+  feedback: FeedbackService;
+  improvement: ImprovementService;
 }
 
 export interface ContainerOverrides {
@@ -81,5 +85,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     runners,
     semaphore,
   });
-  return { env, db, repos, settings, auth, userAdmin, llm, fileStore, knowledge, search, workspace, semaphore, chat };
+  const feedback = new FeedbackService(repos);
+  const improvement = new ImprovementService({ getSettings, feedback: repos.feedback, workspace, llm, semaphore });
+  return { env, db, repos, settings, auth, userAdmin, llm, fileStore, knowledge, search, workspace, semaphore, chat, feedback, improvement };
 }

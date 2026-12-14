@@ -3,11 +3,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
-import type { ChatEvent, ChatSession, FileInfo, Message, ModelChoices, RouteStep, ThoughtStep } from '../../core/models';
+import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices, RouteStep, ThoughtStep } from '../../core/models';
 import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery } from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { IconComponent } from '../../shared/icon.component';
 import { ClarifyCardComponent } from './clarify-card.component';
+import { FeedbackBarComponent } from './feedback-bar.component';
 import { ThoughtListComponent } from './thought-list.component';
 import { RouteTrailComponent } from './route-trail.component';
 
@@ -22,7 +23,7 @@ interface SessionGroup {
 
 @Component({
   selector: 'app-chat-page',
-  imports: [FormsModule, RouterLink, MarkdownComponent, IconComponent, RouteTrailComponent, ClarifyCardComponent, ThoughtListComponent],
+  imports: [FormsModule, RouterLink, MarkdownComponent, IconComponent, RouteTrailComponent, ClarifyCardComponent, ThoughtListComponent, FeedbackBarComponent],
   templateUrl: './chat.page.html',
 })
 export class ChatPage {
@@ -267,6 +268,22 @@ export class ChatPage {
   async select(id: string): Promise<void> {
     if (this.busy()) return;
     await this.router.navigate(['/chat', id]);
+  }
+
+  /**
+   * 回答のフィードバックの保存・取り消しを一覧に反映する。
+   *
+   * @param id - 回答のメッセージの ID
+   * @param feedback - 新しいフィードバック(取り消しは null)
+   */
+  setFeedback(id: number, feedback: Feedback | null): void {
+    this.messages.update((l) =>
+      l.map((m) => {
+        if (m.id !== id) return m;
+        const { feedback: _old, ...rest } = m;
+        return feedback ? { ...rest, feedback } : rest;
+      }),
+    );
   }
 
   /**
