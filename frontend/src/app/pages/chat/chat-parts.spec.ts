@@ -115,7 +115,11 @@ describe('ThoughtListComponent', () => {
     await f.whenStable();
     const el = f.nativeElement as HTMLElement;
     const items = el.querySelectorAll('[data-testid=thought-step]');
-    expect([...items].map((i) => i.querySelector('.thought-kind')?.textContent)).toEqual(['考え', '実行']);
+    expect([...items].map((i) => i.querySelector('.thought-kind .sr-only')?.textContent)).toEqual(['考え', '実行']);
+    expect([...items].map((i) => i.querySelector('.thought-kind')?.getAttribute('title'))).toEqual(['考え', '実行したコマンド']);
+    // 種類はアイコンで示す(アイコン自体は読み上げない)
+    expect([...items].map((i) => i.querySelectorAll('.thought-kind app-icon svg').length)).toEqual([1, 1]);
+    expect(items[0].querySelector('app-icon')?.getAttribute('aria-hidden')).toBe('true');
     expect(items[0].querySelector('img')).toBeNull();
     expect(items[0].querySelector('.thought-text')?.textContent).toBe('<img src=x onerror="window.__x=1">考える');
     expect(items[1].querySelector('code.thought-text')?.textContent).toBe('rg x');

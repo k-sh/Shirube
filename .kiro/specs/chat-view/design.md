@@ -93,7 +93,7 @@ frontend/src/app/pages/chat/
 | 2.8 | 質問の日時 | chat.page.html(`<time>`、testid `message-time`)、`formatDateTime`(core/util) |
 | 9.1 | 生成中の思考の過程 | ChatPage(`liveThoughts`、`onEvent` の `thought`)、ThoughtListComponent |
 | 9.2 | 回答の思考の過程(折りたたみ) | chat.page.html(`<details class="thoughts">`、testid `thoughts`)、ThoughtListComponent |
-| 9.3 | 思考とコマンドの表示 | ThoughtListComponent(補間・`<code>`・印) |
+| 9.3 | 思考とコマンドの表示 | ThoughtListComponent(補間・`<code>`・アイコン `brain` / `terminal`) |
 | 9.4 | コピーに含めない | ChatPage.copyMessage(本文だけ。変更なし) |
 | 2.9 | 回答にかかった時間 | chat.page.html(answer-footer、testid `answer-duration`)、`formatDuration`(core/util) |
 | 3.1〜3.4 | 回答のコピー | ChatPage.copyMessage(`copied`), copyText |
@@ -159,7 +159,7 @@ class ClarifyCardComponent {
 - **思考の過程**(要件 9):
   - 生成中(9.1): 進捗の下に `ThoughtListComponent`(testid `live-thoughts`)で `liveThoughts` を出す。生成中の質問のセッション(`liveSession`)を表示しているときだけ出す。生成中に別のセッションへ移っても集め続け(消さない)、戻ると離れていた間の分も含めて出す。回答の受信(表示していなくても)と送信の終了で空にする。高さを抑え(最大 12rem)、内側でスクロールし、追加のたびに末尾までスクロールする。進捗と同じく `role="status"` の外に置き、読み上げは進捗の文言だけにする(1 件ずつ読み上げると煩わしいため)
   - 回答(9.2): 経路の上に `<details class="thoughts" data-testid="thoughts">`。`<summary>` は「思考の過程(N 件)」。既定は閉じた状態。開くと `ThoughtListComponent`
-  - 1 件の表示(9.3): `reasoning` は印「考え」と本文(`white-space: pre-wrap` の補間)、`command` は印「実行」と `<code>` の本文。Markdown の部品は使わない
+  - 1 件の表示(9.3): `reasoning` はアイコン `brain` と本文(`white-space: pre-wrap` の補間)、`command` はアイコン `terminal` と `<code>` の本文。アイコンは読み上げず(`aria-hidden`)、読み上げ用の文言(`sr-only` の「考え」「実行」)と `title`(「考え」「実行したコマンド」)を付ける。Markdown の部品は使わない
   - コピー(9.4): `copyMessage` は従来どおり `m.content`(と確認の問い)だけを写す
 
 ## Testing Strategy
@@ -168,6 +168,6 @@ class ClarifyCardComponent {
   回答済みの判定(2.7、7.3〜7.5、8.2〜8.4)、質問の日時・回答にかかった時間の表示と、時間のない回答で出さないこと(2.8、2.9)
 - Unit(`util.spec.ts`): `formatDateTime`・`formatDuration` の境界(ゼロ埋め、読めない日時、0・59.94・59.95・60・3600 秒、負の値)
 - Unit(`chat.page.spec.ts`): `thought` イベントで生成中の一覧に加わり、送信・回答の受信で消えること、回答の折りたたみと件数、思考の過程のない回答に出さないこと、コピーに含めないこと(9.1、9.2、9.4)
-- Unit(`chat-parts.spec.ts`): ThoughtListComponent の印・コマンドの等幅・HTML として解釈しないこと(9.3)。経路の段・環境なし・理由の開閉・見極め中・区切りの `aria-hidden`、確認の選択肢・回答済み・無効(7.1、7.2、7.6、8.1、8.5)
+- Unit(`chat-parts.spec.ts`): ThoughtListComponent のアイコンと読み上げ用の文言・コマンドの等幅・HTML として解釈しないこと(9.3)。経路の段・環境なし・理由の開閉・見極め中・区切りの `aria-hidden`、確認の選択肢・回答済み・無効(7.1、7.2、7.6、8.1、8.5)
 - E2E: `chat.spec.ts`(1.x、2.x)、`guardrail.spec.ts`(2.4)、`files.spec.ts`(4.x)、`knowledge.spec.ts`(5.x)、`models.spec.ts`(6.x、2.2 の順番待ち)、
   `rendering.spec.ts`(3.x)、`routes.spec.ts`(新規。MockRunner の経路と確認で 7.x、8.x、2.7)、`chat.spec.ts` に 2.8・2.9(送信後と再読み込み後に日時と回答時間が出る)、9.x(MockRunner の思考の過程が生成中に出て、回答で折りたたまれ、再読み込み後も開ける)

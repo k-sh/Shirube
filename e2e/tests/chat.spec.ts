@@ -129,8 +129,11 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     // 生成中: 進捗の下に受け取った順に出る(作業ディレクトリの絶対パスは相対表記)
     const live = page.getByTestId('live-thoughts').getByTestId('thought-step');
     await expect(live).toHaveCount(3);
-    await expect(live.nth(0)).toContainText('考え');
-    await expect(live.nth(1)).toHaveText('実行rg -L -n "手順" ./knowledge/');
+    // 種類はアイコンで示し、読み上げ用の文言を持つ
+    await expect(live.nth(0).locator('.thought-kind svg')).toHaveCount(1);
+    await expect(live.nth(0).locator('.thought-kind')).toHaveAttribute('title', '考え');
+    await expect(live.nth(1).locator('.thought-kind')).toHaveAttribute('title', '実行したコマンド');
+    await expect(live.nth(1).locator('code.thought-text')).toHaveText('rg -L -n "手順" ./knowledge/');
     await expect(lastAnswer(page)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('live-thoughts')).toHaveCount(0);
 
