@@ -5,9 +5,10 @@
 [![backend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fk-sh%2FShirube%2Fbadges%2Fbackend.json)](https://github.com/k-sh/Shirube/actions/workflows/coverage.yml)
 [![frontend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fk-sh%2FShirube%2Fbadges%2Ffrontend.json)](https://github.com/k-sh/Shirube/actions/workflows/coverage.yml)
 
-**その問いに、たどるべき知を。**
+**その問いに、たどるべき知を。** ― 社内ナレッジの AI 司書
 
 Shirube は、システムごとに用意したナレッジ検索エージェントの中から、質問ごとにふさわしいものを見極めて選び取り、根拠となる資料まで案内する Web QA システムです。
+図書館の司書が、問いを聞いてふさわしい棚を選び、資料まで案内するように、Shirube は問いに合うシステムのナレッジを選び、根拠の資料まで案内します。
 AI の実行には **Codex CLI** と **GitHub Copilot 互換の SKILL** を使い、LLM には **Ollama** または **LiteLLM 経由の任意の API** を接続します。
 
 ## Shirube に込めた思い
@@ -40,6 +41,19 @@ Shirube は、その「どこを調べるべきか」の判断を引き受けま
 
 答えそのものを作り込むよりも先に、まず「正しい場所へ案内する」こと。その役割を名前に込めました。
 テーマカラーのワインレッドは、道標や栞紐に使われてきた赤い目印にならい、「ここをたどればよい」という印の色として使っています。
+
+### AI 司書として
+Shirube のふるまいは、図書館の司書のレファレンスサービスに近いものです。司書は自分の知識で答えを作るのではなく、問いを聞き、ふさわしい棚を選び、資料まで案内します。
+
+| 司書の仕事 | Shirube |
+|---|---|
+| 問いの分野から、どの棚・どの専門の資料を見るかを決める | 問いに合うシステムのナレッジ検索エージェントを選ぶ(経路の表示) |
+| 何を知りたいのかを聞き返して絞り込む(レファレンスインタビュー) | 対象を決めきれないときは選択肢で確認する |
+| 答えだけでなく、資料の場所を示す | 根拠の資料と原本へのリンクを添える |
+| どう調べたかを伝える | 思考の過程を見せる |
+| 利用者の声で案内の仕方を良くしていく | フィードバックから AGENTS.md・SKILL の改善案を作る |
+
+名前は道しるべの Shirube のまま、「社内ナレッジの AI 司書」をその役割の説明として使います。
 
 ### 大切にしていること
 - **選んだ理由が見える**: 答えには、どのシステムのどの資料に基づくかを必ず添え、利用者が自分で確かめられるようにします。

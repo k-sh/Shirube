@@ -38,6 +38,13 @@ describe('LoginPage', () => {
     return { f, nav };
   }
 
+  it('タイトルと役割の説明「社内ナレッジの AI 司書」を表示する', async () => {
+    const { f } = await setup();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('.login-brand')?.textContent?.trim()).toBe('QA');
+    expect(el.querySelector('[data-testid=login-tagline]')?.textContent).toBe('社内ナレッジの AI 司書');
+  });
+
   it('成功時はチャットへ、returnUrl があればそこへ(外部 URL は無視)', async () => {
     auth.login.mockResolvedValue({});
     let { f, nav } = await setup();
