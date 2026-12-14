@@ -324,6 +324,17 @@
   - _Boundary: config/env, AgentWorkspace, ChatService, index.ts, start-server.sh, playwright.config_
   - _Requirements: 22.2, 22.8, 22.10, 22.11_
 
+- [x] 19. AGENTS.md の自動生成
+- [x] 19.1 設定から AGENTS.md を組み立てる API を追加する
+  - `buildAgentsMd` が既定と同じ節に「スキルの選び方」を加え、ナレッジ・スキル・システムを当てはめた内容を返す。ナレッジの場所・一覧・システム・出力先はプレースホルダで書き、設定されていない番号を含まない
+  - `GET /api/admin/agents-md/generated` が `{ content }` を返し、AGENTS.md は変わらない。設定されていない番号のスキルは含まれない。返した内容をそのまま `PUT /api/admin/agents-md` で保存できる。管理者以外は 403。100% で通る
+  - _Boundary: agents-md-template, AgentWorkspace, admin.routes_
+  - _Requirements: 14.11, 14.12_
+- [x] 19.2 ドキュメントとテスト仕様書を追随させる
+  - `docs/admin-guide.md`(自動生成の使い方・生成される内容・保存は手動)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 19.1_
+  - _Requirements: 14.11, 14.12_
+
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
 - 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す

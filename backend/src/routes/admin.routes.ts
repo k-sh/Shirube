@@ -104,6 +104,9 @@ export function adminRoutes(c: Container): Router {
     const content = c.workspace.getAgentsMd();
     res.json({ content, missingVars: c.workspace.missingVars(content) });
   });
+  r.get('/agents-md/generated', (_req, res) => {
+    res.json({ content: c.workspace.generateAgentsMd() });
+  });
   r.put('/agents-md', (req, res) => {
     c.workspace.setAgentsMd(parse(contentSchema, req.body).content);
     resync();

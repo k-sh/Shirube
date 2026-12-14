@@ -172,6 +172,7 @@ describe('ユーザ管理 API', () => {
     expect(r.body.error.code).toBe('FORBIDDEN');
     expect((await request(t.app).get('/api/admin/users')).status).toBe(401);
     expect((await agent.get('/api/admin/llm/models')).status).toBe(403);
+    expect((await agent.get('/api/admin/agents-md/generated')).status).toBe(403);
   });
 
   it('追加・重複拒否・一覧・更新・パスワードリセット・削除', async () => {

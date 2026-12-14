@@ -7,7 +7,7 @@
 
 **Users**: 一般利用者(質問・ナレッジ閲覧)と管理者(アカウント・AI 設定・AGENTS.md・SKILL 管理)。
 **Impact**: 既存システムの spec 分割に伴う再構成。新たに Excel の表示用レイアウト情報と画像 API、章付きリンク、作業ディレクトリからの相対パスで書いた Markdown リンクによる根拠(要件 12)、
-選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)、ナレッジの検索(要件 21)、複数のナレッジディレクトリ(要件 22)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
+選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)、ナレッジの検索(要件 21)、複数のナレッジディレクトリ(要件 22)、設定からの AGENTS.md の自動生成(14.11、14.12)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
 
 ### Goals
 - 履歴付き対話を、要約圧縮でコンテキスト量を一定に保ちつつ実現する
@@ -189,6 +189,13 @@ frontend/public/favicon.svg            # ブランドの印
   - `frontend/src/app/shared/markdown.component.ts` — 入力 `rootDir`(相対リンクの `..` をその中に収める。`knowledge-view` 9.7)
   - `e2e/scripts/start-server.sh`・`playwright.config.ts` — 複数構成のサーバとプロジェクト
   - `docs/admin-guide.md`・`CHANGELOG.md` — 環境変数、移行の手順、`{{KNOWLEDGE_DIR}}` の変更
+
+- AGENTS.md の自動生成(14.11、14.12):
+  - `backend/src/services/agent/agents-md-template.ts`(新規)— `buildAgentsMd(input)`(純粋関数)
+  - `backend/src/services/agent/agent-workspace.ts` — `generateAgentsMd(systems)`
+  - `backend/src/routes/admin.routes.ts` — `GET /api/admin/agents-md/generated`
+  - `frontend/src/app/core/admin.service.ts` — `generatedAgentsMd()`
+  - `docs/admin-guide.md`・`CHANGELOG.md` — 自動生成の使い方
 
 ## System Flows
 
@@ -463,6 +470,7 @@ sequenceDiagram
 | 22.8〜22.10 | プレースホルダと未設定の番号 | AgentWorkspace(renderPlaceholders, missingVars, setAgentsMd, writeSkillFile, copySkills, prepareRun, listSkills), ChatService(skills) |
 | 22.11 | ナレッジの一覧 | AgentWorkspace(knowledgeList, 既定 AGENTS.md) |
 | 22.12 | 画面への提供 | admin.routes(system, agents-md), app.ts(/api/config) |
+| 14.11、14.12 | AGENTS.md の自動生成 | AgentWorkspace.generateAgentsMd, buildAgentsMd, admin.routes(agents-md/generated) |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
 
 ## Components and Interfaces
@@ -521,6 +529,22 @@ interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
   `codex-home/skills/` へ同期
 - AGENTS.md 中の `{{KNOWLEDGE_DIR}}`, `{{OUTPUT_DIR}}`, `{{SYSTEMS}}`(案内できるシステムを読点区切り。未設定は「(未設定)」)を実行時に置換
 - 既定 AGENTS.md に「経路と確認の書き方」の節を加える(上記の JSON 形式、決めきれないときは確認を返すこと)。保存済みの AGENTS.md は書き換えない
+- **自動生成**(14.11、14.12): `generateAgentsMd(systems: string[]): string` が、`listSkills()` のうち `missingVars` のないスキルと、登録されたナレッジ・システムから
+  `buildAgentsMd`(`agents-md-template.ts`、純粋関数)で組み立てる。保存はしない(保存は既存の `setAgentsMd` と同じ検証を通る)
+  ```typescript
+  interface AgentsMdInput {
+    knowledge: { index: number; name: string | null }[];  // 登録順。単一構成は name null
+    skills: { name: string; description: string; knowledge: SkillKnowledgeRef[]; allKnowledge: boolean }[]; // 名前順
+    systems: string[];
+  }
+  buildAgentsMd(input: AgentsMdInput): string;
+  ```
+  - 節は既定の AGENTS.md と同じ(守るルール・回答の書き方・ファイルの扱い・経路と確認の書き方)。守るルールの後に「スキルの選び方」の節を加え、
+    スキルごとに `` - `名前`: 説明(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(system2)) `` を 1 行で書く(`{{KNOWLEDGE_ROOT}}` を使うスキルと単一構成は「すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`)」。プレースホルダのないスキルは、`{{KNOWLEDGE_LIST}}` でどのナレッジの参照するスキルにも数えないため「指定なし」)。スキルがなければ「使えるスキルがありません。SKILL タブで作成してください」
+  - ナレッジの一覧は `{{KNOWLEDGE_LIST}}`、システムは `{{SYSTEMS}}` のまま書き、実行時に最新の値へ置き換わるようにする
+  - 根拠のリンクの例は最初のナレッジの `{{KNOWLEDGE_DIR<番号>}}` で書く(例 `[運用手順.md]({{KNOWLEDGE_DIR1}}運用手順.md)`)。設定済みの番号しか使わないため、保存で拒否されない
+  - 経路の例の `system` は最初のシステム(なければ `system1`)、`agent` は最初のスキル(なければ `knowledge-search`)。確認の例は、システムが 2 件以上なら最初の 2 件と「どちらも調べる」、1 件ならそのシステムの環境(本番・開発)を確かめる例、0 件なら既定と同じ
+  - スキルの説明の改行は空白にし、波括弧を全角にする。経路と確認の例の JSON の中のシステム名・スキル名は、経路の検証が完全一致のため名前を変えず、波括弧だけを JSON のエスケープ(`\u007b` / `\u007d`)で書く。どちらも意図しない置き換えや保存の拒否を防ぐ
 
 #### CitationService
 - 作業ディレクトリからの相対パスで書いた Markdown リンク(画像を含む)を `runDir` 起点で解決し、`knowledge/` 配下の実在ファイルだけを
@@ -681,6 +705,7 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | POST | /api/admin/settings/test | 接続テスト | admin |
 | GET | /api/admin/llm/models | 保存済みの AI 接続先のモデル一覧(14.9、14.10) | admin |
 | GET/PUT | /api/admin/agents-md | AGENTS.md | admin |
+| GET | /api/admin/agents-md/generated | 設定から組み立てた AGENTS.md(`{ content }`。保存しない。14.11、14.12) | admin |
 | GET/POST/DELETE | /api/admin/skills[/:name] | SKILL 一覧 / 作成 / 削除 | admin |
 | GET/POST/PUT/DELETE | /api/admin/skills/:name/files?path= | SKILL ファイル(POST は空の新規作成。既にあれば 409。PUT は保存) | admin |
 | PUT | /api/admin/skills/:name/knowledge | スキルが参照するナレッジ(`{ knowledge: string \| null }`) | admin |
@@ -781,6 +806,8 @@ erDiagram
   - CitationService: `[x](knowledge/a.md)`・`./knowledge/`・`x/../knowledge/`・`<…>`・`%20` の解決、`../`・`AGENTS.md`・`attachments/` などナレッジ外と存在しないファイルの解除、
     画像記法、`#章` の保持(存在確認は `#` より前)、`knowledge://`・絶対パス・裸のパスの互換、コードブロック除外(9.6、12.1、12.2、12.6、12.7)
   - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
+  - buildAgentsMd: 単一・複数構成、スキルなし・`{{KNOWLEDGE_ROOT}}` のスキル・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
+  - 管理 API: `GET /api/admin/agents-md/generated` が保存せずに内容を返し、未設定の番号のスキルを含めず、管理者以外は 403
   - text-format / KnowledgeService: 既定の拡張子・ファイル名、規則(ext / name / dir、順序、markdown 指定、画像・Excel は対象外、originals では dir を使わない)、
     独自拡張子・拡張子なしの内容判定(UTF-8・NUL・途中で切れた多バイト文字)、一覧と表示での `format`(19.1〜19.4、19.6)
   - SettingsService: `app.formatRules` の件数・各種の値・正規化・エラー項目(19.5)

@@ -144,6 +144,19 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect((await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({})).status).toBe(400);
   });
 
+  it('AGENTS.md の自動生成: 保存せずに返し、そのまま保存できる(単一構成)', async () => {
+    const before = (await a.agent.get('/api/admin/agents-md')).body.content;
+    t.c.settings.update({ app: { systems: ['販売'] } });
+    const { content } = (await a.agent.get('/api/admin/agents-md/generated').expect(200)).body;
+    expect(content).toContain('- `knowledge-search`: ');
+    expect(content).toContain('(調べるナレッジ: すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`))');
+    expect(content).toContain('[運用手順.md]({{KNOWLEDGE_DIR1}}運用手順.md)');
+    expect(content).toContain('"system":"販売","environment":"本番","agent":"knowledge-search"');
+    expect((await a.agent.get('/api/admin/agents-md')).body.content).toBe(before);
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content }).expect(200);
+    expect((await a.agent.get('/api/admin/agents-md')).body).toEqual({ content, missingVars: [] });
+  });
+
   it('SKILL の作成・ファイル編集・削除と同期', async () => {
     const x = a.xsrf;
     const created = await a.agent.post('/api/admin/skills').set('x-xsrf-token', x).send({ name: 'faq', description: 'FAQ 検索' });

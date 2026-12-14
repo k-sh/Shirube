@@ -127,6 +127,7 @@ describe('AdminService', () => {
     });
     expect(await call(svc.agentsMd(), 'GET', '/api/admin/agents-md', { content: 'c', missingVars: [] })).toEqual({ content: 'c', missingVars: [] });
     await call(svc.saveAgentsMd('x'), 'PUT', '/api/admin/agents-md', {}, (b) => expect(b).toEqual({ content: 'x' }));
+    expect(await call(svc.generatedAgentsMd(), 'GET', '/api/admin/agents-md/generated', { content: 'g' })).toBe('g');
   });
 
   it('SKILL', async () => {
