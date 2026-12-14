@@ -123,6 +123,33 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(page.getByTestId('message-assistant')).toHaveCount(1);
   });
 
+  test('chat-view 9.1〜9.3・knowledge-qa-system 23 思考の過程を生成中に出し、回答では折りたたんで残す', async ({ page }) => {
+    await page.getByTestId('chat-input').fill('遅延 思考の確認');
+    await page.getByTestId('send').click();
+    // 生成中: 進捗の下に受け取った順に出る(作業ディレクトリの絶対パスは相対表記)
+    const live = page.getByTestId('live-thoughts').getByTestId('thought-step');
+    await expect(live).toHaveCount(3);
+    await expect(live.nth(0)).toContainText('考え');
+    await expect(live.nth(1)).toHaveText('実行rg -L -n "手順" ./knowledge/');
+    await expect(lastAnswer(page)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('live-thoughts')).toHaveCount(0);
+
+    // 回答: 閉じた状態で件数を出し、開くと読める。再読み込み後も同じ
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      const details = lastAnswer(page).getByTestId('thoughts');
+      await expect(details.locator('summary')).toHaveText('思考の過程(3 件)');
+      await expect(details.getByTestId('thought-step').first()).toBeHidden();
+      await details.locator('summary').click();
+      await expect(details.getByTestId('thought-step')).toHaveCount(3);
+      await expect(details.locator('code')).toHaveText('rg -L -n "手順" ./knowledge/');
+    }
+
+    // 思考の過程のない回答には出さない
+    await ask(page, '思考なし の質問');
+    await expect(lastAnswer(page).getByTestId('thoughts')).toHaveCount(0);
+  });
+
   test('chat-view 2.8 / 2.9・knowledge-qa-system 3.7 質問の日時と回答時間を表示し、再読み込み後も同じく表示する', async ({ page }) => {
     const before = Date.now();
     await ask(page, '日時の確認');
