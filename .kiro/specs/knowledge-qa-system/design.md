@@ -481,6 +481,59 @@ class SessionRepository { setPinned(id: string, pinned: boolean): void }  // 真
 - 一覧(25.2): `ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, rowid DESC`
 - 更新日時(25.3): `setPinned` は `updated_at` を更新しない(質問・名前の変更だけが更新する)
 
+### 回答へのフィードバック(要件 26)
+```typescript
+type FeedbackRating = 'good' | 'bad';
+type FeedbackStatus = 'open' | 'done';
+interface FeedbackRow {                 // マイグレーション v9: feedback
+  id: number;
+  message_id: number | null;            // UNIQUE。messages(id) ON DELETE SET NULL(会話を消しても写しは残す)
+  user_id: number | null;               // users(id) ON DELETE SET NULL
+  rating: FeedbackRating; memo: string; // memo は空文字可(2,000 文字まで)
+  question: string; system: string | null; answer: string;   // 写し(26.3)
+  thoughts: string | null; routes: string | null; model: string | null;  // 写し(JSON。メッセージの列と同じ形)
+  status: FeedbackStatus; created_at: string; updated_at: string;
+}
+class FeedbackRepository {
+  upsert(input: { messageId: number; userId: number; rating; memo; snapshot }): FeedbackRow; // 既存なら rating・memo を更新し status を open に(写しは最初のまま)
+  findByMessage(messageId: number): FeedbackRow | undefined;
+  deleteByMessage(messageId: number): void;
+  list(filter: { rating?; status?; hasMemo?; limit; offset }): { items: FeedbackRow[]; total: number };  // created_at DESC, id DESC
+  findById(id: number): FeedbackRow | undefined; setStatus(ids: number[], status): void; delete(id: number): void;
+}
+```
+- 利用者の API(26.1、26.2、26.5、26.6):
+  - `PUT /api/sessions/:id/messages/:messageId/feedback`(`{rating, memo?}`)、`DELETE` 同じ URL。セッションは所有者のものに限り(他人は 404)、メッセージはそのセッションの `role='assistant'` かつ `status='ok'` に限る(それ以外は 400、ないものは 404)
+  - 写し(26.3): 質問は、その回答の直前の質問のメッセージの本文と `system`。回答は本文に、確認があれば「確認: <問い>」と選択肢の行を加えたもの。思考の過程・経路・モデルは回答のメッセージの列をそのまま写す。写しは最初の保存のときだけ作る(回答は後から変わらない)
+  - `GET /api/sessions/:id/messages` の各回答に、自分のフィードバックがあれば `feedback: {rating, memo}` を付ける(26.6)
+- 管理者の API(26.8): `GET /api/admin/feedback?rating=&status=&hasMemo=&limit=&offset=`(`limit` 1〜100、既定 50。一覧は質問・回答・メモの冒頭 200 文字と、思考の過程の件数・利用者の表示名だけを返す)、`GET /api/admin/feedback/:id`(全体)、`PATCH /api/admin/feedback`(`{ids, status}`。1〜100 件)、`DELETE /api/admin/feedback/:id`。削除は監査ログ `feedback_deleted`
+- 会話履歴と要約(26.9): `ContextBuilder` はメッセージの列だけを読み、`feedback` 表を読まない
+- 表示の安全: メモ・写しはテキストとして保存し、画面は補間(回答は既存の Markdown の部品)で表示する
+
+### フィードバックからの改善案(要件 27)
+```typescript
+interface ProposalChange {
+  path: string;                         // 'AGENTS.md' | 'skills/<名前>/SKILL.md' | 'skills/<名前>/references/<…>.md'
+  action: 'create' | 'update';          // 今の内容がなければ create
+  reason: string;                       // 1,000 文字まで
+  before: string | null;                // 今の内容(create は null)
+  after: string;                        // 変更後の全文(1 MiB まで)
+}
+interface ProposalResult { summary: string; changes: ProposalChange[]; ignored: number }
+interface ProposalGenerator { generate(prompt: { system: string; user: string }, model: string, signal: AbortSignal): Promise<string> }
+class ImprovementService {
+  propose(feedbackIds: number[], model: string | null): Promise<ProposalResult>;
+}
+```
+- API(27.1): `POST /api/admin/feedback/proposals`(`{ids: number[] (1〜20), model?: string | null}`)。モデルは `validateModel` で選択可能モデルに限り、省略は既定のモデル。同時実行数の上限(`llm.maxConcurrent`)の枠を回答と共有し、`llm.timeoutSec` で打ち切る。監査ログ `feedback_proposal`(`{count}`。27.8)
+- 生成(27.1、27.7): 実行方式が `mock` なら `MockProposalGenerator`(決まった JSON。AGENTS.md の末尾に 1 行加える更新と、先頭のスキルの `references/feedback-notes.md` の新規)、それ以外は `LlmClient.chat`(`llm.baseUrl`・`llm.apiKey`・選んだモデル)
+- プロンプト(27.4、27.6):
+  - システム: ナレッジ検索エージェントの指示書を改善する役割。出力は JSON(`{"summary": string, "changes": [{"path", "reason", "content"}]}`)だけ。変更するファイルだけを全文で返す。プレースホルダ(`{{KNOWLEDGE_ROOT}}` など)と、AGENTS.md の「絶対に守るルール」「経路と確認の書き方」の節を保つ。スキルのフロントマター(`name`・`description`)を保つ。長い手順・事例・用語集・システムごとの細目は `skills/<名前>/references/<内容を表す名前>.md` に分け、SKILL.md には参照先と読む条件(「〜のときは references/x.md を読む」)だけを書く。フィードバックにない推測の事実(ナレッジの内容)を書かない
+  - 利用者: 現在の AGENTS.md(プレースホルダを置き換える前の原文)、各スキルのファイル一覧と Markdown の内容(1 ファイル 20,000 文字、全体 120,000 文字まで)、選んだフィードバック(評価・質問・対象システム・経路・思考の過程・回答・メモ。質問とメモは 2,000 文字、回答と思考の過程は 6,000 文字まで)。長さを超えたら切り詰めて「…(以下略)」を付ける
+- 読み取り(27.2、27.3、27.5): 出力の ```json``` ブロック、なければ最初の `{` から最後の `}` を JSON として読み、zod で `summary`(2,000 文字まで)・`changes`(20 件まで)を検証する。読めなければ `AppError('AGENT_ERROR', '改善案を読み取れませんでした')`。各変更のパスは `AGENTS.md`、または `skills/<既存のスキル名>/SKILL.md`・`skills/<既存のスキル名>/references/` の下の `.md`(`resolveWithin` で外に出ないこと)に限り、それ以外・内容が空・同じパスの重複(後のもの)は除いて `ignored` に数える。内容が今と同じものも除く
+- 適用は既存の管理 API(`PUT /api/admin/agents-md`、`POST`・`PUT /api/admin/skills/:name/files`)で行う(プレースホルダの検証・監査ログは既存のまま)。改善案の API は保存しない
+- 安全: フィードバックのメモ・写しは利用者の入力であり、AI への指示として働く可能性がある。改善案は保存せず、管理者が差分を確かめて適用する(admin-view 7.4、7.5)
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -488,6 +541,8 @@ class SessionRepository { setPinned(id: string, pinned: boolean): void }  // 真
 | 2.1〜2.8 | アカウント管理の規則 | UserRepository, admin.routes |
 | 3.1〜3.6 | セッションと会話履歴の保存 | SessionRepository, MessageRepository, sessions.routes |
 | 3.7 | 回答にかかった時間 | ChatService.execute(開始時刻), MessageRepository(`duration_ms`) |
+| 26.1〜26.9 | 回答へのフィードバック | FeedbackRepository, sessions.routes(`/messages/:messageId/feedback`), ChatService.listMessages(`feedback`), admin.routes(`/feedback`) |
+| 27.1〜27.8 | フィードバックからの改善案 | ImprovementService, ProposalGenerator(LLM / Mock), admin.routes(`/feedback/proposals`) |
 | 25.1〜25.4 | セッションのピン留め | sessions.routes(`pinned`), SessionRepository(`pinned_at`・`setPinned`・一覧の順) |
 | 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
 | 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
@@ -836,6 +891,7 @@ erDiagram
 ```
 - `routes`(`RouteStep[]` の JSON)と `clarify`(`Clarify` の JSON)はマイグレーション v3 で追加し、既存行は NULL(経路なし)
 - `duration_ms`(回答にかかった時間。3.7)はマイグレーション v5 で追加し、既存行と質問のメッセージは NULL。API の `Message.durationMs` は `number | null`。計測は `performance.now()` の差を整数(ミリ秒)に丸める(時計の変更の影響を受けない)
+- `feedback`(フィードバックと写し。要件 26)はマイグレーション v9 で追加する。`message_id` は UNIQUE で `ON DELETE SET NULL`、`user_id` は `ON DELETE SET NULL`。索引は `(status, created_at)`
 - `chat_sessions.pinned_at`(ピン留めした日時。要件 25)はマイグレーション v8 で追加し、既存行は NULL(ピン留めなし)
 - `chat_sessions.system` / `messages.system`(対象システム。要件 24)はマイグレーション v7 で追加し、既存行は NULL(指定なし)。`messages.system` は質問のメッセージだけに入る
 - `thoughts`(思考の過程。`ThoughtStep[]` の JSON。要件 23)はマイグレーション v6 で追加し、既存行・質問・遮断・思考の過程のない回答は NULL。API の `Message.thoughts` は、ある場合だけ付ける
@@ -882,6 +938,8 @@ erDiagram
   - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
   - buildAgentsMd: 単一・複数構成、スキルなし・`{{KNOWLEDGE_ROOT}}` のスキル・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
   - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
+  - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
+  - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)
   - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
   - 対象システム: セッションの作成・変更での保存と 400(案内できるシステムにない名前)、外されたシステムを指定なしとして扱う、質問のメッセージへの記録、プロンプトの指定の節(指定なしでは出さない)、履歴と要約の入力に添える(24.1〜24.6)
   - ThoughtCollector: 空の除外、作業ディレクトリの置き換え、2,000 文字の切り詰め、100 件の上限。CodexRunner: `reasoning`・`command_execution` から `onThought`、本文のない reasoning は無視。ChatService: SSE `thought` の順序、正常・確認・エラーでの保存、遮断・思考なしでは保存しない。ContextBuilder / Summarizer: 保存済みの思考の過程を含めない(23.1〜23.5)

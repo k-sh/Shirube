@@ -69,6 +69,8 @@ frontend/src/app/pages/admin/
 ├── admin-agents.component.ts      # AGENTS.md タブ
 ├── admin-skills.component.ts      # SKILL タブ
 ├── admin-audit.component.ts       # 監査ログ・システム情報タブ
+├── admin-feedback.component.ts    # 新規: フィードバックタブと改善案(6.x、7.x)
+├── diff-view.component.ts         # 新規: 改善案の差分(行単位。追加・削除・同じ行を色と記号で示す)
 └── admin.spec.ts
 ```
 - 共通: `frontend/src/app/testing-templates.spec.ts`(テンプレートのイベント結合・zoneless の再描画)
@@ -91,11 +93,21 @@ frontend/src/app/pages/admin/
 | 5.1〜5.3 | 監査ログ・システム情報 | AdminAuditComponent(system, cleanup, load。5.1 は knowledgeBases の表) |
 | 4.8〜4.11 | スキルの参照するナレッジ・未設定の番号 | AdminSkillsComponent、KnowledgeVarsComponent |
 | 3.1、3.4、3.5 | プレースホルダの説明と表・未設定の警告 | AdminAgentsComponent、KnowledgeVarsComponent |
+| 6.1〜6.5 | フィードバックタブ | AdminFeedbackComponent(load, open, setStatus, remove)、AdminService(`feedback*`) |
+| 7.1〜7.7 | フィードバックからの改善案 | AdminFeedbackComponent(propose, apply, markDone)、DiffViewComponent |
 | 3.6〜3.8 | AGENTS.md の自動生成 | AdminAgentsComponent(generate)、AdminService.generatedAgentsMd() |
 
 ## Components and Interfaces
 ```typescript
-type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'audit';
+type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'feedback' | 'audit';
+/** フィードバックタブ(6.x)と改善案(7.x) */
+class AdminFeedbackComponent {
+  filter: { rating: 'all' | 'good' | 'bad'; status: 'open' | 'done' | 'all'; hasMemo: boolean };
+  items: Signal<FeedbackSummary[]>; total: Signal<number>; selected: Signal<Set<number>>; detail: Signal<FeedbackDetail | null>;
+  load(reset: boolean): Promise<void>; open(id: number): Promise<void>; setStatus(ids: number[], status): Promise<void>; remove(id: number): Promise<void>;
+  propose(): Promise<void>; apply(change: ProposalChange): Promise<void>; markDone(): Promise<void>;
+  proposal: Signal<ProposalResult | null>; proposing: Signal<boolean>; model: WritableSignal<string>;
+}
 export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string; wireApi: 'responses' }>;
 /** 表示形式の規則の編集。行は上から評価される。値の検証はサーバ(knowledge-qa-system 19.5)が行い、エラーの項目(app.formatRules.N.value など)を表示する */
 class FormatRulesComponent { rules: ModelSignal<FormatRule[]>; add(): void; remove(i: number): void; move(i: number, delta: -1 | 1): void }
@@ -123,10 +135,25 @@ class ProviderModelsComponent {
 class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmProvider): void; save(): Promise<void>; test(kind: 'llm' | 'embedding' | 'summary'): Promise<void> }
 ```
 
+### フィードバックタブと改善案(要件 6、7)
+- タブ: 「SKILL」の後に「フィードバック」(6.1)。一覧は表(日時・評価・質問・メモ・利用者・状態)。評価はアイコンと文言(「役に立った」「役に立たなかった」)。行を押すと、その下に詳細を開く(6.4。思考の過程は chat-view の `ThoughtListComponent`、回答は `MarkdownComponent`、メモ・質問は補間)
+- 絞り込み(6.2): 評価・状態の `<select>` と「メモありのみ」のチェック。変えたら 1 ページ目から読み直す。「さらに読み込む」は `offset` を進めて足す
+- 状態・削除(6.5): 行の「対応済みにする」/「未対応に戻す」、「削除」(確認)
+- 改善案(7.x):
+  - 各行のチェック(20 件を超えては選べない。超えたら案内を出す)。一覧の上に「選んだ <N> 件から改善案を作る」・モデルの選択(`GET /api/models`。既定は「<デフォルトモデル>(既定)」)(7.1)
+  - 作成中は「改善案を作成しています…(数分かかることがあります)」を `role="status"` で出し、ボタンを無効にする(7.2)
+  - 結果(7.3): 要約(テキスト)、「除外した変更: N 件」、変更ごとのカード(パス、「新規」「更新」のチップ、理由、`DiffViewComponent`(`before` と `after` の行単位の差分。`diff` パッケージの `diffLines`。変わらない行が続くところは前後 3 行を残して畳む)、「適用」「内容をコピー」)
+  - 適用(7.4): 確認(「<パス> を<新規作成|上書き>します。よろしいですか?」)の後、`AGENTS.md` は `PUT /api/admin/agents-md`、スキルのファイルは新規なら `POST` してから `PUT`。成功したらカードを「適用済み」にし、`before` を `after` に置き換える。失敗したらカードにエラー(サーバの `details` を含む)
+  - 注意(7.5): 結果の上に「AI による提案です。適用する前に差分を確かめてください。フィードバックの内容は利用者の入力です」
+  - 対応済み(7.6): 結果の下に「改善案に使ったフィードバックを対応済みにする」(`PATCH /api/admin/feedback`)。成功したら一覧を読み直す
+  - 失敗(7.7): エラーメッセージ(サーバのメッセージ)を出す
+
 ## Testing Strategy
 - Unit(`admin.spec.ts`、`testing-templates.spec.ts`): タブ、アカウント操作と自分の行の無効化、設定の保存・検証エラー・一覧の変換・自動入力・接続テスト、
   AGENTS.md、SKILL の操作、監査ログ・クリーンアップ、案内できるシステムの 1 行 1 件の変換(1.1〜5.3、2.10)、
   表示形式の規則の追加・削除・並べ替え(端での移動の無効化)・保存内容・検証エラーの表示(2.11)、
   プレースホルダの表(単一・複数)、スキルの参照するナレッジの表示・未設定の警告、AGENTS.md の未設定の警告、保存の拒否のエラー(3.4、3.5、4.8〜4.11)、ナレッジごとの環境変数の表(5.1)、
   モデルの表の保存済みの行・取得・絞り込み・既定の選択・選択可能の切り替え(既定のモデルは選択可能の一覧に入れない)・行の追加と削除・状態のアイコン・取得失敗の表示(2.12〜2.16)、AGENTS.md の自動生成の反映・確認の取り消し・失敗の表示(3.6〜3.8)
+- Unit(`admin-feedback.spec.ts`): 一覧と絞り込み・さらに読み込む・詳細・状態・削除(6.1〜6.5)、選択の上限・作成中・結果の表示・差分・適用(新規・更新・失敗)・対応済み・失敗の表示(7.1〜7.7)。DiffViewComponent の追加・削除・畳み込み
+- E2E: `feedback.spec.ts`(chat-view 12 で付けたフィードバックが一覧に出て、詳細に質問・思考の過程・回答・メモが出る。モックの改善案を作って AGENTS.md と references を適用し、AGENTS.md タブ・SKILL タブに反映される。対応済みにすると未対応の一覧から消える)
 - E2E: `admin-users.spec.ts`(1.x)、`admin-settings.spec.ts`(2.x〜5.x。2.10 は保存後に `/api/config` の `systems` を確認。2.11 は規則を保存し、ナレッジ画面の表示形式が変わることを確認)、`models.spec.ts`(2.4、2.5、2.12〜2.16。テスト用の OpenAI 互換のモデル一覧を返す口に向け、表で選んで保存した結果が利用者のモデルの選択肢に反映されること、取得できないときに行を追加して保存できることを確認)、`admin-settings.spec.ts` の AGENTS.md の自動生成(3.6、3.7。生成した内容が編集欄に入り、保存するまで `GET /api/admin/agents-md` が変わらず、保存後に反映されること)。4.8〜4.11・3.4 は複数構成のプロジェクト `multi` で、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表を確認する
