@@ -83,3 +83,51 @@ test.describe('chat-view Requirement 2.7: ウェルカムの案内できるシ�
     await expect(page.getByTestId('welcome-systems')).toHaveCount(0);
   });
 });
+
+test.describe('chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定', () => {
+  test.beforeEach(async () => {
+    await updateSettings({ app: { systems: ['system1', 'system2'] } });
+  });
+  test.afterEach(async () => {
+    await updateSettings({ app: { systems: [] } });
+  });
+
+  test('10.1 / 10.3 / 10.6 / 24.3 対象システムを選んで送ると AI に指定が渡り、質問に名前が出て、再読み込み後も残る', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await newChat(page);
+    const select = page.getByTestId('system-select');
+    await expect(select.locator('option')).toHaveText(['自動(質問から判断)', 'system1', 'system2']);
+    await expect(select).toHaveValue('');
+    await select.selectOption('system2');
+    await ask(page, '運用手順を教えて');
+    const question = page.getByTestId('message-user').last();
+    await expect(question.getByTestId('question-system')).toHaveText(/system2/);
+    // モックは、AI に渡った指定を経路のシステムにする
+    const answer = page.getByTestId('message-assistant').last();
+    await expect(answer).toContainText('対象システムの指定: system2');
+    await expect(answer.getByTestId('route-line').locator('.route-step').first()).toHaveText('system2');
+
+    // 自動に戻して送ると、その質問には出ない
+    await select.selectOption('');
+    await ask(page, '運用手順をもう一度');
+    await expect(page.getByTestId('message-user').last().getByTestId('question-system')).toHaveCount(0);
+    await expect(page.getByTestId('message-assistant').last()).toContainText('対象システムの指定: なし');
+
+    await select.selectOption('system1');
+    await page.reload();
+    await expect(page.getByTestId('system-select')).toHaveValue('system1');
+    await expect(page.getByTestId('question-system')).toHaveCount(1);
+    await expect(page.getByTestId('message-user').first().getByTestId('question-system')).toHaveText(/system2/);
+  });
+
+  test('10.7 ウェルカムのシステムを押すと対象システムに選ばれる', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await newChat(page);
+    const chip = page.getByTestId('welcome-systems').getByRole('button', { name: 'system1' });
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('system-select')).toHaveValue('system1');
+  });
+});
