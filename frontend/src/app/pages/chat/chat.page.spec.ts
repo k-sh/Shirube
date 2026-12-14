@@ -1118,13 +1118,32 @@ describe('ChatPage', () => {
       expect(c.flashMessageId()).toBeNull();
     });
 
-    it('強調する質問がまだ描画されていなければ何もしない', async () => {
+    it('強調する質問がまだ描画されていなければ何もしない。読み込みが遅くても、描画されてからその質問へ移る', async () => {
       const { f, c } = await create();
-      c.focusMessageId.set(999);
-      c.messages.set([msg(1, 'user')]);
+      c.focusMs = 600;
+      let release!: (v: { messages: ReturnType<typeof msg>[]; busy: boolean }) => void;
+      chat['messages'].mockReturnValueOnce(new Promise((r) => (release = r)));
+      await c.openHit('s2', 21);
+      params.next(convertToParamMap({ id: 's2' }));
+      await f.whenStable();
+      // 強調の時間より長く読み込みに掛かっても、移る先を忘れない
+      await tick(700);
+      expect(scrolled).toEqual([]);
+      expect(c.focusMessageId()).toBe(21);
+      expect(c.flashMessageId()).toBeNull();
+      release({ messages: [msg(20, 'assistant'), msg(21, 'user')], busy: false });
+      // 応答の反映 → 描画 → 描画後のスクロールの順に進める
+      await tick();
       await f.whenStable();
       await tick();
-      expect(scrolled).toEqual([]);
+      expect(scrolled).toContain('21');
+      expect(c.flashMessageId()).toBe(21);
+      // 描画後の 2 回目のスクロールでは、強調の時間を延ばさない
+      await tick(450);
+      expect(scrolled).toEqual(['21', '21']);
+      expect(c.flashMessageId()).toBe(21);
+      await tick(250);
+      expect(c.focusMessageId()).toBeNull();
     });
   });
 });

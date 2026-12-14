@@ -306,9 +306,8 @@ export class ChatPage {
   async openHit(sessionId: string, messageId: number): Promise<void> {
     if (this.busy()) return;
     this.clearFocus();
+    // 強調の時間は、質問を見つけてスクロールしてから数える(読み込みが遅くても末尾へ流さない)
     this.focusMessageId.set(messageId);
-    this.flashMessageId.set(messageId);
-    this.focusTimer = setTimeout(() => this.clearFocus(), this.focusMs);
     if (this.currentId() === sessionId) {
       setTimeout(() => this.revealFocus(), 0);
       return;
@@ -322,11 +321,15 @@ export class ChatPage {
     this.flashMessageId.set(null);
   }
 
-  /** 検索結果から開いた質問が見える位置までスクロールする(まだ描画されていなければ何もしない) */
+  /** 検索結果から開いた質問が見える位置までスクロールし、一時的に強調する(まだ描画されていなければ何もしない) */
   private revealFocus(): void {
     const id = this.focusMessageId();
     const el = this.scroller()?.nativeElement.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
-    el?.scrollIntoView({ block: 'center' });
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    if (this.flashMessageId() === id) return;
+    this.flashMessageId.set(id);
+    this.focusTimer = setTimeout(() => this.clearFocus(), this.focusMs);
   }
 
   /**

@@ -207,7 +207,7 @@ class ClarifyCardComponent {
   - 検索欄(13.1): `<input type="search">`(ラベル「質問履歴を検索」は `aria-label` と placeholder、アイコン `search`)、検索語があればクリアのボタン(`aria-label`「検索をクリア」、アイコン `x`)
   - 検索(13.2): 入力から 300 ミリ秒止まったら `GET /api/sessions/search`。Enter ですぐ送る。要求ごとに連番を振り、最新の連番の応答だけを表示する(遅れて返った前の結果で上書きしない)。前後の空白を除いて空なら検索せず一覧に戻す(13.6)
   - 結果(13.3、13.4): 見出し「検索結果(N 件)」(N はセッションの数)。セッションごとに、名前のボタン(`titleRanges` を `<mark>`)と、一致した質問のボタンのリスト(周辺の本文を `ranges` で `<mark>`、切った側に「…」、送った日時は `formatDateTime`)。`matchCount` が 3 を超えたら「ほか N 件」。0 件は「一致する質問はありません」、`truncated` は「新しい 30 件を表示しています」
-  - 開く(13.5): 質問を選んだら `openMessage`。ChatPage は `focusMessageId` を立ててから `/chat/<id>` へ移る(同じセッションならそのまま)。メッセージの読み込み後、`data-message-id` の要素を `scrollIntoView({ block: 'center' })` し、2 秒間 `message-focus` の枠で強調する。強調の対象がある間は末尾へのスクロールをしない。名前を選んだら `select(id)` と同じ
+  - 開く(13.5): 質問を選んだら `openMessage`。ChatPage は `focusMessageId` を立ててから `/chat/<id>` へ移る(同じセッションならそのまま)。メッセージの読み込み後、`data-message-id` の要素を `scrollIntoView({ block: 'center' })` し、2 秒間 `message-focus` の枠で強調する(2 秒は質問を見つけてスクロールしてから数え、読み込みが遅くても移る先を忘れない)。強調の対象がある間は末尾へのスクロールをしない。名前を選んだら `select(id)` と同じ
   - 生成中(13.7): 結果のボタンを無効にする(`disabled` 入力)。検索欄は有効のまま
   - 失敗(13.8): 結果の位置にエラーを出し(`role="alert"`)、検索欄の語は残す
   - 表示(13.9): 本文と名前は補間(`{{ }}`)で出し、`innerHTML` を使わない。`splitRanges` はナレッジの検索と共通にするため `core/util.ts` へ移す
