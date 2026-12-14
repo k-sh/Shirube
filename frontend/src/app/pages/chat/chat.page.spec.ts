@@ -732,6 +732,30 @@ describe('ChatPage', () => {
     }
   });
 
+  it('フィードバック: 保存済みの評価とメモを出し、保存・取り消しを一覧に反映する', async () => {
+    chat['setFeedback'] = vi.fn(async (_s: string, _id: number, f: unknown) => f);
+    chat['deleteFeedback'] = vi.fn().mockResolvedValue(undefined);
+    chat['messages'].mockResolvedValue({
+      messages: [msg(1, 'user'), msg(2, 'assistant', { feedback: { rating: 'bad', memo: '別の場所も' } }), msg(3, 'assistant', { status: 'error' })],
+      busy: false,
+    });
+    params.next(convertToParamMap({ id: 's1' }));
+    const { f, c, el } = await create();
+    await c.loadMessages('s1');
+    await f.whenStable();
+    const bars = el.querySelectorAll('[data-testid=feedback-bar]');
+    expect(bars.length).toBe(1);
+    expect(el.querySelector('[data-testid=feedback-bad]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('[data-testid=feedback-memo-view]')?.textContent).toContain('メモ: 別の場所も');
+    el.querySelector<HTMLElement>('[data-testid=feedback-good]')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    expect(chat['setFeedback']).toHaveBeenCalledWith('s1', 2, { rating: 'good', memo: '別の場所も' });
+    expect(c.messages()[1].feedback).toEqual({ rating: 'good', memo: '別の場所も' });
+    c.setFeedback(2, null);
+    expect(c.messages()[1]).not.toHaveProperty('feedback');
+  });
+
   it('ウェルカムに案内できるシステムを表示する', async () => {
     const auth = TestBed.inject(AuthService) as unknown as { config: ReturnType<typeof signal<{ title: string; welcomeMessage: string; systems?: string[] }>> };
     auth.config.set({ title: 'QA', welcomeMessage: 'ようこそ', systems: ['system1', 'system2'] });

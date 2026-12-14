@@ -1,7 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { Clarify, RouteStep, ThoughtStep } from '../../core/models';
+import { ChatService } from '../../core/chat.service';
+import type { Clarify, Feedback, Message, RouteStep, ThoughtStep } from '../../core/models';
 import { ClarifyCardComponent } from './clarify-card.component';
+import { FeedbackBarComponent } from './feedback-bar.component';
 import { RouteTrailComponent } from './route-trail.component';
 import { ThoughtListComponent } from './thought-list.component';
 
@@ -140,5 +142,157 @@ describe('ThoughtListComponent', () => {
     ]);
     await f.whenStable();
     await vi.waitFor(() => expect(list.scrollTop).toBe(500));
+  });
+});
+
+describe('FeedbackBarComponent', () => {
+  const base: Message = {
+    id: 7,
+    role: 'assistant',
+    content: '答え',
+    status: 'ok',
+    citations: [],
+    model: null,
+    durationMs: 10,
+    createdAt: '2026-01-01T00:00:00Z',
+    files: [],
+  };
+  @Component({
+    imports: [FeedbackBarComponent],
+    template: '<div class="answer-footer"><app-feedback-bar sessionId="s1" [message]="message()" (changed)="onChanged($event)" /></div>',
+  })
+  class Host {
+    readonly message = signal<Message>(base);
+    readonly changes: Array<Feedback | null> = [];
+    onChanged(f: Feedback | null): void {
+      this.changes.push(f);
+      this.message.update((m) => ({ ...m, feedback: f ?? undefined }));
+    }
+  }
+  let calls: string[];
+  let fail: boolean;
+  let release: (() => void) | null;
+  const api = {
+    setFeedback: async (sid: string, id: number, f: Feedback): Promise<Feedback> => {
+      calls.push(`PUT ${sid} ${id} ${f.rating} ${f.memo}`);
+      if (release !== null) await new Promise<void>((r) => (release = r));
+      if (fail) throw new Error('保存できません');
+      return f;
+    },
+    deleteFeedback: async (sid: string, id: number): Promise<void> => {
+      calls.push(`DELETE ${sid} ${id}`);
+      if (fail) throw new Error('取り消せません');
+    },
+  };
+  beforeEach(() => {
+    calls = [];
+    fail = false;
+    release = null;
+    TestBed.configureTestingModule({ providers: [{ provide: ChatService, useValue: api }] });
+  });
+  const q = (el: HTMLElement, id: string) => el.querySelector<HTMLElement>(`[data-testid=${id}]`);
+  const click = async (f: { whenStable: () => Promise<unknown> }, el: HTMLElement, id: string) => {
+    q(el, id)!.click();
+    await f.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+  };
+
+  it('正常・確認の回答にだけ評価のボタンを出す(遮断・エラーには出さない)', async () => {
+    const f = TestBed.createComponent(Host);
+    await f.whenStable();
+    const el = f.nativeElement as HTMLElement;
+    const good = q(el, 'feedback-good')!;
+    expect(good.getAttribute('aria-label')).toBe('役に立った');
+    expect(good.title).toBe('役に立った');
+    expect(good.getAttribute('aria-pressed')).toBe('false');
+    expect(q(el, 'feedback-bad')!.getAttribute('aria-label')).toBe('役に立たなかった');
+    expect(q(el, 'feedback-bar')!.getAttribute('aria-label')).toBe('この回答の評価');
+    for (const status of ['blocked', 'error'] as const) {
+      f.componentInstance.message.set({ ...base, status });
+      await f.whenStable();
+      expect(q(el, 'feedback-bar')).toBeNull();
+    }
+    f.componentInstance.message.set({ ...base, clarify: { question: '?', options: ['a'] } });
+    await f.whenStable();
+    expect(q(el, 'feedback-bar')).not.toBeNull();
+  });
+
+  it('押すとすぐ保存して選択状態にし、メモ欄を開く。メモを保存すると下に出て、編集できる', async () => {
+    const f = TestBed.createComponent(Host);
+    await f.whenStable();
+    const el = f.nativeElement as HTMLElement;
+    await click(f, el, 'feedback-bad');
+    expect(calls).toEqual(['PUT s1 7 bad ']);
+    expect(q(el, 'feedback-bad')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(el, 'feedback-bad')!.classList).toContain('selected');
+    expect(q(el, 'feedback-form')!.querySelector('label')!.textContent).toBe('どう調べるとよかったか(任意)');
+    const memo = q(el, 'feedback-memo') as HTMLTextAreaElement;
+    expect(memo.placeholder).toContain('system2 の運用手順書');
+    expect(memo.getAttribute('maxlength')).toBe('2000');
+    expect(q(el, 'feedback-form')!.textContent).toContain('管理者に共有されます(会話を削除しても残ります)');
+    memo.value = '  運用手順書も見て ';
+    memo.dispatchEvent(new Event('input'));
+    await click(f, el, 'feedback-save');
+    expect(calls.at(-1)).toBe('PUT s1 7 bad 運用手順書も見て');
+    expect(q(el, 'feedback-form')).toBeNull();
+    expect(q(el, 'feedback-memo-view')!.textContent).toContain('メモ: 運用手順書も見て');
+    // 編集: 保存済みのメモが入った欄が開く。評価を変えてもメモは保つ
+    await click(f, el, 'feedback-edit');
+    expect((q(el, 'feedback-memo') as HTMLTextAreaElement).value).toBe('運用手順書も見て');
+    await click(f, el, 'feedback-good');
+    expect(calls.at(-1)).toBe('PUT s1 7 good 運用手順書も見て');
+    expect(q(el, 'feedback-form')!.querySelector('label')!.textContent).toBe('メモ(任意)');
+    expect((q(el, 'feedback-memo') as HTMLTextAreaElement).placeholder).toBe('');
+    await click(f, el, 'feedback-close');
+    expect(q(el, 'feedback-form')).toBeNull();
+    expect(f.componentInstance.changes.length).toBe(3);
+  });
+
+  it('選択中をもう一度押すと取り消す', async () => {
+    const f = TestBed.createComponent(Host);
+    f.componentInstance.message.set({ ...base, feedback: { rating: 'good', memo: '' } });
+    await f.whenStable();
+    const el = f.nativeElement as HTMLElement;
+    expect(q(el, 'feedback-good')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(el, 'feedback-memo-view')).toBeNull();
+    await click(f, el, 'feedback-good');
+    expect(calls).toEqual(['DELETE s1 7']);
+    expect(f.componentInstance.changes).toEqual([null]);
+    expect(q(el, 'feedback-good')!.getAttribute('aria-pressed')).toBe('false');
+    expect(q(el, 'feedback-form')).toBeNull();
+  });
+
+  it('保存中は選択状態を先に出してボタンを無効にし、失敗したら元に戻してエラーを出す', async () => {
+    const f = TestBed.createComponent(Host);
+    f.componentInstance.message.set({ ...base, feedback: { rating: 'good', memo: 'メモ' } });
+    await f.whenStable();
+    const el = f.nativeElement as HTMLElement;
+    release = () => undefined;
+    fail = true;
+    q(el, 'feedback-bad')!.click();
+    await f.whenStable();
+    expect(q(el, 'feedback-bad')!.getAttribute('aria-pressed')).toBe('true');
+    expect((q(el, 'feedback-good') as HTMLButtonElement).disabled).toBe(true);
+    release!();
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    expect(q(el, 'feedback-good')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q(el, 'feedback-error')!.textContent).toContain('保存できません');
+    expect(q(el, 'feedback-form')).toBeNull();
+    // 取り消しの失敗も同じ。次の操作の前にエラーを消す
+    release = null;
+    await click(f, el, 'feedback-good');
+    expect(q(el, 'feedback-error')!.textContent).toContain('取り消せません');
+    expect(q(el, 'feedback-good')!.getAttribute('aria-pressed')).toBe('true');
+    // メモの保存の失敗では欄を開いたままにする
+    fail = false;
+    await click(f, el, 'feedback-edit');
+    expect(q(el, 'feedback-error')).toBeNull();
+    fail = true;
+    await click(f, el, 'feedback-save');
+    expect(q(el, 'feedback-form')).not.toBeNull();
+    expect(q(el, 'feedback-error')).not.toBeNull();
+    expect(f.componentInstance.changes).toEqual([]);
   });
 });
