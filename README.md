@@ -1,3 +1,5 @@
+<img src="frontend/public/favicon.svg" alt="" width="64" height="64" />
+
 # Shirube(しるべ)
 
 [![backend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fk-sh%2FShirube%2Fbadges%2Fbackend.json)](https://github.com/k-sh/Shirube/actions/workflows/coverage.yml)

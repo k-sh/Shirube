@@ -594,24 +594,14 @@ a.chip:hover {
 }
 /* ブランドの印(DESIGN.md 13 章) */
 .brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 24px;
   height: 24px;
-  border-radius: var(--radius-sm);
-  background: var(--primary);
-  color: #fff;
-  font-size: var(--text-ui);
-  font-weight: 700;
-  line-height: 1;
   flex-shrink: 0;
 }
 .brand-mark.large {
   width: 32px;
   height: 32px;
-  font-size: var(--text-lg);
-  border-radius: 6px;
 }
 .topbar nav {
   display: flex;
