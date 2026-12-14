@@ -119,6 +119,21 @@ describe('ContextBuilder', () => {
     expect(summarize).not.toHaveBeenCalled();
   });
 
+  it('思考の過程は履歴にも要約の入力にも含めない', async () => {
+    const { repos, sess, cb, summarize } = setup(2, 1);
+    const thoughts = [{ kind: 'reasoning' as const, text: 'SECRET_THOUGHT' }];
+    repos.messages.add(sess.id, 'user', 'q1');
+    repos.messages.add(sess.id, 'assistant', 'a1', 'ok', [], null, { thoughts });
+    repos.messages.add(sess.id, 'user', 'q2');
+    repos.messages.add(sess.id, 'assistant', 'a2', 'ok', [], null, { thoughts });
+    const cur = repos.messages.add(sess.id, 'user', 'now');
+    const ctx = await cb.build(repos.sessions.findById(sess.id)!, cur.id);
+    expect(ctx.compressed).toBe(true);
+    expect(JSON.stringify(summarize.mock.calls)).not.toContain('SECRET_THOUGHT');
+    expect(JSON.stringify(ctx)).not.toContain('SECRET_THOUGHT');
+    expect(renderPrompt(ctx, 'now', [])).not.toContain('SECRET_THOUGHT');
+  });
+
   it('閾値超過で古い履歴を要約し、再超過時は増分のみ要約する', async () => {
     const { repos, sess, cb, summarize } = setup(4, 2);
     for (let i = 1; i <= 5; i++) repos.messages.add(sess.id, i % 2 ? 'user' : 'assistant', `m${i}`);

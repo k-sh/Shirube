@@ -23,6 +23,7 @@ export function extractQuestion(prompt: string): string {
  * - 「不正図」: 構文不正な mermaid を含める / 「存在しない」: 存在しない・ルート外の根拠を含める
  * - 常にナレッジ内の Markdown を 1 件、ナレッジパスで根拠として示し、mermaid 図を含める
  * - 「どちら」を含む質問: 確認(問い返し)を返す
+ * - 思考の過程: 考え・実行したコマンド(作業ディレクトリの絶対パスを含む)・考えの 3 件を出す。「思考なし」を含む質問では出さない
  * - それ以外: 登録済みの先頭スキルを途中通知し、経路(システムは根拠の先頭ディレクトリ)を末尾に書く。「経路不正」は不正な JSON
  */
 export class MockRunner implements AgentRunner {
@@ -38,6 +39,11 @@ export class MockRunner implements AgentRunner {
     const clarifying = q.includes('どちら');
     // 途中の経路を画面で確認できるよう、遅延より前に通知する
     if (agent && !clarifying) input.onRoute?.(agent);
+    if (!q.includes('思考なし')) {
+      input.onThought?.({ kind: 'reasoning', text: `モック: 質問「${q.slice(0, 40)}」の対象を考えています` });
+      input.onThought?.({ kind: 'command', text: `rg -L -n "手順" ${input.runDir}/knowledge/` });
+      input.onThought?.({ kind: 'reasoning', text: 'モック: 見つかった手順書を読んで回答をまとめます' });
+    }
     if (q.includes('遅延')) await new Promise((r) => setTimeout(r, this.delayMs));
     if (q.includes('エラー')) throw new AgentError('モック: 意図的なエラー');
     if (clarifying) {

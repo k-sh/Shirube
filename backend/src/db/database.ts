@@ -78,6 +78,10 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE messages ADD COLUMN duration_ms INTEGER;
   `,
+  // v6: 思考の過程(ThoughtStep[] の JSON。AI に渡す履歴と要約には使わない)
+  `
+  ALTER TABLE messages ADD COLUMN thoughts TEXT;
+  `,
 ];
 
 /**

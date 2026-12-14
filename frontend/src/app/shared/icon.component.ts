@@ -1,6 +1,7 @@
 import { Component, ElementRef, effect, inject, input } from '@angular/core';
 import {
   ArrowUp,
+  Brain,
   Check,
   ChevronDown,
   ChevronRight,
@@ -22,6 +23,7 @@ import {
   RefreshCw,
   Search,
   Signpost,
+  Terminal,
   Trash2,
   TriangleAlert,
   X,
@@ -31,6 +33,7 @@ import {
 /** 画面で使う線のアイコン(Lucide、ISC ライセンス。使い分けは DESIGN.md の「アイコン」を参照) */
 export const ICONS = {
   'arrow-up': ArrowUp,
+  brain: Brain,
   check: Check,
   'chevron-down': ChevronDown,
   'chevron-right': ChevronRight,
@@ -52,6 +55,7 @@ export const ICONS = {
   refresh: RefreshCw,
   search: Search,
   signpost: Signpost,
+  terminal: Terminal,
   trash: Trash2,
   warning: TriangleAlert,
   x: X,

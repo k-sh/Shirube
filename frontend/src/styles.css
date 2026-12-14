@@ -1388,6 +1388,78 @@ button.send {
   font-size: var(--text-ui);
   line-height: 1.6;
 }
+/* 思考の過程: 生成中は進捗の下、回答では本文の上に折りたたんで出す */
+.live-thoughts {
+  max-width: var(--chat-column);
+  margin: var(--space-2) auto 0;
+  padding-left: 40px;
+}
+.thoughts {
+  margin-bottom: var(--space-2);
+}
+.thoughts summary {
+  display: inline-block;
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--fg-secondary);
+  font-size: var(--text-ui);
+  list-style-position: inside;
+}
+.thoughts summary::before {
+  content: '▸ ';
+}
+.thoughts[open] summary::before {
+  content: '▾ ';
+}
+.thoughts summary::-webkit-details-marker {
+  display: none;
+}
+.thoughts summary:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+.thought-list {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 10px 14px;
+  border-left: 2px solid var(--border);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+  color: var(--fg-secondary);
+  font-size: var(--text-ui);
+  line-height: 1.6;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.thought-list.live {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+.thought-step {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+.thought-kind {
+  flex: none;
+  display: inline-flex;
+  align-self: flex-start;
+  /* 1 行目の文字の高さにそろえる */
+  margin-top: 0.2em;
+  color: var(--muted);
+}
+.thought-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-width: 0;
+}
+code.thought-text {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
 .progress-route {
   max-width: var(--chat-column);
   margin: 0 auto var(--space-1);
