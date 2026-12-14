@@ -99,6 +99,9 @@ frontend/src/app/pages/chat/
 | 10.4、10.5 | 生成中の無効・外されたシステム | chat.page.html(`[disabled]="busy()"`)、ChatPage.selectedSystem |
 | 10.6 | 質問の対象システム | chat.page.html(testid `question-system`) |
 | 10.7 | ウェルカムのシステムで選ぶ | chat.page.html(`welcome-system-chip` を `<button>` に) |
+| 11.1、11.4 | ピン留めのボタンと印 | chat.page.html(testid `pin-session`・`pin-mark`、アイコン `pin` / `pin-off`) |
+| 11.2、11.3、11.5 | 欄の分け方と並び | ChatPage(`pinnedSessions`・`recentSessions`)、togglePin |
+| 11.6、11.7 | 失敗・生成中 | ChatPage.togglePin |
 | 9.4 | コピーに含めない | ChatPage.copyMessage(本文だけ。変更なし) |
 | 2.9 | 回答にかかった時間 | chat.page.html(answer-footer、testid `answer-duration`)、`formatDuration`(core/util) |
 | 3.1〜3.4 | 回答のコピー | ChatPage.copyMessage(`copied`), copyText |
@@ -125,6 +128,9 @@ class ChatPage {
   send(): Promise<void>; onKeydown(ev: KeyboardEvent): void; onEvent(e: ChatEvent): void;
   onFiles(ev: Event): Promise<void>; removePending(f: FileInfo): void;
   changeModel(value: string): Promise<void>;          // '' は既定のモデル
+  togglePin(s: ChatSession): Promise<void>;           // PATCH {pinned}。成功したら一覧を読み直す
+  readonly pinnedSessions: Signal<ChatSession[]>;     // pinnedAt の新しい順
+  readonly recentSessions: Signal<ChatSession[]>;     // ピン留めなし。sessions の順(質問の送信で先頭へ移る)
   changeSystem(value: string): Promise<void>;         // '' は自動(指定なし)
   readonly draftSystem: Signal<string | null>;        // 新規チャットで選んだ対象システム
   readonly selectedSystem: Signal<string>;            // 表示する選択('' は自動。外されたシステムも '')
@@ -178,12 +184,20 @@ class ClarifyCardComponent {
   - ウェルカム(10.7): 「案内できるシステム」のチップを `<button type="button">` にし、押すと `changeSystem(名前)`。選ばれているものに `aria-pressed="true"` を付ける。生成中は押せない
   - コピー(要件 3)は従来どおり本文だけを写す
 
+- **セッションのピン留め**(要件 11):
+  - 欄(11.3): `pinnedSessions` が空なら従来どおり 1 つのリスト。空でなければ、見出し「ピン留め」「最近」(`aria-labelledby` でリストに名前を付ける)と 2 つのリストに分ける。「最近」が空なら「最近」の欄は出さない
+  - 並び(11.2、11.5): `pinnedSessions` は `pinnedAt` の新しい順、`recentSessions` は `sessions` の順(質問の送信で先頭へ移る従来の動き)。ピン留めしたセッションで質問を送っても `pinnedAt` は変わらないため、「ピン留め」の欄の位置は変わらない。ピン留め・解除に成功したら一覧を読み直し、サーバの順(更新日時の順の位置)に合わせる
+  - ボタン(11.1): 名前の変更の前に `<button class="icon">`(アイコン `pin`、ピン留め済みは `pin-off`。`aria-label` と `title` は「ピン留め」/「ピン留めを外す」)。印(11.4): ピン留めしたセッションの名前の前に小さな `pin` アイコン(`aria-hidden`。読み上げは欄の見出しで分かる)
+  - 失敗(11.6): エラーを出し、一覧は変えない。生成中(11.7): ボタンは無効にしない
+  - アイコン: lucide の `Pin`・`PinOff` を `IconComponent` に加える
+
 ## Testing Strategy
 - Unit(`chat.page.spec.ts`): 一覧・選択・失敗表示、新規・送信中の無効、改名・削除、添付、Enter / IME、SSE の反映、遮断 / エラー表示、
   送信しない条件、スクロール、モデル選択と失敗、回答のコピー(1.1〜6.7)、`route` イベントと途中の経路、読み上げの文言、確認の選択と自由入力、
   回答済みの判定(2.7、7.3〜7.5、8.2〜8.4)、質問の日時・回答にかかった時間の表示と、時間のない回答で出さないこと(2.8、2.9)
 - Unit(`util.spec.ts`): `formatDateTime`・`formatDuration` の境界(ゼロ埋め、読めない日時、0・59.94・59.95・60・3600 秒、負の値)
 - Unit(`chat.page.spec.ts`): `thought` イベントで生成中の一覧に加わり、送信・回答の受信で消えること、回答の折りたたみと件数、思考の過程のない回答に出さないこと、コピーに含めないこと(9.1、9.2、9.4)
+- Unit(`chat.page.spec.ts`): ピン留めの欄と見出し・並び・印・押して移る・外して戻る・質問の送信で位置を保つ・失敗でエラー(11.1〜11.7)
 - Unit(`chat.page.spec.ts`): 対象システム選択欄の表示・0 件で出さない・新規と既存での指定・失敗で元に戻す・外されたシステムは自動・生成中は無効・質問のチップ・ウェルカムのチップで選ぶ(10.1〜10.7)
 - Unit(`chat-parts.spec.ts`): ThoughtListComponent のアイコンと読み上げ用の文言・コマンドの等幅・HTML として解釈しないこと(9.3)。経路の段・環境なし・理由の開閉・見極め中・区切りの `aria-hidden`、確認の選択肢・回答済み・無効(7.1、7.2、7.6、8.1、8.5)
 - E2E: `chat.spec.ts`(1.x、2.x)、`guardrail.spec.ts`(2.4)、`files.spec.ts`(4.x)、`knowledge.spec.ts`(5.x)、`models.spec.ts`(6.x、2.2 の順番待ち)、
