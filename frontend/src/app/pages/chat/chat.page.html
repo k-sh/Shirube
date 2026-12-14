@@ -99,7 +99,7 @@
                     <app-icon name="copy" />コピー
                   }
                 </button>
-                @if (m.durationMs !== null) {
+                @if (m.durationMs !== null && m.durationMs !== undefined) {
                   <span class="answer-duration" data-testid="answer-duration">回答時間 {{ formatDuration(m.durationMs) }}</span>
                 }
                 @if (m.model) {

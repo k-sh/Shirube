@@ -485,6 +485,8 @@ describe('ChatPage', () => {
         msg(3, 'user', { createdAt: 'bad' }),
         msg(4, 'assistant', { status: 'blocked' }),
         msg(5, 'assistant', { status: 'error', durationMs: 1234 }),
+        // 古いサーバの応答など、durationMs のない回答
+        msg(6, 'assistant', { durationMs: undefined as unknown as null }),
       ],
       busy: false,
     });
@@ -503,6 +505,7 @@ describe('ChatPage', () => {
     // この機能より前の回答には出さない。回答には日時を出さない
     expect(assistants[1].querySelector('[data-testid=answer-duration]')).toBeNull();
     expect(assistants[2].querySelector('[data-testid=answer-duration]')?.textContent).toBe('回答時間 1.2 秒');
+    expect(assistants[3].querySelector('[data-testid=answer-duration]')).toBeNull();
     expect(el.querySelectorAll('[data-testid=message-assistant] [data-testid=message-time]')).toHaveLength(0);
   });
 

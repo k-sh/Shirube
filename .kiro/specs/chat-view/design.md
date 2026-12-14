@@ -145,7 +145,7 @@ class ClarifyCardComponent {
 - **質問の日時**(2.8): 質問の吹き出しの下に `<time [attr.datetime]="m.createdAt" data-testid="message-time">` で `formatDateTime(m.createdAt)`(端末の時刻、`YYYY/MM/DD HH:mm`、ゼロ埋め)を出す。秒までの日時は `title` に入れる。読めない日時は何も出さない
 - **回答にかかった時間**(2.9): 回答の `answer-footer` のモデル名の隣に「回答時間 <formatDuration(m.durationMs)>」(testid `answer-duration`)を出す。`durationMs` が null なら出さない
   - `formatDuration(ms)`: 60 秒未満は小数 1 桁の秒(`0.4 秒`、`12.3 秒`。59.95 秒以上は 1 分として扱う)、60 秒以上は `1 分 05 秒`(秒は四捨五入、2 桁)。負の値は 0 とする
-- 見た目は既存のモデル名(`model-label`)と同じ控えめな文字(`--text-muted`、小さい文字)にそろえる
+- 見た目は既存のモデル名(`model-label`)と同じ控えめな文字(`--muted`、小さい文字)にそろえる
 
 ## Testing Strategy
 - Unit(`chat.page.spec.ts`): 一覧・選択・失敗表示、新規・送信中の無効、改名・削除、添付、Enter / IME、SSE の反映、遮断 / エラー表示、
