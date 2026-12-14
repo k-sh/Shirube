@@ -207,7 +207,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
     },
     app: {
       title: 'Shirube',
-      welcomeMessage: '社内ナレッジの AI 司書です。システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選び、根拠の資料まで案内します。',
+      welcomeMessage: 'ナレッジの AI 司書です。システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選び、根拠の資料まで案内します。',
       systems: [],
       formatRules: [],
     },

@@ -92,7 +92,7 @@ export function knowledgeQuery(path: string, root: 'knowledge' | 'originals' = '
 /**
  * テキストをクリップボードへコピーする。
  * Clipboard API は安全なコンテキスト(HTTPS / localhost)でしか使えないため、
- * 社内の HTTP 運用でも動くよう、使えない・失敗した場合は選択範囲 + execCommand で代替する。
+ * HTTP での運用でも動くよう、使えない・失敗した場合は選択範囲 + execCommand で代替する。
  *
  * @param text - コピーする文字列
  * @param doc - 代替の方法で使う document(テストで差し替える)

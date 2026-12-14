@@ -1,7 +1,7 @@
 # Design Document
 
 ## Overview
-**Purpose**: 社内ナレッジを根拠に回答するウェブ QA システムを、Angular SPA + Node.js(Express/TypeScript)+ SQLite + Codex CLI で提供する。
+**Purpose**: ナレッジを根拠に回答するウェブ QA システムを、Angular SPA + Node.js(Express/TypeScript)+ SQLite + Codex CLI で提供する。
 本 spec はシステム全体の規則(API・データ・AI 実行・セキュリティ・品質)と、全画面に共通する UI(画面共通の枠・Markdown の表示)を設計する。
 各画面の UI は画面ごとの spec(`login-view` / `account-view` / `chat-view` / `knowledge-view` / `admin-view`)が設計し、本 spec の API と共通部品に依存する。
 
@@ -873,7 +873,7 @@ class MarkdownComponent {
   出力は highlight.js がエスケープ済みの `span` のみだが、DOMPurify(`span` と `class` だけ許可)を通してから挿入する
 - `MarkdownComponent`: サニタイズ後の `pre > code[class*="language-"]`(mermaid を除く)を色分けし、`code` に `hljs` を付ける。`rendered` / `renderComplete` は色分けの完了後
 - 色分けの配色は `DESIGN.md` のトークン(`--code-accent`(キーワード)/ `--code-string` / `--code-number` / `--code-title` / `--code-type` / `--code-attr`、既存の `--code-comment`)を `.hljs-*` に割り当てる
-- `copyText` は Clipboard API が使えない・拒否された場合に一時 textarea + `execCommand('copy')` で代替する(社内 HTTP 運用を考慮)
+- `copyText` は Clipboard API が使えない・拒否された場合に一時 textarea + `execCommand('copy')` で代替する(HTTP での運用を考慮)
 
 ## Data Models
 ```mermaid
