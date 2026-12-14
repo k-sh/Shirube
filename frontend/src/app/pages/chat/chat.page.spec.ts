@@ -13,6 +13,7 @@ const sess = (id: string, title = id, model: string | null = null, system: strin
   title,
   model,
   system,
+  pinnedAt: null,
   createdAt: '',
   updatedAt: '',
 });

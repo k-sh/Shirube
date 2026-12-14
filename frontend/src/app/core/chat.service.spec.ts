@@ -21,7 +21,7 @@ describe('ChatService', () => {
   afterEach(() => http.verify());
 
   it('セッション CRUD とメッセージ取得', async () => {
-    const s = { id: 's1', title: 't', model: null, system: null, createdAt: '', updatedAt: '' };
+    const s = { id: 's1', title: 't', model: null, system: null, pinnedAt: null, createdAt: '', updatedAt: '' };
     let p: Promise<unknown> = svc.list();
     http.expectOne('/api/sessions').flush({ sessions: [s] });
     expect(await p).toEqual([s]);
@@ -50,6 +50,11 @@ describe('ChatService', () => {
     const pm = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });
     expect(pm.request.body).toEqual({ model: null });
     pm.flush({ session: s });
+    await p;
+    p = svc.setPinned('s1', true);
+    const pp = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });
+    expect(pp.request.body).toEqual({ pinned: true });
+    pp.flush({ session: s });
     await p;
     p = svc.rename('s1', 'n');
     const r = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });

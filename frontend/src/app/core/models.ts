@@ -34,6 +34,8 @@ export interface ChatSession {
   model: string | null;
   /** 指定した対象システム(null は指定なし) */
   system: string | null;
+  /** ピン留めした日時(null はピン留めなし) */
+  pinnedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

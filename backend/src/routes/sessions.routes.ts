@@ -14,9 +14,9 @@ const titleSchema = z.object({ title: z.string().trim().min(1).max(100) });
 const modelSchema = z.string().max(200).nullable().optional();
 const systemSchema = z.string().max(40).nullable().optional();
 const patchSchema = z
-  .object({ title: titleSchema.shape.title.optional(), model: modelSchema, system: systemSchema })
-  .refine((b) => b.title !== undefined || b.model !== undefined || b.system !== undefined, {
-    message: 'title・model・system のいずれかを指定してください',
+  .object({ title: titleSchema.shape.title.optional(), model: modelSchema, system: systemSchema, pinned: z.boolean().optional() })
+  .refine((b) => b.title !== undefined || b.model !== undefined || b.system !== undefined || b.pinned !== undefined, {
+    message: 'title・model・system・pinned のいずれかを指定してください',
   });
 const askSchema = z.object({
   content: z.string().max(100_000),
@@ -54,6 +54,7 @@ export function sessionRoutes(c: Container): Router {
     const system = body.system !== undefined ? validateSystem(c.settings.get(), body.system) : undefined;
     if (model !== undefined) c.repos.sessions.setModel(s.id, model);
     if (system !== undefined) c.repos.sessions.setSystem(s.id, system);
+    if (body.pinned !== undefined) c.repos.sessions.setPinned(s.id, body.pinned);
     if (body.title !== undefined) c.repos.sessions.rename(s.id, body.title);
     res.json({ session: toPublicSession(c.repos.sessions.findById(s.id)!) });
   });

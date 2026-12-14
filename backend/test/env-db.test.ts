@@ -73,12 +73,12 @@ describe('database', () => {
     const file = path.join(tmpDir(), 'sub', 'a.db');
     const db = openDatabase(file);
     expect(fs.existsSync(file)).toBe(true);
-    expect(db.pragma('user_version', { simple: true })).toBe(7);
+    expect(db.pragma('user_version', { simple: true })).toBe(8);
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(7);
+    expect(db.pragma('user_version', { simple: true })).toBe(8);
     db.close();
   });
-  it('v5〜v7: 既存のメッセージの回答にかかった時間・思考の過程・対象システムは null になる', () => {
+  it('v5〜v8: 既存の行の回答にかかった時間・思考の過程・対象システム・ピン留めは null になる', () => {
     const db = openDatabase(':memory:');
     db.exec("INSERT INTO users (username, display_name, password_hash, role, is_active, created_at) VALUES ('u', 'u', 'x', 'user', 1, 't')");
     db.exec("INSERT INTO chat_sessions (id, user_id, title, created_at, updated_at) VALUES ('s', 1, 't', 't', 't')");
@@ -87,12 +87,13 @@ describe('database', () => {
     db.exec('ALTER TABLE messages DROP COLUMN thoughts');
     db.exec('ALTER TABLE messages DROP COLUMN system');
     db.exec('ALTER TABLE chat_sessions DROP COLUMN system');
+    db.exec('ALTER TABLE chat_sessions DROP COLUMN pinned_at');
     db.pragma('user_version = 4');
     db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(7);
+    expect(db.pragma('user_version', { simple: true })).toBe(8);
     expect(db.prepare('SELECT duration_ms, thoughts, system FROM messages').get()).toEqual({ duration_ms: null, thoughts: null, system: null });
-    expect(db.prepare('SELECT system FROM chat_sessions').get()).toEqual({ system: null });
+    expect(db.prepare('SELECT system, pinned_at FROM chat_sessions').get()).toEqual({ system: null, pinned_at: null });
   });
   it('インメモリ DB', () => {
     const db = openDatabase(':memory:');

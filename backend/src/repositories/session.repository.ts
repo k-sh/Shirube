@@ -12,6 +12,8 @@ export interface SessionRow {
   model: string | null;
   /** 利用者が指定した対象システム(null は指定なし) */
   system: string | null;
+  /** ピン留めした日時(null はピン留めなし) */
+  pinned_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -21,12 +23,13 @@ export interface PublicSession {
   title: string;
   model: string | null;
   system: string | null;
+  pinnedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export function toPublicSession(s: SessionRow): PublicSession {
-  return { id: s.id, title: s.title, model: s.model, system: s.system, createdAt: s.created_at, updatedAt: s.updated_at };
+  return { id: s.id, title: s.title, model: s.model, system: s.system, pinnedAt: s.pinned_at, createdAt: s.created_at, updatedAt: s.updated_at };
 }
 
 export class SessionRepository {
@@ -58,8 +61,16 @@ export class SessionRepository {
     return this.db.prepare('SELECT * FROM chat_sessions WHERE id = ? AND user_id = ?').get(id, userId) as SessionRow | undefined;
   }
 
+  /**
+   * 利用者のセッションを、ピン留めしたもの(ピン留めした日時の新しい順)→ 残り(更新日時の新しい順)の順に返す。
+   *
+   * @param userId - 利用者の ID
+   * @returns セッションの一覧
+   */
   listByUser(userId: number): SessionRow[] {
-    return this.db.prepare('SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY updated_at DESC, rowid DESC').all(userId) as SessionRow[];
+    return this.db
+      .prepare('SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, rowid DESC')
+      .all(userId) as SessionRow[];
   }
 
   rename(id: string, title: string): void {
@@ -72,6 +83,20 @@ export class SessionRepository {
 
   setSystem(id: string, system: string | null): void {
     this.db.prepare('UPDATE chat_sessions SET system = ? WHERE id = ?').run(system, id);
+  }
+
+  /**
+   * ピン留めを指定・解除する。更新日時は変えない。すでにピン留めのセッションを指定しても、ピン留めした日時は変えない。
+   *
+   * @param id - セッションの ID
+   * @param pinned - ピン留めするなら true
+   */
+  setPinned(id: string, pinned: boolean): void {
+    if (pinned) {
+      this.db.prepare('UPDATE chat_sessions SET pinned_at = COALESCE(pinned_at, ?) WHERE id = ?').run(nowIso(), id);
+    } else {
+      this.db.prepare('UPDATE chat_sessions SET pinned_at = NULL WHERE id = ?').run(id);
+    }
   }
 
   touch(id: string): void {

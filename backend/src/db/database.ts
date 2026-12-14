@@ -87,6 +87,10 @@ const MIGRATIONS: string[] = [
   ALTER TABLE chat_sessions ADD COLUMN system TEXT;
   ALTER TABLE messages ADD COLUMN system TEXT;
   `,
+  // v8: セッションのピン留め(ピン留めした日時。NULL はピン留めなし)
+  `
+  ALTER TABLE chat_sessions ADD COLUMN pinned_at TEXT;
+  `,
 ];
 
 /**
