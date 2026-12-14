@@ -1,31 +1,49 @@
 <div class="chat-layout">
   <aside class="sidebar" aria-label="セッション一覧">
     <button class="primary new-chat" type="button" (click)="newChat()" [disabled]="busy()" data-testid="new-chat"><app-icon name="plus" />新しいチャット</button>
-    <ul class="session-list" data-testid="session-list">
-      @for (s of sessions(); track s.id) {
-        <li [class.active]="s.id === currentId()" data-testid="session-item">
-          @if (editingId() === s.id) {
-            <input
-              class="rename-input"
-              [(ngModel)]="editTitle"
-              (keydown.enter)="commitRename(s)"
-              (keydown.escape)="editingId.set(null)"
-              (blur)="commitRename(s)"
-              aria-label="セッション名"
-              data-testid="rename-input"
-            />
-          } @else {
-            <button type="button" class="session-title" (click)="select(s.id)" [title]="s.title">{{ s.title }}</button>
-            <span class="session-actions">
-              <button type="button" class="icon" title="名前を変更" aria-label="名前を変更" (click)="startRename(s)" data-testid="rename-session"><app-icon name="pencil" /></button>
-              <button type="button" class="icon" title="削除" aria-label="削除" (click)="remove(s)" data-testid="delete-session"><app-icon name="trash" /></button>
-            </span>
-          }
-        </li>
-      } @empty {
-        <li class="muted empty">まだ会話はありません</li>
+    @for (g of sessionGroups(); track g.key) {
+      @if (g.label) {
+        <h2 class="session-group-label" [id]="g.key + '-label'">{{ g.label }}</h2>
       }
-    </ul>
+      <ul class="session-list" [attr.aria-labelledby]="g.label ? g.key + '-label' : null" [attr.data-testid]="g.testid">
+        @for (s of g.sessions; track s.id) {
+          <li [class.active]="s.id === currentId()" [class.pinned]="!!s.pinnedAt" data-testid="session-item">
+            @if (editingId() === s.id) {
+              <input
+                class="rename-input"
+                [(ngModel)]="editTitle"
+                (keydown.enter)="commitRename(s)"
+                (keydown.escape)="editingId.set(null)"
+                (blur)="commitRename(s)"
+                aria-label="セッション名"
+                data-testid="rename-input"
+              />
+            } @else {
+              @if (s.pinnedAt) {
+                <span class="pin-mark" aria-hidden="true" data-testid="pin-mark"><app-icon name="pin" [size]="12" /></span>
+              }
+              <button type="button" class="session-title" (click)="select(s.id)" [title]="s.title">{{ s.title }}</button>
+              <span class="session-actions">
+                <button
+                  type="button"
+                  class="icon"
+                  [title]="s.pinnedAt ? 'ピン留めを外す' : 'ピン留め'"
+                  [attr.aria-label]="s.pinnedAt ? 'ピン留めを外す' : 'ピン留め'"
+                  (click)="togglePin(s)"
+                  data-testid="pin-session"
+                >
+                  <app-icon [name]="s.pinnedAt ? 'pin-off' : 'pin'" />
+                </button>
+                <button type="button" class="icon" title="名前を変更" aria-label="名前を変更" (click)="startRename(s)" data-testid="rename-session"><app-icon name="pencil" /></button>
+                <button type="button" class="icon" title="削除" aria-label="削除" (click)="remove(s)" data-testid="delete-session"><app-icon name="trash" /></button>
+              </span>
+            }
+          </li>
+        } @empty {
+          <li class="muted empty">まだ会話はありません</li>
+        }
+      </ul>
+    }
   </aside>
 
   <section class="chat-main">
@@ -42,6 +60,24 @@
           </select>
         </label>
       }
+      @if (systems().length) {
+        <label class="model-select system-select">
+          <span class="model-select-label">対象システム</span>
+          <!-- ngModel は使わない(保存に失敗して元に戻した後も、選択肢の selected で表示を確実に合わせるため) -->
+          <select
+            #systemSelect
+            (change)="changeSystem(systemSelect.value, systemSelect)"
+            [disabled]="busy()"
+            aria-label="対象システム"
+            data-testid="system-select"
+          >
+            <option value="" [selected]="selectedSystem() === ''">自動(質問から判断)</option>
+            @for (s of systems(); track s) {
+              <option [value]="s" [selected]="selectedSystem() === s">{{ s }}</option>
+            }
+          </select>
+        </label>
+      }
     </header>
 
     <div class="messages" #scroller data-testid="messages">
@@ -54,7 +90,18 @@
               <p class="welcome-systems-label">案内できるシステム</p>
               <ul>
                 @for (s of auth.config().systems; track s) {
-                  <li class="welcome-system-chip">{{ s }}</li>
+                  <li>
+                    <button
+                      type="button"
+                      class="welcome-system-chip"
+                      [attr.aria-pressed]="selectedSystem() === s"
+                      [disabled]="busy()"
+                      [title]="selectedSystem() === s ? '自動(質問から判断)に戻す' : '対象システムに選ぶ'"
+                      (click)="changeSystem(selectedSystem() === s ? '' : s)"
+                    >
+                      {{ s }}
+                    </button>
+                  </li>
                 }
               </ul>
             </div>
@@ -69,12 +116,26 @@
           <div class="bubble">
             @if (m.role === 'user') {
               <div class="user-text">{{ m.content }}</div>
+              @if (m.system) {
+                <div class="question-system" title="対象システム" data-testid="question-system">
+                  <span class="sr-only">対象システム: </span>{{ m.system }}
+                </div>
+              }
+              @if (formatDateTime(m.createdAt); as time) {
+                <time class="message-time" [attr.datetime]="m.createdAt" [title]="formatDateTime(m.createdAt, true)" data-testid="message-time">{{ time }}</time>
+              }
             } @else {
               @if (m.status === 'blocked') {
                 <div class="status-label warning" role="note"><app-icon name="warning" />ガードレールにより遮断されました</div>
               }
               @if (m.status === 'error') {
                 <div class="status-label danger" role="note"><app-icon name="warning" />エラー</div>
+              }
+              @if (m.thoughts?.length) {
+                <details class="thoughts" data-testid="thoughts">
+                  <summary>思考の過程({{ m.thoughts?.length }} 件)</summary>
+                  <app-thought-list [steps]="m.thoughts ?? []" />
+                </details>
               }
               @if (m.routes?.length) {
                 <app-route-trail [routes]="m.routes ?? []" />
@@ -96,6 +157,10 @@
                     <app-icon name="copy" />コピー
                   }
                 </button>
+                <app-feedback-bar [sessionId]="currentId() ?? ''" [message]="m" (changed)="setFeedback(m.id, $event)" />
+                @if (m.durationMs !== null && m.durationMs !== undefined) {
+                  <span class="answer-duration" data-testid="answer-duration">回答時間 {{ formatDuration(m.durationMs) }}</span>
+                }
                 @if (m.model) {
                   <span class="model-label" data-testid="answer-model">{{ m.model }}</span>
                 }
@@ -142,6 +207,9 @@
           <div class="progress-route"><app-route-trail [pending]="pendingAgents()" /></div>
         }
         <div class="progress" role="status" data-testid="progress"><span class="progress-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ progress() }}</div>
+        @if (busy() && liveThoughts().length && liveSession() === currentId()) {
+          <div class="live-thoughts" data-testid="live-thoughts"><app-thought-list [steps]="liveThoughts()" [follow]="true" /></div>
+        }
       }
     </div>
 

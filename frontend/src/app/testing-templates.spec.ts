@@ -44,11 +44,29 @@ describe('テンプレート操作', () => {
       { id: 1, username: 'admin', displayName: 'A', role: 'admin', isActive: true, createdAt: '' },
       { id: 2, username: 'bob', displayName: 'B', role: 'user', isActive: true, createdAt: '' },
     ],
-    skills: [{ name: 'ks', description: 'd', files: ['SKILL.md', 'ref.md'] }],
+    skills: [{ name: 'ks', description: 'd', files: ['SKILL.md', 'ref.md'], knowledge: [], missingVars: [] }],
     skillFile: 'c',
-    agentsMd: '# a',
+    agentsMd: { content: '# a', missingVars: [] },
     auditLogs: [],
-    system: { knowledgeDir: '/k', originalsDir: '/o', codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v' },
+    system: {
+      knowledgeBases: [
+        {
+          index: 1,
+          name: null,
+          nameVar: null,
+          dir: '/k',
+          dirVar: 'KNOWLEDGE_DIR',
+          originalsDir: '/o',
+          originalsVar: 'ORIGINALS_DIR',
+          placeholder: '{{KNOWLEDGE_DIR1}}',
+          workspacePath: 'knowledge/',
+        },
+      ],
+      codexHome: '/c',
+      runningAgents: 0,
+      waitingAgents: 0,
+      nodeVersion: 'v',
+    },
     cleanup: { files: 0, runs: 0 },
   };
 
@@ -113,7 +131,7 @@ describe('テンプレート操作', () => {
       <T>(v: T) =>
       () =>
         new Promise<T>((r) => setTimeout(() => r(v), 10));
-    admin['agentsMd'].mockImplementation(later('# a'));
+    admin['agentsMd'].mockImplementation(later({ content: '# a', missingVars: [] }));
     admin['skillFile'].mockImplementation(later('c'));
     const agents = TestBed.createComponent(AdminAgentsComponent);
     agents.autoDetectChanges(true);

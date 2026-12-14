@@ -1,3 +1,9 @@
+/** 思考の過程の 1 件(AI の思考の要約、または AI が実行したコマンド) */
+export interface ThoughtStep {
+  kind: 'reasoning' | 'command';
+  text: string;
+}
+
 export interface AgentRunInput {
   /** 会話履歴・質問を含むプロンプト */
   prompt: string;
@@ -11,6 +17,8 @@ export interface AgentRunInput {
   onProgress: (text: string) => void;
   /** 登録済みスキルの SKILL.md を読んだとき(選んだエージェントの途中通知) */
   onRoute?: (agent: string) => void;
+  /** 思考の過程を 1 件受け取ったとき(受け取った順) */
+  onThought?: (step: ThoughtStep) => void;
   /** 登録済みのスキル名(途中通知の照合に使う) */
   skills?: string[];
 }

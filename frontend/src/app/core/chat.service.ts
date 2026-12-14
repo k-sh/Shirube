@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
-import type { ChatEvent, ChatSession, FileInfo, Message, ModelChoices } from './models';
+import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices } from './models';
 import { readSse } from './sse';
 import { readCookie } from './util';
 
@@ -14,25 +14,79 @@ export class ChatService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  /** テストで差し替え可能 */
+  /**
+   * 質問の送信に使う fetch(テストで差し替える)。
+   *
+   * @param args - fetch の引数
+   * @returns fetch の応答
+   */
   fetchFn: FetchFn = (...args) => fetch(...args);
 
   async list(): Promise<ChatSession[]> {
     return (await firstValueFrom(this.http.get<{ sessions: ChatSession[] }>('/api/sessions'))).sessions;
   }
 
-  /** 利用者が選択できるモデル */
+  /**
+   * 利用者が選択できるモデルを取得する。
+   *
+   * @returns 選択できるモデルの一覧と既定のモデル
+   */
   async models(): Promise<ModelChoices> {
     return firstValueFrom(this.http.get<ModelChoices>('/api/models'));
   }
 
-  /** セッションを作成する(model が null なら既定のモデル) */
-  async create(model: string | null = null): Promise<ChatSession> {
-    return (await firstValueFrom(this.http.post<{ session: ChatSession }>('/api/sessions', model ? { model } : {}))).session;
+  /**
+   * セッションを作成する。
+   *
+   * @param model - セッションで使うモデル。null なら既定のモデル
+   * @param system - セッションの対象システム。null なら指定なし
+   * @returns 作成したセッション
+   */
+  async create(model: string | null = null, system: string | null = null): Promise<ChatSession> {
+    const body = { ...(model ? { model } : {}), ...(system ? { system } : {}) };
+    return (await firstValueFrom(this.http.post<{ session: ChatSession }>('/api/sessions', body))).session;
+  }
+
+  /**
+   * セッションの対象システムを保存する。
+   *
+   * @param id - セッションの ID
+   * @param system - 対象システム。null なら指定なし
+   * @returns 保存後のセッション
+   */
+  async setSystem(id: string, system: string | null): Promise<ChatSession> {
+    return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { system }))).session;
   }
 
   async setModel(id: string, model: string | null): Promise<ChatSession> {
     return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { model }))).session;
+  }
+
+  /**
+   * セッションのピン留めを指定・解除する。
+   *
+   * @param id - セッションの ID
+   * @param pinned - ピン留めするなら true
+   * @returns 保存後のセッション
+   */
+  async setPinned(id: string, pinned: boolean): Promise<ChatSession> {
+    return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { pinned }))).session;
+  }
+
+  /**
+   * 回答へのフィードバックを保存する(すでにあれば評価とメモを更新する)。
+   *
+   * @param sessionId - セッションの ID
+   * @param messageId - 回答のメッセージの ID
+   * @param feedback - 評価と任意のメモ
+   * @returns 保存した評価とメモ
+   */
+  async setFeedback(sessionId: string, messageId: number, feedback: Feedback): Promise<Feedback> {
+    return (await firstValueFrom(this.http.put<{ feedback: Feedback }>(`/api/sessions/${sessionId}/messages/${messageId}/feedback`, feedback))).feedback;
+  }
+
+  async deleteFeedback(sessionId: string, messageId: number): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/sessions/${sessionId}/messages/${messageId}/feedback`));
   }
 
   async rename(id: string, title: string): Promise<ChatSession> {
@@ -53,7 +107,14 @@ export class ChatService {
     return (await firstValueFrom(this.http.post<{ file: FileInfo }>(`/api/sessions/${id}/files`, form))).file;
   }
 
-  /** 質問を送信し、SSE イベントを受け取る */
+  /**
+   * 質問を送信し、回答の SSE イベントを受け取る。
+   *
+   * @param id - セッションの ID
+   * @param content - 質問の本文
+   * @param fileIds - 添付するファイルの ID
+   * @param onEvent - イベントを受け取るたびに呼ばれる関数
+   */
   async ask(id: string, content: string, fileIds: string[], onEvent: (e: ChatEvent) => void): Promise<void> {
     const res = await this.fetchFn(`/api/sessions/${id}/messages`, {
       method: 'POST',

@@ -4,7 +4,7 @@ const bin = (name) => `backend/node_modules/.bin/${name}`;
 const quote = (files) => files.map((f) => JSON.stringify(f)).join(' ');
 
 export default {
-  'scripts/**/*.mjs': (files) => [
+  '{scripts/**/*.mjs,eslint.tsdoc.mjs}': (files) => [
     `${bin('prettier')} --write ${quote(files)}`,
     `${bin('eslint')} -c backend/eslint.tools.config.mjs --fix --max-warnings=0 ${quote(files)}`,
   ],

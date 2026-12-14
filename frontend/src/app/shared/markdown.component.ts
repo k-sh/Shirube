@@ -28,9 +28,12 @@ const blank = (s: string, re: RegExp): string => s.replace(re, (m) => '\n'.repea
  * MarkdownComponent が描画する h1〜h6 それぞれが始まる行(1 始まり、文書の順)。
  * 描画と同じフロントマターの除去・marked の字句解析を使い、最上位のブロックごとに描画と同じ marked → DOMPurify で
  * 実際にできる見出しの数を数える(`<script>` の中の `<h2>` などは数えない)。各見出しの行は、ブロック内の
- * `heading` トークン(引用・リストの中を含む)と HTML の `<h1>`〜`<h6>` の位置から求める(knowledge-view 8.7)。
+ * `heading` トークン(引用・リストの中を含む)と HTML の `<h1>`〜`<h6>` の位置から求める。
  * 行は検索(サーバ)と同じく `\n` で数える(marked は単独の CR も改行として解析するため、その行を検索の行に直す)。
- * 同じ内容の計算は最後の結果を使い回す(検索結果から続けて移動するたびに全体を描画し直さない)
+ * 同じ内容の計算は最後の結果を使い回す(検索結果から続けて移動するたびに全体を描画し直さない)。
+ *
+ * @param md - Markdown の本文
+ * @returns 見出しが始まる行番号(1 始まり)の並び
  */
 export function markdownHeadingLines(md: string): number[] {
   if (headingCache?.md !== md) headingCache = { md, lines: computeHeadingLines(md) };
@@ -82,18 +85,32 @@ function isRelative(url: string): boolean {
   return !/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(url);
 }
 
-/** baseDir 相対のパスを正規化(".." はルートより上に出さない) */
-export function joinPath(baseDir: string, rel: string): string {
+/**
+ * ディレクトリからの相対パスを、ルートからのパスにする(".." は rootDir より上に出さない)。
+ *
+ * @param baseDir - 基準のディレクトリ(ルートからのパス。ルートは空文字)
+ * @param rel - 相対パス
+ * @param rootDir - ".." で出られない上限のディレクトリ(baseDir はこの中にある。複数構成ではナレッジの名前)
+ * @returns 正規化したルートからのパス
+ */
+export function joinPath(baseDir: string, rel: string, rootDir = ''): string {
   const out: string[] = baseDir ? baseDir.split('/') : [];
+  const floor = rootDir ? rootDir.split('/').length : 0;
   for (const seg of rel.split('/')) {
     if (seg === '' || seg === '.') continue;
-    if (seg === '..') out.pop();
-    else out.push(seg);
+    if (seg === '..') {
+      if (out.length > floor) out.pop();
+    } else out.push(seg);
   }
   return out.join('/');
 }
 
-/** 'path#章' を [path, デコード済みの章] に分ける */
+/**
+ * リンク先をパスと章に分ける。
+ *
+ * @param href - リンク先('path#章' の形)
+ * @returns パスとデコードした章の組。章がなければ章は空文字
+ */
 function splitFragment(href: string): [string, string] {
   const i = href.indexOf('#');
   return i < 0 ? [href, ''] : [href.slice(0, i), safeDecode(href.slice(i + 1))];
@@ -117,6 +134,8 @@ export class MarkdownComponent {
   readonly content = input('');
   /** ナレッジファイル表示時のディレクトリ(相対パス解決用) */
   readonly baseDir = input<string | null>(null);
+  /** 相対リンク・相対画像の ".." で出られない上限のディレクトリ(複数構成ではナレッジの名前。単一構成では空) */
+  readonly rootDir = input('');
   /** 描画(mermaid を含む)が完了するたびに発行する */
   readonly renderComplete = output<void>();
   /** 同じファイル内の章リンクが押された(デコード済みの章の名前) */
@@ -133,13 +152,13 @@ export class MarkdownComponent {
   constructor() {
     effect(() => {
       const seq = ++this.renderSeq;
-      this.rendered = this.render(this.content(), this.baseDir()).then(() => {
+      this.rendered = this.render(this.content(), this.baseDir(), this.rootDir()).then(() => {
         if (seq === this.renderSeq) this.renderComplete.emit();
       });
     });
   }
 
-  private async render(md: string, baseDir: string | null): Promise<void> {
+  private async render(md: string, baseDir: string | null, rootDir: string): Promise<void> {
     const host = this.el.nativeElement;
     const body = md.replace(FRONT_MATTER, '');
     const html = marked.parse(body, { ...MARKED_OPTIONS, async: false });
@@ -155,7 +174,7 @@ export class MarkdownComponent {
         a.setAttribute('data-anchor-link', safeDecode(href.slice(1)));
       } else if (baseDir !== null && isRelative(href)) {
         const [path, anchor] = splitFragment(href);
-        this.markKnowledge(a, joinPath(baseDir, safeDecode(path)), anchor);
+        this.markKnowledge(a, joinPath(baseDir, safeDecode(path), rootDir), anchor);
       } else if (/^https?:/i.test(href)) {
         a.setAttribute('target', '_blank');
         a.setAttribute('rel', 'noopener noreferrer');
@@ -166,7 +185,7 @@ export class MarkdownComponent {
       if (src.startsWith('knowledge://')) {
         img.setAttribute('src', `/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(safeDecode(src.slice(12)))}`);
       } else if (baseDir !== null && isRelative(src)) {
-        img.setAttribute('src', `/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(joinPath(baseDir, safeDecode(src)))}`);
+        img.setAttribute('src', `/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(joinPath(baseDir, safeDecode(src), rootDir))}`);
       }
       img.setAttribute('loading', 'lazy');
     });
@@ -190,7 +209,11 @@ export class MarkdownComponent {
     await this.highlightBlocks(host);
   }
 
-  /** 言語名付きのコードブロック(mermaid を除く)を色分けする */
+  /**
+   * 言語名付きのコードブロック(mermaid を除く)を色分けする。
+   *
+   * @param host - 描画結果を入れた要素
+   */
   private async highlightBlocks(host: HTMLElement): Promise<void> {
     const codes = Array.from(host.querySelectorAll<HTMLElement>('pre > code[class*="language-"]'));
     await Promise.all(
@@ -205,7 +228,11 @@ export class MarkdownComponent {
     );
   }
 
-  /** 見出しに GitHub と同じ規則の章の名前を、<a id> / <a name> にはその値を data-anchor として付ける */
+  /**
+   * 見出しに GitHub と同じ規則の章の名前を、<a id> / <a name> にはその値を data-anchor として付ける。
+   *
+   * @param host - 描画結果を入れた要素
+   */
   private markAnchors(host: HTMLElement): void {
     const slugger = new GithubSlugger();
     host.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h) => {
@@ -219,7 +246,12 @@ export class MarkdownComponent {
     });
   }
 
-  /** 章の名前(パーセントエンコード可)に一致する目印の要素を返す */
+  /**
+   * 章の名前に一致する目印の要素を探す。
+   *
+   * @param name - 章の名前(パーセントエンコード可)
+   * @returns 目印の要素。見つからなければ null
+   */
   findAnchor(name: string): HTMLElement | null {
     const decoded = safeDecode(name);
     for (const el of Array.from(this.el.nativeElement.querySelectorAll<HTMLElement>('[data-anchor]'))) {
@@ -228,7 +260,12 @@ export class MarkdownComponent {
     return null;
   }
 
-  /** 描画済みの見出し(h1〜h6)を文書の順番で取得する(範囲外は null。knowledge-view 8.7) */
+  /**
+   * 描画済みの見出し(h1〜h6)を、文書での順番で取得する。
+   *
+   * @param index - 見出しの順番(0 始まり)
+   * @returns 見出しの要素。範囲外は null
+   */
   headingAt(index: number): HTMLElement | null {
     if (index < 0) return null;
     return this.el.nativeElement.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')[index] ?? null;

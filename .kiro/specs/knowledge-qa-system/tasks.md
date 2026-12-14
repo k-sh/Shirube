@@ -242,3 +242,160 @@
   - バックエンド 100%(Worker の入口は理由を記載)、既存の E2E が通り、ライセンスの確認が通る。テスト仕様書・README(検索の使い方と上限)が追随している
   - _Depends: 16.3, 16.4_
   - _Requirements: 16.1, 16.2, 16.3_
+
+- [x] 17. 接続先のモデル一覧
+- [x] 17.1 接続先からモデル一覧を取得する API を追加する
+  - `GET /api/admin/llm/models` が保存済みの AI 接続先からモデル ID を取得し、空・重複を除いて名前順に返す。件数・長さの上限を超えるものは切り捨てる
+  - 接続できない・HTTP エラー・応答の形式が不正なときは `ok: false` と理由を返し、設定は変わらない。管理者以外は 403
+  - 接続テストが同じ取り出しを使い、既存のテストがそのまま通る。単体テストが通り、カバレッジが 100%
+  - _Boundary: LlmClient, admin.routes_
+  - _Requirements: 14.9, 14.10_
+
+- [x] 18. 複数のナレッジディレクトリ
+- [x] 18.1 環境変数からナレッジを読み込み、起動時に検証する
+  - 環境変数から複数のナレッジ(名前・ディレクトリ・原本ディレクトリ)を読み、`knowledgeBases` と `knowledgeNested` を返す。従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR` だけなら名前 `default` の 1 件になる
+  - 名前の規則違反・重複・空のパス・新旧の併用・ナレッジのない原本で、項目を示すエラーになり起動しない
+  - `KnowledgeBases` がナレッジパスを名前と相対パスに分け、未登録の名前・名前だけのパスを NOT_FOUND にする。単体テストが 100% で通る
+  - _Boundary: config/env, KnowledgeBases_
+  - _Requirements: 22.1, 22.2, 22.3, 22.5_
+- [x] 18.2 ナレッジ・原本の提供と検索をナレッジパスに対応させる
+  - ツリー・ファイル・生ファイル・HTML 配信口・Excel 画像が、ナレッジパスで指定したナレッジの中だけを読み、ナレッジをまたぐ `..`・未登録の名前・原本のないナレッジの原本を拒否する
+  - 複数構成で `path` が空のツリーがナレッジの一覧を返し、検索が `kb` のナレッジの中だけを探して結果をナレッジパスで返す(複数構成で `kb` なし・未登録は 400 / 404)
+  - 原本の探索が根拠ファイルと同じナレッジの原本ディレクトリの中で行われ、`original` がナレッジパスになる
+  - 単一構成の既存のテストがそのまま通り、追加分を含めて 100%
+  - _Depends: 18.1_
+  - _Boundary: KnowledgeService, knowledge.routes, SearchService, search-worker, container_
+  - _Requirements: 22.5, 22.7_
+- [x] 18.3 (P) 根拠のリンク化を複数のナレッジに対応させる
+  - `knowledge/<名前>/…` と、各ナレッジディレクトリ(実パスを含む)の絶対パス表記が、実在するファイルだけナレッジパスでリンク化され、根拠一覧に保存される。未登録の名前は表示名だけが残る
+  - 単一構成の既存のテストがそのまま通り、100%
+  - _Depends: 18.1_
+  - _Boundary: CitationService, container_
+  - _Requirements: 22.6_
+- [x] 18.4 (P) 作業ディレクトリ・スキル・AGENTS.md をナレッジに対応させる
+  - 複数構成で `runDir/knowledge/<名前>` に各ナレッジのリンクが置かれ、存在しないディレクトリは置かれない
+  - `agent.skillKnowledge` が検証付きで保存でき、`PUT /api/admin/skills/:name/knowledge` で 1 件ずつ設定・解除できる(存在しないスキル・未登録の名前は 400)。スキルの削除で対応が消え、`GET /api/admin/skills` が `knowledge` と `knowledgeMissing` を返す
+  - スキルのファイルの `{{KNOWLEDGE_DIR}}` がスキルごとのナレッジの場所(未設定・未登録は `knowledge/`)に、AGENTS.md の `{{KNOWLEDGE_LIST}}` がナレッジの一覧に置き換わる。既定 AGENTS.md が一覧を使う
+  - MockRunner が最初のナレッジの Markdown をナレッジパスで示す。100% で通る
+  - _Depends: 18.1_
+  - _Boundary: AgentWorkspace, SettingsService, admin.routes, MockRunner_
+  - _Requirements: 22.4, 22.8, 22.9, 22.10, 22.11_
+- [x] 18.5 画面への提供とフロントエンドの共通部分を対応させる
+  - `/api/config`(ログイン時)が `knowledge: { names, nested }` を、`/api/admin/system` が `knowledgeBases` を返す
+  - フロントエンドの型・`KnowledgeService.search` の `kb`・`AdminService.setSkillKnowledge`・`splitKnowledgePath` が API と一致し、`MarkdownComponent` の `rootDir` で相対リンクの `..` が止まる。単体テストが通る
+  - _Depends: 18.2, 18.4_
+  - _Boundary: app.ts, admin.routes, core/models, core/knowledge.service, core/admin.service, core/util, MarkdownComponent_
+  - _Requirements: 22.5, 22.8_
+- [x] 18.6 E2E の複数構成とドキュメントを整え、回帰を確認する
+  - サンプルのナレッジを 2 つに分けた複数構成のサーバと Playwright のプロジェクト `multi` が動き、既存の E2E(単一構成)がすべて通る
+  - `docs/admin-guide.md`(環境変数・移行の手順・`{{KNOWLEDGE_DIR}}` と `{{KNOWLEDGE_LIST}}`)、`CHANGELOG.md`(追加・変更・更新時の作業)、テスト仕様書が追随し、バックエンド 100%・ライセンスの確認が通る
+  - _Depends: 18.3, 18.5_
+  - _Requirements: 16.1, 16.3, 22.1, 22.10_
+  - `EnvConfig.knowledgeDir` / `originalsDir`(最初のナレッジ)を使う箇所がなくなったことを確かめ、型から除く
+
+- [x] 18.7 ナレッジを番号付きの環境変数で読み込む
+  - `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` を番号の小さい順に読み、`KnowledgeBase.index` を持つ複数構成になる(1 つだけでも複数構成)。値が空の変数は指定なし
+  - 番号の規則違反・名前のない番号・ディレクトリのない名前や原本・名前の規則違反と重複・従来の指定との併用で、変数名を示すエラーになり起動しない。従来の指定だけなら番号 1・名前 `default` の単一構成。100% で通る
+  - _Boundary: config/env, KnowledgeBases_
+  - _Requirements: 22.1, 22.2, 22.3_
+- [x] 18.8 プレースホルダを番号で置き換え、未設定の番号を拒否する
+  - AGENTS.md・スキルの `{{KNOWLEDGE_DIR<番号>}}`(番号なしは 1)が、どちらでも同じ値(複数構成 `knowledge/<名前>/`、単一構成 `knowledge/`)に置き換わる
+  - 未設定の番号を含む AGENTS.md・スキルのファイルの保存が、変数名を示す 400 になり書き込まれない。保存済みの未設定のスキルは AI に渡されず(チャットの経路の検証からも除く)、AGENTS.md に未設定があれば回答がエラーになる
+  - `GET /api/admin/skills` が `knowledge` と `missingVars`、`GET /api/admin/agents-md` が `missingVars`、`GET /api/admin/system` が `KnowledgeBaseInfo` を返す。`{{KNOWLEDGE_LIST}}` がファイルの番号から参照するスキルを示す。サンプルスキルが最初のナレッジの番号を使う
+  - `agent.skillKnowledge` と `PUT /api/admin/skills/:name/knowledge` を除き、保存済みの `skillKnowledge` は読み込みで捨てる。フロントエンドの型と `AdminService` が API と一致する。100% で通る
+  - _Depends: 18.7_
+  - _Boundary: AgentWorkspace, SettingsService, admin.routes, ChatService, core/models, core/admin.service_
+  - _Requirements: 22.8, 22.9, 22.10, 22.11, 22.12_
+- [x] 18.9 (P) 検索のナレッジの指定とディレクトリの絞り込みを直す
+  - 検索の `kb` が名前としてだけ受け付けられ、`system1/x` などは 404 になる。ディレクトリの絞り込みが、ナレッジ内の相対パスとナレッジパスのどちらで書いても一致する。100% で通る
+  - _Depends: 18.7_
+  - _Boundary: SearchService, search-core_
+  - _Requirements: 22.5_
+- [x] 18.10 E2E のサーバ・ドキュメントを番号付きの指定に合わせ、回帰を確認する
+  - E2E の複数構成のサーバが `KNOWLEDGE_DIR1` / `KNOWLEDGE_NAME1` などで起動し、ビルドの完了(成功・失敗)を待ってから起動する(ビルドに失敗したら待ち続けずに終わる)
+  - `docs/admin-guide.md`(環境変数・プレースホルダ・未設定の番号の扱い・移行の手順)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 18.8, 18.9_
+  - _Requirements: 16.1, 16.3, 22.1, 22.8_
+
+- [x] 18.11 レビューの指摘を直す(2 回目)
+  - `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ。`knowledge/`)を使え、参照するナレッジ・`{{KNOWLEDGE_LIST}}` ではすべてのナレッジを参照する。サンプルスキルが `{{KNOWLEDGE_ROOT}}` を使う
+  - `prepareRun` がスキルのファイルを 1 回だけ読み、AI に渡したスキルの名前を返す。起動時に未設定の番号を含む AGENTS.md・スキルをログで警告する
+  - E2E の再ビルドの指定は 1 回の実行で 1 回だけ、どちらのサーバが先でも行われる。100% で通る
+  - _Boundary: config/env, AgentWorkspace, ChatService, index.ts, start-server.sh, playwright.config_
+  - _Requirements: 22.2, 22.8, 22.10, 22.11_
+
+- [x] 19. AGENTS.md の自動生成
+- [x] 19.1 設定から AGENTS.md を組み立てる API を追加する
+  - `buildAgentsMd` が既定と同じ節に「スキルの選び方」を加え、ナレッジ・スキル・システムを当てはめた内容を返す。ナレッジの場所・一覧・システム・出力先はプレースホルダで書き、設定されていない番号を含まない
+  - `GET /api/admin/agents-md/generated` が `{ content }` を返し、AGENTS.md は変わらない。設定されていない番号のスキルは含まれない。返した内容をそのまま `PUT /api/admin/agents-md` で保存できる。管理者以外は 403。100% で通る
+  - _Boundary: agents-md-template, AgentWorkspace, admin.routes_
+  - _Requirements: 14.11, 14.12_
+- [x] 19.2 ドキュメントとテスト仕様書を追随させる
+  - `docs/admin-guide.md`(自動生成の使い方・生成される内容・保存は手動)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 19.1_
+  - _Requirements: 14.11, 14.12_
+
+- [x] 20. 回答にかかった時間
+- [x] 20.1 回答にかかった時間を保存して返す
+  - マイグレーション v5 で `messages.duration_ms` が加わり、既存の行は null のまま読める
+  - 回答(正常・遮断・エラー・確認)に、質問を受け付けてからの時間(ミリ秒)が保存され、SSE の `assistant_message` と `GET /api/sessions/:id/messages` の `durationMs` で返る。質問のメッセージは null。フロントエンドの型が API と一致する。100% で通る
+  - _Boundary: database, MessageRepository, ChatService, core/models_
+  - _Requirements: 3.7_
+- [x] 20.2 ドキュメントとテスト仕様書を追随させる
+  - `CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 20.1_
+  - _Requirements: 3.7_
+
+- [x] 21. 思考の過程
+- [x] 21.1 思考の過程を受け取り、送って保存する
+  - CodexRunner が reasoning の完了とコマンドの開始を `onThought` で知らせ、MockRunner が模擬の思考の過程を出す
+  - ChatService が整えた思考の過程を SSE `thought` で送り、回答(正常・確認・エラー)とともに `thoughts` に保存する(マイグレーション v6)。`GET /api/sessions/:id/messages` と `assistant_message` の `thoughts` で返る
+  - 作業ディレクトリの絶対パスが置き換わり、1 件 2,000 文字・100 件の上限が守られる。保存済みの思考の過程が AI に渡す履歴と要約の入力に入らない。フロントエンドの型が API と一致する。100% で通る
+  - _Boundary: agent-runner, thoughts, CodexRunner, MockRunner, database, MessageRepository, ChatService, core/models_
+  - _Requirements: 23.1, 23.2, 23.3, 23.4, 23.5_
+- [x] 21.2 ドキュメントとテスト仕様書を追随させる
+  - `docs/admin-guide.md`(思考の過程が出る条件と Codex の設定)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 21.1_
+  - _Requirements: 23.1, 23.2_
+
+- [x] 22. 対象システムの指定
+- [x] 22.1 対象システムを保存し、AI に指示する
+  - マイグレーション v7 で `chat_sessions.system` と `messages.system` が加わり、既存の行は null のまま読める
+  - `POST /api/sessions` と `PATCH /api/sessions/:id` で対象システムを保存でき、案内できるシステムにない名前は 400 になる。セッションの API に `system` が返る
+  - 対象システムのあるセッションでは、プロンプトに指定の節が入り、質問のメッセージに `system` が保存されて返る。外されたシステムと指定なしでは節が入らない。履歴と要約の入力で質問に対象システムが添えられる。フロントエンドの型が API と一致する。100% で通る
+  - _Boundary: database, SessionRepository, MessageRepository, sessions.routes, settings.service, ChatService, ContextBuilder, core/models, core/chat.service_
+  - _Requirements: 24.1, 24.2, 24.3, 24.4, 24.5, 24.6_
+- [x] 22.2 ドキュメントとテスト仕様書を追随させる
+  - `docs/admin-guide.md`(対象システムの指定と AI への指示)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 22.1_
+  - _Requirements: 24.1, 24.3_
+
+- [x] 23. セッションのピン留め
+- [x] 23.1 ピン留めを保存し、一覧の順に反映する
+  - マイグレーション v8 で `chat_sessions.pinned_at` が加わり、既存の行は null のまま読める
+  - `PATCH /api/sessions/:id` の `pinned` で指定・解除でき、真偽値以外は 400。セッションの API に `pinnedAt` が返る。一覧はピン留めした日時の新しい順 → 更新日時の新しい順に並び、ピン留めで更新日時は変わらない。フロントエンドの型が API と一致する。100% で通る
+  - _Boundary: database, SessionRepository, sessions.routes, core/models, core/chat.service_
+  - _Requirements: 25.1, 25.2, 25.3, 25.4_
+- [x] 23.2 ドキュメントとテスト仕様書を追随させる
+  - `CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 23.1_
+  - _Requirements: 25.1, 25.2_
+
+- [x] 24. 回答へのフィードバックと改善案
+- [x] 24.1 フィードバックを保存して提供する
+  - マイグレーション v9 で `feedback` 表が加わる。利用者は自分の回答(正常・確認)に評価とメモを保存・更新・取り消しでき、写し(質問・対象システム・思考の過程・回答・経路・モデル)が記録され、会話を削除しても残る。遮断・エラー・質問・他人への指定は拒否される。メッセージの API に `feedback` が付く。管理 API で一覧(絞り込み・ページ)・詳細・状態・削除ができ、利用者は使えない。履歴と要約に入らない。フロントエンドの型が API と一致する。100% で通る
+  - _Boundary: database, FeedbackRepository, sessions.routes, ChatService, admin.routes, core/models, core/chat.service, core/admin.service_
+  - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9_
+- [x] 24.2 フィードバックから改善案を作る
+  - `POST /api/admin/feedback/proposals` が、モックでは決まった改善案を、それ以外は LLM の出力から読み取った改善案(要約・変更・除外の件数)を返す。プロンプトに AGENTS.md・スキルのファイル・フィードバックが長さを制限して入り、references への切り出しとプレースホルダの保持の指示が入る。対象外のパス・重複・空・変化なしが除かれ、読めない出力と LLM のエラーはエラーになる。保存しない。監査ログが残る。100% で通る
+  - _Depends: 24.1_
+  - _Boundary: ImprovementService, ProposalGenerator, admin.routes, core/admin.service_
+  - _Requirements: 27.1, 27.2, 27.3, 27.4, 27.5, 27.6, 27.7, 27.8_
+- [x] 24.3 ドキュメントとテスト仕様書を追随させる
+  - `docs/admin-guide.md`(フィードバックの保存と扱い、改善案の作り方と適用の注意、references への切り出し)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 24.2_
+  - _Requirements: 26.4, 26.8, 27.1, 27.4_
+
+## Implementation Notes
+- 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
+- 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す

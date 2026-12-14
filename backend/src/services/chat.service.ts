@@ -3,18 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AppError } from '../errors';
 import { toPublicFile, type FileRow, type PublicFile } from '../repositories/file.repository';
+import type { FeedbackRating } from '../repositories/feedback.repository';
 import type { Repositories } from '../repositories';
 import { toMessageView, type MessageView } from '../repositories/message.repository';
 import type { SessionRow } from '../repositories/session.repository';
 import type { UserRow } from '../repositories/user.repository';
-import { AgentError, type AgentRunner, type Semaphore } from './agent/agent-runner';
+import { AgentError, type AgentRunner, type Semaphore, type ThoughtStep } from './agent/agent-runner';
+import { ThoughtCollector } from './agent/thoughts';
 import type { AgentWorkspace } from './agent/agent-workspace';
 import type { CitationService } from './citation.service';
 import { extractRoute } from './route.service';
 import { renderPrompt, type ContextBuilder } from './context-builder.service';
 import { sanitizeFileName, type FileStore } from './file-store.service';
 import type { GuardrailService } from './guardrail.service';
-import { resolveModel, type AppSettings } from './settings.service';
+import { resolveModel, resolveSystem, type AppSettings } from './settings.service';
 import { truncate } from './summarizer.service';
 
 export const DEFAULT_SESSION_TITLE = '新しいチャット';
@@ -23,12 +25,15 @@ const MAX_OUTPUT_FILES = 20;
 
 export interface MessageWithFiles extends MessageView {
   files: PublicFile[];
+  /** 自分のフィードバック(ある回答のみ) */
+  feedback?: { rating: FeedbackRating; memo: string };
 }
 
 export type ChatEvent =
   | { type: 'user_message'; message: MessageWithFiles; session: { id: string; title: string } }
   | { type: 'progress'; text: string }
   | { type: 'route'; agent: string }
+  | { type: 'thought'; step: ThoughtStep }
   | { type: 'assistant_message'; message: MessageWithFiles };
 
 export interface PreparedQuestion {
@@ -56,7 +61,18 @@ export class ChatService {
 
   constructor(private readonly d: ChatDeps) {}
 
-  /** 同期的な事前検証。失敗時は AppError(SSE 開始前に通常の JSON エラーで返す) */
+  /**
+   * 質問を受け付ける前の検証を同期的に行う(失敗は SSE を始める前に、通常の JSON エラーで返す)。
+   *
+   * @param user - 質問する利用者
+   * @param sessionId - 質問先のセッションの ID
+   * @param content - 質問の本文
+   * @param fileIds - 添付するファイルの ID
+   * @returns 実行に必要な情報をまとめたもの
+   * @throws AppError(NOT_FOUND) セッションがない、または添付ファイルがない・他人のもの・保存期限切れのとき
+   * @throws AppError(VALIDATION) 本文が空のとき、または添付ファイルがこのセッションで送る前のアップロードでないとき
+   * @throws AppError(CONFLICT) このセッションで回答の生成中のとき
+   */
   prepare(user: UserRow, sessionId: string, content: string, fileIds: string[]): PreparedQuestion {
     const session = this.d.repos.sessions.findOwned(sessionId, user.id);
     if (!session) throw new AppError('NOT_FOUND', 'セッションが見つかりません');
@@ -79,12 +95,19 @@ export class ChatService {
   async execute(q: PreparedQuestion, emit: (e: ChatEvent) => void, signal: AbortSignal): Promise<void> {
     const { repos } = this.d;
     const { user, session } = q;
+    // 回答にかかった時間は、質問を受け付けたときから計る(時計の変更の影響を受けない単調な時刻を使う)
+    const startedAt = performance.now();
+    const elapsed = (): number => Math.round(performance.now() - startedAt);
     this.inFlight.add(session.id);
     let runDir: string | undefined;
     let model: string | null = null;
+    // 思考の過程(作業ディレクトリを用意してから集める。履歴と要約には使わない)
+    let thoughts: ThoughtCollector | undefined;
     try {
       const isFirst = repos.messages.countBySession(session.id) === 0;
-      const userMsg = repos.messages.add(session.id, 'user', q.content);
+      // 対象システムは受け付けたときのものを質問に記録する(外されたシステムは指定なし)
+      const system = resolveSystem(this.d.getSettings(), session.system);
+      const userMsg = repos.messages.add(session.id, 'user', q.content, 'ok', [], null, { system });
       repos.files.attachToMessage(
         q.files.map((f) => f.id),
         userMsg.id,
@@ -107,7 +130,9 @@ export class ChatService {
           score: verdict.score,
           question: truncate(q.content, 200),
         });
-        const msg = repos.messages.add(session.id, 'assistant', this.d.getSettings().guardrail.blockMessage, 'blocked');
+        const msg = repos.messages.add(session.id, 'assistant', this.d.getSettings().guardrail.blockMessage, 'blocked', [], null, {
+          durationMs: elapsed(),
+        });
         emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
         return;
       }
@@ -121,9 +146,11 @@ export class ChatService {
 
       // 3. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
-      const { outputDir, attachmentsDir } = this.d.workspace.prepareRun(runDir);
+      const { outputDir, attachmentsDir, skills } = this.d.workspace.prepareRun(runDir);
+      thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir));
+      const collector = thoughts;
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
-      const prompt = renderPrompt(ctx, q.content, attachmentNames);
+      const prompt = renderPrompt(ctx, q.content, attachmentNames, system);
 
       // 4. エージェント実行(同時実行数制限)
       model = resolveModel(this.d.getSettings(), session.model);
@@ -133,7 +160,6 @@ export class ChatService {
         emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' });
       }
       const release = await this.d.semaphore.acquire();
-      const skills = this.d.workspace.listSkills().map((s) => s.name);
       let text: string;
       try {
         ({ text } = await runner.run({
@@ -145,6 +171,10 @@ export class ChatService {
           signal,
           onProgress: (t) => emit({ type: 'progress', text: t }),
           onRoute: (agent) => emit({ type: 'route', agent }),
+          onThought: (step) => {
+            const added = collector.add(step);
+            if (added) emit({ type: 'thought', step: added });
+          },
           skills,
         }));
       } finally {
@@ -157,7 +187,12 @@ export class ChatService {
       // 経路・確認のブロックは根拠の検出対象にしないため、先に取り出す
       const route = extractRoute(text, { skills, systems: this.d.getSettings().app.systems });
       const { content, citations } = this.d.citation.linkify(route.content, urlMap);
-      const msg = repos.messages.add(session.id, 'assistant', content, 'ok', citations, model, { routes: route.routes, clarify: route.clarify });
+      const msg = repos.messages.add(session.id, 'assistant', content, 'ok', citations, model, {
+        routes: route.routes,
+        clarify: route.clarify,
+        durationMs: elapsed(),
+        thoughts: collector.steps,
+      });
       repos.files.attachToMessage(
         outputs.map((f) => f.id),
         msg.id,
@@ -169,7 +204,10 @@ export class ChatService {
       if (!known) console.error('[chat] unexpected error', e);
       const message = known ? (e as Error).message : '内部エラーが発生しました';
       repos.audit.log(user.id, 'agent_error', { sessionId: session.id, message: (e as Error).message });
-      const msg = repos.messages.add(session.id, 'assistant', `エラー: ${message}`, 'error', [], model);
+      const msg = repos.messages.add(session.id, 'assistant', `エラー: ${message}`, 'error', [], model, {
+        durationMs: elapsed(),
+        thoughts: thoughts?.steps,
+      });
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
     } finally {
       this.inFlight.delete(session.id);
@@ -180,10 +218,15 @@ export class ChatService {
   listMessages(sessionId: string): MessageWithFiles[] {
     const files = this.d.repos.files.listBySession(sessionId);
     const now = new Date();
-    return this.d.repos.messages.listBySession(sessionId).map((m) => ({
-      ...toMessageView(m),
-      files: files.filter((f) => f.message_id === m.id).map((f) => toPublicFile(f, now)),
-    }));
+    const feedback = this.d.repos.feedback.mapBySession(sessionId);
+    return this.d.repos.messages.listBySession(sessionId).map((m) => {
+      const fb = feedback.get(m.id);
+      return {
+        ...toMessageView(m),
+        files: files.filter((f) => f.message_id === m.id).map((f) => toPublicFile(f, now)),
+        ...(fb ? { feedback: { rating: fb.rating, memo: fb.memo } } : {}),
+      };
+    });
   }
 
   private withFiles(sessionId: string, messageId: number): MessageWithFiles {
@@ -203,7 +246,15 @@ export class ChatService {
     });
   }
 
-  /** AI の生成ファイルを登録する。件数は MAX_OUTPUT_FILES まで、1 ファイルは添付と同じサイズ上限まで(超えたものは登録せず監査ログに残す) */
+  /**
+   * AI の生成ファイルを登録する。
+   * 件数は MAX_OUTPUT_FILES まで、1 ファイルは添付と同じサイズ上限まで(超えたものは登録せず監査ログに残す)。
+   *
+   * @param userId - 質問した利用者の ID
+   * @param sessionId - セッションの ID
+   * @param outputDir - AI がファイルを書き出したディレクトリ
+   * @returns 登録したファイル
+   */
   private collectOutputs(userId: number, sessionId: string, outputDir: string): FileRow[] {
     if (!fs.existsSync(outputDir)) return [];
     const max = this.d.fileStore.maxUploadBytes();

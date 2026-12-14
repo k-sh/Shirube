@@ -1,6 +1,7 @@
 import { Component, ElementRef, effect, inject, input } from '@angular/core';
 import {
   ArrowUp,
+  Brain,
   Check,
   ChevronDown,
   ChevronRight,
@@ -17,20 +18,26 @@ import {
   LogOut,
   Paperclip,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   Presentation,
   RefreshCw,
   Search,
   Signpost,
+  Terminal,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   TriangleAlert,
   X,
   type IconNode,
 } from 'lucide';
 
-/** 画面で使う線のアイコン(Lucide、ISC ライセンス)。DESIGN.md 7 章 */
+/** 画面で使う線のアイコン(Lucide、ISC ライセンス。使い分けは DESIGN.md の「アイコン」を参照) */
 export const ICONS = {
   'arrow-up': ArrowUp,
+  brain: Brain,
   check: Check,
   'chevron-down': ChevronDown,
   'chevron-right': ChevronRight,
@@ -48,10 +55,15 @@ export const ICONS = {
   'log-out': LogOut,
   paperclip: Paperclip,
   pencil: Pencil,
+  pin: Pin,
+  'pin-off': PinOff,
   plus: Plus,
   refresh: RefreshCw,
   search: Search,
   signpost: Signpost,
+  terminal: Terminal,
+  'thumbs-down': ThumbsDown,
+  'thumbs-up': ThumbsUp,
   trash: Trash2,
   warning: TriangleAlert,
   x: X,
@@ -61,7 +73,14 @@ export type IconName = keyof typeof ICONS;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** アイコンの SVG 要素を作る(線幅 1.5px、色は文字色を継承) */
+/**
+ * アイコンの SVG 要素を作る(線幅 1.5px、色は文字色を継承)。
+ *
+ * @param doc - 要素を作る文書
+ * @param node - アイコンの図形の定義
+ * @param size - 幅と高さ(px)
+ * @returns アイコンの SVG 要素
+ */
 export function createIconSvg(doc: Document, node: IconNode, size: number): SVGSVGElement {
   const svg = doc.createElementNS(SVG_NS, 'svg');
   const attrs: Record<string, string> = {

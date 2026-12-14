@@ -27,33 +27,33 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | テストファイル | 対象 | 主な観点 | 対応要件 | 件数 |
 |---|---|---|---|---|
 | `testing-templates.spec.ts` | テンプレート操作 | 入力・送信・ボタンのイベントがメソッドに結び付くこと、zoneless で非同期読込後に再描画されること(回帰テスト) | 2, 13 | 5 |
-| `pages/chat/chat.page.spec.ts` | チャット画面 | セッション一覧・選択・改名・削除、送信と SSE 反映、生成中の重複送信禁止・進捗、遮断/エラー表示、添付、根拠・原本リンク(対応シート)、期限切れ表示、モデル選択と回答モデル表示、回答のコピーと結果表示、経路イベントと読み上げ、確認の選択肢の送信、ウェルカムの案内できるシステム | 3.1〜3.5, 2.7, 7, 8, 4.2〜4.4, 6.2, 8.6, 9, 10.3, 11, 16 | 24 |
-| `pages/chat/chat-parts.spec.ts` | 経路・確認の部品 | 経路の行と区切り・選んだ理由・見極め中の表示、確認カードの選択肢(無効化・回答済み・選択通知) | chat-view 7, 8 | 4 |
-| `pages/admin/admin.spec.ts` | 管理画面 | タブ、アカウント管理(自分は操作不可)、設定の保存・検証エラー・接続テスト・選択可能モデル・接続先種別による Wire API / ベース URL 自動入力、表示形式の規則(追加・削除・並べ替え・100 件の上限・行ごとのエラー)、AGENTS.md、SKILL、監査ログ・クリーンアップ | 2, 10.4, 13, admin-view 2.11 | 17 |
-| `shared/shared.spec.ts` | 共通部品 | Markdown 描画とサニタイズ、言語名付きコードブロックの色分け(言語名なし・対応外・mermaid は対象外)、HighlightService(別名の解決、対応 10 言語の実際の色分け、対応外・512KB 超・読み込み失敗)、knowledge:// リンク・相対画像の変換、mermaid の描画・失敗時表示、見出しの章の目印と章付きリンク・同じファイル内の章の通知・描画完了の通知、Excel 表示(初期シートの番号/名前指定、列幅・行の高さ・結合・書式・画像の重ね表示・表示できない画像・省略表示)、mermaid の遅延ロードと配色、線のアイコン(DESIGN.md) | 8.1〜8.5, 9.6, 9.8, 9.9, 11.1, 11.3, 12.2, 12.5, knowledge-view 3 | 27 |
+| `pages/chat/chat.page.spec.ts` | チャット画面 | セッション一覧・選択・改名・削除、送信と SSE 反映、生成中の重複送信禁止・進捗、遮断/エラー表示、添付、根拠・原本リンク(対応シート)、期限切れ表示、モデル選択と回答モデル表示、回答のコピーと結果表示、経路イベントと読み上げ、確認の選択肢の送信、ウェルカムの案内できるシステム | 3.1〜3.5, 2.7, 7, 8, 4.2〜4.4, 6.2, 8.6, 9, 10.3, 11, 16 | 43 |
+| `pages/chat/chat-parts.spec.ts` | 経路・確認の部品 | 経路の行と区切り・選んだ理由・見極め中の表示、確認カードの選択肢(無効化・回答済み・選択通知) | chat-view 7, 8 | 10 |
+| `pages/admin/admin.spec.ts` | 管理画面 | タブ、アカウント管理(自分は操作不可)、設定の保存・検証エラー・接続テスト・選択可能モデル・接続先種別による Wire API / ベース URL 自動入力、表示形式の規則(追加・削除・並べ替え・100 件の上限・行ごとのエラー)、AGENTS.md、SKILL、監査ログ・クリーンアップ、プレースホルダの説明と表(単一構成では名前の列なし・システム情報が読めなければ出さない)、AGENTS.md の未設定の番号の警告と保存の拒否、スキルの参照するナレッジ・未設定の番号の警告・保存の拒否で内容を残す、システム情報のナレッジごとの番号と環境変数の名前・値(単一構成では名前の列なし) | 2, 10.4, 13, admin-view 2.11, admin-view 3.1, 3.3〜3.5, 4.8〜4.11, 5.1 | 40 |
+| `shared/shared.spec.ts` | 共通部品 | Markdown 描画とサニタイズ、言語名付きコードブロックの色分け(言語名なし・対応外・mermaid は対象外)、HighlightService(別名の解決、対応 10 言語の実際の色分け、対応外・512KB 超・読み込み失敗)、knowledge:// リンク・相対画像の変換、mermaid の描画・失敗時表示、見出しの章の目印と章付きリンク・同じファイル内の章の通知・描画完了の通知、Excel 表示(初期シートの番号/名前指定、列幅・行の高さ・結合・書式・画像の重ね表示・表示できない画像・省略表示)、mermaid の遅延ロードと配色、線のアイコン(DESIGN.md)、相対リンク・相対画像の `..` を `rootDir` の中に止める | 8.1〜8.5, 9.6, 9.8, 9.9, 11.1, 11.3, 12.2, 12.5, knowledge-view 3, knowledge-view 9.7 | 28 |
 | `shared/excel-grid.spec.ts` | Excel の格子 | 列名、非表示の行・列の除外と寸法の合計、結合(非表示をまたぐ・起点が非表示・すべて非表示)、書式の CSS 変換と不正な色の無視 | knowledge-view 3.2〜3.5 | 5 |
-| `pages/knowledge/knowledge.page.spec.ts` | ナレッジ画面 | ツリーの遅延展開・URL 指定時の展開、種別ごとの表示(表示形式ごとのテキスト・CSV / TSV 表示、HTML・Word・PowerPoint、表示形式名・種類名)、原本リンク・ダウンロード、エラー表示、「ファイルが見つかりません」、章の指定でのスクロール(章だけの変化では開き直さない・章が無いときは先頭)、同じファイル内の章リンク、検索結果の表示中にツリーを隠す・URL の行への移動・同じ行の選び直しで移動し直す(URL に残る章より行を優先)、続けて開いたときの古い読み込みの破棄、中身が読めない Excel の案内 | 11.2, 11.3, 12.1〜12.6, knowledge-view 5.6, 7.6, 8.6, 8.7 | 36 |
+| `pages/knowledge/knowledge.page.spec.ts` | ナレッジ画面 | ツリーの遅延展開・URL 指定時の展開、種別ごとの表示(表示形式ごとのテキスト・CSV / TSV 表示、HTML・Word・PowerPoint、表示形式名・種類名)、原本リンク・ダウンロード、エラー表示、「ファイルが見つかりません」、章の指定でのスクロール(章だけの変化では開き直さない・章が無いときは先頭)、同じファイル内の章リンク、検索結果の表示中にツリーを隠す・URL の行への移動・同じ行の選び直しで移動し直す(URL に残る章より行を優先)、続けて開いたときの古い読み込みの破棄、中身が読めない Excel の案内、複数構成の選択欄(単一構成では出さない)・選択中のナレッジの決め方(path の先頭・kb・最初の名前)・切替の移動先・名前とナレッジ内の相対パスの表示・未登録のナレッジ・後から届いた設定でのツリーの読み直し・切替前のツリーの結果の破棄・`rootDir` | 11.2, 11.3, 12.1〜12.6, knowledge-view 5.6, 7.6, 8.6, 8.7, knowledge-view 9.1〜9.9 | 43 |
 | `pages/knowledge/text-view.spec.ts` | テキスト表示 | CSV / TSV の解析(引用符内の区切り文字・改行・`""`、CRLF・CR・BOM、列数の不ぞろい、未終了の引用符)、行番号付きの表示と色分け・失敗時と古い結果の破棄・512KB 超の案内、表とテキストの切替・ファイルが変わったら切替を選び直す・2,000 行の上限 | knowledge-view 5.1〜5.5, 5.7 | 14 |
 | `pages/knowledge/office-view.spec.ts` | HTML・Word・PowerPoint の表示 | HTML の URL の解析、リンクの判定と書き換え、sandbox の枠・表示とソースの切替(ファイルが変わったら選び直す)・配信口以外の URL の拒否・高さの追従・リンクの処理(章・ナレッジ内・外部・危険・不正)、Word の描画引数と幅合わせ、PowerPoint の描画引数とスライド番号、事前確認の失敗・描画失敗(描画済みの部分を残す)・古い描画の破棄、既定のローダ | knowledge-qa-system 20.4, 20.6、knowledge-view 6.1〜6.4, 7.1〜7.5, 8.7 | 10 |
-| `pages/knowledge/knowledge-search.spec.ts` | ナレッジの検索 | 一致部分の分割(並べ替え・重なり・隣接・範囲外)、見出しの順番(描画と同じ字句解析。ATX・セットテキスト・HTML・引用やリストの中、フロントマター・フェンス内・HTML ブロックの続き・コメント・コード・サニタイズで消える要素の中の除外、表のセルの見出し、CRLF・単独の CR を検索と同じ行に直す、同じ内容の計算の使い回し)、送信する指定と空の検索語、全文・ファイル名の結果と強調(HTML として解釈しない)・開いているファイルの強調・残りの行数、打ち切り(階層の上限を含む)・サイズ超過・0 件、欄ごとのエラー・429 などのエラー・ほかの画面の検索による中止(409)、行を押したときの通知、検索中・古い応答の破棄・クリア | knowledge-view 8.1〜8.11 | 12 |
+| `pages/knowledge/knowledge-search.spec.ts` | ナレッジの検索 | 一致部分の分割(並べ替え・重なり・隣接・範囲外)、見出しの順番(描画と同じ字句解析。ATX・セットテキスト・HTML・引用やリストの中、フロントマター・フェンス内・HTML ブロックの続き・コメント・コード・サニタイズで消える要素の中の除外、表のセルの見出し、CRLF・単独の CR を検索と同じ行に直す、同じ内容の計算の使い回し)、送信する指定と空の検索語、全文・ファイル名の結果と強調(HTML として解釈しない)・開いているファイルの強調・残りの行数、打ち切り(階層の上限を含む)・サイズ超過・0 件、欄ごとのエラー・429 などのエラー・ほかの画面の検索による中止(409)、行を押したときの通知、検索中・古い応答の破棄・クリア、選択中のナレッジ(`kb`)での検索と切替で結果を閉じる(未定から決まったときは閉じない)、設定を読み込むまで検索しない | knowledge-view 8.1〜8.11, knowledge-view 9.3, 9.4, 9.9 | 16 |
 | `pages/login/login.page.spec.ts` | ログイン / アカウント | ログイン成功・失敗、安全な returnUrl のみ許可、パスワード変更(不一致・失敗) | 1.1, 1.2, 1.6 | 4 |
 | `app.spec.ts` | ルート・シェル | タイトル反映、ロール別ナビゲーション、ログアウト、チャット URL マッチャ、各ページの遅延ロード | 1.4, 3.4 | 4 |
 | `core/chat.service.spec.ts` | チャットサービス | セッション API(モデル指定の作成・変更、モデル一覧)、CSRF ヘッダ付き SSE 送信、HTTP エラー・ストリーム異常、添付アップロード | 3, 4, 9.1, 14.3 | 7 |
 | `core/guards-interceptor.spec.ts` | ガード・インターセプタ | 未ログイン時のログイン画面誘導(returnUrl)、一般ユーザの管理画面拒否、API の 401 で状態をクリア | 1.3, 2.7 | 4 |
 | `core/sse.spec.ts` | SSE 読取 | チャンク境界をまたぐイベントの復元、末尾の空白 | 4.2, 4.3 | 2 |
-| `core/auth.service.spec.ts` | 認証サービス | 公開設定の読込(失敗時は既定値)、ログイン状態の読込(401 は未ログイン)、ログイン/ログアウト(失敗してもクリア)、ログイン後の画面設定の再読込とログアウト時の案内できるシステムの消去、パスワード変更 | 1.1, 1.3, 1.4, 1.6 | 3 |
-| `core/knowledge-admin.service.spec.ts` | ナレッジ / 管理サービス | 各 API の URL・パラメータ・応答の取り出し、パスの `+` などをすべてエンコードする送信(`STRICT_CODEC`)、バイト列での取得 | 12, 13, 2 | 8 |
-| `core/util.spec.ts` | 共通関数 | エラーメッセージ整形(検証エラー詳細を含む)、Cookie 読取、バイト表記、ナレッジ遷移パラメータ、クリップボードへのコピー(Clipboard API / HTTP 環境の代替 / 失敗) | 8, 8.6, 12 | 8 |
+| `core/auth.service.spec.ts` | 認証サービス | 公開設定の読込(失敗時は既定値)、ログイン状態の読込(401 は未ログイン)、ログイン/ログアウト(失敗してもクリア)、ログイン後の画面設定の再読込とログアウト時の案内できるシステムの消去、パスワード変更、ログアウト時のナレッジの一覧の破棄 | 1.1, 1.3, 1.4, 1.6, 22.5 | 3 |
+| `core/knowledge-admin.service.spec.ts` | ナレッジ / 管理サービス | 各 API の URL・パラメータ・応答の取り出し、パスの `+` などをすべてエンコードする送信(`STRICT_CODEC`)、バイト列での取得、検索の `kb`、スキルの参照するナレッジの設定 | 12, 13, 2, 22.5, 22.8 | 9 |
+| `core/util.spec.ts` | 共通関数 | エラーメッセージ整形(検証エラー詳細を含む)、Cookie 読取、バイト表記、ナレッジ遷移パラメータ、クリップボードへのコピー(Clipboard API / HTTP 環境の代替 / 失敗)、ナレッジパスの分割(`splitKnowledgePath`) | 8, 8.6, 12, 22.5 | 11 |
 
 ## 5. 実施結果
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 194 件中 194 件合格 |
-| Statements | 99.8%(2501 / 2506) |
-| Branches | 99.8%(1025 / 1027) |
-| Functions | 98.84%(429 / 434) |
-| Lines | 100%(1685 / 1685) |
+| テストケース | 267 件中 267 件合格 |
+| Statements | 99.81%(2655 / 2660) |
+| Branches | 99.81%(1090 / 1092) |
+| Functions | 98.91%(454 / 459) |
+| Lines | 100%(1779 / 1779) |
 
 ### 5.1 カバレッジ未達箇所と理由
 
@@ -61,13 +61,13 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 
 | 箇所 | 種別 | 理由 |
 |---|---|---|
-| `pages/admin/admin-agents.component.ts:16` `[(ngModel)]="content"` | Branch 1 件 | signal への双方向バインディングは `ɵɵtwoBindingSet(ctx.content, $event) \|\| (ctx.content = $event)` にコンパイルされる。対象が `WritableSignal` の場合は左辺が常に真になり、右辺(通常プロパティへの代入)は実行されない |
-| `pages/admin/admin-skills.component.ts:50` `[(ngModel)]="content"` | Branch 1 件 | 同上 |
+| `pages/admin/admin-agents.component.ts:18` `[(ngModel)]="content"` | Branch 1 件 | signal への双方向バインディングは `ɵɵtwoBindingSet(ctx.content, $event) \|\| (ctx.content = $event)` にコンパイルされる。対象が `WritableSignal` の場合は左辺が常に真になり、右辺(通常プロパティへの代入)は実行されない |
+| `pages/admin/admin-skills.component.ts:67` `[(ngModel)]="content"` | Branch 1 件 | 同上 |
 | `pages/chat/chat.page.ts:23` `viewChild('scroller')` | Statement 1 件 / Function 1 件 | signal クエリ用にコンパイラが生成する関数。テンプレートのクエリ解決時にフレームワーク内部からのみ呼ばれ、テストから直接実行する手段がない(`scroller()` 自体の利用箇所はテスト済み) |
-| `pages/knowledge/knowledge.page.ts:42` `viewChild(MarkdownComponent)` | Statement 1 件 / Function 1 件 | 同上(`markdown()` 自体の利用箇所はテスト済み) |
-| `pages/knowledge/html-view.component.ts:71` `viewChild.required('frame')` | Statement 1 件 / Function 1 件 | 同上(`frame()` 自体の利用箇所はテスト済み) |
-| `pages/knowledge/office-view.component.ts:94` `viewChild.required('container')` | Statement 1 件 / Function 1 件 | 同上(`container()` 自体の利用箇所はテスト済み) |
-| `pages/knowledge/text-view.component.ts:60` `viewChild('hit')` | Statement 1 件 / Function 1 件 | 同上(`hit()` 自体の利用箇所はテスト済み) |
+| `pages/knowledge/knowledge.page.ts:44` `viewChild(MarkdownComponent)` | Statement 1 件 / Function 1 件 | 同上(`markdown()` 自体の利用箇所はテスト済み) |
+| `pages/knowledge/html-view.component.ts:77` `viewChild.required('frame')` | Statement 1 件 / Function 1 件 | 同上(`frame()` 自体の利用箇所はテスト済み) |
+| `pages/knowledge/office-view.component.ts:103` `viewChild.required('container')` | Statement 1 件 / Function 1 件 | 同上(`container()` 自体の利用箇所はテスト済み) |
+| `pages/knowledge/text-view.component.ts:65` `viewChild('hit')` | Statement 1 件 / Function 1 件 | 同上(`hit()` 自体の利用箇所はテスト済み) |
 
 ### 5.2 カバレッジ対象外ファイル(`angular.json` の `coverageExclude`)
 
@@ -117,12 +117,31 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 16 | ChatPage > 進捗表示とスクロール(描画後にも再スクロール) | 合格 |
 | 17 | ChatPage > モデル選択: 新規チャットでは作成時に渡し、既存セッションでは保存する | 合格 |
 | 18 | ChatPage > モデル一覧の取得失敗・回答に使ったモデルの表示 | 合格 |
-| 19 | ChatPage > 回答のコピー: Markdown 本文をコピーし、結果を 2 秒表示する(失敗時も表示) | 合格 |
-| 20 | ChatPage > 経路: route イベントで途中の経路を出し、確定した経路で置き換えて読み上げる | 合格 |
-| 21 | ChatPage > 確認: 本文の代わりにカードを出し、選択肢を質問として送り、直後の質問が一致すれば回答済み | 合格 |
-| 22 | ChatPage > ウェルカムに案内できるシステムを表示する | 合格 |
-| 23 | ChatPage > routeLabel は環境がなければ省く | 合格 |
-| 24 | ChatPage > スクロール対象が無くてもエラーにならない | 合格 |
+| 19 | ChatPage > 質問の日時と回答時間を表示し、時間のない回答・読めない日時には出さない | 合格 |
+| 20 | ChatPage > 回答のコピー: Markdown 本文をコピーし、結果を 2 秒表示する(失敗時も表示) | 合格 |
+| 21 | ChatPage > 思考の過程: 生成中は順に出し、回答で消して折りたたみで残す。別のセッションの分は出さず、コピーに含めない | 合格 |
+| 22 | ChatPage > 思考の過程: 生成中のセッションを離れている間も集め、戻ると続きから出す。回答は離れていても一覧を空にする | 合格 |
+| 23 | ChatPage > 経路: route イベントで途中の経路を出し、確定した経路で置き換えて読み上げる | 合格 |
+| 24 | ChatPage > 確認: 本文の代わりにカードを出し、選択肢を質問として送り、直後の質問が一致すれば回答済み | 合格 |
+| 25 | ChatPage > フィードバック: 保存済みの評価とメモを出し、保存・取り消しを一覧に反映する | 合格 |
+| 26 | ChatPage > ウェルカムに案内できるシステムを表示する | 合格 |
+| 27 | ChatPage > routeLabel は環境がなければ省く | 合格 |
+| 28 | ChatPage > スクロール対象が無くてもエラーにならない | 合格 |
+| 29 | ChatPage > 対象システムの指定 > 案内できるシステムがなければ選択欄を出さない | 合格 |
+| 30 | ChatPage > 対象システムの指定 > 選択欄は自動と案内できるシステム。新規チャットでは作成時に指定する | 合格 |
+| 31 | ChatPage > 対象システムの指定 > 既存のセッションでは保存し、失敗したらエラーを出して元に戻す。外されたシステムは自動 | 合格 |
+| 32 | ChatPage > 対象システムの指定 > 生成中は選べない | 合格 |
+| 33 | ChatPage > 対象システムの指定 > 指定した質問に対象システムを出す | 合格 |
+| 34 | ChatPage > 対象システムの指定 > ウェルカムのシステムを押すと対象システムに選ぶ | 合格 |
+| 35 | ChatPage > 対象システムの指定 > 新規チャットで選んだ後に外されたシステムは、作成時に送らない | 合格 |
+| 36 | ChatPage > 対象システムの指定 > 送信は保存中の対象システム・モデルの変更が終わるのを待つ | 合格 |
+| 37 | ChatPage > セッションのピン留め > ピン留めがなければ欄を分けず、見出しも出さない | 合格 |
+| 38 | ChatPage > セッションのピン留め > ピン留めはピン留めした日時の新しい順に「ピン留め」の欄、残りは「最近」の欄に出し、印を付ける | 合格 |
+| 39 | ChatPage > セッションのピン留め > すべてピン留めなら「最近」の欄を出さない | 合格 |
+| 40 | ChatPage > セッションのピン留め > 押すとピン留め・解除して一覧を読み直す。失敗したらエラーで一覧は変えない。生成中も押せる | 合格 |
+| 41 | ChatPage > セッションのピン留め > 二度押しは保存の完了まで受け付けない | 合格 |
+| 42 | ChatPage > セッションのピン留め > 一覧にまだないセッションで質問しても、ピン留めとして扱わない | 合格 |
+| 43 | ChatPage > セッションのピン留め > ピン留めしたセッションで質問しても「ピン留め」の欄の位置は変わらない | 合格 |
 
 ### pages/admin/admin.spec.ts
 
@@ -132,19 +151,42 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 2 | 管理画面 > AdminUsersComponent > 一覧(自分は操作不可)・追加・更新・失敗 | 合格 |
 | 3 | 管理画面 > AdminUsersComponent > パスワード再設定・削除(キャンセル含む) | 合格 |
 | 4 | 管理画面 > AdminUsersComponent > 一覧取得失敗 | 合格 |
-| 5 | 管理画面 > AdminSettingsComponent > toLines / fromLines | 合格 |
-| 6 | 管理画面 > AdminSettingsComponent > 読込・保存(リストは行単位)・mock 選択肢 | 合格 |
-| 7 | 管理画面 > AdminSettingsComponent > 保存失敗・読込失敗・mock 非許可 | 合格 |
-| 8 | 管理画面 > AdminSettingsComponent > 表示形式の規則: 追加・削除・並べ替え・保存・行ごとのエラー | 合格 |
-| 9 | 管理画面 > AdminSettingsComponent > 表示形式の規則は 100 件まで追加でき、ruleErrors は最初のメッセージを使う | 合格 |
-| 10 | 管理画面 > AdminSettingsComponent > 接続先種別の変更で API 形式とベース URL(空・既定値のとき)を自動入力する | 合格 |
-| 11 | 管理画面 > AdminSettingsComponent > 接続テスト(成功・失敗応答・例外) | 合格 |
-| 12 | 管理画面 > AdminAgentsComponent > 読込・保存・失敗 | 合格 |
-| 13 | 管理画面 > AdminAgentsComponent > 読み込みに失敗したら、空の内容で上書きできない(再読み込みで回復する) | 合格 |
-| 14 | 管理画面 > AdminSkillsComponent > 作成→SKILL.md を開く・編集保存・ファイル追加/削除・スキル削除 | 合格 |
-| 15 | 管理画面 > AdminSkillsComponent > 続けて開いたとき、遅れて返った前のファイルの内容は使わない | 合格 |
-| 16 | 管理画面 > AdminSkillsComponent > 作成失敗・一覧失敗 | 合格 |
-| 17 | 管理画面 > AdminAuditComponent > 監査ログ・システム情報・クリーンアップ | 合格 |
+| 5 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 入力欄はなく、保存済みの既定・選択可能モデルの行を未確認で出す(取得は押したときだけ) | 合格 |
+| 6 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得した行を加え、接続先にある行に印を付ける | 合格 |
+| 7 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 表で選ぶと設定に反映し、保存で設定に入る(既定は選択可能に重ねない) | 合格 |
+| 8 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 押したあとはチェックの表示を一覧の状態にそろえる | 合格 |
+| 9 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得した一覧にない既定・選択可能モデルを見つからない印と警告で示す | 合格 |
+| 10 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > モデル名を入力して行を追加でき、選択可能になる。削除するまで行は残る | 合格 |
+| 11 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 追加した行も、取得すると接続先での状態が付く。接続先にある行は削除の操作が効かない | 合格 |
+| 12 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 選択可能モデルは上限まで。件数と上限を示し、上限ではそれ以上選べない | 合格 |
+| 13 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 追加すると絞り込みを消して追加した行を見せる。IME の確定の Enter では追加しない | 合格 |
+| 14 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 既定のモデルの前後の空白は無視して比べる | 合格 |
+| 15 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 絞り込み欄の Enter で設定を保存しない | 合格 |
+| 16 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 一覧が一部だけ(上限・長すぎる名前)なら知らせ、一覧にない行は未確認にする | 合格 |
+| 17 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 名前の部分一致(大文字・小文字を区別しない)で絞り込む | 合格 |
+| 18 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得に失敗したら理由を出し、行は未確認に戻る。行の追加で設定を続けられる | 合格 |
+| 19 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得中はボタンを無効にする | 合格 |
+| 20 | 管理画面 > AdminSettingsComponent > toLines / fromLines | 合格 |
+| 21 | 管理画面 > AdminSettingsComponent > 読込・保存(リストは行単位)・mock 選択肢 | 合格 |
+| 22 | 管理画面 > AdminSettingsComponent > 保存失敗・読込失敗・mock 非許可 | 合格 |
+| 23 | 管理画面 > AdminSettingsComponent > 表示形式の規則: 追加・削除・並べ替え・保存・行ごとのエラー | 合格 |
+| 24 | 管理画面 > AdminSettingsComponent > 表示形式の規則は 100 件まで追加でき、ruleErrors は最初のメッセージを使う | 合格 |
+| 25 | 管理画面 > AdminSettingsComponent > 接続先種別の変更で API 形式とベース URL(空・既定値のとき)を自動入力する | 合格 |
+| 26 | 管理画面 > AdminSettingsComponent > 接続テスト(成功・失敗応答・例外) | 合格 |
+| 27 | 管理画面 > AdminAgentsComponent > プレースホルダの説明と、ナレッジのプレースホルダの表を出す | 合格 |
+| 28 | 管理画面 > AdminAgentsComponent > 単一構成の表は名前の列を出さず、システム情報が読めなければ表を出さない | 合格 |
+| 29 | 管理画面 > AdminAgentsComponent > 保存済みの AGENTS.md に設定されていない番号があれば警告し、保存できたら消す | 合格 |
+| 30 | 管理画面 > AdminAgentsComponent > 読込・保存・失敗 | 合格 |
+| 31 | 管理画面 > AdminAgentsComponent > 設定から自動生成: 確認して編集欄に入れ、保存はしない。取り消し・失敗では編集欄を変えない | 合格 |
+| 32 | 管理画面 > AdminAgentsComponent > 自動生成は読み込み前・取得中には動かない | 合格 |
+| 33 | 管理画面 > AdminAgentsComponent > 読み込みに失敗したら、空の内容で上書きできない(再読み込みで回復する) | 合格 |
+| 34 | 管理画面 > AdminSkillsComponent > 作成→SKILL.md を開く・編集保存・ファイル追加/削除・スキル削除 | 合格 |
+| 35 | 管理画面 > AdminSkillsComponent > 続けて開いたとき、遅れて返った前のファイルの内容は使わない | 合格 |
+| 36 | 管理画面 > AdminSkillsComponent > 参照するナレッジ・設定されていない番号の警告・プレースホルダの表を出す | 合格 |
+| 37 | 管理画面 > AdminSkillsComponent > 設定されていない番号で保存できないときはエラーを出し、内容を残す。システム情報が読めなければ表を出さない | 合格 |
+| 38 | 管理画面 > AdminSkillsComponent > 作成失敗・一覧失敗 | 合格 |
+| 39 | 管理画面 > AdminAuditComponent > 単一構成ではナレッジの名前の列を出さず、変数名は番号なし | 合格 |
+| 40 | 管理画面 > AdminAuditComponent > 監査ログ・システム情報・クリーンアップ | 合格 |
 
 ### shared/shared.spec.ts
 
@@ -156,27 +198,28 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 4 | MarkdownComponent > mermaid の構文エラーはコードを残しエラー表示 | 合格 |
 | 5 | MarkdownComponent > knowledge:// リンクと画像を変換し、クリックでナレッジへ遷移 | 合格 |
 | 6 | MarkdownComponent > baseDir 指定時は相対リンク・相対画像をナレッジ内に解決 | 合格 |
-| 7 | MarkdownComponent > 見出しに章の名前(GitHub の規則)の目印を付け、<a id> / <a name> の値も目印にする。id 属性は付けない | 合格 |
-| 8 | MarkdownComponent > 章付きリンク: knowledge:// と相対リンクは章を付けて移動し、同じファイル内の章は移動せず通知する | 合格 |
-| 9 | MarkdownComponent > チャットの回答(baseDir なし)では #章 リンクを通知の対象にしない | 合格 |
-| 10 | MarkdownComponent > 描画が完了するたびに renderComplete を発行し、途中で内容が変わった古い描画は発行しない | 合格 |
-| 11 | MarkdownComponent > baseDir 未指定の相対画像はそのまま | 合格 |
-| 12 | MarkdownComponent > 言語名付きのコードブロックを色分けし、言語名なし・対応外・mermaid は色分けしない | 合格 |
-| 13 | MarkdownComponent > joinPath | 合格 |
-| 14 | HighlightService > 別名を解決する | 合格 |
-| 15 | HighlightService > 実際の highlight.js で対応言語をすべて色分けし、エスケープを保つ | 合格 |
-| 16 | HighlightService > 対応外・大きすぎる入力・失敗は null、失敗後は読み込み直す | 合格 |
-| 17 | MermaidService > 遅延ロードし初期化は 1 回、連番 ID で描画 | 合格 |
-| 18 | MermaidService > 既定ローダは mermaid モジュールを読み込む | 合格 |
-| 19 | MermaidService > DI(ルートインジェクタ)から単一インスタンスとして取得できる | 合格 |
-| 20 | ExcelViewComponent > シートを切り替えて表示、空・切り詰めの表示 | 合格 |
-| 21 | ExcelViewComponent > initialSheet(番号・シート名)で最初のシートを選び、変更時も追従する | 合格 |
-| 22 | ExcelViewComponent > sheetIndex: 番号(1 始まり)・名前・範囲外・未指定 | 合格 |
-| 23 | ExcelViewComponent > 列幅・行の高さ・結合・書式を反映し、非表示の行・列は描画しない | 合格 |
-| 24 | ExcelViewComponent > 画像を見出しの分だけずらした位置に重ね、表示できない・読み込みに失敗した画像は枠を出す。範囲外の省略を表示する | 合格 |
-| 25 | ExcelViewComponent > シートが無い場合 | 合格 |
-| 26 | IconComponent > Lucide のアイコンを装飾用の SVG として描き、名前と大きさの変更に追従する | 合格 |
-| 27 | IconComponent > 子要素の属性をそのまま写す | 合格 |
+| 7 | MarkdownComponent > rootDir 指定時は相対リンク・相対画像の .. を rootDir の中に止める | 合格 |
+| 8 | MarkdownComponent > 見出しに章の名前(GitHub の規則)の目印を付け、<a id> / <a name> の値も目印にする。id 属性は付けない | 合格 |
+| 9 | MarkdownComponent > 章付きリンク: knowledge:// と相対リンクは章を付けて移動し、同じファイル内の章は移動せず通知する | 合格 |
+| 10 | MarkdownComponent > チャットの回答(baseDir なし)では #章 リンクを通知の対象にしない | 合格 |
+| 11 | MarkdownComponent > 描画が完了するたびに renderComplete を発行し、途中で内容が変わった古い描画は発行しない | 合格 |
+| 12 | MarkdownComponent > baseDir 未指定の相対画像はそのまま | 合格 |
+| 13 | MarkdownComponent > 言語名付きのコードブロックを色分けし、言語名なし・対応外・mermaid は色分けしない | 合格 |
+| 14 | MarkdownComponent > joinPath | 合格 |
+| 15 | HighlightService > 別名を解決する | 合格 |
+| 16 | HighlightService > 実際の highlight.js で対応言語をすべて色分けし、エスケープを保つ | 合格 |
+| 17 | HighlightService > 対応外・大きすぎる入力・失敗は null、失敗後は読み込み直す | 合格 |
+| 18 | MermaidService > 遅延ロードし初期化は 1 回、連番 ID で描画 | 合格 |
+| 19 | MermaidService > 既定ローダは mermaid モジュールを読み込む | 合格 |
+| 20 | MermaidService > DI(ルートインジェクタ)から単一インスタンスとして取得できる | 合格 |
+| 21 | ExcelViewComponent > シートを切り替えて表示、空・切り詰めの表示 | 合格 |
+| 22 | ExcelViewComponent > initialSheet(番号・シート名)で最初のシートを選び、変更時も追従する | 合格 |
+| 23 | ExcelViewComponent > sheetIndex: 番号(1 始まり)・名前・範囲外・未指定 | 合格 |
+| 24 | ExcelViewComponent > 列幅・行の高さ・結合・書式を反映し、非表示の行・列は描画しない | 合格 |
+| 25 | ExcelViewComponent > 画像を見出しの分だけずらした位置に重ね、表示できない・読み込みに失敗した画像は枠を出す。範囲外の省略を表示する | 合格 |
+| 26 | ExcelViewComponent > シートが無い場合 | 合格 |
+| 27 | IconComponent > Lucide のアイコンを装飾用の SVG として描き、名前と大きさの変更に追従する | 合格 |
+| 28 | IconComponent > 子要素の属性をそのまま写す | 合格 |
 
 ### pages/knowledge/knowledge.page.spec.ts
 
@@ -218,6 +261,13 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 34 | KnowledgePage > 章へのスクロール > 検索結果で表示中の行を選び直すと、Markdown はもう一度直前の見出しへ移動する | 合格 |
 | 35 | KnowledgePage > 章へのスクロール > Markdown 以外・読み込み中・行が変わらないときはスクロールしない | 合格 |
 | 36 | KnowledgePage > 章へのスクロール > 同じファイル内の章リンクは URL に章を残してスクロールする | 合格 |
+| 37 | KnowledgePage > 複数構成(ナレッジの切替) > 単一構成では選択欄を出さず、ルートの一覧を読む | 合格 |
+| 38 | KnowledgePage > 複数構成(ナレッジの切替) > URL にナレッジがなければ最初のナレッジを表示し、選択欄で選ぶと ?kb=<名前> に移る | 合格 |
+| 39 | KnowledgePage > 複数構成(ナレッジの切替) > ファイルの URL ではそのファイルのナレッジを選び、名前とナレッジ内の相対パスを出す | 合格 |
+| 40 | KnowledgePage > 複数構成(ナレッジの切替) > 未登録のナレッジは「ナレッジが見つかりません」と選択欄を出し、ツリー・ファイルを読まない | 合格 |
+| 41 | KnowledgePage > 複数構成(ナレッジの切替) > ログイン後に設定が届いたら、選択中のナレッジのツリーに読み直し、開いているファイルを示す | 合格 |
+| 42 | KnowledgePage > 複数構成(ナレッジの切替) > 切り替える前のナレッジのツリーの結果(成功・失敗)は使わない | 合格 |
+| 43 | KnowledgePage > 複数構成(ナレッジの切替) > ツリーの読み込みに失敗したらエラーを出す | 合格 |
 
 ### pages/login/login.page.spec.ts
 
@@ -284,7 +334,8 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 5 | AdminService > ユーザ管理 | 合格 |
 | 6 | AdminService > 設定・接続テスト・AGENTS.md | 合格 |
 | 7 | AdminService > SKILL | 合格 |
-| 8 | AdminService > 監査ログ・システム・クリーンアップ | 合格 |
+| 8 | AdminService > フィードバック | 合格 |
+| 9 | AdminService > 監査ログ・システム・クリーンアップ | 合格 |
 
 ### core/util.spec.ts
 
@@ -293,11 +344,14 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 1 | util > errorMessage: API エラー本文・詳細・接続不可・その他 | 合格 |
 | 2 | util > readCookie | 合格 |
 | 3 | util > formatBytes | 合格 |
-| 4 | util > knowledgeQuery | 合格 |
-| 5 | util > copyText > 安全なコンテキストでは Clipboard API で書き込む | 合格 |
-| 6 | util > copyText > HTTP(安全でないコンテキスト)では execCommand で代替し、一時要素を残さない | 合格 |
-| 7 | util > copyText > Clipboard API が拒否されたら代替し、代替も失敗・例外なら false | 合格 |
-| 8 | util > copyText > defaultView が無くても代替手段を使う(既定は document) | 合格 |
+| 4 | util > formatDateTime: 端末の時刻でゼロ埋めし、読めない日時は空文字 | 合格 |
+| 5 | util > formatDuration: 1 分未満は小数 1 桁の秒、1 分以上は分と 2 桁の秒 | 合格 |
+| 6 | util > splitKnowledgePath: 単一構成はそのまま、複数構成は先頭をナレッジの名前に | 合格 |
+| 7 | util > knowledgeQuery | 合格 |
+| 8 | util > copyText > 安全なコンテキストでは Clipboard API で書き込む | 合格 |
+| 9 | util > copyText > HTTP(安全でないコンテキスト)では execCommand で代替し、一時要素を残さない | 合格 |
+| 10 | util > copyText > Clipboard API が拒否されたら代替し、代替も失敗・例外なら false | 合格 |
+| 11 | util > copyText > defaultView が無くても代替手段を使う(既定は document) | 合格 |
 
 ### pages/chat/chat-parts.spec.ts
 
@@ -307,6 +361,12 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 2 | RouteTrailComponent > 確定前は「見極め中」と受け取ったエージェントを表示し、指定がなければ何も出さない | 合格 |
 | 3 | ClarifyCardComponent > 問い・理由・同じ重さの選択肢を出し、押した選択肢を通知する | 合格 |
 | 4 | ClarifyCardComponent > 回答済みは読み取り専用で印を付け、無効のときは押せない。理由がなければ出さない | 合格 |
+| 5 | ThoughtListComponent > 考えとコマンドに印を付け、コマンドは等幅で、HTML として解釈しない | 合格 |
+| 6 | ThoughtListComponent > 生成中の表示は追加のたびに末尾までスクロールする | 合格 |
+| 7 | FeedbackBarComponent > 正常・確認の回答にだけ評価のボタンを出す(遮断・エラーには出さない) | 合格 |
+| 8 | FeedbackBarComponent > 押すとすぐ保存して選択状態にし、メモ欄を開く。メモを保存すると下に出て、編集できる | 合格 |
+| 9 | FeedbackBarComponent > 選択中をもう一度押すと取り消す | 合格 |
+| 10 | FeedbackBarComponent > 保存中は選択状態を先に出してボタンを無効にし、失敗したら元に戻してエラーを出す | 合格 |
 
 ### shared/excel-grid.spec.ts
 
@@ -368,3 +428,21 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 10 | KnowledgeSearchComponent > 正規表現の誤りは欄ごとに表示し、その他のエラーは結果の場所に表示する | 合格 |
 | 11 | KnowledgeSearchComponent > 検索中の表示、古い応答の破棄、クリアで閉じる | 合格 |
 | 12 | KnowledgeSearchComponent > 画面を離れると、実行中の検索の要求を切断する | 合格 |
+| 13 | KnowledgeSearchComponent > 選択中のナレッジ(kb)で検索し、ナレッジが変わったら結果を閉じる | 合格 |
+| 14 | KnowledgeSearchComponent > ナレッジが未定から決まったときは結果を閉じない | 合格 |
+| 15 | KnowledgeSearchComponent > 未定(null)を挟んで別のナレッジになったら結果を閉じ、同じナレッジに戻ったら閉じない | 合格 |
+| 16 | KnowledgeSearchComponent > 画面の設定を読み込むまでは検索を始めない(ボタンも無効) | 合格 |
+
+### pages/admin/admin-feedback.spec.ts
+
+| No | テストケース | 結果 |
+|---|---|---|
+| 1 | AdminFeedbackComponent > 一覧: 既定は未対応・50 件。評価・利用者・状態を出し、絞り込みで読み直し、さらに読み込む | 合格 |
+| 2 | AdminFeedbackComponent > 一覧: 失敗はエラー。遅れて返った前の応答は捨てる。空なら案内 | 合格 |
+| 3 | AdminFeedbackComponent > 詳細: 質問・対象システム・経路・思考の過程・回答(Markdown)・メモ・モデルを出し、もう一度押すと閉じる | 合格 |
+| 4 | AdminFeedbackComponent > 状態の切り替え・削除(確認)・失敗 | 合格 |
+| 5 | AdminFeedbackComponent > 改善案: 選んで作る。上限を超えては選べない。モデルを選べ、作成中はボタンを無効にする | 合格 |
+| 6 | AdminFeedbackComponent > 改善案: モデルの一覧が取れなくても既定のモデルで作れる | 合格 |
+| 7 | AdminFeedbackComponent > 改善案: 差分と理由を出し、確認のうえ適用する(AGENTS.md・スキルのファイル)。失敗はカードに出す。使ったものを対応済みにする | 合格 |
+| 8 | DiffViewComponent > diffRows は追加・削除・同じ行を並べ、変わらない行が続くところを前後 3 行を残して畳む | 合格 |
+| 9 | DiffViewComponent > 畳んだ行を押すと開き、内容が変わったら閉じる | 合格 |

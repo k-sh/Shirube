@@ -10,11 +10,12 @@ import { makeSheet } from '../testing-sheet';
 
 @Component({
   imports: [MarkdownComponent],
-  template: `<app-markdown [content]="content()" [baseDir]="baseDir()" (renderComplete)="completed = completed + 1" (anchorClick)="anchors.push($event)" />`,
+  template: `<app-markdown [content]="content()" [baseDir]="baseDir()" [rootDir]="rootDir()" (renderComplete)="completed = completed + 1" (anchorClick)="anchors.push($event)" />`,
 })
 class HostComponent {
   readonly content = signal('');
   readonly baseDir = signal<string | null>(null);
+  readonly rootDir = signal('');
   completed = 0;
   anchors: string[] = [];
 }
@@ -26,10 +27,11 @@ describe('MarkdownComponent', () => {
     TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: MermaidService, useValue: mermaid }] });
   });
 
-  async function render(content: string, baseDir: string | null = null) {
+  async function render(content: string, baseDir: string | null = null, rootDir = '') {
     const f = TestBed.createComponent(HostComponent);
     f.componentInstance.content.set(content);
     f.componentInstance.baseDir.set(baseDir);
+    f.componentInstance.rootDir.set(rootDir);
     await f.whenStable();
     const md = f.debugElement.children[0].componentInstance as MarkdownComponent;
     await md.rendered;
@@ -111,6 +113,12 @@ describe('MarkdownComponent', () => {
     expect(links[2].getAttribute('data-knowledge-path')).toBeNull();
     expect(links[3].getAttribute('data-knowledge-path')).toBeNull();
     expect(el.querySelector('img')?.getAttribute('src')).toBe(`/api/knowledge/raw?root=knowledge&path=${encodeURIComponent('sys/sub/images/図.png')}`);
+  });
+
+  it('rootDir 指定時は相対リンク・相対画像の .. を rootDir の中に止める', async () => {
+    const { el } = await render('[外](../../../b/x.md) ![i](../../img.png)', 'sys/sub', 'sys');
+    expect(el.querySelector('a')?.getAttribute('data-knowledge-path')).toBe('sys/b/x.md');
+    expect(el.querySelector('img')?.getAttribute('src')).toBe(`/api/knowledge/raw?root=knowledge&path=${encodeURIComponent('sys/img.png')}`);
   });
 
   it('見出しに章の名前(GitHub の規則)の目印を付け、<a id> / <a name> の値も目印にする。id 属性は付けない', async () => {
@@ -205,6 +213,8 @@ describe('MarkdownComponent', () => {
     expect(joinPath('', 'a/b')).toBe('a/b');
     expect(joinPath('a', '../../x')).toBe('x');
     expect(joinPath('a/b', './c//d')).toBe('a/b/c/d');
+    expect(joinPath('k/a', '../../x', 'k')).toBe('k/x');
+    expect(joinPath('k', '..', 'k')).toBe('k');
   });
 });
 

@@ -1,6 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import type { KnowledgeConfig } from './models';
 
-/** API エラーから表示用メッセージを取り出す */
+/**
+ * API のエラーから、画面に出すメッセージを取り出す。
+ *
+ * @param err - 発生したエラー
+ * @returns API が返したメッセージ(項目ごとの誤りがあれば続けて書く)。なければ状況に応じた既定の文
+ */
 export function errorMessage(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
     const body = err.error as { error?: { message?: string; details?: Array<{ path: string; message: string }> } } | null;
@@ -27,7 +33,56 @@ export function formatBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** ナレッジビューアへのルーティング用クエリ */
+/**
+ * 日時を、利用者の端末の時刻で `YYYY/MM/DD HH:mm`(秒を付けるなら `:ss` も)の形にする。
+ *
+ * @param iso - ISO 8601 の日時
+ * @param withSeconds - 秒まで出すか
+ * @returns 整形した日時。読めない日時は空文字
+ */
+export function formatDateTime(iso: string, withSeconds = false): string {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return '';
+  const p = (n: number): string => String(n).padStart(2, '0');
+  const time = `${p(d.getHours())}:${p(d.getMinutes())}${withSeconds ? `:${p(d.getSeconds())}` : ''}`;
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${time}`;
+}
+
+/**
+ * かかった時間を、1 分未満は小数 1 桁の秒(`12.3 秒`)、1 分以上は分と 2 桁の秒(`1 分 05 秒`)にする。
+ *
+ * @param ms - 時間(ミリ秒)。負の値は 0 とする
+ * @returns 整形した時間(四捨五入して 60.0 秒になるものは `1 分 00 秒`)
+ */
+export function formatDuration(ms: number): string {
+  const tenths = Math.round(Math.max(0, ms) / 100);
+  if (tenths < 600) return `${(tenths / 10).toFixed(1)} 秒`;
+  const secs = Math.round(Math.max(0, ms) / 1000);
+  return `${Math.floor(secs / 60)} 分 ${String(secs % 60).padStart(2, '0')} 秒`;
+}
+
+/**
+ * ナレッジパスを、ナレッジの名前とナレッジ内の相対パスに分ける。
+ *
+ * @param path - ナレッジパス(複数構成では先頭がナレッジの名前)
+ * @param knowledge - 登録されたナレッジ(`/api/config` の `knowledge`)。なければ単一構成として扱う
+ * @returns 複数構成では先頭の名前と残り。単一構成・空のパスでは名前は null
+ */
+export function splitKnowledgePath(path: string, knowledge?: KnowledgeConfig): { kb: string | null; rel: string } {
+  if (!knowledge?.nested) return { kb: null, rel: path };
+  if (!path) return { kb: null, rel: '' };
+  const i = path.indexOf('/');
+  return i < 0 ? { kb: path, rel: '' } : { kb: path.slice(0, i), rel: path.slice(i + 1) };
+}
+
+/**
+ * ナレッジ画面でファイルを開くときの URL のクエリを作る。
+ *
+ * @param path - root からの相対パス
+ * @param root - ナレッジか原本か
+ * @param sheet - Excel で最初に開くシート(番号またはシート名)
+ * @returns ルーターに渡すクエリ
+ */
 export function knowledgeQuery(path: string, root: 'knowledge' | 'originals' = 'knowledge', sheet?: string): Record<string, string> {
   const q: Record<string, string> = root === 'knowledge' ? { path } : { root, path };
   if (sheet) q['sheet'] = sheet;
@@ -38,6 +93,10 @@ export function knowledgeQuery(path: string, root: 'knowledge' | 'originals' = '
  * テキストをクリップボードへコピーする。
  * Clipboard API は安全なコンテキスト(HTTPS / localhost)でしか使えないため、
  * 社内の HTTP 運用でも動くよう、使えない・失敗した場合は選択範囲 + execCommand で代替する。
+ *
+ * @param text - コピーする文字列
+ * @param doc - 代替の方法で使う document(テストで差し替える)
+ * @returns コピーできれば true
  */
 export async function copyText(text: string, doc: Document = document): Promise<boolean> {
   const clipboard = doc.defaultView?.isSecureContext ? doc.defaultView.navigator.clipboard : undefined;
@@ -65,11 +124,39 @@ export async function copyText(text: string, doc: Document = document): Promise<
   }
 }
 
-/** URL のパーセントエンコードを戻す。不正なエスケープ(`%` の単独など)はそのまま返す */
+/**
+ * URL のパーセントエンコードを戻す。
+ *
+ * @param s - エンコードされた文字列
+ * @returns デコードした文字列。不正なエスケープ(`%` の単独など)を含むときは元の文字列
+ */
 export function safeDecode(s: string): string {
   try {
     return decodeURIComponent(s);
   } catch {
     return s;
   }
+}
+
+/**
+ * 一覧を 1 行 1 件の文字列にする。
+ *
+ * @param list - 一覧
+ * @returns 改行でつないだ文字列
+ */
+export function toLines(list: string[]): string {
+  return list.join('\n');
+}
+
+/**
+ * 1 行 1 件の文字列を一覧にする(各行の前後の空白を除き、空行は除く)。
+ *
+ * @param text - 1 行 1 件の文字列
+ * @returns 一覧
+ */
+export function fromLines(text: string): string[] {
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
 }

@@ -16,6 +16,15 @@ export interface AppConfig {
   allowedExtensions: string[];
   /** 案内できるシステム(ログイン済みのときだけ返る) */
   systems?: string[];
+  /** 登録されたナレッジ(ログイン済みのときだけ返る) */
+  knowledge?: KnowledgeConfig;
+}
+
+/** 登録されたナレッジの名前(登録順)と、複数構成かどうか */
+export interface KnowledgeConfig {
+  names: string[];
+  /** 複数構成(`KNOWLEDGE_DIR<番号>`)なら true。ナレッジパスの先頭がナレッジの名前になる */
+  nested: boolean;
 }
 
 export interface ChatSession {
@@ -23,6 +32,10 @@ export interface ChatSession {
   title: string;
   /** 選択したモデル(null は既定のモデル) */
   model: string | null;
+  /** 指定した対象システム(null は指定なし) */
+  system: string | null;
+  /** ピン留めした日時(null はピン留めなし) */
+  pinnedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -61,6 +74,12 @@ export interface Clarify {
   options: string[];
 }
 
+/** 思考の過程の 1 件(AI の思考の要約、または AI が実行したコマンド) */
+export interface ThoughtStep {
+  kind: 'reasoning' | 'command';
+  text: string;
+}
+
 export interface Message {
   id: number;
   role: 'user' | 'assistant';
@@ -73,6 +92,14 @@ export interface Message {
   routes?: RouteStep[];
   /** 問い返し(確認のメッセージのみ) */
   clarify?: Clarify;
+  /** 質問を受け付けてから回答を保存するまでの時間(ミリ秒)。質問のメッセージと、記録前の回答は null */
+  durationMs: number | null;
+  /** 思考の過程(ある回答のみ) */
+  thoughts?: ThoughtStep[];
+  /** 対象システム(指定した質問のみ) */
+  system?: string;
+  /** 自分のフィードバック(ある回答のみ) */
+  feedback?: Feedback;
   createdAt: string;
   files: FileInfo[];
 }
@@ -81,13 +108,14 @@ export type ChatEvent =
   | { type: 'user_message'; message: Message; session: { id: string; title: string } }
   | { type: 'progress'; text: string }
   | { type: 'route'; agent: string }
+  | { type: 'thought'; step: ThoughtStep }
   | { type: 'assistant_message'; message: Message }
   | { type: 'done' };
 
 export type KnowledgeKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'other';
 export type KnowledgeRoot = 'knowledge' | 'originals';
 
-/** テキストファイルの表示形式(knowledge-qa-system 要件 19) */
+/** テキストファイルの表示形式 */
 export type TextFormat = 'plain' | 'c' | 'makefile' | 'typescript' | 'yaml' | 'json' | 'sql' | 'xml' | 'csv' | 'tsv';
 export type RuleFormat = TextFormat | 'markdown' | 'html';
 
@@ -180,10 +208,12 @@ export interface KnowledgeFile {
   originalSheet?: string;
 }
 
-/** ナレッジの検索(knowledge-qa-system 21) */
+/** ナレッジの検索 */
 export type SearchMode = 'content' | 'name';
 
 export interface SearchParams {
+  /** 検索するナレッジの名前(複数構成では必須) */
+  kb?: string;
   q: string;
   mode: SearchMode;
   regex: boolean;
@@ -274,6 +304,39 @@ export interface Skill {
   name: string;
   description: string;
   files: string[];
+  /** 参照するナレッジ(ファイルに書かれた設定済みの `{{KNOWLEDGE_DIR<番号>}}`。番号順) */
+  knowledge: { variable: string; name: string | null }[];
+  /** 設定されていない番号のプレースホルダの環境変数の名前。あればこのスキルは AI に渡されない */
+  missingVars: string[];
+}
+
+/** AGENTS.md の内容と、設定されていない番号のプレースホルダの環境変数の名前 */
+export interface AgentsMd {
+  content: string;
+  missingVars: string[];
+}
+
+/** 接続先のモデル一覧(`GET /api/admin/llm/models`)。失敗も 200 で `ok: false` と理由を返す */
+export type ProviderModels =
+  { ok: true; models: string[]; /** 長すぎる ID・上限を超えた分を除いたなら true */ truncated: boolean } | { ok: false; message: string };
+
+/** 管理画面に出すナレッジの情報(環境変数の名前と値、プレースホルダと置き換え後の値) */
+export interface KnowledgeBaseInfo {
+  index: number;
+  /** ナレッジの名前。単一構成では null */
+  name: string | null;
+  /** 名前の環境変数(`KNOWLEDGE_NAME<番号>`)。単一構成では null */
+  nameVar: string | null;
+  dir: string;
+  /** ナレッジディレクトリの環境変数(`KNOWLEDGE_DIR<番号>`。単一構成では `KNOWLEDGE_DIR`) */
+  dirVar: string;
+  originalsDir: string | null;
+  /** 原本ディレクトリの環境変数 */
+  originalsVar: string;
+  /** プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`) */
+  placeholder: string;
+  /** 置き換え後の値(作業ディレクトリの中の場所) */
+  workspacePath: string;
 }
 
 export interface AuditLog {
@@ -286,10 +349,73 @@ export interface AuditLog {
 }
 
 export interface SystemInfo {
-  knowledgeDir: string;
-  originalsDir: string | null;
+  /** 登録されたナレッジ(番号順) */
+  knowledgeBases: KnowledgeBaseInfo[];
   codexHome: string;
   runningAgents: number;
   waitingAgents: number;
   nodeVersion: string;
+}
+
+export type FeedbackRating = 'good' | 'bad';
+export type FeedbackStatus = 'open' | 'done';
+
+/** 回答への自分のフィードバック */
+export interface Feedback {
+  rating: FeedbackRating;
+  /** 任意のメモ(空文字は未記入) */
+  memo: string;
+}
+
+/** 管理画面のフィードバックの一覧の 1 行(質問・回答・メモは冒頭 200 文字) */
+export interface FeedbackSummary {
+  id: number;
+  rating: FeedbackRating;
+  memo: string;
+  question: string;
+  system: string | null;
+  answer: string;
+  thoughtCount: number;
+  /** 利用者の表示名(アカウントが削除されていれば null) */
+  userName: string | null;
+  status: FeedbackStatus;
+  /** 元の回答がまだあるか */
+  messageExists: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 管理画面のフィードバックの詳細 */
+export interface FeedbackDetail extends Omit<FeedbackSummary, 'thoughtCount'> {
+  thoughts: ThoughtStep[];
+  routes: RouteStep[];
+  model: string | null;
+}
+
+/** 管理画面のフィードバックの絞り込み */
+export interface FeedbackFilter {
+  rating?: FeedbackRating;
+  status?: FeedbackStatus;
+  hasMemo?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+/** 改善案の 1 ファイルの変更 */
+export interface ProposalChange {
+  /** 'AGENTS.md' | 'skills/<名前>/SKILL.md' | 'skills/<名前>/references/<…>.md' */
+  path: string;
+  action: 'create' | 'update';
+  reason: string;
+  /** 今の内容(新規は null) */
+  before: string | null;
+  after: string;
+}
+
+/** フィードバックからの改善案(保存されない) */
+export interface ProposalResult {
+  summary: string;
+  changes: ProposalChange[];
+  /** 対象外などで除いた変更の件数 */
+  ignored: number;
 }

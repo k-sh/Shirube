@@ -8,6 +8,7 @@ import { createApp } from '../src/app';
 import type { EnvConfig } from '../src/config/env';
 import { createContainer, type Container, type ContainerOverrides } from '../src/container';
 import type { AgentRunInput, AgentRunner } from '../src/services/agent/agent-runner';
+import { KnowledgeBases } from '../src/services/knowledge-bases';
 import type { ChatMessage, Endpoint, LlmClient } from '../src/services/llm-client';
 
 /** 一時ディレクトリ。配置先の親にドットディレクトリがあるケースを常に検証するため `.qa-tests` 配下に作る */
@@ -32,6 +33,17 @@ export async function writeXlsx(file: string, rows: (string | number)[][], sheet
   await wb.xlsx.writeFile(file);
 }
 
+/**
+ * 単一構成(従来の KNOWLEDGE_DIR / ORIGINALS_DIR)のナレッジを作る。
+ *
+ * @param dir - ナレッジディレクトリ
+ * @param originalsDir - 原本ディレクトリ(なければ undefined)
+ * @returns 名前 default の 1 件だけのナレッジ
+ */
+export function single(dir: string, originalsDir?: string): KnowledgeBases {
+  return new KnowledgeBases([{ index: 1, name: 'default', dir, ...(originalsDir ? { originalsDir } : {}) }], false);
+}
+
 /** テスト用ナレッジ・原本ディレクトリを作る */
 export async function makeKnowledge(base: string): Promise<{ knowledgeDir: string; originalsDir: string }> {
   const knowledgeDir = path.join(base, 'knowledge');
@@ -54,13 +66,12 @@ export async function makeKnowledge(base: string): Promise<{ knowledgeDir: strin
   return { knowledgeDir, originalsDir };
 }
 
-export function makeEnv(base: string, extra: Partial<EnvConfig> = {}): EnvConfig {
+export function makeEnv(base: string, extra: TestEnvExtra = {}): EnvConfig {
+  const { knowledgeDir, originalsDir: _o, ...rest } = extra;
   return {
     port: 0,
     host: '127.0.0.1',
     dataDir: path.join(base, 'data'),
-    knowledgeDir: path.join(base, 'knowledge'),
-    originalsDir: path.join(base, 'originals'),
     frontendDist: undefined,
     jwtSecret: 'test-secret',
     secureCookie: false,
@@ -68,8 +79,19 @@ export function makeEnv(base: string, extra: Partial<EnvConfig> = {}): EnvConfig
     initialAdmin: { username: 'admin', password: 'adminpass1' },
     defaultRunner: 'mock',
     loginRateLimit: 100,
-    ...extra,
+    ...rest,
+    knowledgeBases: extra.knowledgeBases ?? [{ index: 1, name: 'default', dir: knowledgeDir ?? path.join(base, 'knowledge'), ...originals(extra, base) }],
+    knowledgeNested: extra.knowledgeNested ?? false,
   };
+}
+
+/** makeEnv で単一構成のナレッジを簡単に指定するための項目(knowledgeBases を渡さないときに使う) */
+export type TestEnvExtra = Partial<EnvConfig> & { knowledgeDir?: string; originalsDir?: string };
+
+/** makeEnv の単一構成のナレッジの原本(extra で originalsDir が undefined なら原本なし) */
+function originals(extra: TestEnvExtra, base: string): { originalsDir?: string } {
+  const dir = 'originalsDir' in extra ? extra.originalsDir : path.join(base, 'originals');
+  return dir ? { originalsDir: dir } : {};
 }
 
 /** 外部 LLM のフェイク */
@@ -78,7 +100,7 @@ export class FakeLlm {
   chatCalls: ChatMessage[][] = [];
   embedImpl: (inputs: string[]) => number[][] = (inputs) => inputs.map((t) => vec(t));
   chatImpl: (messages: ChatMessage[]) => string = () => 'chat-response';
-  pingImpl: () => string[] = () => ['m1'];
+  listModelsImpl: () => string[] = () => ['m1'];
 
   async embed(_ep: Endpoint, inputs: string[]): Promise<number[][]> {
     this.embedCalls.push(inputs);
@@ -88,8 +110,8 @@ export class FakeLlm {
     this.chatCalls.push(messages);
     return this.chatImpl(messages);
   }
-  async ping(): Promise<string[]> {
-    return this.pingImpl();
+  async listModels(): Promise<{ models: string[]; truncated: boolean }> {
+    return { models: this.listModelsImpl(), truncated: false };
   }
   asClient(): LlmClient {
     return this as unknown as LlmClient;
@@ -120,7 +142,7 @@ export interface TestCtx {
   runner: FakeRunner;
 }
 
-export async function setup(envExtra: Partial<EnvConfig> = {}, overrides: ContainerOverrides = {}): Promise<TestCtx> {
+export async function setup(envExtra: TestEnvExtra = {}, overrides: ContainerOverrides = {}): Promise<TestCtx> {
   const base = tmpDir();
   await makeKnowledge(base);
   const llm = new FakeLlm();

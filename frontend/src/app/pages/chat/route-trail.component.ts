@@ -2,7 +2,7 @@ import { Component, input } from '@angular/core';
 import type { RouteStep } from '../../core/models';
 
 /**
- * 回答で選んだ経路(システム › 環境 › エージェント)を表示する(chat-view 要件 7、DESIGN.md 9.13)。
+ * 回答で選んだ経路(システム › 環境 › エージェント)を表示する。
  * routes が空で pending が指定されていれば、生成中の途中の経路(「見極め中」+ 受け取ったエージェント)を表示する。
  */
 @Component({

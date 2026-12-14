@@ -46,6 +46,14 @@ AI 推論はバックエンドから Codex CLI をサブプロセス起動(`code
   Angular のテンプレート(`.html`・`@Component` の `template`)は空白が表示に影響するため Prettier では整形しない(`embeddedLanguageFormatting: off`)。ESLint(テンプレートの規則・アクセシビリティを含む)は通す
 - git の pre-commit フック(husky + lint-staged)が、コミットするファイルを属するパッケージの Prettier・ESLint で確かめる(パッケージごとの `.lintstagedrc.json`、ルートの `scripts/` は `.lintstagedrc.mjs` で backend のツールと `backend/eslint.tools.config.mjs`)。フックはルートの `npm install`(`prepare`)で自動で有効になる
 
+### コメントの書き方
+- 関数・メソッド・クラス・定数の説明は文書コメント(TSDoc。`.mjs` は JSDoc)で書く。`//` は処理の途中の補足に使う
+- 文書コメントを書いた関数・メソッドでは、引数を `@param 名前 - 説明`、戻り値を `@returns 説明`(ジェネレータは `@yields 説明`)で書く(`void` / `Promise<void>` は不要)。業務エラーを投げるものは `@throws` に条件とコード(例: `AppError(NOT_FOUND)`)を書く
+- TypeScript では文書コメントに型を書かない(型はコードに書く)
+- 数値の定数・設定値には単位(バイト・ミリ秒・文字数・行数など)を書く
+- spec の要件番号(例: `knowledge-view 8.7`)はコメントに書かず、何のための値・処理かを説明する。要件との対応は各 spec の design.md・tasks.md で追う
+- 規則は ESLint(eslint-plugin-jsdoc。共通の設定はルートの `eslint.tsdoc.mjs`)で確かめる。テスト(`*.spec.ts`・`*.test.ts`)は対象外
+
 ## Development Environment
 - Node.js 24(`.nvmrc`)、動作範囲は `engines` の `^22.22.3 || ^24.15.0` / npm 10+
 - 共通コマンド:

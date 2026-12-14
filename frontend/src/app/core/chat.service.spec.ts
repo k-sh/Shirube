@@ -21,7 +21,7 @@ describe('ChatService', () => {
   afterEach(() => http.verify());
 
   it('セッション CRUD とメッセージ取得', async () => {
-    const s = { id: 's1', title: 't', model: null, createdAt: '', updatedAt: '' };
+    const s = { id: 's1', title: 't', model: null, system: null, pinnedAt: null, createdAt: '', updatedAt: '' };
     let p: Promise<unknown> = svc.list();
     http.expectOne('/api/sessions').flush({ sessions: [s] });
     expect(await p).toEqual([s]);
@@ -33,6 +33,16 @@ describe('ChatService', () => {
     expect(created.request.body).toEqual({ model: 'fast' });
     created.flush({ session: s });
     await p;
+    p = svc.create(null, 'system1');
+    const withSystem = http.expectOne({ method: 'POST', url: '/api/sessions' });
+    expect(withSystem.request.body).toEqual({ system: 'system1' });
+    withSystem.flush({ session: s });
+    await p;
+    p = svc.setSystem('s1', 'system2');
+    const ps = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });
+    expect(ps.request.body).toEqual({ system: 'system2' });
+    ps.flush({ session: s });
+    await p;
     p = svc.models();
     http.expectOne('/api/models').flush({ models: ['a'], defaultModel: 'a' });
     expect(await p).toEqual({ models: ['a'], defaultModel: 'a' });
@@ -40,6 +50,19 @@ describe('ChatService', () => {
     const pm = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });
     expect(pm.request.body).toEqual({ model: null });
     pm.flush({ session: s });
+    await p;
+    p = svc.setPinned('s1', true);
+    const pp = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });
+    expect(pp.request.body).toEqual({ pinned: true });
+    pp.flush({ session: s });
+    await p;
+    p = svc.setFeedback('s1', 5, { rating: 'bad', memo: 'm' });
+    const pf = http.expectOne({ method: 'PUT', url: '/api/sessions/s1/messages/5/feedback' });
+    expect(pf.request.body).toEqual({ rating: 'bad', memo: 'm' });
+    pf.flush({ feedback: { rating: 'bad', memo: 'm' } });
+    expect(await p).toEqual({ rating: 'bad', memo: 'm' });
+    p = svc.deleteFeedback('s1', 5);
+    http.expectOne({ method: 'DELETE', url: '/api/sessions/s1/messages/5/feedback' }).flush({ ok: true });
     await p;
     p = svc.rename('s1', 'n');
     const r = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });

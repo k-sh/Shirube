@@ -7,7 +7,7 @@
 
 **Users**: 一般利用者(質問・ナレッジ閲覧)と管理者(アカウント・AI 設定・AGENTS.md・SKILL 管理)。
 **Impact**: 既存システムの spec 分割に伴う再構成。新たに Excel の表示用レイアウト情報と画像 API、章付きリンク、作業ディレクトリからの相対パスで書いた Markdown リンクによる根拠(要件 12)、
-選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)、ナレッジの検索(要件 21)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
+選択経路と問い返し(要件 18)、テキストファイルの表示形式の判定と管理設定「表示形式の規則」・コードの色分け(要件 19、9.8、9.9)、HTML・Word・PowerPoint の提供(要件 20)、ナレッジの検索(要件 21)、複数のナレッジディレクトリ(要件 22)、設定からの AGENTS.md の自動生成(14.11、14.12)、回答にかかった時間の保存(3.7)、思考の過程(要件 23)を追加し、画面の見た目を `DESIGN.md` に合わせる(要件 8.7〜8.10)。
 
 ### Goals
 - 履歴付き対話を、要約圧縮でコンテキスト量を一定に保ちつつ実現する
@@ -42,7 +42,7 @@
 
 ### Allowed Dependencies
 - Codex CLI(`codex exec`)、OpenAI 互換 HTTP API(Ollama / LiteLLM)
-- ローカルファイルシステム(`DATA_DIR`, `KNOWLEDGE_DIR`, `ORIGINALS_DIR`)
+- ローカルファイルシステム(`DATA_DIR`, `KNOWLEDGE_DIR` / `KNOWLEDGE_DIR<番号>`・`KNOWLEDGE_NAME<番号>`, `ORIGINALS_DIR` / `ORIGINALS_DIR<番号>`)
 - フロントエンド: marked、DOMPurify、mermaid、github-slugger(見出しの章の名前。ISC)、lucide(線のアイコン。ISC)、highlight.js(コードの色分け。BSD-3-Clause)、docx-preview(Word の表示。Apache-2.0)、@aiden0z/pptx-renderer(PowerPoint の表示。Apache-2.0)
 - 見た目の正本: プロジェクト直下の `DESIGN.md`(YAML のトークンと規則)
 - 画面ごとの spec は本 spec の `core/` と共通部品に依存してよい。本 spec から `pages/**` へは依存しない
@@ -50,10 +50,11 @@
 ### Revalidation Triggers
 - Codex CLI のフラグ・JSONL イベント形式・skills 探索パス・wire_api の対応の変更
 - Agent Skills(SKILL.md)仕様の変更
-- REST API / SSE イベント / `core/models.ts` の型(特に `SheetView`、`Message`、`ChatSession`、`RouteStep`、`Clarify`)の変更 → 依存する画面 spec を再確認
+- REST API / SSE イベント / `core/models.ts` の型(特に `SheetView`、`Message`、`ChatSession`、`RouteStep`、`Clarify`、`ThoughtStep`)の変更 → 依存する画面 spec を再確認
 - 経路・確認の出力形式(` ```shirube ` ブロックの JSON)の変更 → 既存の AGENTS.md を使っている環境の案内(`docs/admin-guide.md`)と `chat-view` を再確認
 - `DESIGN.md` のトークン名の変更 → `styles.css` と各画面のクラスを再確認
 - `MarkdownComponent` の入出力(`content` / `baseDir` / `renderComplete` / `anchorClick` / `findAnchor`)と章の名前の規則の変更 → `chat-view`、`knowledge-view` を再確認
+- ナレッジパスの形式(複数構成で先頭がナレッジの名前)と `/api/config` の `knowledge` の変更 → `knowledge-view`、`chat-view`、`admin-view` を再確認
 
 ## Architecture
 
@@ -120,6 +121,7 @@ backend/src/
     ├── citation.service.ts            # 根拠のリンク化
     ├── route.service.ts               # 経路・確認の取り出しと検証(要件 18)
     ├── knowledge.service.ts           # ツリー・ファイル読込・原本の対応付け
+    ├── knowledge-bases.ts             # 登録されたナレッジとナレッジパスの解決(要件 22)
     ├── search/                        # ナレッジの検索(要件 21): search.service / search-core / search-worker
     ├── excel.service.ts               # Excel の表示用データと画像
     ├── file-store.service.ts / safe-path.ts / settings.service.ts
@@ -171,7 +173,44 @@ frontend/public/favicon.svg            # ブランドの印
 - `frontend/src/app/core/models.ts` / `core/knowledge.service.ts` — `SearchParams` / `SearchResult` などの型と `search()`。検索のパラメータは `STRICT_CODEC`(すべての予約文字をエンコード)で送る(Angular の既定は `+` をそのまま送り、サーバで空白になるため)
 - `frontend/src/app/shared/icon.component.ts` — 検索のアイコン(`search`)
 - `frontend/src/app/shared/markdown.component.ts` — `headingAt(index)`(描画した見出しを順番で取得。knowledge-view 8.7)
+- `backend/src/services/llm-client.ts` — `listModels(ep)`(`GET /models` の `data[].id` を検証し、空・重複を除いて名前順に返す。長すぎる ID・上限を超えた分を除いたら `truncated: true`。応答の形式が不正なら例外)。接続テストも同じ取り出しを使う
+- `backend/src/routes/admin.routes.ts` — `GET /api/admin/llm/models`(保存済みの `llm.baseUrl` / `llm.apiKey` で取得。成功は `{ ok: true, models, truncated }`、失敗は `{ ok: false, message }` を 200 で返す。接続テストと同じ形)
+- `frontend/src/app/core/admin.service.ts` — `providerModels()`
 - (実装済み)`frontend/src/styles.css`、`shared/icon.component.ts`、`public/favicon.svg`、`shared/mermaid.service.ts`、`app.html` — DESIGN.md の反映(8.7〜8.10)
+
+- 複数のナレッジ(要件 22):
+  - `backend/src/config/env.ts` — `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` の解析と検証(`parseKnowledgeDirs`)、`EnvConfig.knowledgeBases` / `knowledgeNested`
+  - `backend/src/services/knowledge-bases.ts`(新規)— `KnowledgeBases`
+  - `backend/src/services/knowledge.service.ts`・`routes/knowledge.routes.ts`・`services/search/search.service.ts` — ナレッジパスの解決、`kb` による検索
+  - `backend/src/services/citation.service.ts` — ナレッジパスの解決、絶対パス表記の読み替え
+  - `backend/src/services/agent/agent-workspace.ts`・`mock-runner.ts` — `knowledge/<名前>` の配置、プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`・`missingVars`)、既定 AGENTS.md
+  - `routes/admin.routes.ts`・`app.ts` — `/api/config` と `/api/admin/system`(`KnowledgeBaseInfo`)、`/api/admin/agents-md` の `missingVars`
+  - `frontend/src/app/core/models.ts`・`knowledge.service.ts`・`admin.service.ts`・`util.ts` — 型、`kb`、ナレッジパスの分割(`splitKnowledgePath`)
+  - `frontend/src/app/shared/markdown.component.ts` — 入力 `rootDir`(相対リンクの `..` をその中に収める。`knowledge-view` 9.7)
+  - `e2e/scripts/start-server.sh`・`playwright.config.ts` — 複数構成のサーバとプロジェクト
+  - `docs/admin-guide.md`・`CHANGELOG.md` — 環境変数、移行の手順、`{{KNOWLEDGE_DIR}}` の変更
+
+- AGENTS.md の自動生成(14.11、14.12):
+  - `backend/src/services/agent/agents-md-template.ts`(新規)— `buildAgentsMd(input)`(純粋関数)
+  - `backend/src/services/agent/agent-workspace.ts` — `generateAgentsMd(systems)`
+  - `backend/src/routes/admin.routes.ts` — `GET /api/admin/agents-md/generated`
+  - `frontend/src/app/core/admin.service.ts` — `generatedAgentsMd()`
+  - `docs/admin-guide.md`・`CHANGELOG.md` — 自動生成の使い方
+
+- 回答にかかった時間(3.7):
+  - `backend/src/db/database.ts` — マイグレーション v5: `messages.duration_ms` 列(INTEGER、既存行は NULL)
+  - `backend/src/repositories/message.repository.ts` — `add` の `extras.durationMs`、`MessageRow` / 応答の `durationMs`
+  - `backend/src/services/chat.service.ts` — 質問を受け付けた時刻(`execute` の開始)から回答の保存までを計り、遮断・エラー・確認を含む回答に保存する
+  - `frontend/src/app/core/models.ts` — `Message.durationMs`
+
+- 思考の過程(要件 23):
+  - `backend/src/services/agent/agent-runner.ts` — `ThoughtStep`、`AgentRunInput.onThought`
+  - `backend/src/services/agent/thoughts.ts`(新規)— `ThoughtCollector`(上限・作業ディレクトリの置き換え)
+  - `backend/src/services/agent/codex-runner.ts` — `reasoning` の完了と `command_execution` の開始を `onThought` へ
+  - `backend/src/services/agent/mock-runner.ts` — 模擬の思考の過程
+  - `backend/src/db/database.ts` — マイグレーション v6: `messages.thoughts` 列(TEXT、JSON。既存行は NULL)
+  - `backend/src/repositories/message.repository.ts`・`services/chat.service.ts` — 保存と SSE `thought` イベント
+  - `frontend/src/app/core/models.ts` — `ThoughtStep`、`Message.thoughts`、`ChatEvent` の `thought`
 
 ## System Flows
 
@@ -319,6 +358,61 @@ sequenceDiagram
 - **結果**: `{ mode, files: SearchHit[], totalMatches, truncated?, skippedLarge, scanned, elapsedMs }`。`files` は走査順(ツリーと同じ順)。
   `totalMatches` は全文検索では返したファイルの `matchCount` の合計、ファイル名検索では `files.length`。行の内容はテキストとして JSON で返す(21.10)
 
+### 複数のナレッジ(要件 22)
+**構成の 2 つの形**(同時には使えない。両方あれば起動しない):
+
+| 形 | 環境変数 | 作業ディレクトリ | ナレッジパス |
+|---|---|---|---|
+| 単一(従来) | `KNOWLEDGE_DIR`、`ORIGINALS_DIR` | `knowledge` → ナレッジディレクトリへのリンク | ナレッジ内の相対パス(例 `system1/手順.md`) |
+| 複数(番号付き) | `KNOWLEDGE_DIR<番号>`、`KNOWLEDGE_NAME<番号>`、`ORIGINALS_DIR<番号>` | `knowledge/` は実ディレクトリで、`knowledge/<名前>` → 各ナレッジディレクトリへのリンク | `<名前>/<ナレッジ内の相対パス>`(例 `system1/手順.md`) |
+
+- **書式**: `KNOWLEDGE_DIR1=/srv/k/system1`、`KNOWLEDGE_NAME1=system1`、`ORIGINALS_DIR1=/srv/o/system1`、`KNOWLEDGE_DIR2=…`。
+  環境変数の名前が `^(KNOWLEDGE_DIR|KNOWLEDGE_NAME|ORIGINALS_DIR)(\d+)$` に合うものを番号付きの指定として集める。値が空(前後の空白を除いて)の変数は指定なしとみなす。
+  番号は `[1-9][0-9]?`(1〜99、先頭に 0 なし)。番号の小さい順が登録順(画面の既定の表示順)になる。相対パスは起動時の作業ディレクトリから解決する。
+  ナレッジは 1 つだけでも複数構成になる(ナレッジパスに名前が付く)。`KnowledgeBase` に `index`(番号。単一構成では 1)を持たせる
+- **起動時の検証**(`loadEnv` → `parseKnowledgeDirs`): 番号の規則違反(`KNOWLEDGE_DIR0`、`KNOWLEDGE_DIR01`、`KNOWLEDGE_DIR100`)、
+  `KNOWLEDGE_NAME<番号>` のない `KNOWLEDGE_DIR<番号>`、`KNOWLEDGE_DIR<番号>` のない `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>`、
+  名前の規則(`^[a-z0-9][a-z0-9-]{0,63}$`)違反・重複、番号付きと `KNOWLEDGE_DIR` / `ORIGINALS_DIR` の併用を検出したら、変数名を示す `Error` を投げて起動しない(22.2、22.3)。
+  ディレクトリの存在は確かめない(従来どおり、無ければツリーなどが 404)
+- **ナレッジパス**: AI が作業ディレクトリの `knowledge/` の下に見るパスを、ナレッジ・原本を指す共通の識別子とする。
+  根拠の内部形式 `knowledge://<ナレッジパス>`、API の `path`、画面の URL の `path` はすべてナレッジパスで、単一構成ではこれまでと同じ値になる。
+  このため、保存済みの回答・根拠一覧・URL は変換しない。複数構成で以前の回答を使い続けるには、以前の `knowledge/` の直下のディレクトリと同じ名前でナレッジを登録する(`docs/admin-guide.md` に記載)
+- **解決**(`KnowledgeBases.resolve`): 複数構成では先頭のセグメントをナレッジの名前、残りをナレッジ内の相対パスとする(名前だけなら空文字で、ツリーのナレッジの直下に使う)。未登録の名前・空のパスは NOT_FOUND(22.5)。
+  原本(`root=originals`)も同じ形で、ナレッジの原本ディレクトリの中の相対パスとする。単一構成ではナレッジは 1 つ(名前 `default`。画面には出さない)で、パス全体がナレッジ内の相対パス
+- **提供・検索**(22.5): ツリー・ファイル・生ファイル・HTML 配信口・Excel 画像は、解決したナレッジのディレクトリを `safe-path` のルートにして読む(ナレッジ間の `..` も、ナレッジの外として拒否する)。
+  ツリーは `path` が空のとき、複数構成ではナレッジの一覧(`type: 'dir'`、名前の順ではなく登録順)を返す。
+  検索は `kb`(ナレッジの名前。複数構成では必須、単一構成では省略可)で対象のナレッジを決める。`kb` は `KnowledgeBases.get` で名前として引き、`/` を含む値・未登録の名前は NOT_FOUND。
+  結果の `path` はナレッジパスで返す。ディレクトリの絞り込みは、ナレッジ内の相対パスとナレッジパス(複数構成で画面に出る `system1/…`)のどちらかに合えば一致とする。
+  表示形式の規則のディレクトリ条件(要件 19)は、ツリー・表示・検索とも、ナレッジパス(複数構成ではナレッジの名前から始まるパス)に対して判定する(以前の `knowledge/` の直下のディレクトリと同じ名前で登録すれば、既存の規則がそのまま使える)
+- **作業ディレクトリ**(22.4): `prepareRun` は、複数構成では `runDir/knowledge/` を作り、存在するナレッジディレクトリごとに `knowledge/<名前>` のリンクを置く
+- **根拠**(22.6、22.7): CitationService は、`knowledge/` 配下に解決したパスをナレッジパスとして `KnowledgeBases.resolve` し、実在するファイルだけをリンク化する。
+  互換の絶対パス表記は、各ナレッジディレクトリ(とその実パス)を `knowledge/<名前>/` に、単一構成では `knowledge/` に読み替える。
+  原本の探索(フロントマター・同一相対パス・同名)は、根拠ファイルのナレッジの原本ディレクトリの中で行い、`original` もナレッジパスで返す
+- **プレースホルダ**(22.8〜22.10): `AgentWorkspace` が `/\{\{KNOWLEDGE_DIR(\d*)\}\}/g` で扱う。番号なしは 1 とする。
+  置き換え後の値は、複数構成では `knowledge/<名前>/`、単一構成では `knowledge/`(番号 1 のみ)。`{{KNOWLEDGE_ROOT}}` は常に `knowledge/`(すべてのナレッジ)。AGENTS.md とスキルで同じ値にする
+  (以前は単一構成の AGENTS.md だけナレッジディレクトリの絶対パスだった。根拠リンクの書き方とそろえるために変える。`CHANGELOG.md` の「更新時の作業」に記載)。
+  - **設定されていない番号**: 登録されたナレッジの番号にない `{{KNOWLEDGE_DIR<番号>}}`(先頭が 0 の番号を含む)を「未設定」とし、変数名(`KNOWLEDGE_DIR3`。番号なしは `KNOWLEDGE_DIR1`)の一覧を返す `missingVars(text)` を設ける。
+    - 保存(22.9): `setAgentsMd`・`writeSkillFile` は、未設定があれば `AppError('VALIDATION', '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR3', details [{ path: 'content' }])` を投げ、書き込まない
+    - 保存済み(22.10): スキル(1MB 以下で NUL を含まないファイルを調べる)に未設定があれば、同期(`copySkills`)で渡さず、`listSkills` の `missingVars` に変数名を返す。
+      チャットの `skills`(経路の検証用)も、AI に渡したスキルだけにする。
+      AGENTS.md に未設定があれば `prepareRun` が `AppError('VALIDATION', 'AGENTS.md に設定されていない環境変数(KNOWLEDGE_DIR3)のプレースホルダがあります。管理者に連絡してください')` を投げ、チャットはこれまでのエラーと同じく回答をエラーにする。
+      `GET /api/admin/agents-md` は `missingVars` を返す
+  - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(ファイルに書かれた設定済みのプレースホルダ。`{{KNOWLEDGE_ROOT}}` ならすべてのナレッジ。番号順、重複なし。単一構成では `name: null`)を返す
+  - サンプルスキル(`SAMPLE_SKILL_MD`)は `{{KNOWLEDGE_ROOT}}` で、すべてのナレッジを調べる
+  - **ファイルの読み込みは 1 回**: `prepareRun` はスキルの一覧を 1 回だけ作り、`{{KNOWLEDGE_LIST}}`・2 か所への同期に使い、AI に渡したスキルの名前を返す(チャットの経路の検証はこれを使う)
+  - **起動時の警告**: `placeholderWarnings()` が、未設定の番号を含む AGENTS.md・スキルを文で返し、`index.ts` が起動時にログへ出す
+  - スキルごとの参照ナレッジの設定(`agent.skillKnowledge`、`PUT /api/admin/skills/:name/knowledge`)は廃止する。保存済みの設定の `skillKnowledge` は読み込み時に捨てる
+- **AGENTS.md**(22.11): プレースホルダ `{{KNOWLEDGE_LIST}}` を、ナレッジごとに 1 行の Markdown の箇条書きにする。
+  例 `` - `knowledge/system1/`(system1、KNOWLEDGE_DIR1): スキル system1-search が参照する ``。参照するスキルがなければ「参照するスキルなし」、
+  単一構成では `` - `knowledge/`: すべてのスキルが参照する `` とする(変数名は波括弧なしで書き、置き換えの対象にしない)。
+  既定 AGENTS.md の「絶対に守るルール」のナレッジの行は「ナレッジは作業ディレクトリの `knowledge/` にあります。各スキルは、次のナレッジだけを調べてください。」+ `{{KNOWLEDGE_LIST}}`。保存済みの AGENTS.md は書き換えない
+- **画面への提供**(22.12): `GET /api/config`(ログイン時)に `knowledge: { names: string[]; nested: boolean }` を加える(`nested` は複数構成)。
+  `GET /api/admin/system` は `knowledgeBases: KnowledgeBaseInfo[]` を返す。
+  `KnowledgeBaseInfo = { index; name: string | null; nameVar: string | null; dir; dirVar; originalsDir: string | null; originalsVar; placeholder; workspacePath }`
+  (複数構成の例 `{ index: 1, name: 'system1', nameVar: 'KNOWLEDGE_NAME1', dirVar: 'KNOWLEDGE_DIR1', originalsVar: 'ORIGINALS_DIR1', placeholder: '{{KNOWLEDGE_DIR1}}', workspacePath: 'knowledge/system1/' }`、
+  単一構成は `name: null, nameVar: null, dirVar: 'KNOWLEDGE_DIR', originalsVar: 'ORIGINALS_DIR', placeholder: '{{KNOWLEDGE_DIR1}}', workspacePath: 'knowledge/'`)
+- **モック**: MockRunner は `KnowledgeBases` を受け取り、最初のナレッジの最初の Markdown をナレッジパスで `knowledge/<ナレッジパス>` として示す
+
 ### 経路と確認の取り出し(要件 18)
 - AI は回答の末尾に、言語名 `shirube` のコードブロックで JSON を 1 つ書く(既定 AGENTS.md で指示)。
   ```
@@ -336,12 +430,122 @@ sequenceDiagram
 - 選択肢への回答(18.5): 画面は選んだ文言を通常の質問として送る。サーバに特別な処理はない(履歴に確認の本文が残るため、AI は文脈を理解できる)
 - 表示の安全(18.7): 経路・理由・確認はプレーンテキストとして JSON で返し、画面は補間(テキスト)でのみ表示する
 
+### 思考の過程(要件 23)
+```typescript
+interface ThoughtStep { kind: 'reasoning' | 'command'; text: string }
+interface AgentRunInput { /* 既存 */ onThought?: (step: ThoughtStep) => void }
+interface PathMask { from: string; to: string }   // 絶対パス → 作業ディレクトリからの相対表記
+class ThoughtCollector {
+  constructor(masks: PathMask[]);                  // AgentWorkspace.pathMasks(runDir) から作る
+  add(step: ThoughtStep): ThoughtStep | null;  // 整えて記録し、送るものを返す。上限を超えたら null
+  readonly steps: ThoughtStep[];
+}
+```
+- CodexRunner(23.1): `item.completed` の `reasoning`(`item.text` があるもの)を `kind: 'reasoning'`、`item.started` の `command_execution`(`item.command`)を `kind: 'command'` として `onThought` を呼ぶ。
+  `codex exec --json` はアイテム単位で出力するため、思考は要約のまとまりごとに届く(トークン単位では流れない)。思考の本文を返すかはモデルと Codex の設定(`model_reasoning_summary` など。管理設定の追加の TOML で変えられる)による
+- ChatService: 実行ごとに `ThoughtCollector` を作り、`onThought` で受けたものを `add` で整えて SSE `{type:'thought', step}` で送る(23.1)。回答の保存(正常・確認・エラー)で `steps` が空でなければ `thoughts` に JSON で保存する(23.2)。遮断は AI を実行しないので保存しない
+- 整え方(23.4、23.5): `AgentWorkspace.pathMasks(runDir)` が、作業ディレクトリ(→ `.`)と各ナレッジディレクトリ(→ `./knowledge/<名前>/`。単一構成は `./knowledge/`)の絶対パスと、それぞれの実体のパス(`realpath`)、Codex の HOME(→ `~`)と CODEX_HOME(→ `$CODEX_HOME`)を返し、長いものから置き換える。前後の空白を除き、空なら捨てる。2,000 文字(コードポイント)を超えたら切り詰めて `…` を付ける。100 件を超えたら捨てる
+- 終わった後の出力(23.1): CodexRunner は時間切れ・中止で終えた後に届いた出力を処理しない。SSE の送信は応答を終えた後・切断後には書かない
+- 会話履歴と要約(23.3): `ContextBuilder` と `Summarizer` はメッセージの `role` と `content` だけを使い、`thoughts` 列を読まない。テストで、保存済みの思考の過程がプロンプトと要約の入力に入らないことを確かめる
+- 表示の安全: 思考の過程はプレーンテキストとして JSON で返し、画面は補間(テキスト)でのみ表示する(Markdown・HTML として解釈しない)
+- ガードレール・経路の検出・根拠のリンク化は従来どおり最終の回答本文だけを対象にする
+
+### 対象システムの指定(要件 24)
+```typescript
+interface SessionRow { /* 既存 */ system: string | null }      // マイグレーション v7: chat_sessions.system
+interface PublicSession { /* 既存 */ system: string | null }
+interface MessageView { /* 既存 */ system?: string }            // 質問のメッセージだけ。ある場合だけ付ける(messages.system)
+function validateSystem(s: AppSettings, system: unknown): string | null; // null / undefined → null。案内できるシステムにない → AppError(VALIDATION)
+function resolveSystem(s: AppSettings, system: string | null): string | null; // 外されていたら null(24.6)
+function renderPrompt(ctx: BuiltContext, question: string, attachments: string[], system?: string | null): string;
+```
+- API(24.1、24.2): `POST /api/sessions` の `{model?, system?}`、`PATCH /api/sessions/:id` の `{title?, model?, system?}`。`system` は文字列(40 文字まで)か null。検証は `validateSystem`(モデルの `validateModel` と同じ形)
+- ChatService(24.3〜24.6): 質問の受付時に `resolveSystem(settings, session.system)` で対象システムを決め、質問のメッセージの `system` に保存する。対象システムがあれば `renderPrompt` が「今回の質問」の前に次の節を加える。
+  ```
+  ## 対象システムの指定
+  ユーザは対象システムとして「<名前>」を指定しています。<名前> についてだけ調べて回答してください。
+  システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。
+  ```
+  指示はプロンプトで渡し、AGENTS.md(管理者が編集できる)は変えない。経路の照合・確認の取り出し(要件 18)は従来どおり
+- 会話履歴と要約(24.5): `ContextBuilder` は対象システムのある質問の履歴の本文の先頭に `[対象システム: <名前>]` の 1 行を加えてから、直近の履歴と要約の入力に使う(質問ごとに対象が変わっても AI が取り違えないため)。思考の過程は従来どおり含めない
+- MockRunner: プロンプトに指定の節があれば、経路のシステムをその名前にする(E2E で指定が AI に渡ることを確かめるため)
+- 名前の扱い: システム名は管理設定の値(40 文字まで)に一致するものだけを保存するため、プロンプトに入るのは管理者が設定した文字列だけになる
+
+### セッションのピン留め(要件 25)
+```typescript
+interface SessionRow { /* 既存 */ pinned_at: string | null }   // マイグレーション v8: chat_sessions.pinned_at
+interface PublicSession { /* 既存 */ pinnedAt: string | null }  // null はピン留めなし
+class SessionRepository { setPinned(id: string, pinned: boolean): void }  // 真ならいまの日時(すでにピン留めなら変えない)、偽なら NULL。updated_at は変えない
+```
+- API(25.1、25.4): `PATCH /api/sessions/:id` の `{pinned?: boolean}`(他の項目と同時に送れる。真偽値以外は 400)
+- 一覧(25.2): `ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, rowid DESC`
+- 更新日時(25.3): `setPinned` は `updated_at` を更新しない(質問・名前の変更だけが更新する)
+
+### 回答へのフィードバック(要件 26)
+```typescript
+type FeedbackRating = 'good' | 'bad';
+type FeedbackStatus = 'open' | 'done';
+interface FeedbackRow {                 // マイグレーション v9: feedback
+  id: number;
+  message_id: number | null;            // UNIQUE。messages(id) ON DELETE SET NULL(会話を消しても写しは残す)
+  user_id: number | null;               // users(id) ON DELETE SET NULL
+  rating: FeedbackRating; memo: string; // memo は空文字可(2,000 文字まで)
+  question: string; system: string | null; answer: string;   // 写し(26.3)
+  thoughts: string | null; routes: string | null; model: string | null;  // 写し(JSON。メッセージの列と同じ形)
+  status: FeedbackStatus; created_at: string; updated_at: string;
+}
+class FeedbackRepository {
+  upsert(input: { messageId: number; userId: number; rating; memo; snapshot }): FeedbackRow; // 既存なら rating・memo を更新し status を open に(写しは最初のまま)
+  findByMessage(messageId: number): FeedbackRow | undefined;
+  deleteByMessage(messageId: number): void;
+  list(filter: { rating?; status?; hasMemo?; limit; offset }): { items: FeedbackRow[]; total: number };  // created_at DESC, id DESC
+  findById(id: number): FeedbackRow | undefined; setStatus(ids: number[], status): void; delete(id: number): void;
+}
+```
+- 利用者の API(26.1、26.2、26.5、26.6):
+  - `PUT /api/sessions/:id/messages/:messageId/feedback`(`{rating, memo?}`)、`DELETE` 同じ URL。セッションは所有者のものに限り(他人は 404)、メッセージはそのセッションの `role='assistant'` かつ `status='ok'` に限る(それ以外は 400、ないものは 404)
+  - 写し(26.3): 質問は、その回答の直前の質問のメッセージの本文と `system`。その質問が確認(問い返し)への回答(直前が確認の回答)なら、元の質問までさかのぼり、「(確認「<問い>」への回答: <選んだ答え>)」の行を添える(確認が続いても順に添える)。回答は本文に、確認があれば「確認: <問い>」と選択肢の行を加えたもの。思考の過程・経路・モデルは回答のメッセージの列をそのまま写す。写しは最初の保存のときだけ作る(回答は後から変わらない)
+  - `GET /api/sessions/:id/messages` の各回答に、自分のフィードバックがあれば `feedback: {rating, memo}` を付ける(26.6)
+- 管理者の API(26.8): `GET /api/admin/feedback?rating=&status=&hasMemo=&limit=&offset=`(`limit` 1〜100、既定 50。一覧は質問・回答・メモの冒頭 200 文字と、思考の過程の件数・利用者の表示名だけを返す)、`GET /api/admin/feedback/:id`(全体)、`PATCH /api/admin/feedback`(`{ids, status}`。1〜100 件)、`DELETE /api/admin/feedback/:id`。削除は監査ログ `feedback_deleted`
+- 会話履歴と要約(26.9): `ContextBuilder` はメッセージの列だけを読み、`feedback` 表を読まない
+- 表示の安全: メモ・写しはテキストとして保存し、画面は補間(回答は既存の Markdown の部品)で表示する
+
+### フィードバックからの改善案(要件 27)
+```typescript
+interface ProposalChange {
+  path: string;                         // 'AGENTS.md' | 'skills/<名前>/SKILL.md' | 'skills/<名前>/references/<…>.md'
+  action: 'create' | 'update';          // 今の内容がなければ create
+  reason: string;                       // 1,000 文字まで
+  before: string | null;                // 今の内容(create は null)
+  after: string;                        // 変更後の全文(1 MiB まで)
+}
+interface ProposalResult { summary: string; changes: ProposalChange[]; ignored: number }
+interface ProposalGenerator { generate(prompt: { system: string; user: string }, model: string, signal: AbortSignal): Promise<string> }
+class ImprovementService {
+  propose(feedbackIds: number[], model: string | null): Promise<ProposalResult>;
+}
+```
+- API(27.1): `POST /api/admin/feedback/proposals`(`{ids: number[] (1〜20), model?: string | null}`)。モデルは `validateModel` で選択可能モデルに限り、省略は既定のモデル。同時実行数の上限(`llm.maxConcurrent`)の枠を回答と共有し、`llm.timeoutSec` で打ち切る。監査ログ `feedback_proposal`(`{count}`。27.8)
+- 生成(27.1、27.7): 実行方式が `mock` なら `MockProposalGenerator`(決まった JSON。AGENTS.md の末尾に 1 行加える更新と、先頭のスキルの `references/feedback-notes.md` の新規)、それ以外は `LlmClient.chat`(`llm.baseUrl`・`llm.apiKey`・選んだモデル)
+- プロンプト(27.4、27.6):
+  - システム: ナレッジ検索エージェントの指示書を改善する役割。出力は JSON(`{"summary": string, "changes": [{"path", "reason", "content"}]}`)だけ。変更するファイルだけを全文で返す。プレースホルダ(`{{KNOWLEDGE_ROOT}}` など)と、AGENTS.md の「絶対に守るルール」「経路と確認の書き方」の節を保つ。スキルのフロントマター(`name`・`description`)を保つ。長い手順・事例・用語集・システムごとの細目は `skills/<名前>/references/<内容を表す名前>.md` に分け、SKILL.md には参照先と読む条件(「〜のときは references/x.md を読む」)だけを書く。フィードバックにない推測の事実(ナレッジの内容)を書かない
+  - 利用者: 現在の AGENTS.md(プレースホルダを置き換える前の原文)、各スキルのファイル一覧と Markdown の内容(1 ファイル 20,000 文字、全体 120,000 文字まで)、選んだフィードバック(評価・質問・対象システム・経路・思考の過程・回答・メモ。質問とメモは 2,000 文字、回答と思考の過程は 6,000 文字まで)。長さを超えたら切り詰めて「…(以下略)」を付け、そのファイルには「変更しないでください」と添える。途中までにしたファイル・上限で省いたファイルへの(既存のファイルの)変更は、見ていない部分を消すおそれがあるため除いて `ignored` に数える(新規のファイルは対象)
+- 読み取り(27.2、27.3、27.5): 出力の ```json``` ブロック、なければ最初の `{` から最後の `}` を JSON として読み、zod で `summary`(2,000 文字まで)・`changes`(20 件まで)を検証する。読めなければ `AppError('UPSTREAM', '改善案を読み取れませんでした…')`(502。LLM のエラーも同じコード)。各変更のパスは `AGENTS.md`、または `skills/<既存のスキル名>/SKILL.md`・`skills/<既存のスキル名>/references/` の下の `.md`(`..`・ドットで始まる名前を含まない)に限り、1 MiB を超えるもの・、それ以外・内容が空・同じパスの重複(後のもの)は除いて `ignored` に数える。内容が今と同じものも除く
+- 適用は既存の管理 API(`PUT /api/admin/agents-md`、`POST`・`PUT /api/admin/skills/:name/files`)で行う(プレースホルダの検証・監査ログは既存のまま)。改善案の API は保存しない
+- 安全: フィードバックのメモ・写しは利用者の入力であり、AI への指示として働く可能性がある。改善案は保存せず、管理者が差分を確かめて適用する(admin-view 7.4、7.5)
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
 | 1.1〜1.8 | 認証とアクセス制御 | AuthService(backend), auth.routes, middleware/auth, UserRepository |
 | 2.1〜2.8 | アカウント管理の規則 | UserRepository, admin.routes |
 | 3.1〜3.6 | セッションと会話履歴の保存 | SessionRepository, MessageRepository, sessions.routes |
+| 3.7 | 回答にかかった時間 | ChatService.execute(開始時刻), MessageRepository(`duration_ms`) |
+| 26.1〜26.9 | 回答へのフィードバック | FeedbackRepository, sessions.routes(`/messages/:messageId/feedback`), ChatService.listMessages(`feedback`), admin.routes(`/feedback`) |
+| 27.1〜27.8 | フィードバックからの改善案 | ImprovementService, ProposalGenerator(LLM / Mock), admin.routes(`/feedback/proposals`) |
+| 25.1〜25.4 | セッションのピン留め | sessions.routes(`pinned`), SessionRepository(`pinned_at`・`setPinned`・一覧の順) |
+| 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
+| 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
 | 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
 | 5.1〜5.6 | 会話履歴の圧縮 | ContextBuilder, Summarizer |
 | 6.1〜6.7 | ガードレール | GuardrailService, AuditRepository, CodexRunner(sandbox) |
@@ -370,6 +574,7 @@ sequenceDiagram
 | 13.3 | Excel の表示用データ | ExcelService.readWorkbook |
 | 13.4 | 元データのダウンロード | knowledge.routes(raw) |
 | 14.1〜14.8 | 管理設定の検証と反映 | SettingsService, AgentWorkspace, admin.routes |
+| 14.9, 14.10 | 接続先のモデル一覧 | LlmClient.listModels, admin.routes(`GET /api/admin/llm/models`) |
 | 15.1〜15.5 | セキュリティ | safe-path, csrf middleware, helmet, env |
 | 15.6 | Excel 内の画像の権限 | knowledge.routes(excel-image, requireUser + safe-path), ExcelService.readImage |
 | 16.1〜16.3 | 品質とライセンス | テスト一式, check-licenses |
@@ -383,6 +588,14 @@ sequenceDiagram
 | 21.7, 21.8 | 件数・時間・サイズの上限 | search-core(`SEARCH_LIMITS`), SearchService(hardTimeMs) |
 | 21.9 | 他の処理を止めない・同時実行数 | SearchService(worker_threads, maxConcurrent) |
 | 21.10 | パス順・テキストとして返す | search-core(walk の順序), REST の JSON |
+| 22.1〜22.3 | 環境変数での登録と起動時の検証 | config/env.ts(parseKnowledgeDirs), KnowledgeBases |
+| 22.4 | 作業ディレクトリへの配置 | AgentWorkspace.prepareRun |
+| 22.5 | ナレッジごとの提供と検索 | KnowledgeBases.resolve / get, KnowledgeService, knowledge.routes, SearchService(`kb`), search-core(dirMatches) |
+| 22.6, 22.7 | 根拠と原本の対応付け | CitationService, KnowledgeService.findOriginal |
+| 22.8〜22.10 | プレースホルダと未設定の番号 | AgentWorkspace(renderPlaceholders, missingVars, setAgentsMd, writeSkillFile, copySkills, prepareRun, listSkills), ChatService(skills) |
+| 22.11 | ナレッジの一覧 | AgentWorkspace(knowledgeList, 既定 AGENTS.md) |
+| 22.12 | 画面への提供 | admin.routes(system, agents-md), app.ts(/api/config) |
+| 14.11、14.12 | AGENTS.md の自動生成 | AgentWorkspace.generateAgentsMd, buildAgentsMd, admin.routes(agents-md/generated) |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
 
 ## Components and Interfaces
@@ -441,6 +654,22 @@ interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
   `codex-home/skills/` へ同期
 - AGENTS.md 中の `{{KNOWLEDGE_DIR}}`, `{{OUTPUT_DIR}}`, `{{SYSTEMS}}`(案内できるシステムを読点区切り。未設定は「(未設定)」)を実行時に置換
 - 既定 AGENTS.md に「経路と確認の書き方」の節を加える(上記の JSON 形式、決めきれないときは確認を返すこと)。保存済みの AGENTS.md は書き換えない
+- **自動生成**(14.11、14.12): `generateAgentsMd(systems: string[]): string` が、`listSkills()` のうち `missingVars` のないスキルと、登録されたナレッジ・システムから
+  `buildAgentsMd`(`agents-md-template.ts`、純粋関数)で組み立てる。保存はしない(保存は既存の `setAgentsMd` と同じ検証を通る)
+  ```typescript
+  interface AgentsMdInput {
+    knowledge: { index: number; name: string | null }[];  // 登録順。単一構成は name null
+    skills: { name: string; description: string; knowledge: SkillKnowledgeRef[]; allKnowledge: boolean }[]; // 名前順
+    systems: string[];
+  }
+  buildAgentsMd(input: AgentsMdInput): string;
+  ```
+  - 節は既定の AGENTS.md と同じ(守るルール・回答の書き方・ファイルの扱い・経路と確認の書き方)。守るルールの後に「スキルの選び方」の節を加え、
+    スキルごとに `` - `名前`: 説明(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(system2)) `` を 1 行で書く(`{{KNOWLEDGE_ROOT}}` を使うスキルと単一構成は「すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`)」。プレースホルダのないスキルは、`{{KNOWLEDGE_LIST}}` でどのナレッジの参照するスキルにも数えないため「指定なし」)。スキルがなければ「使えるスキルがありません。SKILL タブで作成してください」
+  - ナレッジの一覧は `{{KNOWLEDGE_LIST}}`、システムは `{{SYSTEMS}}` のまま書き、実行時に最新の値へ置き換わるようにする
+  - 根拠のリンクの例は最初のナレッジの `{{KNOWLEDGE_DIR<番号>}}` で書く(例 `[運用手順.md]({{KNOWLEDGE_DIR1}}運用手順.md)`)。設定済みの番号しか使わないため、保存で拒否されない
+  - 経路の例の `system` は最初のシステム(なければ `system1`)、`agent` は最初のスキル(なければ `knowledge-search`)。確認の例は、システムが 2 件以上なら最初の 2 件と「どちらも調べる」、1 件ならそのシステムの環境(本番・開発)を確かめる例、0 件なら既定と同じ
+  - スキルの説明の改行は空白にし、波括弧を全角にする。経路と確認の例の JSON の中のシステム名・スキル名は、経路の検証が完全一致のため名前を変えず、波括弧だけを JSON のエスケープ(`\u007b` / `\u007d`)で書く。どちらも意図しない置き換えや保存の拒否を防ぐ
 
 #### CitationService
 - 作業ディレクトリからの相対パスで書いた Markdown リンク(画像を含む)を `runDir` 起点で解決し、`knowledge/` 配下の実在ファイルだけを
@@ -459,11 +688,25 @@ extract(text: string, known: { skills: string[]; systems: string[] }): Extracted
 ```
 - 純粋関数として実装し、ChatService が根拠のリンク化の前に呼ぶ(` ```shirube ` ブロックを根拠の検出対象にしないため)
 
+#### KnowledgeBases(要件 22)
+```typescript
+interface KnowledgeBase { name: string; dir: string; originalsDir?: string }
+class KnowledgeBases {
+  constructor(bases: KnowledgeBase[], nested: boolean);
+  readonly nested: boolean;
+  list(): KnowledgeBase[];                       // 登録順
+  get(name: string): KnowledgeBase | undefined;
+  resolve(kpath: string): { base: KnowledgeBase; rel: string }; // 未登録・空は NOT_FOUND。名前だけなら rel は空文字。rel の検証は safe-path
+  toKpath(base: KnowledgeBase, rel: string): string;            // nested なら `<name>/<rel>`
+}
+```
+- 環境変数の解析は `config/env.ts` の `parseKnowledgeDirs`(純粋関数)で行い、`EnvConfig.knowledgeBases` と `knowledgeNested` を返す。`knowledgeDir` / `originalsDir` は、使う側をすべて移したら(18.6)除く
+
 #### KnowledgeService
 ```typescript
-list(rel: string): Entry[];         // { name, path, type: 'dir'|'file', kind, size }
-read(root: 'knowledge'|'originals', rel: string): FileView; // markdown/text: content, excel: sheets, image: url
-findOriginal(rel: string): string | undefined;
+list(kpath: string): Entry[];         // { name, path, type: 'dir'|'file', kind, size }。path はナレッジパス
+read(root: 'knowledge'|'originals', kpath: string): FileView; // markdown/text: content, excel: sheets, image: url
+findOriginal(kpath: string): string | undefined;               // 原本のナレッジパス
 ```
 - `kind`: markdown / text / html / image(.png .jpg .jpeg .gif .webp .svg) / excel(.xlsx .xlsm) / word(.docx .doc) / powerpoint(.pptx .ppt) / other。markdown・text・html と `format` は「テキストファイルの表示形式」の判定による
 ```typescript
@@ -569,27 +812,30 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | POST | /api/auth/logout | ログアウト | user |
 | GET | /api/auth/me | 自分の情報 | user |
 | POST | /api/auth/password | パスワード変更 | user |
-| GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` も) | - |
+| GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` と `knowledge: { names, nested }` も) | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
-| PATCH/DELETE | /api/sessions/:id | 名称・モデル変更(`{title?, model?}`)/ 削除 | owner |
+| PATCH/DELETE | /api/sessions/:id | 名称・モデル・対象システム・ピン留めの変更(`{title?, model?, system?, pinned?}`)/ 削除 | owner |
 | GET | /api/models | 選択可能モデルとデフォルトモデル | user |
 | GET | /api/sessions/:id/messages | メッセージ(+ファイル) | owner |
 | POST | /api/sessions/:id/messages | 質問(SSE: user_message / progress / route / assistant_message / error) | owner |
 | POST | /api/sessions/:id/files | 添付アップロード(multipart `file`) | owner |
 | GET | /api/files/:id/content | ダウンロード(`?inline=1`) | owner |
-| GET | /api/knowledge/tree?path= | ディレクトリ一覧 | user |
+| GET | /api/knowledge/tree?path= | ディレクトリ一覧(`path` はナレッジパス。複数構成で空ならナレッジの一覧) | user |
 | GET | /api/knowledge/file?root=&path= | ビュー用データ | user |
 | GET | /api/knowledge/raw?root=&path= | 生ファイル | user |
-| GET | /api/knowledge/search?q=&mode=&regex=&case=&dir=&dirRegex= | ナレッジの検索(`SearchResult`。正規表現の誤りは 400 + `details[path=q\|dir]`、混雑時 429) | user |
+| GET | /api/knowledge/search?kb=&q=&mode=&regex=&case=&dir=&dirRegex= | ナレッジの検索(`SearchResult`。正規表現の誤りは 400 + `details[path=q\|dir]`、混雑時 429) | user |
 | GET | /api/knowledge/excel-image?root=&path=&sheet=&image= | Excel 内の画像(`sheet` は 0 始まりのシート番号、`image` は `SheetImage.index`) | user |
 | * | /api/admin/users[/:id[/password]] | ユーザ CRUD | admin |
 | GET/PUT | /api/admin/settings | 設定 | admin |
 | POST | /api/admin/settings/test | 接続テスト | admin |
+| GET | /api/admin/llm/models | 保存済みの AI 接続先のモデル一覧(14.9、14.10) | admin |
 | GET/PUT | /api/admin/agents-md | AGENTS.md | admin |
+| GET | /api/admin/agents-md/generated | 設定から組み立てた AGENTS.md(`{ content }`。保存しない。14.11、14.12) | admin |
 | GET/POST/DELETE | /api/admin/skills[/:name] | SKILL 一覧 / 作成 / 削除 | admin |
 | GET/POST/PUT/DELETE | /api/admin/skills/:name/files?path= | SKILL ファイル(POST は空の新規作成。既にあれば 409。PUT は保存) | admin |
+| PUT | /api/admin/skills/:name/knowledge | スキルが参照するナレッジ(`{ knowledge: string \| null }`) | admin |
 | GET | /api/admin/audit-logs | 監査ログ | admin |
-| GET | /api/admin/system | ディレクトリ・バージョン情報(読み取り専用) | admin |
+| GET | /api/admin/system | ナレッジごとのディレクトリ(`knowledgeBases`)・バージョン情報(読み取り専用) | admin |
 
 エラー形式: `{ "error": { "code": "VALIDATION", "message": "...", "details"?: [...] } }`
 
@@ -638,12 +884,17 @@ erDiagram
   messages ||--o{ files : "attached/output"
   users { int id PK; text username UK; text display_name; text password_hash; text role; int is_active; text created_at }
   chat_sessions { text id PK; int user_id FK; text title; text model; text summary; int summarized_count; text created_at; text updated_at }
-  messages { int id PK; text session_id FK; text role; text content; text status; text citations; text model; text routes; text clarify; text created_at }
+  messages { int id PK; text session_id FK; text role; text content; text status; text citations; text model; text routes; text clarify; int duration_ms; text thoughts; text created_at }
   files { text id PK; int user_id FK; text session_id; int message_id; text kind; text original_name; text mime; int size; text created_at; text expires_at }
   settings { text key PK; text value }
   audit_logs { int id PK; int user_id; text action; text detail; text created_at }
 ```
 - `routes`(`RouteStep[]` の JSON)と `clarify`(`Clarify` の JSON)はマイグレーション v3 で追加し、既存行は NULL(経路なし)
+- `duration_ms`(回答にかかった時間。3.7)はマイグレーション v5 で追加し、既存行と質問のメッセージは NULL。API の `Message.durationMs` は `number | null`。計測は `performance.now()` の差を整数(ミリ秒)に丸める(時計の変更の影響を受けない)
+- `feedback`(フィードバックと写し。要件 26)はマイグレーション v9 で追加する。`message_id` は UNIQUE で `ON DELETE SET NULL`、`user_id` は `ON DELETE SET NULL`。索引は `(status, created_at)`
+- `chat_sessions.pinned_at`(ピン留めした日時。要件 25)はマイグレーション v8 で追加し、既存行は NULL(ピン留めなし)
+- `chat_sessions.system` / `messages.system`(対象システム。要件 24)はマイグレーション v7 で追加し、既存行は NULL(指定なし)。`messages.system` は質問のメッセージだけに入る
+- `thoughts`(思考の過程。`ThoughtStep[]` の JSON。要件 23)はマイグレーション v6 で追加し、既存行・質問・遮断・思考の過程のない回答は NULL。API の `Message.thoughts` は、ある場合だけ付ける
 - `Message`(API・画面の型)に `routes?: RouteStep[]` と `clarify?: Clarify` を加える。確認のメッセージも `status` は `ok`
 - 外部キーは `ON DELETE CASCADE`(ユーザ削除 → セッション・メッセージ・ファイル行)。ファイル実体は削除処理で併せて消す
 
@@ -672,6 +923,8 @@ erDiagram
   ホスト全体に及ぶため、本番は専用 OS ユーザ / コンテナで実行することを推奨(`docs/admin-guide.md` に記載)
 - Excel 内の画像(`/api/knowledge/excel-image`)は `requireUser` と safe-path を通し、`X-Content-Type-Options: nosniff`、`Cache-Control: private, max-age=300`、
   `Content-Security-Policy: sandbox` を付けて配信する。表示は `<img>` のみ(15.6)
+- 接続先のモデル一覧(14.9): 取得先は保存済みのベース URL に限る。画面から未保存の URL を受け取らないため、保存済みの API キーを任意の宛先へ送らせることはできない。
+  返すのはモデル ID の文字列だけで、件数(1,000 件)と長さ(200 文字)を超えるものは切り捨てる
 - 検索(要件 21): 正規表現は利用者の入力のため、照合は Worker で行い時間で停止する(ReDoS でサーバを止めない)。ナレッジディレクトリが無い場合は Worker を起動せずツリーと同じ 404 を返す。走査はツリーと同じ規則でナレッジの中に限り、
   隠しファイル・ルート外へのリンクを読まない。原本・データ・プロジェクトのディレクトリは対象にしない。結果の行はテキストとして返し、画面は補間でのみ表示する
 
@@ -683,6 +936,14 @@ erDiagram
   - CitationService: `[x](knowledge/a.md)`・`./knowledge/`・`x/../knowledge/`・`<…>`・`%20` の解決、`../`・`AGENTS.md`・`attachments/` などナレッジ外と存在しないファイルの解除、
     画像記法、`#章` の保持(存在確認は `#` より前)、`knowledge://`・絶対パス・裸のパスの互換、コードブロック除外(9.6、12.1、12.2、12.6、12.7)
   - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
+  - buildAgentsMd: 単一・複数構成、スキルなし・`{{KNOWLEDGE_ROOT}}` のスキル・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
+  - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
+  - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
+  - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)
+  - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
+  - 対象システム: セッションの作成・変更での保存と 400(案内できるシステムにない名前)、外されたシステムを指定なしとして扱う、質問のメッセージへの記録、プロンプトの指定の節(指定なしでは出さない)、履歴と要約の入力に添える(24.1〜24.6)
+  - ThoughtCollector: 空の除外、作業ディレクトリの置き換え、2,000 文字の切り詰め、100 件の上限。CodexRunner: `reasoning`・`command_execution` から `onThought`、本文のない reasoning は無視。ChatService: SSE `thought` の順序、正常・確認・エラーでの保存、遮断・思考なしでは保存しない。ContextBuilder / Summarizer: 保存済みの思考の過程を含めない(23.1〜23.5)
+  - 管理 API: `GET /api/admin/agents-md/generated` が保存せずに内容を返し、未設定の番号のスキルを含めず、管理者以外は 403
   - text-format / KnowledgeService: 既定の拡張子・ファイル名、規則(ext / name / dir、順序、markdown 指定、画像・Excel は対象外、originals では dir を使わない)、
     独自拡張子・拡張子なしの内容判定(UTF-8・NUL・途中で切れた多バイト文字)、一覧と表示での `format`(19.1〜19.4、19.6)
   - SettingsService: `app.formatRules` の件数・各種の値・正規化・エラー項目(19.5)
@@ -696,6 +957,14 @@ erDiagram
     破滅的な正規表現を時間で止めて途中の結果を返す・その間に他の API が応答する、Worker の異常終了(21.1、21.6、21.7、21.9)
   - RouteService: 正常な経路・確認、未登録の SKILL / システムの除外、`systems` が空のとき、4 件以上の切り捨て、不正 JSON・ブロックなし・複数ブロック、
     選択肢の件数・長さ違反、本文からの除去(18.1〜18.4、18.7)
+  - env(parseKnowledgeDirs): 番号順の登録・番号の飛び・空の値、名前のない・ディレクトリのない番号、番号と名前の規則違反・名前の重複、従来の指定との併用で起動しない(22.1〜22.3)
+  - KnowledgeBases / KnowledgeService / knowledge API(複数構成): ナレッジの一覧のツリー、ナレッジパスの解決、未登録の名前・ナレッジをまたぐ `..` の 404 / 400、
+    原本のないナレッジの原本 404、検索の `kb`(必須・未登録・`/` を含む値)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、単一構成で従来と同じ応答(22.5)
+  - CitationService(複数構成): `knowledge/<名前>/…`・絶対パス表記のリンク化、未登録の名前の解除、原本をナレッジの原本ディレクトリから探す(22.6、22.7)
+  - AgentWorkspace: 複数構成の `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_DIR}}` の置換(AGENTS.md とスキルで同じ値)、単一構成の置換、
+    未設定の番号での保存の拒否(AGENTS.md・スキルのファイル)、保存済みの未設定のスキルを渡さない・AGENTS.md でエラー、`knowledge` / `missingVars`、サンプルの番号の書き換え、`{{KNOWLEDGE_LIST}}`(22.4、22.8〜22.11)
+  - 管理 API: `/api/admin/system` の `knowledgeBases`(単一・複数)、`/api/admin/agents-md` の `missingVars`、未設定の番号の保存で 400(22.9、22.12)
+  - LlmClient.listModels / `GET /api/admin/llm/models`: 空・重複の除去と並べ替え、件数・長さの上限、`data` がない・`id` が文字列でない応答、HTTP エラー・接続失敗の `ok: false`、管理者以外は 403(14.9、14.10)
   - ChatService / CodexRunner: SKILL.md の読み取りで `route` イベントを 1 回だけ送る、`routes` / `clarify` の保存と再取得、`/api/config` の `systems` はログイン時のみ(18.6、18.8)
 - Frontend Unit(Angular `ng test`): core / App / MarkdownComponent を HttpTestingController とテストホストで検証
   - IconComponent: SVG の属性・名前と大きさの変更への追従(8.8)。MermaidService: 配色の指定(8.7)
@@ -703,5 +972,6 @@ erDiagram
     `anchorClick`、`rendered`、パーセントエンコードの扱い(9.6)
   - OfficeViewComponent: ライブラリの遅延ロード(差し替え可能なローダ)、リンクの処理(http / https 以外の除去・新しいタブ)、失敗時の表示(20.4、20.6)
   - HighlightService / MarkdownComponent: 別名の解決、対応外・失敗・512KB 超で null、色分け済み HTML のサニタイズ、言語名付きコードブロックの色分けと mermaid の除外(9.8、9.9)
-- E2E(Playwright): `AGENT_RUNNER=mock`、Embedding 無効、テスト用ナレッジで受け入れ条件ごとにシナリオ化。画面ごとの観点は各画面 spec に記載
+- E2E(Playwright): `AGENT_RUNNER=mock`、Embedding 無効、テスト用ナレッジで受け入れ条件ごとにシナリオ化。画面ごとの観点は各画面 spec に記載。
+  複数構成は、サンプルのナレッジを 2 つに分けて `KNOWLEDGE_DIR1` / `KNOWLEDGE_DIR2` で起動する 2 つ目のサーバ(別のポート・別の `DATA_DIR`)と、それを使う Playwright のプロジェクト `multi` で確かめる
 - 詳細は `docs/test-specs/*.md`(spec 分割後の番号で対応表を更新する)

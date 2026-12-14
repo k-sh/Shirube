@@ -1,5 +1,8 @@
 # Shirube(しるべ)
 
+[![backend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fk-sh%2FShirube%2Fbadges%2Fbackend.json)](https://github.com/k-sh/Shirube/actions/workflows/coverage.yml)
+[![frontend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fk-sh%2FShirube%2Fbadges%2Ffrontend.json)](https://github.com/k-sh/Shirube/actions/workflows/coverage.yml)
+
 **その問いに、たどるべき知を。**
 
 Shirube は、システムごとに用意したナレッジ検索エージェントの中から、質問ごとにふさわしいものを見極めて選び取り、根拠となる資料まで案内する Web QA システムです。

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { isVisibleInside, realRoot, toRel } from '../safe-path';
 import { classifyFile, type FileKind, type FormatRule, MAX_TEXT_BYTES, type TextFormat } from '../text-format';
 
-/** 検索の種類: 全文 / ファイル名(knowledge-qa-system 21) */
+/** 検索の種類: 全文 / ファイル名 */
 export type SearchMode = 'content' | 'name';
 
 export interface SearchParams {
@@ -16,6 +16,8 @@ export interface SearchParams {
   /** ディレクトリの絞り込み(上位ディレクトリのいずれかが一致するファイルだけを対象にする) */
   dir?: string;
   dirRegex: boolean;
+  /** 検索するナレッジの名前(複数構成では必須。単一構成では使わない) */
+  kb?: string;
 }
 
 /** 文字列内の一致位置 [開始, 終了)(UTF-16 の位置) */
@@ -65,30 +67,50 @@ export interface SearchResult extends SearchDone {
   elapsedMs: number;
 }
 
-/** 検索の上限(21.7、21.8、21.9) */
+/**
+ * 検索の上限。上限に達したら、それまでの結果と打ち切った理由を返す。
+ * 文字数は JavaScript の文字列の長さ(UTF-16 のコード単位)で数える。
+ */
 export const SEARCH_LIMITS = {
+  /** 検索語の最大の長さ(文字数)。超えたら入力の誤りにする */
   maxQueryLength: 256,
+  /** ディレクトリの条件の最大の長さ(文字数)。超えたら入力の誤りにする */
   maxDirLength: 256,
+  /** 結果に入れる、一致したファイルの最大数 */
   maxFiles: 200,
+  /** 1 ファイルあたり、結果に入れる一致行の最大数(それより多い行は数だけ返す) */
   maxMatchesPerFile: 50,
+  /** 結果全体に入れる一致行の最大数 */
   maxMatches: 1000,
+  /** 1 行(ファイル名検索では 1 つの名前)で強調する一致箇所の最大数 */
   maxRangesPerLine: 20,
+  /** 全文検索で読むファイルの最大サイズ(バイト)。超えたファイルは読まず、その数を返す */
   maxFileBytes: MAX_TEXT_BYTES,
+  /** 1 回の検索で調べるファイルの最大数(条件に合わないファイルも数える) */
   maxScanFiles: 20_000,
+  /**
+   * 辿るディレクトリの最大の深さ(ナレッジのルートを 0、その直下のディレクトリを 1 とする)。
+   * この深さのディレクトリの中のファイルまでを調べ、それより深いディレクトリは辿らず、その旨を返す
+   */
   maxDepth: 20,
+  /** 結果に返す 1 行の最大の長さ(文字数)。長い行は最初の一致の周辺だけを返す */
   lineMaxChars: 240,
+  /** 長い行を切り詰めるとき、最初の一致の前に残す長さ(文字数) */
   lineContext: 80,
+  /** 検索スレッドが自分で照合を打ち切る時間(ミリ秒) */
   softTimeMs: 5000,
+  /** 検索スレッドが応答しないとき、親が強制的に止めるまでの時間(ミリ秒) */
   hardTimeMs: 7000,
+  /** サーバ全体で同時に実行できる検索の数 */
   maxConcurrent: 4,
-  /** 1 人あたりの 1 分間の検索回数 */
+  /** 1 人あたり、1 分間に実行できる検索の回数 */
   ratePerMinute: 60,
 };
 export type SearchLimits = typeof SEARCH_LIMITS;
 
 /** 全文検索で読む種類 */
 const TEXT_KINDS: FileKind[] = ['markdown', 'text', 'html'];
-/** 全文検索で経過時間を確かめる行の間隔 */
+/** 全文検索で経過時間を確かめる間隔(行数。この行数を照合するごとに 1 回確かめる) */
 const TIME_CHECK_LINES = 1000;
 
 /** 検索語・ディレクトリの条件の誤り(field で欄を示す) */
@@ -121,16 +143,26 @@ function compile(source: string, regex: boolean, caseSensitive: boolean, field: 
   }
 }
 
-/** 検索語とディレクトリの条件から正規表現を作る(照合はしない) */
+/**
+ * 検索語とディレクトリの条件から正規表現を作る(照合はしない)。
+ *
+ * @param p - 検索の条件
+ * @returns 検索語の正規表現と、ディレクトリの条件があればその正規表現
+ * @throws SearchInputError 正規表現の誤りなど。field で誤りのある欄を示す
+ */
 export function buildRegExps(p: SearchParams): { query: RegExp; dir?: RegExp } {
   const query = compile(p.q, p.regex, p.caseSensitive, 'q', true);
   return p.dir ? { query, dir: compile(p.dir, p.dirRegex, p.caseSensitive, 'dir', false) } : { query };
 }
 
 /**
- * ファイルの上位ディレクトリ(`a/b/c.md` なら `a`、`a/b`)のいずれかが条件に一致するか(21.5)。
+ * ファイルの上位ディレクトリ(`a/b/c.md` なら `a`、`a/b`)のいずれかが条件に一致するかを判定する。
  * 各ディレクトリは `a/b` のほか、区切りを付けた `a/b/`・`/a/b/` でも照合する
- * (`code/logs/`・`/logs`・`^system1/` のように区切りを含めた指定でも一致させる)
+ * (`code/logs/`・`/logs`・`^system1/` のように区切りを含めた指定でも一致させる)。
+ *
+ * @param rel - ファイルのナレッジ内の相対パス
+ * @param dir - ディレクトリの条件の正規表現
+ * @returns いずれかが一致すれば true。ナレッジの直下のファイルは false
  */
 export function dirMatches(rel: string, dir: RegExp): boolean {
   const parts = rel.split('/').slice(0, -1);
@@ -141,7 +173,14 @@ export function dirMatches(rel: string, dir: RegExp): boolean {
   return false;
 }
 
-/** 行内の一致位置(長さ 0 の一致は数えない。max か所まで) */
+/**
+ * 行の中で検索語に一致する位置を探す(長さ 0 の一致は数えない)。
+ *
+ * @param line - 照合する行(またはファイル名)
+ * @param re - 検索語の正規表現(g フラグ付き)
+ * @param max - 探す一致の最大数
+ * @returns 一致の範囲([開始, 終了) の文字位置)の一覧
+ */
 export function matchLine(line: string, re: RegExp, max: number): Range[] {
   const ranges: Range[] = [];
   re.lastIndex = 0;
@@ -162,7 +201,15 @@ export function matchLine(line: string, re: RegExp, max: number): Range[] {
 const isHighSurrogate = (c: number): boolean => c >= 0xd800 && c <= 0xdbff;
 const isLowSurrogate = (c: number): boolean => c >= 0xdc00 && c <= 0xdfff;
 
-/** 長い行を最初の一致の周辺に切り詰め、一致位置を切り詰め後の位置に直す */
+/**
+ * 長い行を最初の一致の周辺に切り詰め、一致の位置を切り詰め後の位置に直す。
+ *
+ * @param text - 一致した行
+ * @param ranges - 行の中の一致の範囲
+ * @param maxChars - 返す行の最大の長さ(文字数)
+ * @param context - 最初の一致の前に残す長さ(文字数)
+ * @returns 切り詰めた行、切り詰め後の一致の範囲、前後を切ったかどうか
+ */
 export function clipLine(text: string, ranges: Range[], maxChars: number, context: number): Omit<LineMatch, 'line'> {
   if (text.length <= maxChars) return { text, ranges, before: false, after: false };
   let start = Math.max(0, ranges[0][0] - context);
@@ -188,7 +235,15 @@ interface WalkedFile {
  * ナレッジをツリーと同じ規則・順序で辿る(隠しファイル・ルート外へのリンクを除く。ディレクトリが先、名前順)。
  * リンクの循環対策として、辿っている途中の上位ディレクトリ(実パス)と同じディレクトリには入らない。
  * 同じディレクトリを指すリンクと実体は、ツリーと同じくどちらも辿る。
- * 読めないディレクトリ・途中で消えたファイルは飛ばす(1 か所の問題で検索全体を失敗させない)
+ * 読めないディレクトリ・途中で消えたファイルは飛ばす(1 か所の問題で検索全体を失敗させない)。
+ *
+ * @param rootReal - ナレッジの実パス
+ * @param dir - 辿るディレクトリ(論理パス)
+ * @param depth - dir の深さ(ナレッジのルートを 0 とする)
+ * @param maxDepth - 辿る最大の深さ(この深さのディレクトリの中のファイルまで返す)
+ * @param ancestors - 辿っている途中の上位ディレクトリの実パス(循環の検出に使う)
+ * @param skipped - 深さの上限で辿らなかったディレクトリがあれば deep を true にする(この関数が書き換える)
+ * @yields 見つけたファイル
  */
 function* walk(rootReal: string, dir: string, depth: number, maxDepth: number, ancestors: Set<string>, skipped: { deep: boolean }): Generator<WalkedFile> {
   let entries: fs.Dirent[];
@@ -234,7 +289,16 @@ interface ContentMatch {
   timedOut: boolean;
 }
 
-/** ファイルの内容を行ごとに照合する(返す行は show 行まで、一致行はすべて数える) */
+/**
+ * ファイルの内容を行ごとに照合する。
+ *
+ * @param content - ファイルの内容
+ * @param re - 検索語の正規表現
+ * @param show - 結果に入れる一致行の最大数(それより多い行は数だけ数える)
+ * @param limits - 検索の上限
+ * @param timeUp - 時間切れなら true を返す関数
+ * @returns 一致行の数、結果に入れる一致行、時間切れで途中で止めたか
+ */
 function searchText(content: string, re: RegExp, show: number, limits: SearchLimits, timeUp: () => boolean): ContentMatch {
   const text = content.startsWith('﻿') ? content.slice(1) : content;
   const lines = text.split('\n');
@@ -252,9 +316,17 @@ function searchText(content: string, re: RegExp, show: number, limits: SearchLim
 }
 
 /**
- * 検索を実行する(Worker の中で動く。21.2〜21.5、21.7、21.8、21.10)。
- * 一致したファイルを見つけるたびに emit(hit, 件数)し、各ファイルの照合の前に emit(null, 件数)で途中の件数を知らせる
- * (照合が長引いて親が停止したときも、それまでの件数を返せるようにする)。打ち切りの理由と件数を返す
+ * 検索を実行する(検索スレッドの中で動く)。
+ *
+ * @param root - ナレッジのディレクトリ
+ * @param p - 検索の条件
+ * @param rules - 表示形式の規則(全文検索で読む種類の判定に使う)
+ * @param limits - 検索の上限
+ * @param emit - 一致したファイルを見つけるたびに (ファイル, 件数) で呼ばれる。各ファイルの照合の前にも (null, 件数) で途中の件数を知らせる
+ *   (照合が長引いて親が止めたときも、それまでの件数を返せるようにする)
+ * @param now - 現在時刻(ミリ秒)を返す関数(テストで時間を進めるときに差し替える)
+ * @param prefix - 結果のパスと種類の判定に使うパスの前に付ける文字列(複数構成では `<ナレッジの名前>/`。ディレクトリの条件は、付けたパスと付けないパスの両方で照合する)
+ * @returns 調べたファイルの数、サイズ超過で読まなかった数、打ち切った理由
  */
 export function runSearch(
   root: string,
@@ -263,6 +335,7 @@ export function runSearch(
   limits: SearchLimits,
   emit: (hit: SearchHit | null, stats: SearchStats) => void,
   now: () => number = Date.now,
+  prefix = '',
 ): SearchDone {
   const started = now();
   const timeUp = (): boolean => now() - started > limits.softTimeMs;
@@ -278,19 +351,21 @@ export function runSearch(
     if (stats.scanned >= limits.maxScanFiles) return stop('scan');
     if (timeUp()) return stop('time');
     stats.scanned++;
-    if (dir && !dirMatches(f.rel, dir)) continue;
+    // ディレクトリの条件は、ナレッジ内の相対パスとナレッジパス(画面に出るパス)のどちらかに合えば一致とする。種類の判定と結果はナレッジパスで扱う
+    const kpath = prefix + f.rel;
+    if (dir && !dirMatches(f.rel, dir) && !(prefix && dirMatches(kpath, dir))) continue;
     emit(null, { ...stats });
 
     if (p.mode === 'name') {
       const ranges = matchLine(f.name, query, limits.maxRangesPerLine);
       if (!ranges.length) continue;
       if (files >= limits.maxFiles) return stop('files');
-      emit({ path: f.rel, name: f.name, ...classifyFile(f.name, f.rel, f.full, rules, true), ranges }, { ...stats });
+      emit({ path: kpath, name: f.name, ...classifyFile(f.name, kpath, f.full, rules, true), ranges }, { ...stats });
       files++;
       continue;
     }
 
-    const classified = classifyFile(f.name, f.rel, f.full, rules, true);
+    const classified = classifyFile(f.name, kpath, f.full, rules, true);
     if (!TEXT_KINDS.includes(classified.kind)) continue;
     if (f.size > limits.maxFileBytes) {
       stats.skippedLarge++;
@@ -308,7 +383,7 @@ export function runSearch(
     if (r.matchCount > 0) {
       if (files >= limits.maxFiles) return stop('files');
       if (show === 0) return stop('matches');
-      emit({ path: f.rel, name: f.name, ...classified, matchCount: r.matchCount, matches: r.matches }, { ...stats });
+      emit({ path: kpath, name: f.name, ...classified, matchCount: r.matchCount, matches: r.matches }, { ...stats });
       files++;
       shown += r.matches.length;
       // 全体の行数の上限で返す行が減った(ファイルごとの上限ではない)
@@ -322,6 +397,8 @@ export function runSearch(
 /** Worker に渡す条件 */
 export interface SearchWorkerData {
   root: string;
+  /** 結果のパスの前に付ける文字列(複数構成では `<ナレッジの名前>/`。結果をナレッジパスにする) */
+  prefix: string;
   params: SearchParams;
   rules: FormatRule[];
   limits: SearchLimits;

@@ -74,9 +74,52 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0;
   `,
+  // v5: 回答にかかった時間(ミリ秒。質問のメッセージと、これより前の回答は NULL)
+  `
+  ALTER TABLE messages ADD COLUMN duration_ms INTEGER;
+  `,
+  // v6: 思考の過程(ThoughtStep[] の JSON。AI に渡す履歴と要約には使わない)
+  `
+  ALTER TABLE messages ADD COLUMN thoughts TEXT;
+  `,
+  // v7: 対象システム(セッションの指定と、質問を受け付けたときの指定。NULL は指定なし)
+  `
+  ALTER TABLE chat_sessions ADD COLUMN system TEXT;
+  ALTER TABLE messages ADD COLUMN system TEXT;
+  `,
+  // v8: セッションのピン留め(ピン留めした日時。NULL はピン留めなし)
+  `
+  ALTER TABLE chat_sessions ADD COLUMN pinned_at TEXT;
+  CREATE INDEX idx_sessions_user_pinned ON chat_sessions(user_id, pinned_at IS NULL, pinned_at DESC, updated_at DESC);
+  `,
+  // v9: 回答へのフィードバックと、保存したときの質問・思考の過程・回答の写し(会話・アカウントを消しても残す)
+  `
+  CREATE TABLE feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id INTEGER UNIQUE REFERENCES messages(id) ON DELETE SET NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    rating TEXT NOT NULL CHECK (rating IN ('good', 'bad')),
+    memo TEXT NOT NULL DEFAULT '',
+    question TEXT NOT NULL,
+    system TEXT,
+    answer TEXT NOT NULL,
+    thoughts TEXT,
+    routes TEXT,
+    model TEXT,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_feedback_status ON feedback(status, created_at);
+  `,
 ];
 
-/** DB を開いてマイグレーションを適用する。file に ':memory:' を渡すとインメモリ */
+/**
+ * DB を開いてマイグレーションを適用する。
+ *
+ * @param file - DB ファイルのパス。':memory:' を渡すとメモリ上の DB を使う
+ * @returns 開いた DB
+ */
 export function openDatabase(file: string): Db {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);

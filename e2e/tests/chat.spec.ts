@@ -123,6 +123,54 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(page.getByTestId('message-assistant')).toHaveCount(1);
   });
 
+  test('chat-view 9.1〜9.3・knowledge-qa-system 23 思考の過程を生成中に出し、回答では折りたたんで残す', async ({ page }) => {
+    await page.getByTestId('chat-input').fill('遅延 思考の確認');
+    await page.getByTestId('send').click();
+    // 生成中: 進捗の下に受け取った順に出る(作業ディレクトリの絶対パスは相対表記)
+    const live = page.getByTestId('live-thoughts').getByTestId('thought-step');
+    await expect(live).toHaveCount(3);
+    // 種類はアイコンで示し、読み上げ用の文言を持つ
+    await expect(live.nth(0).locator('.thought-kind svg')).toHaveCount(1);
+    await expect(live.nth(0).locator('.thought-kind')).toHaveAttribute('title', '考え');
+    await expect(live.nth(1).locator('.thought-kind')).toHaveAttribute('title', '実行したコマンド');
+    await expect(live.nth(1).locator('code.thought-text')).toHaveText('rg -L -n "手順" ./knowledge/');
+    await expect(lastAnswer(page)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('live-thoughts')).toHaveCount(0);
+
+    // 回答: 閉じた状態で件数を出し、開くと読める。再読み込み後も同じ
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      const details = lastAnswer(page).getByTestId('thoughts');
+      await expect(details.locator('summary')).toHaveText('思考の過程(3 件)');
+      await expect(details.getByTestId('thought-step').first()).toBeHidden();
+      await details.locator('summary').click();
+      await expect(details.getByTestId('thought-step')).toHaveCount(3);
+      await expect(details.locator('code')).toHaveText('rg -L -n "手順" ./knowledge/');
+    }
+
+    // 思考の過程のない回答には出さない
+    await ask(page, '思考なし の質問');
+    await expect(lastAnswer(page).getByTestId('thoughts')).toHaveCount(0);
+  });
+
+  test('chat-view 2.8 / 2.9・knowledge-qa-system 3.7 質問の日時と回答時間を表示し、再読み込み後も同じく表示する', async ({ page }) => {
+    const before = Date.now();
+    await ask(page, '日時の確認');
+    const time = page.getByTestId('message-user').last().getByTestId('message-time');
+    await expect(time).toHaveText(/^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/);
+    // 端末の時刻で表示する(送信の前後 1 分の範囲)
+    const shown = new Date((await time.getAttribute('datetime')) as string).getTime();
+    expect(shown).toBeGreaterThanOrEqual(before - 60_000);
+    expect(shown).toBeLessThanOrEqual(Date.now() + 60_000);
+    const duration = lastAnswer(page).getByTestId('answer-duration');
+    await expect(duration).toHaveText(/^回答時間 (\d+\.\d 秒|\d+ 分 \d{2} 秒)$/);
+    const text = await duration.textContent();
+    const label = await time.textContent();
+    await page.reload();
+    await expect(page.getByTestId('message-user').last().getByTestId('message-time')).toHaveText(label as string);
+    await expect(lastAnswer(page).getByTestId('answer-duration')).toHaveText(text as string);
+  });
+
   test('4.4 AI 実行エラー時はエラー状態のメッセージとして保存される', async ({ page }) => {
     await ask(page, 'エラー を起こして');
     await expect(lastAnswer(page)).toHaveClass(/error/);
@@ -175,5 +223,45 @@ test.describe('Requirement 5: 会話履歴の圧縮', () => {
     expect(second.summarized_count).toBeGreaterThan(first.summarized_count);
     expect(second.summary.length).toBeLessThanOrEqual(120);
     await expect(lastAnswer(page)).toContainText('コンテキスト要約: あり');
+  });
+});
+
+test.describe('chat-view Requirement 11: セッションのピン留め', () => {
+  test('11.1〜11.5 ピン留めすると「ピン留め」の欄に移って再読み込み後も残り、外すと「最近」に戻る', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    for (const q of ['一つ目の会話', '二つ目の会話', '三つ目の会話']) {
+      await newChat(page);
+      await ask(page, q);
+    }
+    const recent = page.getByTestId('session-list');
+    await expect(recent.locator('.session-title')).toHaveText(['三つ目の会話', '二つ目の会話', '一つ目の会話']);
+    await expect(page.locator('.session-group-label')).toHaveCount(0);
+
+    // 一番古い会話をピン留め
+    await recent.getByTestId('session-item').filter({ hasText: '一つ目' }).hover();
+    await recent.getByTestId('session-item').filter({ hasText: '一つ目' }).getByRole('button', { name: 'ピン留め', exact: true }).click();
+    const pinned = page.getByTestId('pinned-list');
+    await expect(pinned.locator('.session-title')).toHaveText(['一つ目の会話']);
+    await expect(pinned.getByTestId('pin-mark')).toHaveCount(1);
+    await expect(page.locator('.session-group-label')).toHaveText(['ピン留め', '最近']);
+    await expect(recent.locator('.session-title')).toHaveText(['三つ目の会話', '二つ目の会話']);
+
+    // ピン留めしていない会話で質問すると「最近」の先頭へ、ピン留めは上に残る
+    await recent.getByTestId('session-item').filter({ hasText: '二つ目' }).locator('.session-title').click();
+    await ask(page, '追加の質問');
+    await expect(recent.locator('.session-title')).toHaveText(['二つ目の会話', '三つ目の会話']);
+    await expect(pinned.locator('.session-title')).toHaveText(['一つ目の会話']);
+
+    await page.reload();
+    await expect(page.getByTestId('pinned-list').locator('.session-title')).toHaveText(['一つ目の会話']);
+
+    // 外すと「最近」の更新日時の順の位置(一番古い)に戻る
+    const item = page.getByTestId('pinned-list').getByTestId('session-item');
+    await item.hover();
+    await item.getByRole('button', { name: 'ピン留めを外す' }).click();
+    await expect(page.getByTestId('pinned-list')).toHaveCount(0);
+    await expect(page.locator('.session-group-label')).toHaveCount(0);
+    await expect(page.getByTestId('session-list').locator('.session-title')).toHaveText(['二つ目の会話', '三つ目の会話', '一つ目の会話']);
   });
 });

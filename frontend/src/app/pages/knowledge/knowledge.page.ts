@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth.service';
 import { KnowledgeService } from '../../core/knowledge.service';
 import { IconComponent, type IconName } from '../../shared/icon.component';
 import type { KnowledgeFile, KnowledgeRoot, TreeEntry } from '../../core/models';
-import { errorMessage, formatBytes, knowledgeQuery } from '../../core/util';
+import { errorMessage, formatBytes, knowledgeQuery, splitKnowledgePath } from '../../core/util';
 import { ExcelViewComponent } from '../../shared/excel-view.component';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { CsvViewComponent } from './csv-view.component';
@@ -39,6 +40,7 @@ export class KnowledgePage {
   private readonly svc = inject(KnowledgeService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
   private readonly markdown = viewChild(MarkdownComponent);
   private readonly viewer = viewChild.required<ElementRef<HTMLElement>>('viewer');
   /** 最後に開いたファイルの指定(章の指定だけが変わったときは開き直さない) */
@@ -63,25 +65,98 @@ export class KnowledgePage {
     const f = this.file();
     return f && f.root === 'knowledge' ? f.path.split('/').slice(0, -1).join('/') : null;
   });
+  /** 登録されたナレッジ(`/api/config`。ログイン直後はまだ届いていないことがある) */
+  private readonly knowledgeConfig = computed(() => this.auth.config().knowledge);
+  /** 画面の設定(ナレッジの一覧)を読み込んだか(読み込むまで検索を始めない) */
+  readonly configReady = computed(() => this.knowledgeConfig() !== undefined);
+  /** 複数構成なら true(選択欄を出し、ナレッジパスの先頭をナレッジの名前とする) */
+  readonly nested = computed(() => !!this.knowledgeConfig()?.nested);
+  readonly kbNames = computed(() => this.knowledgeConfig()?.names ?? []);
+  /** URL の kb と path */
+  private readonly urlKb = signal<string | null>(null);
+  private readonly urlPath = signal<string | null>(null);
+  /** 選択中のナレッジ: path の先頭、URL の kb、最初のナレッジの順に決める(複数構成のナレッジは 1 つ以上ある)。単一構成では null */
+  readonly kb = computed((): string | null => {
+    if (!this.nested()) return null;
+    const path = this.urlPath();
+    if (path) return splitKnowledgePath(path, this.knowledgeConfig()).kb;
+    return this.urlKb() ?? this.kbNames()[0];
+  });
+  /** URL で指定されたナレッジが登録されていない */
+  readonly kbMissing = computed(() => {
+    const kb = this.kb();
+    return kb !== null && !this.kbNames().includes(kb);
+  });
+  /** Markdown の相対リンクで出られない上限(複数構成ではナレッジの名前) */
+  readonly rootDir = computed(() => this.kb() ?? '');
+  /** ツリーのルートのパス(未登録のナレッジでは読まない) */
+  private readonly treeRoot = computed(() => (this.kbMissing() ? null : (this.kb() ?? '')));
+  /**
+   * ファイル情報に出す場所。
+   *
+   * @param f - 開いたファイル
+   * @returns 複数構成ではナレッジの名前とナレッジ内の相対パス、単一構成ではパス
+   */
+  fileLocation(f: KnowledgeFile): string {
+    const { kb, rel } = splitKnowledgePath(f.path, this.knowledgeConfig());
+    return kb === null ? f.path : `${kb} ・ ${rel}`;
+  }
   readonly formatBytes = formatBytes;
   readonly knowledgeQuery = knowledgeQuery;
   readonly formatLabels = FORMAT_LABELS;
-  /** 種類名(knowledge-view 7.6) */
+  /** ファイル情報の行に出す種類の表示名(HTML・Word・PowerPoint) */
   readonly kindLabels: Partial<Record<string, string>> = { html: 'HTML', word: 'Word', powerpoint: 'PowerPoint' };
   readonly icon = (n: TreeEntry & { expanded?: boolean }): IconName =>
     n.type === 'dir' ? (n.expanded ? 'folder-open' : 'folder') : KIND_ICON[n.kind ?? 'other'];
 
   constructor() {
-    void this.init();
+    // 設定が後から届いた・選択中のナレッジが変わったときにツリーを読み直す(URL の変化では init の購読で先に読む)
+    effect(() => {
+      const root = this.treeRoot();
+      untracked(() => void this.loadTree(root).then(() => this.revealSelected()));
+    });
+    this.init();
   }
 
-  private async init(): Promise<void> {
-    try {
-      const entries = await this.svc.tree('');
-      this.nodes.set(entries.map((e) => ({ ...e, depth: 0, expanded: false, loaded: false })));
-    } catch (e) {
-      this.treeError.set(errorMessage(e));
-    }
+  /** 読み込んだ(読み込み中の)ツリーのルート。undefined はまだ読んでいない */
+  private treeLoadedRoot: string | null | undefined = undefined;
+  private treeLoad: Promise<void> = Promise.resolve();
+  private treeSeq = 0;
+
+  /**
+   * ツリーのルートを読み込む(同じルートなら読み直さない)。
+   *
+   * @param root - ルートのパス(複数構成ではナレッジの名前)。null なら空にする
+   * @returns 読み込みの完了
+   */
+  private loadTree(root: string | null): Promise<void> {
+    if (root === this.treeLoadedRoot) return this.treeLoad;
+    this.treeLoadedRoot = root;
+    const seq = ++this.treeSeq;
+    this.nodes.set([]);
+    this.treeError.set('');
+    this.treeLoad = (async () => {
+      if (root === null) return;
+      try {
+        const entries = await this.svc.tree(root);
+        if (seq === this.treeSeq) this.nodes.set(entries.map((e) => ({ ...e, depth: 0, expanded: false, loaded: false })));
+      } catch (e) {
+        if (seq === this.treeSeq) this.treeError.set(errorMessage(e));
+      }
+    })();
+    return this.treeLoad;
+  }
+
+  /**
+   * 表示するナレッジを切り替える(開いていたファイル・章・行・シートは URL から外す)。
+   *
+   * @param name - ナレッジの名前
+   */
+  selectKb(name: string): void {
+    void this.router.navigate(['/knowledge'], { queryParams: { kb: name } });
+  }
+
+  private init(): void {
     this.route.fragment.subscribe((fragment) => {
       this.fragment.set(fragment);
       // 表示中のファイル内で章だけが変わったときはスクロールのみ(開き直す場合は描画完了後にスクロールする)
@@ -89,6 +164,9 @@ export class KnowledgePage {
     });
     this.route.queryParamMap.subscribe((q) => {
       const path = q.get('path');
+      this.urlPath.set(path);
+      this.urlKb.set(q.get('kb'));
+      void this.loadTree(this.treeRoot());
       const root: KnowledgeRoot = q.get('root') === 'originals' ? 'originals' : 'knowledge';
       const n = Number(q.get('line'));
       const line = Number.isInteger(n) && n > 0 ? n : null;
@@ -102,7 +180,7 @@ export class KnowledgePage {
       }
       this.openedKey = key;
       this.sheet.set(q.get('sheet'));
-      if (path) void this.open(root, path);
+      if (path && !this.kbMissing()) void this.open(root, path);
       else {
         // 読み込み中のファイルがあれば、その結果は使わない
         this.openSeq++;
@@ -117,7 +195,12 @@ export class KnowledgePage {
   /** 子の一覧を読み込み中のディレクトリ(パス → 展開の処理)。続けて押したとき・自動展開と重なったときに二重に入れない */
   private readonly expanding = new Map<string, Promise<void>>();
 
-  /** ディレクトリを展開/折りたたみ */
+  /**
+   * ディレクトリを展開する、または折りたたむ。
+   *
+   * @param node - ツリーの項目(ファイルなら何もしない)
+   * @returns 展開(子の読み込み)の完了。読み込み中に呼ばれたら、その読み込みの完了
+   */
   async toggle(node: TreeNode): Promise<void> {
     if (node.type !== 'dir') return;
     const pending = this.expanding.get(node.path);
@@ -161,16 +244,29 @@ export class KnowledgePage {
     }
   }
 
-  /** ツリー上で祖先ディレクトリを展開する */
+  /**
+   * ツリー上で祖先ディレクトリを展開する。
+   *
+   * @param path - ナレッジ内のファイルのパス
+   */
   private async revealInTree(path: string): Promise<void> {
+    await this.treeLoad;
     const parts = path.split('/');
-    for (let i = 1; i < parts.length; i++) {
+    // 複数構成ではツリーのルートがナレッジ(ナレッジパスの先頭)なので、その下から展開する
+    const root = this.treeLoadedRoot;
+    for (let i = root ? root.split('/').length + 1 : 1; i < parts.length; i++) {
       const dir = parts.slice(0, i).join('/');
       const node = this.nodes().find((n) => n.path === dir && n.type === 'dir');
       if (!node) return;
       // 展開の読み込み中なら、toggle はその完了を待つ(子を二重に入れない)
       if (!node.expanded) await this.toggle(node);
     }
+  }
+
+  /** 開いているナレッジのファイルをツリーで示す(ツリーを読み直した後) */
+  private revealSelected(): void {
+    const s = this.selected();
+    if (s?.root === 'knowledge') void this.revealInTree(s.path);
   }
 
   async open(root: KnowledgeRoot, path: string): Promise<void> {
@@ -199,21 +295,31 @@ export class KnowledgePage {
     this.scrollToFragment();
   }
 
-  /** 同じファイル内の章リンク: URL に章を残してスクロールする(ファイルは開き直さない) */
+  /**
+   * 同じファイル内の章リンク: URL に章を残してスクロールする(ファイルは開き直さない)。
+   *
+   * @param name - 章の目印の名前
+   */
   async onAnchorClick(name: string): Promise<void> {
     await this.router.navigate([], { relativeTo: this.route, queryParamsHandling: 'preserve', fragment: name });
     this.scrollToFragment(name);
   }
 
   /**
-   * 章の目印までスクロールする。章の指定が無く該当行の指定があれば、その行の直前の見出しへ移動する(knowledge-view 8.7)。
-   * 見つからないときは先頭を表示する(エラーにしない)
+   * 章の目印までスクロールする。章の指定が無く該当行の指定があれば、その行の直前の見出しへ移動する。
+   * 見つからないときは先頭を表示する(エラーにしない)。
+   *
+   * @param name - 章の目印の名前。省略時は URL の章
    */
   private scrollToFragment(name = this.fragment()): void {
     this.scrollToHeading(name ? this.markdown()?.findAnchor(name) : this.lineHeading());
   }
 
-  /** 見出しまでスクロールする(無ければ先頭を表示する) */
+  /**
+   * 見出しまでスクロールする(無ければ先頭を表示する)。
+   *
+   * @param target - 見出しの要素
+   */
   private scrollToHeading(target: HTMLElement | null | undefined): void {
     if (target) target.scrollIntoView({ block: 'start' });
     else this.viewer().nativeElement.scrollTop = 0;
@@ -221,7 +327,9 @@ export class KnowledgePage {
 
   /**
    * 検索結果で、開いているファイルの表示中の行をもう一度選んだとき(URL が変わらず開き直さない)は、もう一度その行へ移動する。
-   * 別の行・ファイルなら URL の変化で移動するため何もしない
+   * 別の行・ファイルなら URL の変化で移動するため何もしない。
+   *
+   * @param j - 選んだ一致行(ファイルのパスと行番号)
    */
   rejump(j: { path: string; line: number }): void {
     const f = this.file();
@@ -232,7 +340,11 @@ export class KnowledgePage {
     else this.jumpSeq.update((n) => n + 1);
   }
 
-  /** Markdown の該当行の直前の見出し */
+  /**
+   * URL で指定された行の直前の見出しを探す。
+   *
+   * @returns 見出しの要素。Markdown でない、行の指定がない、見出しがないときは null
+   */
   private lineHeading(): HTMLElement | null {
     const line = this.line();
     const f = this.file();

@@ -65,7 +65,7 @@ describe('ナレッジ API', () => {
   });
 
   it('raw: リンクのファイルはリンクそのものの名前で Content-Type・ファイル名を決める', async () => {
-    const kd = t.c.env.knowledgeDir;
+    const kd = t.c.env.knowledgeBases[0].dir;
     write(kd, 'sys/real.bin', 'x');
     fs.symlinkSync(path.join(kd, 'sys/real.bin'), path.join(kd, 'sys/alias.png'));
     const r = await a.agent.get(`/api/knowledge/raw?path=${enc('sys/alias.png')}`);
@@ -119,11 +119,22 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect((await test('summary')).body).toEqual({ ok: true, message: '接続成功: chat-response' });
     t.c.settings.update({ lightModel: { embeddingModel: '' } });
     expect((await test('embedding')).body).toEqual({ ok: false, message: 'Embedding モデルが設定されていません' });
-    t.llm.pingImpl = () => {
+    t.llm.listModelsImpl = () => {
       throw new Error('ECONNREFUSED');
     };
     expect((await test('llm')).body).toEqual({ ok: false, message: 'ECONNREFUSED' });
     expect((await test('bogus')).status).toBe(400);
+  });
+
+  it('接続先のモデル一覧: 保存済みの接続先から取得し、失敗は ok: false', async () => {
+    t.llm.listModelsImpl = () => ['a', 'b'];
+    expect((await a.agent.get('/api/admin/llm/models')).body).toEqual({ ok: true, models: ['a', 'b'], truncated: false });
+    t.llm.listModelsImpl = () => {
+      throw new Error('HTTP 401');
+    };
+    const before = t.c.settings.get();
+    expect((await a.agent.get('/api/admin/llm/models')).body).toEqual({ ok: false, message: 'HTTP 401' });
+    expect(t.c.settings.get()).toEqual(before);
   });
 
   it('AGENTS.md の取得・保存', async () => {
@@ -131,6 +142,19 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# new' }).expect(200);
     expect((await a.agent.get('/api/admin/agents-md')).body.content).toBe('# new');
     expect((await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({})).status).toBe(400);
+  });
+
+  it('AGENTS.md の自動生成: 保存せずに返し、そのまま保存できる(単一構成)', async () => {
+    const before = (await a.agent.get('/api/admin/agents-md')).body.content;
+    t.c.settings.update({ app: { systems: ['販売'] } });
+    const { content } = (await a.agent.get('/api/admin/agents-md/generated').expect(200)).body;
+    expect(content).toContain('- `knowledge-search`: ');
+    expect(content).toContain('(調べるナレッジ: すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`))');
+    expect(content).toContain('[運用手順.md]({{KNOWLEDGE_DIR1}}運用手順.md)');
+    expect(content).toContain('"system":"販売","environment":"本番","agent":"knowledge-search"');
+    expect((await a.agent.get('/api/admin/agents-md')).body.content).toBe(before);
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content }).expect(200);
+    expect((await a.agent.get('/api/admin/agents-md')).body).toEqual({ content, missingVars: [] });
   });
 
   it('SKILL の作成・ファイル編集・削除と同期', async () => {
@@ -172,14 +196,28 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect(logs.body.logs[0]).toMatchObject({ action: 'login', username: 'admin' });
     expect((await a.agent.get('/api/admin/audit-logs?limit=abc')).body.logs.length).toBeGreaterThan(0);
     const sys = await a.agent.get('/api/admin/system');
-    expect(sys.body).toMatchObject({ knowledgeDir: t.c.env.knowledgeDir, originalsDir: t.c.env.originalsDir, runningAgents: 0 });
+    expect(sys.body).toMatchObject({ runningAgents: 0 });
+    expect(sys.body).not.toHaveProperty('knowledgeDir');
+    expect(sys.body.knowledgeBases).toEqual([
+      {
+        index: 1,
+        name: null,
+        nameVar: null,
+        dir: t.c.env.knowledgeBases[0].dir,
+        dirVar: 'KNOWLEDGE_DIR',
+        originalsDir: t.c.env.knowledgeBases[0].originalsDir,
+        originalsVar: 'ORIGINALS_DIR',
+        placeholder: '{{KNOWLEDGE_DIR1}}',
+        workspacePath: 'knowledge/',
+      },
+    ]);
     expect((await a.agent.post('/api/admin/cleanup').set('x-xsrf-token', a.xsrf)).body).toEqual({ files: 0, runs: 0 });
   });
 
   it('原本ディレクトリ未設定時は null', async () => {
     const t2 = await setup({ originalsDir: undefined });
     const a2 = await login(t2.app);
-    expect((await a2.agent.get('/api/admin/system')).body.originalsDir).toBeNull();
+    expect((await a2.agent.get('/api/admin/system')).body.knowledgeBases[0].originalsDir).toBeNull();
   });
 });
 

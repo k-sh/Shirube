@@ -1,4 +1,4 @@
-import { cosine, joinUrl, LlmClient } from '../src/services/llm-client';
+import { cosine, joinUrl, LlmClient, MODEL_ID_MAX_LENGTH, MODEL_LIST_MAX } from '../src/services/llm-client';
 
 function res(body: unknown, ok = true, status = 200) {
   return { ok, status, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) } as unknown as Response;
@@ -54,13 +54,47 @@ describe('LlmClient', () => {
     await expect(c2.chat(ep, [])).rejects.toThrow('HTTP 502: ');
   });
 
-  it('ping: モデル一覧', async () => {
-    const c = new LlmClient(jest.fn().mockResolvedValue(res({ data: [{ id: 'a' }] })) as unknown as typeof fetch);
-    expect(await c.ping(ep)).toEqual(['a']);
-    const c2 = new LlmClient(jest.fn().mockResolvedValue(res({})) as unknown as typeof fetch);
-    expect(await c2.ping(ep)).toEqual([]);
+  it('listModels: モデル一覧を /models から取得し、認証ヘッダを付ける', async () => {
+    const f = jest.fn().mockResolvedValue(res({ data: [{ id: 'a' }] }));
+    expect(await new LlmClient(f as unknown as typeof fetch).listModels(ep)).toEqual({ models: ['a'], truncated: false });
+    expect(f.mock.calls[0][0]).toBe('http://h/v1/models');
+    expect(f.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer k' });
     const c3 = new LlmClient(jest.fn().mockResolvedValue(res({}, false, 401)) as unknown as typeof fetch);
-    await expect(c3.ping(ep)).rejects.toThrow('HTTP 401');
+    await expect(c3.listModels(ep)).rejects.toThrow('HTTP 401');
+  });
+
+  it('listModels: 空白・空・長すぎる ID と重複を除き、名前順に上限の件数まで返す', async () => {
+    const list = (data: unknown) => new LlmClient(jest.fn().mockResolvedValue(res({ data })) as unknown as typeof fetch).listModels(ep);
+    expect(
+      await list([
+        { id: 'b' },
+        { id: ' a ' },
+        { id: '' },
+        { id: '  ' },
+        { id: 'b' },
+        { id: 'x'.repeat(MODEL_ID_MAX_LENGTH + 1) },
+        { id: 'y'.repeat(MODEL_ID_MAX_LENGTH) },
+      ]),
+    ).toEqual({ models: ['a', 'b', 'y'.repeat(MODEL_ID_MAX_LENGTH)], truncated: true });
+    expect(await list([])).toEqual({ models: [], truncated: false });
+    expect(await list([{ id: 'a' }, { id: 'a' }])).toEqual({ models: ['a'], truncated: false });
+    const many = Array.from({ length: MODEL_LIST_MAX + 5 }, (_, i) => ({ id: `m${String(i).padStart(5, '0')}` }));
+    const got = await list(many.reverse());
+    expect(got.models).toHaveLength(MODEL_LIST_MAX);
+    expect(got.models[0]).toBe('m00000');
+    expect(got.truncated).toBe(true);
+    expect((await list(many.slice(0, MODEL_LIST_MAX))).truncated).toBe(false);
+  });
+
+  it('listModels: 応答の形式が不正なら例外', async () => {
+    const list = (body: unknown) => new LlmClient(jest.fn().mockResolvedValue(res(body)) as unknown as typeof fetch).listModels(ep);
+    for (const body of [{}, null, { data: {} }, { data: [{ id: 1 }] }, { data: [null] }]) {
+      await expect(list(body)).rejects.toThrow('モデル一覧の応答形式が不正です');
+    }
+    const broken = { ok: true, status: 200, json: async () => Promise.reject(new SyntaxError('x')) } as unknown as Response;
+    await expect(new LlmClient(jest.fn().mockResolvedValue(broken) as unknown as typeof fetch).listModels(ep)).rejects.toThrow(
+      'モデル一覧の応答形式が不正です',
+    );
   });
 
   it('既定の fetch を使える', () => {

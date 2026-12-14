@@ -76,6 +76,8 @@ test.describe('Requirement 12: ナレッジブラウザ', () => {
     const tree = page.getByTestId('knowledge-tree');
     await expect(page.getByTestId('tree-dir')).toHaveText([/code/, /manual/, /office/, /system1/, /system2/, /web/]);
     await expect(tree).not.toContainText('.hidden');
+    // ナレッジが 1 つの構成では選択欄を出さない(knowledge-view 9.2)
+    await expect(page.getByTestId('kb-select')).toHaveCount(0);
     await openDir(page, 'system1');
     await expect(page.getByTestId('tree-dir').filter({ hasText: 'images' })).toBeVisible();
     await expect(page.getByTestId('tree-file').filter({ hasText: '運用手順.md' })).toBeVisible();

@@ -23,6 +23,42 @@ describe('セッション API', () => {
     t = await setup();
   });
 
+  it('ピン留め: 一覧の先頭にピン留めした日時の新しい順、更新日時は変えない、外すと更新日時の順へ', async () => {
+    const a = await login(t.app);
+    const [s1, s2, s3] = [await newSession(a), await newSession(a), await newSession(a)];
+    const set = (id: string, at: string) => t.c.db.prepare('UPDATE chat_sessions SET updated_at = ? WHERE id = ?').run(at, id);
+    set(s1, '2000-01-01');
+    set(s2, '2000-01-02');
+    set(s3, '2000-01-03');
+    const patch = (id: string, body: object) => a.agent.patch(`/api/sessions/${id}`).set('x-xsrf-token', a.xsrf).send(body);
+    const order = async () => ((await a.agent.get('/api/sessions')).body.sessions as { id: string }[]).map((s) => s.id);
+    expect(await order()).toEqual([s3, s2, s1]);
+    expect((await a.agent.get('/api/sessions')).body.sessions[0].pinnedAt).toBeNull();
+
+    const r = await patch(s1, { pinned: true });
+    expect(r.body.session.pinnedAt).toEqual(expect.any(String));
+    expect(r.body.session.updatedAt).toBe('2000-01-01');
+    t.c.db.prepare("UPDATE chat_sessions SET pinned_at = '2001-01-01' WHERE id = ?").run(s1);
+    await patch(s2, { pinned: true });
+    expect(await order()).toEqual([s2, s1, s3]);
+    // すでにピン留めしたものを再指定しても日時は変わらない
+    expect((await patch(s1, { pinned: true })).body.session.pinnedAt).toBe('2001-01-01');
+    expect((await patch(s1, { pinned: 'yes' })).status).toBe(400);
+    expect((await patch(s1, { pinned: null })).status).toBe(400);
+
+    expect((await patch(s2, { pinned: false })).body.session).toMatchObject({ pinnedAt: null, updatedAt: '2000-01-02' });
+    expect(await order()).toEqual([s1, s3, s2]);
+    // 一覧はピン留めの順の索引を使う
+    const plan = t.c.db
+      .prepare('EXPLAIN QUERY PLAN SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, rowid DESC')
+      .all(1) as { detail: string }[];
+    expect(plan.map((p) => p.detail).join(' ')).toContain('idx_sessions_user_pinned');
+    // 他人のセッションはピン留めできない
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const b = await login(t.app, 'bob', 'password1');
+    expect((await b.agent.patch(`/api/sessions/${s3}`).set('x-xsrf-token', b.xsrf).send({ pinned: true })).status).toBe(404);
+  });
+
   it('作成・一覧(新しい順)・改名・削除', async () => {
     const a = await login(t.app);
     const s1 = await newSession(a);
@@ -87,6 +123,7 @@ describe('質問応答(SSE)', () => {
     const sid = await newSession(a);
     t.runner.impl = async (input) => {
       input.onProgress('検索中');
+      await new Promise((r) => setTimeout(r, 30));
       return { text: '答え knowledge://sys/手順.md' };
     };
     const r = await ask(a, sid, '  システム1   の手順を教えて  ');
@@ -95,14 +132,68 @@ describe('質問応答(SSE)', () => {
     const msg = r.events[3].data.message as { content: string; citations: unknown[]; status: string };
     expect(msg.status).toBe('ok');
     expect(msg.citations).toEqual([{ path: 'sys/手順.md', original: 'sys/手順書.xlsx', originalSheet: '2' }]);
+    // 回答にかかった時間(ミリ秒)は回答にだけ付く
+    expect((r.events[0].data.message as { durationMs: unknown }).durationMs).toBeNull();
+    const duration = (msg as unknown as { durationMs: number }).durationMs;
+    // AI の実行(30ms)を含む時間
+    expect(Number.isInteger(duration) && duration >= 25).toBe(true);
     const list = (await a.agent.get(`/api/sessions/${sid}/messages`)).body;
     expect(list.messages.map((m: { role: string }) => m.role)).toEqual(['user', 'assistant']);
+    expect(list.messages.map((m: { durationMs: unknown }) => m.durationMs)).toEqual([null, duration]);
     expect(list.busy).toBe(false);
     // 2 回目以降はタイトルを変えない & 履歴がプロンプトに含まれる
     await ask(a, sid, '続きは?');
     expect(t.runner.inputs[1].prompt).toContain('### ユーザ\nシステム1   の手順を教えて');
     expect(t.runner.inputs[1].prompt).toContain('## 今回の質問\n続きは?');
     expect((await a.agent.get('/api/sessions')).body.sessions[0].title).toBe('システム1 の手順を教えて');
+  });
+
+  it('思考の過程を SSE で送り、回答(正常・確認・エラー)とともに保存し、次の質問の履歴に含めない', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    t.runner.impl = async (input) => {
+      input.onThought?.({ kind: 'reasoning', text: 'SECRET_THOUGHT を考える' });
+      input.onThought?.({ kind: 'command', text: `rg x ${input.runDir}/knowledge/` });
+      input.onThought?.({ kind: 'reasoning', text: '   ' });
+      return { text: '答え' };
+    };
+    const r = await ask(a, sid, 'q1');
+    expect(r.events.map((e) => e.event)).toEqual(['user_message', 'progress', 'thought', 'thought', 'assistant_message', 'done']);
+    const steps = [
+      { kind: 'reasoning', text: 'SECRET_THOUGHT を考える' },
+      { kind: 'command', text: 'rg x ./knowledge/' },
+    ];
+    expect(r.events.filter((e) => e.event === 'thought').map((e) => e.data.step)).toEqual(steps);
+    expect((r.events[4].data.message as { thoughts: unknown }).thoughts).toEqual(steps);
+
+    // 確認・エラーでも保存する。思考の過程のない回答には付けない
+    t.runner.impl = async (input) => {
+      input.onThought?.({ kind: 'reasoning', text: '確認する' });
+      return { text: '```shirube\n{"clarify":{"question":"どれ?","options":["a","b"]}}\n```' };
+    };
+    await ask(a, sid, 'q2');
+    t.runner.impl = async (input) => {
+      input.onThought?.({ kind: 'command', text: 'ls' });
+      throw new AgentError('失敗');
+    };
+    await ask(a, sid, 'q3');
+    t.runner.impl = async () => ({ text: '思考なし' });
+    await ask(a, sid, 'q4');
+    await ask(a, sid, 'sudo rm -rf /');
+    const msgs = (await a.agent.get(`/api/sessions/${sid}/messages`)).body.messages as Array<{
+      role: string;
+      status: string;
+      thoughts?: unknown;
+      clarify?: unknown;
+    }>;
+    const answers = msgs.filter((m) => m.role === 'assistant');
+    expect(answers.map((m) => m.thoughts)).toEqual([steps, [{ kind: 'reasoning', text: '確認する' }], [{ kind: 'command', text: 'ls' }], undefined, undefined]);
+    expect(answers[1].clarify).toBeDefined();
+    expect(answers[2].status).toBe('error');
+    expect(answers[4].status).toBe('blocked');
+    expect(msgs.filter((m) => m.role === 'user').every((m) => !('thoughts' in m))).toBe(true);
+    // AI に渡す履歴に思考の過程を含めない
+    for (const input of t.runner.inputs.slice(1)) expect(input.prompt).not.toContain('SECRET_THOUGHT');
   });
 
   it('長い質問はタイトルを 40 文字に切り詰める・空の質問は 400', async () => {
@@ -121,6 +212,7 @@ describe('質問応答(SSE)', () => {
     const msg = r.events.find((e) => e.event === 'assistant_message')!.data.message as { status: string; content: string };
     expect(msg.status).toBe('blocked');
     expect(msg.content).toContain('お答えできません');
+    expect((msg as unknown as { durationMs: unknown }).durationMs).toEqual(expect.any(Number));
     expect(t.runner.inputs).toHaveLength(0);
     const log = t.c.repos.audit.list(5).find((l) => l.action === 'guardrail_blocked')!;
     expect(JSON.parse(log.detail!)).toMatchObject({ reason: 'pattern' });
@@ -159,6 +251,44 @@ describe('質問応答(SSE)', () => {
     expect(msgs.filter((m: { role: string }) => m.role === 'user').every((m: { model: unknown }) => m.model === null)).toBe(true);
   });
 
+  it('対象システム: 作成・変更で保存し、指定を AI に渡して質問に記録、外されたら指定なし', async () => {
+    t.c.settings.update({ app: { systems: ['system1', 'system2'] } });
+    const a = await login(t.app);
+    const post = (body: object) => a.agent.post('/api/sessions').set('x-xsrf-token', a.xsrf).send(body);
+    expect((await post({ system: 'nope' })).status).toBe(400);
+    expect((await post({ system: 1 })).status).toBe(400);
+    expect((await post({ system: 'x'.repeat(41) })).status).toBe(400);
+    const sid = await newSession(a, { system: 'system1' });
+    expect((await a.agent.get('/api/sessions')).body.sessions[0].system).toBe('system1');
+    expect((await a.agent.get(`/api/sessions/${await newSession(a)}/messages`)).body.session.system).toBeNull();
+
+    let r = await ask(a, sid, 'q1');
+    expect(t.runner.inputs[0].prompt).toContain('ユーザは対象システムとして「system1」を指定しています');
+    expect(r.events[0].data.message).toMatchObject({ role: 'user', system: 'system1' });
+
+    const patch = (body: object) => a.agent.patch(`/api/sessions/${sid}`).set('x-xsrf-token', a.xsrf).send(body);
+    expect((await patch({ system: 'system2' })).body.session).toMatchObject({ system: 'system2' });
+    // 検証に失敗したら、一緒に送った他の項目も保存しない
+    expect((await patch({ system: 'nope', model: null, title: '変えない' })).status).toBe(400);
+    expect((await patch({ model: 'nope', system: null })).status).toBe(400);
+    expect(t.c.repos.sessions.findById(sid)).toMatchObject({ system: 'system2', title: 'q1' });
+    await ask(a, sid, 'q2');
+    expect(t.runner.inputs[1].prompt).toContain('「system2」');
+    // 前の質問は、そのときの対象システムを添えて履歴に入る
+    expect(t.runner.inputs[1].prompt).toContain('### ユーザ\n[対象システム: system1]\nq1');
+
+    // 管理者が案内できるシステムから外した → 指定なし
+    t.c.settings.update({ app: { systems: ['system1'] } });
+    r = await ask(a, sid, 'q3');
+    expect(t.runner.inputs[2].prompt).not.toContain('対象システムの指定');
+    expect(r.events[0].data.message).not.toHaveProperty('system');
+    // 指定なしに戻す
+    expect((await patch({ system: null })).body.session).toMatchObject({ system: null });
+    const msgs = (await a.agent.get(`/api/sessions/${sid}/messages`)).body.messages;
+    expect(msgs.filter((m: { role: string }) => m.role === 'user').map((m: { system?: string }) => m.system)).toEqual(['system1', 'system2', undefined]);
+    expect(msgs.filter((m: { role: string }) => m.role === 'assistant').every((m: object) => !('system' in m))).toBe(true);
+  });
+
   it('AI エラーはエラーメッセージとして保存', async () => {
     const a = await login(t.app);
     const sid = await newSession(a);
@@ -166,7 +296,12 @@ describe('質問応答(SSE)', () => {
       throw new AgentError('タイムアウト');
     };
     let r = await ask(a, sid, 'q');
-    expect(r.events[r.events.length - 2].data.message).toMatchObject({ status: 'error', content: 'エラー: タイムアウト', model: 'gpt-oss:20b' });
+    expect(r.events[r.events.length - 2].data.message).toMatchObject({
+      status: 'error',
+      content: 'エラー: タイムアウト',
+      model: 'gpt-oss:20b',
+      durationMs: expect.any(Number),
+    });
     const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     t.runner.impl = async () => {
       throw new Error('secret detail');

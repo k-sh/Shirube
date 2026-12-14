@@ -4,7 +4,7 @@
 **Purpose**: チャット画面(`/chat`、`/chat/<id>`)で、セッションの切替、質問の送信と回答の表示、回答のコピー、添付、根拠、モデル選択、
 経路の表示、確認(問い返し)への回答を提供する。
 **Users**: 質問する利用者。
-**Impact**: 既存実装(`ChatPage`)に、経路の表示(要件 7)・確認への回答(要件 8)・ウェルカムのシステム一覧(2.7)を加える。
+**Impact**: 既存実装(`ChatPage`)に、経路の表示(要件 7)・確認への回答(要件 8)・ウェルカムのシステム一覧(2.7)、質問の日時と回答にかかった時間(2.8、2.9)、思考の過程の表示(要件 9)を加える。
 見た目は `DESIGN.md`(8.2、9.13、9.14)に従う。DESIGN.md による既存部分の見た目の変更は実装済み。
 
 ### Goals
@@ -90,6 +90,21 @@ frontend/src/app/pages/chat/
 | 2.4, 2.5 | 遮断・エラー表示 | chat.page.html(status-label) |
 | 2.6 | 最新へスクロール | ChatPage.scrollToBottom(effect) |
 | 2.7 | ウェルカム・案内できるシステム | chat.page.html(welcome、`auth.config().systems` のチップ) |
+| 2.8 | 質問の日時 | chat.page.html(`<time>`、testid `message-time`)、`formatDateTime`(core/util) |
+| 9.1 | 生成中の思考の過程 | ChatPage(`liveThoughts`、`onEvent` の `thought`)、ThoughtListComponent |
+| 9.2 | 回答の思考の過程(折りたたみ) | chat.page.html(`<details class="thoughts">`、testid `thoughts`)、ThoughtListComponent |
+| 9.3 | 思考とコマンドの表示 | ThoughtListComponent(補間・`<code>`・アイコン `brain` / `terminal`) |
+| 10.1 | 対象システム選択欄 | chat.page.html(testid `system-select`)、ChatPage(`systems`、`selectedSystem`) |
+| 10.2、10.3 | 新規・既存での指定 | ChatPage.changeSystem、ChatService(core)`create(model, system)`・`setSystem` |
+| 10.4、10.5 | 生成中の無効・外されたシステム | chat.page.html(`[disabled]="busy()"`)、ChatPage.selectedSystem |
+| 10.6 | 質問の対象システム | chat.page.html(testid `question-system`) |
+| 10.7 | ウェルカムのシステムで選ぶ | chat.page.html(`welcome-system-chip` を `<button>` に) |
+| 11.1、11.4 | ピン留めのボタンと印 | chat.page.html(testid `pin-session`・`pin-mark`、アイコン `pin` / `pin-off`) |
+| 11.2、11.3、11.5 | 欄の分け方と並び | ChatPage(`pinnedSessions`・`recentSessions`)、togglePin |
+| 11.6、11.7 | 失敗・生成中 | ChatPage.togglePin |
+| 12.1〜12.7 | 回答へのフィードバック | FeedbackBarComponent(評価のボタン・メモ欄・保存済みのメモ)、ChatService(core)`setFeedback`・`deleteFeedback` |
+| 9.4 | コピーに含めない | ChatPage.copyMessage(本文だけ。変更なし) |
+| 2.9 | 回答にかかった時間 | chat.page.html(answer-footer、testid `answer-duration`)、`formatDuration`(core/util) |
 | 3.1〜3.4 | 回答のコピー | ChatPage.copyMessage(`copied`), copyText |
 | 4.1〜4.3 | 添付・アップロード中・拒否 | ChatPage.onFiles / removePending(uploading, error) |
 | 4.4 | ファイルリンク・期限切れ | chat.page.html(file-list) |
@@ -114,11 +129,23 @@ class ChatPage {
   send(): Promise<void>; onKeydown(ev: KeyboardEvent): void; onEvent(e: ChatEvent): void;
   onFiles(ev: Event): Promise<void>; removePending(f: FileInfo): void;
   changeModel(value: string): Promise<void>;          // '' は既定のモデル
+  togglePin(s: ChatSession): Promise<void>;           // PATCH {pinned}。成功したら一覧を読み直す
+  readonly pinnedSessions: Signal<ChatSession[]>;     // pinnedAt の新しい順
+  readonly recentSessions: Signal<ChatSession[]>;     // ピン留めなし。sessions の順(質問の送信で先頭へ移る)
+  changeSystem(value: string): Promise<void>;         // '' は自動(指定なし)
+  readonly draftSystem: Signal<string | null>;        // 新規チャットで選んだ対象システム
+  readonly selectedSystem: Signal<string>;            // 表示する選択('' は自動。外されたシステムも '')
   copyMessage(m: Message): Promise<void>;             // copied を 2 秒表示
   chooseOption(option: string): Promise<void>;        // input に入れて send()
   readonly pendingAgents: Signal<string[]>;           // 生成中に route で受け取ったエージェント(送信ごとに空にする)
   readonly announce: Signal<string>;                  // 読み上げの文言(route / 経路付き回答 / 確認の受信時)
   readonly answeredOptions: Signal<Map<number, string>>; // 確認のメッセージ ID → 直後の利用者の質問が選択肢と一致したらその文言
+  readonly liveThoughts: Signal<ThoughtStep[]>;       // 生成中に thought で受け取ったもの(送信ごと・回答の受信で空にする)
+}
+
+@Component({ selector: 'app-thought-list' })
+class ThoughtListComponent {
+  steps: InputSignal<ThoughtStep[]>;     // 受け取った順
 }
 
 @Component({ selector: 'app-route-trail' })
@@ -140,11 +167,47 @@ class ClarifyCardComponent {
 - 読み上げの文言: 経路は「system1・本番・運用手順を選びました」、確認は「確認があります: <問い>」。同じ文言の連続を避けるため、毎回いったん空にしてから入れる
 - 確認のメッセージでは回答の本文を出さず、カードだけを出す(コピーは問いと理由を写す)
 - 選択肢の文言は補間で表示し、HTML として解釈しない
+- **質問の日時**(2.8): 質問の吹き出しの下に `<time [attr.datetime]="m.createdAt" data-testid="message-time">` で `formatDateTime(m.createdAt)`(端末の時刻、`YYYY/MM/DD HH:mm`、ゼロ埋め)を出す。秒までの日時は `title` に入れる。読めない日時は何も出さない
+- **回答にかかった時間**(2.9): 回答の `answer-footer` のモデル名の隣に「回答時間 <formatDuration(m.durationMs)>」(testid `answer-duration`)を出す。`durationMs` が null なら出さない
+  - `formatDuration(ms)`: 60 秒未満は小数 1 桁の秒(`0.4 秒`、`12.3 秒`。59.95 秒以上は 1 分として扱う)、60 秒以上は `1 分 05 秒`(秒は四捨五入、2 桁)。負の値は 0 とする
+- 見た目は既存のモデル名(`model-label`)と同じ控えめな文字(`--muted`、小さい文字)にそろえる
+- **思考の過程**(要件 9):
+  - 生成中(9.1): 進捗の下に `ThoughtListComponent`(testid `live-thoughts`)で `liveThoughts` を出す。生成中の質問のセッション(`liveSession`)を表示しているときだけ出す。生成中に別のセッションへ移っても集め続け(消さない)、戻ると離れていた間の分も含めて出す。回答の受信(表示していなくても)と送信の終了で空にする。高さを抑え(最大 12rem)、内側でスクロールし、追加のたびに末尾までスクロールする。進捗と同じく `role="status"` の外に置き、読み上げは進捗の文言だけにする(1 件ずつ読み上げると煩わしいため)
+  - 回答(9.2): 経路の上に `<details class="thoughts" data-testid="thoughts">`。`<summary>` は「思考の過程(N 件)」。既定は閉じた状態。開くと `ThoughtListComponent`
+  - 1 件の表示(9.3): `reasoning` はアイコン `brain` と本文(`white-space: pre-wrap` の補間)、`command` はアイコン `terminal` と `<code>` の本文。アイコンは読み上げず(`aria-hidden`)、読み上げ用の文言(`sr-only` の「考え」「実行」)と `title`(「考え」「実行したコマンド」)を付ける。Markdown の部品は使わない
+  - コピー(9.4): `copyMessage` は従来どおり `m.content`(と確認の問い)だけを写す
+
+- **対象システムの指定**(要件 10):
+  - 選択欄(10.1): モデル選択欄の隣に「対象システム」の `<select>`(`aria-label="対象システム"`)。選択肢は「自動(質問から判断)」(値 '')と `auth.config().systems`(登録順)。システムが 0 件なら出さない
+  - 選ぶ(10.2、10.3): モデルと同じ流れ。新規チャットでは `draftSystem` に持ち、セッション作成で送る。既存のセッションでは `PATCH` で保存し、成功したら一覧のセッションを差し替える。失敗したらエラーを出し、選択を元に戻す(`selectedSystem` はセッションの値から作るため、差し替えなければ戻る)
+  - 生成中は無効(10.4)。セッションの値が `systems` にないときは ''(自動)を表示する(10.5)
+  - 質問の対象(10.6): 質問の吹き出しの日時の隣に、`m.system` があればチップ(testid `question-system`、`title="対象システム"`)で名前を出す
+  - ウェルカム(10.7): 「案内できるシステム」のチップを `<button type="button">` にし、押すと `changeSystem(名前)`。選ばれているものに `aria-pressed="true"` を付ける。生成中は押せない
+  - コピー(要件 3)は従来どおり本文だけを写す
+
+- **セッションのピン留め**(要件 11):
+  - 欄(11.3): `pinnedSessions` が空なら従来どおり 1 つのリスト。空でなければ、見出し「ピン留め」「最近」(`aria-labelledby` でリストに名前を付ける)と 2 つのリストに分ける。「最近」が空なら「最近」の欄は出さない
+  - 並び(11.2、11.5): `pinnedSessions` は `pinnedAt` の新しい順、`recentSessions` は `sessions` の順(質問の送信で先頭へ移る従来の動き)。ピン留めしたセッションで質問を送っても `pinnedAt` は変わらないため、「ピン留め」の欄の位置は変わらない。ピン留め・解除に成功したら一覧を読み直し、サーバの順(更新日時の順の位置)に合わせる
+  - ボタン(11.1): 名前の変更の前に `<button class="icon">`(アイコン `pin`、ピン留め済みは `pin-off`。`aria-label` と `title` は「ピン留め」/「ピン留めを外す」)。印(11.4): ピン留めしたセッションの名前の前に小さな `pin` アイコン(`aria-hidden`。読み上げは欄の見出しで分かる)
+  - 失敗(11.6): エラーを出し、一覧は変えない。生成中(11.7): ボタンは無効にしない
+  - アイコン: lucide の `Pin`・`PinOff` を `IconComponent` に加える
+
+- **回答へのフィードバック**(要件 12):
+  - `FeedbackBarComponent`(`app-feedback-bar`。入力 `sessionId`・`message`、出力 `changed(Feedback | null)`): 回答のコピーの隣(`answer-actions` の中)に、アイコン `thumbs-up` / `thumbs-down` のボタン(`aria-label`・`title` は「役に立った」「役に立たなかった」、`aria-pressed`)。遮断・エラーの回答と生成中の回答には出さない(12.1)
+  - 押す(12.2): 楽観的に選択状態にして `PUT`(今のメモを保つ)。選択中を押したら `DELETE`。失敗したら元に戻してエラーを出す(12.6)。成功したら `changed` で親のメッセージの `feedback` を差し替える
+  - メモ(12.3、12.4): 評価を保存した直後に、ラベル付きの `<textarea>`(2,000 文字まで)と「保存」「閉じる」を開く。ラベルは評価で変える(「どう調べるとよかったか(任意)」/「メモ(任意)」)。「役に立たなかった」の例(placeholder): 「例: system2 の運用手順書も見てほしかった。『夜間バッチ』は『日次処理』とも書かれている」。保存したメモは回答の下に「メモ: …」(テキスト)と「編集」で出す
+  - 共有の表示(12.5): メモ欄の下に「フィードバックは改善のため、質問・思考の過程・回答とともに管理者に共有されます(会話を削除しても残ります)」
+  - 読み込み(12.7): `GET /api/sessions/:id/messages` の `feedback` から表示する
 
 ## Testing Strategy
 - Unit(`chat.page.spec.ts`): 一覧・選択・失敗表示、新規・送信中の無効、改名・削除、添付、Enter / IME、SSE の反映、遮断 / エラー表示、
   送信しない条件、スクロール、モデル選択と失敗、回答のコピー(1.1〜6.7)、`route` イベントと途中の経路、読み上げの文言、確認の選択と自由入力、
-  回答済みの判定(2.7、7.3〜7.5、8.2〜8.4)
-- Unit(`chat-parts.spec.ts`): 経路の段・環境なし・理由の開閉・見極め中・区切りの `aria-hidden`、確認の選択肢・回答済み・無効(7.1、7.2、7.6、8.1、8.5)
+  回答済みの判定(2.7、7.3〜7.5、8.2〜8.4)、質問の日時・回答にかかった時間の表示と、時間のない回答で出さないこと(2.8、2.9)
+- Unit(`util.spec.ts`): `formatDateTime`・`formatDuration` の境界(ゼロ埋め、読めない日時、0・59.94・59.95・60・3600 秒、負の値)
+- Unit(`chat.page.spec.ts`): `thought` イベントで生成中の一覧に加わり、送信・回答の受信で消えること、回答の折りたたみと件数、思考の過程のない回答に出さないこと、コピーに含めないこと(9.1、9.2、9.4)
+- Unit(`chat-parts.spec.ts`): FeedbackBarComponent の表示条件・押す・取り消す・失敗で戻す・メモ欄のラベル・保存・編集・共有の表示(12.1〜12.7)
+- Unit(`chat.page.spec.ts`): ピン留めの欄と見出し・並び・印・押して移る・外して戻る・質問の送信で位置を保つ・失敗でエラー(11.1〜11.7)
+- Unit(`chat.page.spec.ts`): 対象システム選択欄の表示・0 件で出さない・新規と既存での指定・失敗で元に戻す・外されたシステムは自動・生成中は無効・質問のチップ・ウェルカムのチップで選ぶ(10.1〜10.7)
+- Unit(`chat-parts.spec.ts`): ThoughtListComponent のアイコンと読み上げ用の文言・コマンドの等幅・HTML として解釈しないこと(9.3)。経路の段・環境なし・理由の開閉・見極め中・区切りの `aria-hidden`、確認の選択肢・回答済み・無効(7.1、7.2、7.6、8.1、8.5)
 - E2E: `chat.spec.ts`(1.x、2.x)、`guardrail.spec.ts`(2.4)、`files.spec.ts`(4.x)、`knowledge.spec.ts`(5.x)、`models.spec.ts`(6.x、2.2 の順番待ち)、
-  `rendering.spec.ts`(3.x)、`routes.spec.ts`(新規。MockRunner の経路と確認で 7.x、8.x、2.7)
+  `rendering.spec.ts`(3.x)、`routes.spec.ts`(新規。MockRunner の経路と確認で 7.x、8.x、2.7)、`chat.spec.ts` に 2.8・2.9(送信後と再読み込み後に日時と回答時間が出る)、9.x(MockRunner の思考の過程が生成中に出て、回答で折りたたまれ、再読み込み後も開ける)

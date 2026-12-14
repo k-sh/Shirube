@@ -14,7 +14,12 @@ declare module 'express-serve-static-core' {
   }
 }
 
-/** Cookie の JWT を検証して req.user を設定する(未ログインでもエラーにしない) */
+/**
+ * Cookie の JWT を検証して req.user を設定する(未ログインでもエラーにしない)。
+ *
+ * @param auth - トークンの検証に使う認証サービス
+ * @returns Express のミドルウェア
+ */
 export function attachUser(auth: AuthService) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     req.user = auth.verify(req.cookies?.[AUTH_COOKIE]);
@@ -36,6 +41,9 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction): 
 /**
  * CSRF 対策(Double Submit Cookie)。
  * XSRF-TOKEN Cookie を発行し、状態変更リクエストでは同値の X-XSRF-TOKEN ヘッダを要求する。
+ *
+ * @param secure - true なら Cookie に Secure 属性を付ける(HTTPS で運用するとき)
+ * @returns Express のミドルウェア
  */
 export function csrf(secure: boolean) {
   return (req: Request, res: Response, next: NextFunction): void => {

@@ -21,13 +21,19 @@ export class ContextBuilder {
     private readonly summarizer: Summarizer,
   ) {}
 
-  /** @param excludeMessageId 今回の質問メッセージ(履歴から除外) */
+  /**
+   * エージェントに渡す会話の文脈を作る。履歴が閾値を超えたら、古い部分を要約して渡す。
+   *
+   * @param session - 質問先のセッション
+   * @param excludeMessageId - 今回の質問のメッセージの ID(履歴から除く)
+   * @returns 要約と直近の履歴
+   */
   async build(session: SessionRow, excludeMessageId: number): Promise<BuiltContext> {
     const h = this.getSettings().history;
-    const history: HistoryItem[] = this.messages
+    const history: Array<HistoryItem & { system: string | null }> = this.messages
       .listBySession(session.id)
       .filter((m) => m.id !== excludeMessageId && m.status === 'ok')
-      .map((m) => ({ role: m.role, content: m.content }));
+      .map((m) => ({ role: m.role, content: m.content, system: m.system }));
 
     let summary = session.summary;
     let summarizedCount = Math.min(session.summarized_count, history.length);
@@ -36,20 +42,45 @@ export class ContextBuilder {
     if (history.length > h.compressThreshold) {
       const foldUntil = history.length - h.keepRecent;
       if (summarizedCount < foldUntil) {
-        summary = await this.summarizer.summarize(summary, history.slice(summarizedCount, foldUntil));
+        summary = await this.summarizer.summarize(
+          summary,
+          history.slice(summarizedCount, foldUntil).map((m) => ({ role: m.role, content: withSystem(m.content, m.system) })),
+        );
         summarizedCount = foldUntil;
         this.sessions.saveSummary(session.id, summary, summarizedCount);
       }
       compressed = true;
     }
 
-    const recent = history.slice(summary ? summarizedCount : 0).map((m) => ({ role: m.role, content: truncate(m.content, h.maxCharsPerMessage) }));
+    // 対象システムは切り詰めた後に添える(本文に使える文字数を減らさない)
+    const recent = history
+      .slice(summary ? summarizedCount : 0)
+      .map((m) => ({ role: m.role, content: withSystem(truncate(m.content, h.maxCharsPerMessage), m.system) }));
     return { summary, recent, compressed };
   }
 }
 
-/** エージェントへ渡すプロンプト本文を生成する */
-export function renderPrompt(ctx: BuiltContext, question: string, attachments: string[]): string {
+/**
+ * 質問の本文に、そのときの対象システムを添える。
+ *
+ * @param content - 質問の本文
+ * @param system - 対象システム(null は指定なし)
+ * @returns 対象システムがあれば先頭に 1 行加えた本文
+ */
+function withSystem(content: string, system: string | null): string {
+  return system ? `[対象システム: ${system}]\n${content}` : content;
+}
+
+/**
+ * エージェントへ渡すプロンプト本文を生成する。
+ *
+ * @param ctx - 会話の要約と直近の履歴
+ * @param question - 今回の質問
+ * @param attachments - 添付ファイルの名前(attachments/ に置いたもの)
+ * @param system - 利用者が指定した対象システム(null・省略は指定なし)
+ * @returns プロンプト本文
+ */
+export function renderPrompt(ctx: BuiltContext, question: string, attachments: string[], system: string | null = null): string {
   const parts: string[] = [];
   if (ctx.summary) parts.push(`## これまでの会話の要約\n${ctx.summary}`);
   if (ctx.recent.length) {
@@ -57,6 +88,12 @@ export function renderPrompt(ctx: BuiltContext, question: string, attachments: s
   }
   if (attachments.length) {
     parts.push('## 添付ファイル(attachments/ ディレクトリ)\n' + attachments.map((a) => `- attachments/${a}`).join('\n'));
+  }
+  if (system) {
+    parts.push(
+      `## 対象システムの指定\nユーザは対象システムとして「${system}」を指定しています。${system} についてだけ調べて回答してください。\n` +
+        'システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。',
+    );
   }
   parts.push(`## 今回の質問\n${question}`);
   return parts.join('\n\n');

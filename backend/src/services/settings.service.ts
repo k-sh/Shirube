@@ -157,7 +157,7 @@ const appSchema = z.object({
     .array(z.string().trim().min(1).max(40))
     .max(20)
     .refine((a) => new Set(a).size === a.length, { message: '同じシステム名が重複しています' }),
-  /** 表示形式の規則(上から評価し、最初の一致を使う。要件 19) */
+  /** 表示形式の規則(上から評価し、最初の一致を使う) */
   formatRules: z.array(formatRuleSchema).max(100),
 });
 
@@ -216,12 +216,24 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
 
 const KEY = 'app';
 
-/** 利用者が選択できるモデル一覧(先頭が既定のモデル、重複なし) */
+/**
+ * 利用者が選択できるモデルの一覧を作る。
+ *
+ * @param s - 現在の設定
+ * @returns 既定のモデルを先頭にし、選択可能なモデルを続けた、重複のない一覧
+ */
 export function availableModels(s: AppSettings): string[] {
   return [...new Set([s.llm.model, ...s.llm.models])];
 }
 
-/** 利用者が指定したモデルを検証する(null・空は既定のモデルを使う意味で null を返す) */
+/**
+ * 利用者が指定したモデルを検証する。
+ *
+ * @param s - 現在の設定
+ * @param model - 利用者が指定したモデル
+ * @returns 指定されたモデル。null・undefined・空文字なら、既定のモデルを使う意味で null
+ * @throws AppError(VALIDATION) 選択できるモデルの一覧にないとき
+ */
 export function validateModel(s: AppSettings, model: unknown): string | null {
   if (model === null || model === undefined || model === '') return null;
   if (typeof model !== 'string' || !availableModels(s).includes(model)) {
@@ -230,12 +242,49 @@ export function validateModel(s: AppSettings, model: unknown): string | null {
   return model;
 }
 
-/** セッションに保存されたモデルを実際に使うモデルへ解決する(許可外になっていれば既定のモデル) */
+/**
+ * セッションに保存されたモデルを、実際に使うモデルへ解決する。
+ *
+ * @param s - 現在の設定
+ * @param model - セッションに保存されたモデル(null は既定のモデル)
+ * @returns 使うモデル。選択できるモデルの一覧から外されていれば既定のモデル
+ */
 export function resolveModel(s: AppSettings, model: string | null): string {
   return model && availableModels(s).includes(model) ? model : s.llm.model;
 }
 
-/** 保存値の互換処理と、接続先種別から決まる値の補完 */
+/**
+ * 利用者が指定した対象システムを検証する。
+ *
+ * @param s - 現在の設定
+ * @param system - 利用者が指定した対象システム
+ * @returns 指定された対象システム。null・undefined・空文字なら、指定なしの意味で null
+ * @throws AppError(VALIDATION) 案内できるシステムにないとき
+ */
+export function validateSystem(s: AppSettings, system: unknown): string | null {
+  if (system === null || system === undefined || system === '') return null;
+  if (typeof system !== 'string' || !s.app.systems.includes(system)) {
+    throw new AppError('VALIDATION', '指定できないシステムです', [{ path: 'system', message: '案内できるシステムから選択してください' }]);
+  }
+  return system;
+}
+
+/**
+ * セッションに保存された対象システムを、質問に使う対象システムへ解決する。
+ *
+ * @param s - 現在の設定
+ * @param system - セッションに保存された対象システム(null は指定なし)
+ * @returns 使う対象システム。案内できるシステムから外されていれば null(指定なし)
+ */
+export function resolveSystem(s: AppSettings, system: string | null): string | null {
+  return system && s.app.systems.includes(system) ? system : null;
+}
+
+/**
+ * 保存されていた設定を、今の形にそろえる(古い形式の互換処理と、接続先種別から決まる値の補完)。
+ *
+ * @param raw - 保存されていた設定(この関数が直接書き換える)
+ */
 function normalize(raw: Record<string, Record<string, unknown>>): void {
   const llm = raw.llm;
   // 旧形式: 同時接続数・タイムアウトを agent セクションに保存していた
@@ -275,7 +324,11 @@ export class SettingsService {
     return this.cache;
   }
 
-  /** 秘密値をマスクした設定(管理画面表示用) */
+  /**
+   * 秘密値を伏せ字にした設定を返す(管理画面の表示用)。
+   *
+   * @returns API キーなどを伏せ字にした設定
+   */
   getMasked(): AppSettings {
     const s = structuredClone(this.get());
     s.llm.apiKey = s.llm.apiKey ? SECRET_MASK : '';
@@ -283,7 +336,13 @@ export class SettingsService {
     return s;
   }
 
-  /** セクション単位の部分更新。マスク値のままの秘密値は既存値を維持する */
+  /**
+   * 設定をセクション単位で部分更新する。伏せ字のまま送られた秘密値は、既存の値を保つ。
+   *
+   * @param patch - 更新するセクションと値(管理画面から送られたもの)
+   * @returns 更新後の設定
+   * @throws AppError(VALIDATION) 値が不正なとき。details に不正な項目を入れる
+   */
   update(patch: unknown): AppSettings {
     if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
       throw new AppError('VALIDATION', '設定の形式が不正です');

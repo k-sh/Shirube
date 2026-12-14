@@ -59,7 +59,14 @@ describe('KnowledgeService', () => {
     expect(req.request.params.get('dir')).toBe('本番$');
     expect(req.request.params.get('case')).toBe('1');
     expect(req.request.params.get('dirRegex')).toBe('1');
+    expect(req.request.params.has('kb')).toBe(false);
     req.flush({ files: [1] });
+    await p;
+    // 複数構成では検索するナレッジを kb で送る
+    p = svc.search({ ...base, kb: 'sys-1' });
+    req = http.expectOne((r) => r.url === '/api/knowledge/search');
+    expect(req.request.params.get('kb')).toBe('sys-1');
+    req.flush({ files: [] });
     await p;
     // 中止すると要求を切断し、AbortError で終える
     const ac = new AbortController();
@@ -105,6 +112,11 @@ describe('AdminService', () => {
   });
 
   it('設定・接続テスト・AGENTS.md', async () => {
+    expect(await call(svc.providerModels(), 'GET', '/api/admin/llm/models', { ok: true, models: ['a'], truncated: false })).toEqual({
+      ok: true,
+      models: ['a'],
+      truncated: false,
+    });
     expect(await call(svc.settings(), 'GET', '/api/admin/settings', { settings: 1, allowMockAgent: true })).toEqual({ settings: 1, allowMockAgent: true });
     expect(await call(svc.saveSettings({}), 'PUT', '/api/admin/settings', { settings: 2 })).toBe(2);
     expect(
@@ -113,8 +125,9 @@ describe('AdminService', () => {
       ok: true,
       message: 'm',
     });
-    expect(await call(svc.agentsMd(), 'GET', '/api/admin/agents-md', { content: 'c' })).toBe('c');
+    expect(await call(svc.agentsMd(), 'GET', '/api/admin/agents-md', { content: 'c', missingVars: [] })).toEqual({ content: 'c', missingVars: [] });
     await call(svc.saveAgentsMd('x'), 'PUT', '/api/admin/agents-md', {}, (b) => expect(b).toEqual({ content: 'x' }));
+    expect(await call(svc.generatedAgentsMd(), 'GET', '/api/admin/agents-md/generated', { content: 'g' })).toBe('g');
   });
 
   it('SKILL', async () => {
@@ -138,9 +151,28 @@ describe('AdminService', () => {
     await call(svc.deleteSkillFile('n', 'a+b.md'), 'DELETE', '/api/admin/skills/n/files', {}, (_b, p) => expect(p.toString()).toBe('path=a%2Bb.md'));
   });
 
+  it('フィードバック', async () => {
+    const page = { items: [], total: 0 };
+    expect(await call(svc.feedback(), 'GET', '/api/admin/feedback', page, (_b, p) => expect(p.toString()).toBe(''))).toEqual(page);
+    await call(svc.feedback({ rating: 'bad', status: 'open', hasMemo: true, limit: 50, offset: 100 }), 'GET', '/api/admin/feedback', page, (_b, p) =>
+      expect(p.toString()).toBe('rating=bad&status=open&hasMemo=true&limit=50&offset=100'),
+    );
+    expect(await call(svc.feedbackDetail(3), 'GET', '/api/admin/feedback/3', { feedback: { id: 3 } })).toEqual({ id: 3 });
+    expect(
+      await call(svc.setFeedbackStatus([1, 2], 'done'), 'PATCH', '/api/admin/feedback', { updated: 2 }, (b) =>
+        expect(b).toEqual({ ids: [1, 2], status: 'done' }),
+      ),
+    ).toBe(2);
+    await call(svc.deleteFeedback(3), 'DELETE', '/api/admin/feedback/3', { ok: true });
+    const proposal = { summary: 's', changes: [], ignored: 0 };
+    expect(
+      await call(svc.proposals([1, 2], 'big'), 'POST', '/api/admin/feedback/proposals', { proposal }, (b) => expect(b).toEqual({ ids: [1, 2], model: 'big' })),
+    ).toEqual(proposal);
+  });
+
   it('監査ログ・システム・クリーンアップ', async () => {
     expect(await call(svc.auditLogs(), 'GET', '/api/admin/audit-logs', { logs: [1] }, (_b, p) => expect(p.get('limit')).toBe('200'))).toEqual([1]);
-    expect(await call(svc.system(), 'GET', '/api/admin/system', { knowledgeDir: 'k' })).toEqual({ knowledgeDir: 'k' });
+    expect(await call(svc.system(), 'GET', '/api/admin/system', { knowledgeBases: [] })).toEqual({ knowledgeBases: [] });
     expect(await call(svc.cleanup(), 'POST', '/api/admin/cleanup', { files: 1, runs: 0 })).toEqual({ files: 1, runs: 0 });
   });
 });

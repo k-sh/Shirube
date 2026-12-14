@@ -2,7 +2,21 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { STRICT_CODEC } from './knowledge.service';
-import type { AppSettings, AuditLog, Role, Skill, SystemInfo, User } from './models';
+import type {
+  AgentsMd,
+  AppSettings,
+  AuditLog,
+  FeedbackDetail,
+  FeedbackFilter,
+  FeedbackStatus,
+  FeedbackSummary,
+  ProposalResult,
+  ProviderModels,
+  Role,
+  Skill,
+  SystemInfo,
+  User,
+} from './models';
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
@@ -34,8 +48,24 @@ export class AdminService {
     return firstValueFrom(this.http.post<{ ok: boolean; message: string }>('/api/admin/settings/test', { target }));
   }
 
-  async agentsMd(): Promise<string> {
-    return (await firstValueFrom(this.http.get<{ content: string }>('/api/admin/agents-md'))).content;
+  /**
+   * 保存済みの AI 接続先からモデルの一覧を取得する。
+   *
+   * @returns 成功ならモデル ID の一覧、失敗なら理由
+   */
+  async providerModels(): Promise<ProviderModels> {
+    return firstValueFrom(this.http.get<ProviderModels>('/api/admin/llm/models'));
+  }
+  async agentsMd(): Promise<AgentsMd> {
+    return firstValueFrom(this.http.get<AgentsMd>('/api/admin/agents-md'));
+  }
+  /**
+   * 設定から組み立てた AGENTS.md を取得する。保存はしない。
+   *
+   * @returns 自動生成した AGENTS.md の内容
+   */
+  async generatedAgentsMd(): Promise<string> {
+    return (await firstValueFrom(this.http.get<{ content: string }>('/api/admin/agents-md/generated'))).content;
   }
   async saveAgentsMd(content: string): Promise<void> {
     await firstValueFrom(this.http.put('/api/admin/agents-md', { content }));
@@ -58,7 +88,12 @@ export class AdminService {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     await firstValueFrom(this.http.put(`/api/admin/skills/${name}/files`, { content }, { params }));
   }
-  /** 新しいファイルを空で作る(既にあれば 409) */
+  /**
+   * SKILL に新しいファイルを空で作る(既にあれば、サーバが 409 で拒否する)。
+   *
+   * @param name - SKILL の名前
+   * @param path - SKILL のディレクトリからの相対パス
+   */
   async createSkillFile(name: string, path: string): Promise<void> {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     await firstValueFrom(this.http.post(`/api/admin/skills/${name}/files`, {}, { params }));
@@ -66,6 +101,41 @@ export class AdminService {
   async deleteSkillFile(name: string, path: string): Promise<void> {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     await firstValueFrom(this.http.delete(`/api/admin/skills/${name}/files`, { params }));
+  }
+
+  /**
+   * フィードバックを新しい順に取得する。
+   *
+   * @param f - 絞り込みとページ(指定のない項目は送らない)
+   * @returns 該当するフィードバックと、絞り込みに該当する件数
+   */
+  async feedback(f: FeedbackFilter = {}): Promise<{ items: FeedbackSummary[]; total: number }> {
+    let params = new HttpParams();
+    if (f.rating) params = params.set('rating', f.rating);
+    if (f.status) params = params.set('status', f.status);
+    if (f.hasMemo) params = params.set('hasMemo', 'true');
+    if (f.limit !== undefined) params = params.set('limit', f.limit);
+    if (f.offset !== undefined) params = params.set('offset', f.offset);
+    return firstValueFrom(this.http.get<{ items: FeedbackSummary[]; total: number }>('/api/admin/feedback', { params }));
+  }
+  async feedbackDetail(id: number): Promise<FeedbackDetail> {
+    return (await firstValueFrom(this.http.get<{ feedback: FeedbackDetail }>(`/api/admin/feedback/${id}`))).feedback;
+  }
+  async setFeedbackStatus(ids: number[], status: FeedbackStatus): Promise<number> {
+    return (await firstValueFrom(this.http.patch<{ updated: number }>('/api/admin/feedback', { ids, status }))).updated;
+  }
+  async deleteFeedback(id: number): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/admin/feedback/${id}`));
+  }
+  /**
+   * 選んだフィードバックから AGENTS.md・SKILL の改善案を作る(保存はしない)。
+   *
+   * @param ids - フィードバックの ID(1〜20 件)
+   * @param model - 使うモデル(null は既定のモデル)
+   * @returns 改善案
+   */
+  async proposals(ids: number[], model: string | null): Promise<ProposalResult> {
+    return (await firstValueFrom(this.http.post<{ proposal: ProposalResult }>('/api/admin/feedback/proposals', { ids, model }))).proposal;
   }
 
   async auditLogs(limit = 200): Promise<AuditLog[]> {

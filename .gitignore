@@ -7,3 +7,6 @@ test-results/
 playwright-report/
 .angular/
 .work
+.work-multi
+.build-lock
+.build-id
