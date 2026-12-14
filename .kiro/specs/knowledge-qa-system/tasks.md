@@ -335,6 +335,17 @@
   - _Depends: 19.1_
   - _Requirements: 14.11, 14.12_
 
+- [ ] 20. 回答にかかった時間
+- [ ] 20.1 回答にかかった時間を保存して返す
+  - マイグレーション v5 で `messages.duration_ms` が加わり、既存の行は null のまま読める
+  - 回答(正常・遮断・エラー・確認)に、質問を受け付けてからの時間(ミリ秒)が保存され、SSE の `assistant_message` と `GET /api/sessions/:id/messages` の `durationMs` で返る。質問のメッセージは null。フロントエンドの型が API と一致する。100% で通る
+  - _Boundary: database, MessageRepository, ChatService, core/models_
+  - _Requirements: 3.7_
+- [ ] 20.2 ドキュメントとテスト仕様書を追随させる
+  - `CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 20.1_
+  - _Requirements: 3.7_
+
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
 - 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す
