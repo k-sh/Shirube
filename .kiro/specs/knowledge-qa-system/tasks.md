@@ -396,6 +396,16 @@
   - _Depends: 24.2_
   - _Requirements: 26.4, 26.8, 27.1, 27.4_
 
+- [ ] 25. 質問履歴の検索
+- [ ] 25.1 自分の質問とセッション名を検索して提供する
+  - `GET /api/sessions/search?q=` が、自分のセッションの質問(回答は対象外)とセッション名から、すべての語を含むものをセッションごとにまとめて返す(件数・新しい 3 件・周辺の本文と一致位置・名前の一致位置)。英字の大文字・小文字を区別せず、`%`・`_`・`\` を文字として照合する。並びと 30 件の打ち切りが設計どおり。空・長すぎる・語が多すぎる検索語は 400。他の利用者のセッションは出ない。フロントエンドの型が API と一致する。100% で通る
+  - _Boundary: MessageRepository, SessionRepository, history-search, sessions.routes, core/models, core/chat.service_
+  - _Requirements: 28.1, 28.2, 28.3, 28.4, 28.5, 28.6, 28.7_
+- [ ] 25.2 ドキュメントとテスト仕様書を追随させる
+  - `CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 25.1_
+  - _Requirements: 28.1_
+
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
 - 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す
