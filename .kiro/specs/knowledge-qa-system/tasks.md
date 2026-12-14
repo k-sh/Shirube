@@ -381,7 +381,7 @@
   - _Depends: 23.1_
   - _Requirements: 25.1, 25.2_
 
-- [ ] 24. 回答へのフィードバックと改善案
+- [x] 24. 回答へのフィードバックと改善案
 - [x] 24.1 フィードバックを保存して提供する
   - マイグレーション v9 で `feedback` 表が加わる。利用者は自分の回答(正常・確認)に評価とメモを保存・更新・取り消しでき、写し(質問・対象システム・思考の過程・回答・経路・モデル)が記録され、会話を削除しても残る。遮断・エラー・質問・他人への指定は拒否される。メッセージの API に `feedback` が付く。管理 API で一覧(絞り込み・ページ)・詳細・状態・削除ができ、利用者は使えない。履歴と要約に入らない。フロントエンドの型が API と一致する。100% で通る
   - _Boundary: database, FeedbackRepository, sessions.routes, ChatService, admin.routes, core/models, core/chat.service, core/admin.service_
@@ -391,7 +391,7 @@
   - _Depends: 24.1_
   - _Boundary: ImprovementService, ProposalGenerator, admin.routes, core/admin.service_
   - _Requirements: 27.1, 27.2, 27.3, 27.4, 27.5, 27.6, 27.7, 27.8_
-- [ ] 24.3 ドキュメントとテスト仕様書を追随させる
+- [x] 24.3 ドキュメントとテスト仕様書を追随させる
   - `docs/admin-guide.md`(フィードバックの保存と扱い、改善案の作り方と適用の注意、references への切り出し)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
   - _Depends: 24.2_
   - _Requirements: 26.4, 26.8, 27.1, 27.4_

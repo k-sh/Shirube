@@ -18,6 +18,9 @@ Shirube の変更をバージョンごとに記録します。
 
 ### 追加
 
+- チャット画面: 回答に「役に立った」「役に立たなかった」のボタンと、任意のメモ欄(どう調べるとよかったか)を加えました。保存したメモは回答の下に表示され、編集・取り消しができます。フィードバックには質問・思考の過程・回答・経路・モデルの写しを残し、会話やアカウントを削除しても残ります(API: `PUT` / `DELETE /api/sessions/:id/messages/:messageId/feedback`。メッセージに `feedback`。DB マイグレーション v9)
+- 管理画面: 「フィードバック」タブを加えました。フィードバックを一覧・絞り込み・詳細表示し、対応済み・削除にできます。選んだ 1〜20 件から、AI が AGENTS.md・SKILL.md・スキルの `references/` の Markdown の改善案(長い内容を references に分ける案を含む)を作り、差分を確かめて適用できます(API: `GET /api/admin/feedback`、`GET` / `DELETE /api/admin/feedback/:id`、`PATCH /api/admin/feedback`、`POST /api/admin/feedback/proposals`)
+- API のエラーコードに `UPSTREAM`(502。接続先の LLM のエラー・応答を読めないとき)を加えました
 - 複数のナレッジ: 番号付きの環境変数 `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` で、名前を付けたナレッジ(と原本)のディレクトリを複数登録できるようにしました。作業ディレクトリでは `knowledge/<名前>/` に置かれます
 - AGENTS.md・SKILL のプレースホルダ `{{KNOWLEDGE_DIR<番号>}}`(その番号のナレッジの場所)と、AGENTS.md の `{{KNOWLEDGE_LIST}}`(ナレッジの一覧と、それぞれを参照するスキル)、すべてのナレッジを指す `{{KNOWLEDGE_ROOT}}`(`knowledge/`)。設定されていない番号のプレースホルダは保存できず、保存済みのものはスキルを AI に渡さない・回答をエラーにします
 - ナレッジ画面: 表示するナレッジの選択欄を加えました(番号付きで登録したとき)。ツリー・検索・Markdown の相対リンクは選択中のナレッジの中に限られます
