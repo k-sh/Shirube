@@ -70,6 +70,8 @@ frontend/src/app/pages/admin/
 ├── admin-skills.component.ts      # SKILL タブ
 ├── admin-audit.component.ts       # 監査ログ・システム情報タブ
 ├── admin-feedback.component.ts    # 新規: フィードバックタブと改善案(6.x、7.x)
+├── admin-stats.component.ts       # 新規: 統計タブ(8.x)
+├── stats-chart.component.ts       # 新規: 日ごとの推移のグラフ(SVG。縦棒・折れ線・上下の縦棒)
 ├── diff-view.component.ts         # 新規: 改善案の差分(行単位。追加・削除・同じ行を色と記号で示す)
 └── admin.spec.ts
 ```
@@ -94,6 +96,7 @@ frontend/src/app/pages/admin/
 | 4.8〜4.11 | スキルの参照するナレッジ・未設定の番号 | AdminSkillsComponent、KnowledgeVarsComponent |
 | 3.1、3.4、3.5 | プレースホルダの説明と表・未設定の警告 | AdminAgentsComponent、KnowledgeVarsComponent |
 | 6.1〜6.5 | フィードバックタブ | AdminFeedbackComponent(load, open, setStatus, remove)、AdminService(`feedback*`) |
+| 8.1〜8.8 | 統計タブ | AdminStatsComponent(期間・主な数値・表・注記)、StatsChartComponent(グラフ・吹き出し・表で見る)、AdminService.stats() |
 | 7.1〜7.7 | フィードバックからの改善案 | AdminFeedbackComponent(propose, apply, markDone)、DiffViewComponent |
 | 3.6〜3.8 | AGENTS.md の自動生成 | AdminAgentsComponent(generate)、AdminService.generatedAgentsMd() |
 
@@ -148,7 +151,23 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
   - 対応済み(7.6): 結果の下に「改善案に使ったフィードバックを対応済みにする」(`PATCH /api/admin/feedback`)。成功したら一覧を読み直す
   - 失敗(7.7): エラーメッセージ(サーバのメッセージ)を出す
 
+### 統計タブ(要件 8)
+- タブ: 「フィードバック」の後に「統計」(8.1)。期間は `<select>`(直近 7 日 / 30 日 / 90 日)。`GET /api/admin/stats?days=<n>&tz=<new Date().getTimezoneOffset()>`。読み込み中は前の表示を残し、連番で古い応答を捨てる
+- 主な数値(8.2): 5 つの数値の枠を 1 行に並べる(狭いときは折り返す)。数値は `--text-2xl`、説明は `--text-xs`・`--muted`。時間は `formatDuration`、率は整数の %。値のないものは「—」
+- グラフ(8.3、8.4): `StatsChartComponent`(入力 `kind: 'bar' | 'line' | 'diverging'`、`points: { date, value, value2? }[]`、`label`、`format`)。外部のライブラリは使わず SVG で描く
+  - 縦軸は 0 から(上下の縦棒は 0 を中心)、目盛りは切りのよい値で 3〜5 本、薄い格子線。横軸は日付(`M/D`)を間引いて出す(7 日はすべて、30 日は 5 日ごと、90 日は 15 日ごと)
+  - 縦棒は幅を日の間隔の 6 割程度、上端の角を 2px 丸める。折れ線は 2px、点は記録のある日だけ。記録のない日は線を切る
+  - 色(1 系列): 質問の数・応答時間は 1 色(DESIGN.md に加える `--chart-1`)。上下の縦棒は「役に立った」(`--chart-good`)と「役に立たなかった」(`--chart-bad`)の 2 色で、凡例を付ける。色だけに頼らないよう、吹き出しと表には「役に立った」「役に立たなかった」の文言を出す。色は dataviz の検証スクリプトで生成り色の地に対して確かめる
+  - 吹き出し(8.4): 日ごとに透明の当たり判定の帯を置き、ポインタを重ねると縦の補助線と吹き出し(日付と値)。グラフにフォーカスして ←/→ で日を移る(`role="img"` ではなく、`aria-label` 付きの `role="group"` と、選んだ日を読み上げる `aria-live`)
+  - 表で見る(8.4): 各グラフの下に `<details>`「表で見る」(日付と値の表)
+- SKILL の表(8.5): 列は SKILL・利用回数・役に立った・役に立たなかった・役に立った率・平均応答時間。利用回数の列には最大値に対する割合の横棒(`--chart-1`、数値を右に)。削除済みは名前の後に「削除済み」のチップ。最後に「(経路なし)」の行(棒なし)。回数 0 の行は `--muted`
+- システム・モデルの表(8.6): 2 つの小さな表を横に並べる(狭いときは縦)
+- 注記(8.7): タブの説明に「統計は回答ごとの記録から数えます。記録は会話やアカウントを削除しても残ります(この機能を入れる前に削除された会話は含まれません)。評価はフィードバックを付けた日で数えます」
+- 空・失敗(8.8): 質問の数が 0 なら、主な数値の下に「この期間の記録はありません」(グラフと表は出さない)。失敗はエラーを出す
+
 ## Testing Strategy
+- Unit(`admin-stats.spec.ts`): 期間の選択と読み直し・古い応答の破棄、主な数値(時間・率・「—」)、SKILL の表の並び・棒・削除済み・経路なし・0 回、システム・モデルの表、注記、空と失敗(8.1、8.2、8.5〜8.8)。StatsChartComponent の目盛り・縦棒・折れ線の切れ目・上下の縦棒・凡例・吹き出し(ポインタとキーボード)・表で見る(8.3、8.4)
+- E2E: `admin-stats.spec.ts`(チャットで質問しフィードバックを付けると、統計タブの質問の数・SKILL の利用回数・評価に反映され、会話を削除しても数が変わらないこと)
 - Unit(`admin.spec.ts`、`testing-templates.spec.ts`): タブ、アカウント操作と自分の行の無効化、設定の保存・検証エラー・一覧の変換・自動入力・接続テスト、
   AGENTS.md、SKILL の操作、監査ログ・クリーンアップ、案内できるシステムの 1 行 1 件の変換(1.1〜5.3、2.10)、
   表示形式の規則の追加・削除・並べ替え(端での移動の無効化)・保存内容・検証エラーの表示(2.11)、

@@ -406,6 +406,21 @@
   - _Depends: 25.1_
   - _Requirements: 28.1_
 
+- [ ] 26. 利用状況の統計
+- [ ] 26.1 回答ごとの統計用の記録を残す
+  - マイグレーション v10 で `answer_stats` が加わり、既存の回答から記録が作られる。回答(正常・確認・遮断・エラー)を保存すると記録が加わり、本文を含まず、会話・アカウントを削除しても残る。100% で通る
+  - _Boundary: database, AnswerStatsRepository, ChatService_
+  - _Requirements: 29.1, 29.2_
+- [ ] 26.2 統計を集計して提供する
+  - `GET /api/admin/stats` が期間・時差に応じて、合計・時間の平均・中央値・90 パーセンタイル・状態の内訳・フィードバックの件数、日ごとの推移(0 件の日を含む)、SKILL ごと(登録済みで 0 回・削除済み・評価)・経路なし・システム・モデルの統計を返す。範囲外の指定は 400、管理者以外は 403。フロントエンドの型が API と一致する。100% で通る
+  - _Depends: 26.1_
+  - _Boundary: StatsService, admin.routes, core/models, core/admin.service_
+  - _Requirements: 29.3, 29.4, 29.5, 29.6, 29.7, 29.8_
+- [ ] 26.3 ドキュメントとテスト仕様書を追随させる
+  - `docs/admin-guide.md`(統計の見方と数え方)、`CHANGELOG.md`(更新時に既存の回答から記録を作ること)、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 26.2_
+  - _Requirements: 29.2, 29.3_
+
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
 - 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す
