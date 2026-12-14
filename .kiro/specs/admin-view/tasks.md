@@ -125,7 +125,7 @@
   - _Depends: 9.1_
   - _Boundary: StatsChartComponent, AdminStatsComponent_
   - _Requirements: 8.3, 8.4_
-- [ ] 9.3 E2E を追加する
+- [x] 9.3 E2E を追加する
   - チャットで質問してフィードバックを付けると、統計タブの質問の数・SKILL の利用回数・評価に反映され、会話を削除しても数が変わらないことを確認できる。既存の E2E がすべて通る
   - _Depends: 9.2_
   - _Requirements: 8.1, 8.2, 8.5_
