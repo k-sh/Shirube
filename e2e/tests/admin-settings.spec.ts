@@ -11,13 +11,13 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
 
   test('13.1 設定を保存すると即時反映される(タイトル)', async ({ page }) => {
     await page.getByTestId('tab-settings').click();
-    await page.getByTestId('app-title').fill('社内 Shirube');
+    await page.getByTestId('app-title').fill('チーム Shirube');
     await page.getByTestId('save-settings').click();
     await expect(page.getByTestId('settings-saved')).toBeVisible();
     try {
       await page.getByTestId('nav-chat').click();
       await page.reload();
-      await expect(page.locator('header')).toContainText('社内 Shirube');
+      await expect(page.locator('header')).toContainText('チーム Shirube');
     } finally {
       await updateSettings({ app: { title: 'Shirube' } });
     }

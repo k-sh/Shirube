@@ -19,7 +19,7 @@ const PLACEHOLDER_INDEX_RE = /^[1-9][0-9]?$/;
 
 export const DEFAULT_AGENTS_MD = `# Shirube ナレッジ検索エージェント
 
-あなたは社内ナレッジに基づいて質問に回答するアシスタントです。
+あなたはナレッジに基づいて質問に回答するアシスタントです。
 
 ## 絶対に守るルール
 - 回答のための情報収集には、登録されたスキル(特にナレッジ検索スキル)のみを使用してください。
@@ -55,7 +55,7 @@ export const DEFAULT_AGENTS_MD = `# Shirube ナレッジ検索エージェント
 
 export const SAMPLE_SKILL_MD = `---
 name: knowledge-search
-description: ナレッジディレクトリ配下のファイルをキーワード検索し、該当箇所を読んで根拠付きで回答する。社内システムや手順に関する質問では必ず使う。
+description: ナレッジディレクトリ配下のファイルをキーワード検索し、該当箇所を読んで根拠付きで回答する。システムや手順に関する質問では必ず使う。
 ---
 
 # ナレッジ検索スキル

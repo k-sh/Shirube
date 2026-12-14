@@ -42,7 +42,7 @@ frontend/src/app/pages/login/
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
-| 1.1 | タイトル・入力欄・ボタン | LoginPage(template, auth.config) |
+| 1.1 | タイトル・役割の説明・入力欄・ボタン | LoginPage(template, auth.config) |
 | 1.2 | 未入力・処理中はボタン無効 | LoginPage(`busy`, 入力値) |
 | 1.3 | 成功でチャットへ | LoginPage.submit |
 | 1.4 | returnUrl へ(同一サイトのみ) | LoginPage.submit(returnUrl 検証) |
