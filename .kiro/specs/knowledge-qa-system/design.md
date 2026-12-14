@@ -504,7 +504,7 @@ function searchHistory(repos, userId: number, query: string): { results: History
 - 照合(28.2): SQL の `LIKE ? ESCAPE '\'` を語ごとに AND でつなぐ(語の `%`・`_`・`\` は `\` で無効にする)。SQLite の `LIKE` は英字(ASCII)だけ大文字・小文字を区別しないため、一致位置の計算も英字だけを小文字にそろえて `indexOf` で探す(同じ規則で照合する)
   - 質問: `messages` を `chat_sessions` と結び、`chat_sessions.user_id = ? AND messages.role = 'user'` に限る(28.1)。`ORDER BY messages.created_at DESC, messages.id DESC`
   - セッション名: `chat_sessions.user_id = ? AND title LIKE …`(28.4)
-- まとめ方(28.3〜28.5): 質問の一致をセッションごとに数え、新しい順の先頭 3 件を `matches` にする。名前だけが一致したセッションは `matchCount: 0`・`matches: []`。並びの基準は最も新しい一致した質問の `createdAt`(なければ `session.updatedAt`)の降順、同じなら `rowid` の降順。31 件以上なら先頭 30 件と `truncated: true`
+- まとめ方(28.3〜28.5): 質問の一致をセッションごとに数え、新しい順の先頭 3 件を `matches` にする。名前だけが一致したセッションは `matchCount: 0`・`matches: []`。並びの基準は最も新しい一致した質問の `createdAt`(なければ `session.updatedAt`)の降順、同じなら作成日時・ID の降順。31 件以上なら先頭 30 件と `truncated: true`
 - 周辺の本文(28.6): 改行(`\r\n`・`\n`・`\r`)を空白にし、最初の一致の 20 文字前から 100 文字を切り出す(末尾に近ければ末尾から 100 文字)。切り出しの端がサロゲートペアを割らないようにずらす。切り出した中で各語の一致位置をすべて求めて `ranges` にする(端で切れた一致は切り出しの範囲に収める)
 - 件数: 検索は利用者のセッション・質問の数に比例する走査(索引は使わない)。利用者 1 人の質問の数(数千件程度)を前提とし、全文検索の索引(FTS)は使わない
 - 本文はテキストとして返し、画面は HTML として解釈しない(chat-view 13)

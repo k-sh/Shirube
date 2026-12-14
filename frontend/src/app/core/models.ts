@@ -40,6 +40,35 @@ export interface ChatSession {
   updatedAt: string;
 }
 
+/** 質問履歴の検索で一致した質問 */
+export interface HistoryMatch {
+  messageId: number;
+  createdAt: string;
+  /** 一致箇所の周辺の本文(改行を空白にした 1 行) */
+  text: string;
+  /** 先頭・末尾を切ったか */
+  before: boolean;
+  after: boolean;
+  ranges: SearchRange[];
+}
+
+/** 質問履歴の検索の結果(セッションごと) */
+export interface HistoryResult {
+  session: ChatSession;
+  /** セッション名の中の一致位置(名前が一致しなければ空) */
+  titleRanges: SearchRange[];
+  /** 一致した質問の件数 */
+  matchCount: number;
+  /** 一致した質問(新しい順に 3 件まで) */
+  matches: HistoryMatch[];
+}
+
+export interface HistorySearchResult {
+  results: HistoryResult[];
+  /** 30 件で打ち切ったか */
+  truncated: boolean;
+}
+
 export interface FileInfo {
   id: string;
   name: string;

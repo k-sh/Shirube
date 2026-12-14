@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { Db } from '../db/database';
-import { nowIso } from '../db/database';
+import { likeContains, nowIso } from '../db/database';
 
 export interface SessionRow {
   id: string;
@@ -71,6 +71,18 @@ export class SessionRepository {
     return this.db
       .prepare('SELECT * FROM chat_sessions WHERE user_id = ? ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, rowid DESC')
       .all(userId) as SessionRow[];
+  }
+
+  /**
+   * 利用者のセッションから、名前がすべての語を含むものを返す。英字の大文字・小文字は区別しない。
+   *
+   * @param userId - 利用者の ID
+   * @param terms - 探す語(1 つ以上)
+   * @returns 名前が一致したセッション
+   */
+  searchTitles(userId: number, terms: string[]): SessionRow[] {
+    const where = terms.map(() => "title LIKE ? ESCAPE '\\'").join(' AND ');
+    return this.db.prepare(`SELECT * FROM chat_sessions WHERE user_id = ? AND ${where}`).all(userId, ...terms.map(likeContains)) as SessionRow[];
   }
 
   rename(id: string, title: string): void {

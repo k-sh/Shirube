@@ -139,6 +139,16 @@ export function migrate(db: Db): void {
   }
 }
 
+/**
+ * 文字列を含むかを調べる LIKE のパターンを作る。`%`・`_`・`\` は `\` で無効にするため、`ESCAPE '\'` と組み合わせて使う。
+ *
+ * @param term - 探す文字列
+ * @returns `%<term>%` の形のパターン
+ */
+export function likeContains(term: string): string {
+  return `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+}
+
 export function nowIso(): string {
   return new Date().toISOString();
 }
