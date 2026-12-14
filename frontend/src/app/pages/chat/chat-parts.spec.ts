@@ -1,9 +1,10 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ChatService } from '../../core/chat.service';
-import type { Clarify, Feedback, Message, RouteStep, ThoughtStep } from '../../core/models';
+import type { Clarify, Feedback, HistorySearchResult, Message, RouteStep, ThoughtStep } from '../../core/models';
 import { ClarifyCardComponent } from './clarify-card.component';
 import { FeedbackBarComponent } from './feedback-bar.component';
+import { HistorySearchComponent, type HistoryHit } from './history-search.component';
 import { RouteTrailComponent } from './route-trail.component';
 import { ThoughtListComponent } from './thought-list.component';
 
@@ -294,5 +295,220 @@ describe('FeedbackBarComponent', () => {
     expect(q(el, 'feedback-form')).not.toBeNull();
     expect(q(el, 'feedback-error')).not.toBeNull();
     expect(f.componentInstance.changes).toEqual([]);
+  });
+});
+
+describe('HistorySearchComponent', () => {
+  @Component({
+    imports: [HistorySearchComponent],
+    template:
+      '<app-history-search [disabled]="disabled()" [currentId]="current()" (activeChange)="active.push($event)" (openSession)="opened.push($event)" (openMessage)="hits.push($event)" />',
+  })
+  class Host {
+    readonly disabled = signal(false);
+    readonly current = signal<string | null>(null);
+    readonly active: boolean[] = [];
+    readonly opened: string[] = [];
+    readonly hits: HistoryHit[] = [];
+  }
+  const session = (id: string, title: string) => ({ id, title, model: null, system: null, pinnedAt: null, createdAt: '', updatedAt: '' });
+  const result: HistorySearchResult = {
+    results: [
+      {
+        session: session('s1', '夜間バッチの調査'),
+        titleRanges: [[0, 2]],
+        matchCount: 5,
+        matches: [
+          { messageId: 11, createdAt: '2026-01-02T03:04:00Z', text: '前の文 夜間 の <b>処理</b>', before: true, after: true, ranges: [[4, 6]] },
+          { messageId: 10, createdAt: '2026-01-01T00:00:00Z', text: '夜間', before: false, after: false, ranges: [[0, 2]] },
+        ],
+      },
+      { session: session('s2', '<i>夜間</i>メモ'), titleRanges: [[3, 5]], matchCount: 0, matches: [] },
+    ],
+    truncated: false,
+  };
+  let calls: string[];
+  let pending: Map<string, { resolve: (r: HistorySearchResult) => void; reject: (e: unknown) => void }>;
+  const api = {
+    searchHistory: (q: string) => {
+      calls.push(q);
+      return new Promise<HistorySearchResult>((resolve, reject) => pending.set(q, { resolve, reject }));
+    },
+  };
+  beforeEach(() => {
+    calls = [];
+    pending = new Map();
+    TestBed.configureTestingModule({ providers: [{ provide: ChatService, useValue: api }] });
+  });
+  const q = (el: HTMLElement, id: string) => el.querySelector<HTMLElement>(`[data-testid=${id}]`);
+  const all = (el: HTMLElement, id: string) => [...el.querySelectorAll<HTMLElement>(`[data-testid=${id}]`)];
+  const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+  async function create() {
+    const f = TestBed.createComponent(Host);
+    await f.whenStable();
+    const el = f.nativeElement as HTMLElement;
+    const cmp = f.debugElement.children[0].componentInstance as HistorySearchComponent;
+    cmp.delayMs = 5;
+    const type = async (text: string) => {
+      const input = q(el, 'history-search-input') as HTMLInputElement;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      await f.whenStable();
+    };
+    const settle = async () => {
+      await tick();
+      await f.whenStable();
+    };
+    return { f, el, cmp, type, settle };
+  }
+
+  it('検索欄を出し、入力が止まってから検索して、名前と一致した質問を強調して出す', async () => {
+    const { f, el, type, settle } = await create();
+    const input = q(el, 'history-search-input') as HTMLInputElement;
+    expect(input.getAttribute('aria-label')).toBe('質問履歴を検索');
+    expect(input.placeholder).toBe('質問履歴を検索');
+    expect(q(el, 'history-results')).toBeNull();
+    expect(q(el, 'history-search-clear')).toBeNull();
+
+    await type('夜');
+    await type('夜間');
+    expect(f.componentInstance.active).toEqual([true]);
+    expect(q(el, 'history-loading')?.textContent).toBe('検索しています…');
+    expect(calls).toEqual([]);
+    await tick(20);
+    // 打ち終わるまで待ち、最後の語だけで検索する
+    expect(calls).toEqual(['夜間']);
+    pending.get('夜間')!.resolve(result);
+    await settle();
+
+    expect(q(el, 'history-count')?.textContent).toBe('検索結果(2 件)');
+    const items = all(el, 'history-item');
+    expect(items).toHaveLength(2);
+    const title = items[0].querySelector('[data-testid=history-title]')!;
+    expect(title.textContent?.replace(/\s+/g, '')).toBe('夜間バッチの調査');
+    expect([...title.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['夜間']);
+    const matches = all(items[0], 'history-match');
+    expect(matches).toHaveLength(2);
+    const text = matches[0].querySelector('.history-match-text')!;
+    expect(text.textContent).toBe('…前の文 夜間 の <b>処理</b>…');
+    expect(text.querySelector('b')).toBeNull();
+    expect(text.querySelector('mark')?.textContent).toBe('夜間');
+    expect(matches[0].querySelector('time')?.getAttribute('datetime')).toBe('2026-01-02T03:04:00Z');
+    expect(matches[1].querySelector('.history-match-text')?.textContent).toBe('夜間');
+    expect(q(items[0], 'history-more')?.textContent).toBe('ほか 3 件');
+    // 名前だけの一致。HTML として解釈しない
+    expect(items[1].querySelector('i')).toBeNull();
+    expect(items[1].querySelector('mark')?.textContent).toBe('夜間');
+    expect(all(items[1], 'history-match')).toHaveLength(0);
+    expect(q(items[1], 'history-more')).toBeNull();
+    expect(q(el, 'history-truncated')).toBeNull();
+
+    // 選ぶと開く
+    (title as HTMLElement).click();
+    matches[1].click();
+    expect(f.componentInstance.opened).toEqual(['s1']);
+    expect(f.componentInstance.hits).toEqual([{ sessionId: 's1', messageId: 10 }]);
+    // 表示中のセッションに印
+    f.componentInstance.current.set('s2');
+    await f.whenStable();
+    expect(all(el, 'history-item').map((i) => i.classList.contains('active'))).toEqual([false, true]);
+  });
+
+  it('Enter ですぐ検索し、前の検索の遅れた結果・失敗で上書きしない', async () => {
+    const { el, type, settle } = await create();
+    const submit = () => (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    for (const w of ['古い', '途中', '新しい']) {
+      await type(w);
+      submit();
+    }
+    expect(calls).toEqual(['古い', '途中', '新しい']);
+    pending.get('新しい')!.resolve({ results: [], truncated: false });
+    await settle();
+    pending.get('古い')!.resolve(result);
+    pending.get('途中')!.reject(new Error('x'));
+    await settle();
+    expect(q(el, 'history-empty')?.textContent).toBe('一致する質問はありません');
+    expect(all(el, 'history-item')).toHaveLength(0);
+    expect(q(el, 'history-error')).toBeNull();
+  });
+
+  it('前後の空白は除き、空白だけなら検索しない', async () => {
+    const { f, el, type } = await create();
+    await type('  ');
+    await tick(20);
+    expect(calls).toEqual([]);
+    expect(q(el, 'history-results')).toBeNull();
+    expect(f.componentInstance.active).toEqual([]);
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    expect(calls).toEqual([]);
+    await type(' 語 ');
+    await tick(20);
+    expect(calls).toEqual(['語']);
+  });
+
+  it('打ち切りを示し、30 件を超えた旨を出す', async () => {
+    const { el, type, settle } = await create();
+    await type('語');
+    await tick(20);
+    pending.get('語')!.resolve({ ...result, truncated: true });
+    await settle();
+    expect(q(el, 'history-truncated')?.textContent).toBe('新しい 30 件を表示しています');
+  });
+
+  it('クリア・Esc・空にすると一覧に戻し、結果を消す', async () => {
+    const { f, el, cmp, type, settle } = await create();
+    await type('語');
+    await tick(20);
+    pending.get('語')!.resolve(result);
+    await settle();
+    q(el, 'history-search-clear')!.click();
+    await f.whenStable();
+    expect((q(el, 'history-search-input') as HTMLInputElement).value).toBe('');
+    expect(q(el, 'history-results')).toBeNull();
+    expect(document.activeElement).toBe(q(el, 'history-search-input'));
+    expect(f.componentInstance.active).toEqual([true, false]);
+
+    await type('語');
+    q(el, 'history-search-input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await f.whenStable();
+    expect(cmp.q()).toBe('');
+    expect(q(el, 'history-results')).toBeNull();
+    // 待っていた検索は送らない
+    await tick(20);
+    expect(calls).toEqual(['語']);
+
+    await type('語');
+    await type('');
+    expect(q(el, 'history-results')).toBeNull();
+    expect(f.componentInstance.active).toEqual([true, false, true, false, true, false]);
+  });
+
+  it('失敗したらエラーを出して検索語を残し、次の成功で消す', async () => {
+    const { el, type, settle } = await create();
+    await type('語');
+    await tick(20);
+    pending.get('語')!.reject(new Error('検索できません'));
+    await settle();
+    expect(q(el, 'history-error')?.textContent).toBe('検索できません');
+    expect(q(el, 'history-error')?.getAttribute('role')).toBe('alert');
+    expect((q(el, 'history-search-input') as HTMLInputElement).value).toBe('語');
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    pending.get('語')!.resolve(result);
+    await settle();
+    expect(q(el, 'history-error')).toBeNull();
+    expect(all(el, 'history-item')).toHaveLength(2);
+  });
+
+  it('生成中は結果から開けない(検索はできる)', async () => {
+    const { f, el, type, settle } = await create();
+    f.componentInstance.disabled.set(true);
+    await type('語');
+    await tick(20);
+    expect(calls).toEqual(['語']);
+    pending.get('語')!.resolve(result);
+    await settle();
+    expect(all(el, 'history-title').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+    expect(all(el, 'history-match').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+    expect((q(el, 'history-search-input') as HTMLInputElement).disabled).toBe(false);
   });
 });

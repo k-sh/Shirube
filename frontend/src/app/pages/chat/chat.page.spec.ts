@@ -61,6 +61,7 @@ describe('ChatPage', () => {
       setModel: vi.fn(async (id: string, model: string | null) => sess(id, id, model)),
       setSystem: vi.fn(async (id: string, system: string | null) => sess(id, id, null, system)),
       setPinned: vi.fn(),
+      searchHistory: vi.fn(),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -1010,6 +1011,120 @@ describe('ChatPage', () => {
       c.onEvent({ type: 'user_message', message: msg(2, 'user'), session: { id: 'r1', title: 'r1' } }, 'r1');
       await f.whenStable();
       expect(titles(el, 'session-list')).toEqual(['r1']);
+    });
+  });
+
+  describe('質問履歴の検索', () => {
+    const hits = {
+      results: [
+        {
+          session: sess('s2', 'two'),
+          titleRanges: [],
+          matchCount: 1,
+          matches: [{ messageId: 21, createdAt: '2026-01-01T00:00:00Z', text: 'm21', before: false, after: false, ranges: [[0, 3]] }],
+        },
+      ],
+      truncated: false,
+    };
+    let scrolled: string[];
+    beforeEach(() => {
+      scrolled = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        scrolled.push(this.getAttribute('data-message-id') ?? '');
+      };
+      chat['searchHistory'].mockResolvedValue(hits);
+    });
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+    async function search(f: { whenStable: () => Promise<unknown> }, el: HTMLElement, text: string) {
+      const input = el.querySelector<HTMLInputElement>('[data-testid=history-search-input]')!;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      el.querySelector<HTMLFormElement>('form.history-search')!.dispatchEvent(new Event('submit'));
+      await f.whenStable();
+      await tick();
+      await f.whenStable();
+    }
+
+    it('検索語がある間はセッション一覧の代わりに結果を出し、空にすると一覧に戻す', async () => {
+      const { f, c, el } = await create();
+      await search(f, el, 'm21');
+      expect(c.searching()).toBe(true);
+      expect(el.querySelectorAll('[data-testid=session-item]').length).toBe(0);
+      expect(el.querySelectorAll('[data-testid=history-item]').length).toBe(1);
+      el.querySelector<HTMLElement>('[data-testid=history-search-clear]')!.click();
+      await f.whenStable();
+      expect(c.searching()).toBe(false);
+      expect(el.querySelectorAll('[data-testid=session-item]').length).toBe(2);
+    });
+
+    it('質問を選ぶとセッションを開き、その質問へスクロールして一時的に強調する。名前を選ぶと通常どおり開く', async () => {
+      const { f, c, el } = await create();
+      c.focusMs = 30;
+      await search(f, el, 'm21');
+      el.querySelector<HTMLElement>('[data-testid=history-match]')!.click();
+      await f.whenStable();
+      expect(router.navigate).toHaveBeenCalledWith(['/chat', 's2']);
+      expect(c.focusMessageId()).toBe(21);
+      chat['messages'].mockResolvedValue({ messages: [msg(20, 'assistant'), msg(21, 'user'), msg(22, 'assistant')], busy: false });
+      params.next(convertToParamMap({ id: 's2' }));
+      await f.whenStable();
+      await tick();
+      await f.whenStable();
+      expect(scrolled).toContain('21');
+      expect(el.querySelector('[data-message-id="21"]')?.classList.contains('message-focus')).toBe(true);
+      expect(el.querySelector('[data-message-id="20"]')?.classList.contains('message-focus')).toBe(false);
+      // 検索結果は開いたあとも残る
+      expect(el.querySelectorAll('[data-testid=history-item]').length).toBe(1);
+      expect(el.querySelector('[data-testid=history-item]')?.classList.contains('active')).toBe(true);
+      // しばらくすると強調を外し、ふだんどおり末尾へスクロールする
+      await tick(60);
+      await f.whenStable();
+      expect(c.focusMessageId()).toBeNull();
+      expect(el.querySelector('.message-focus')).toBeNull();
+
+      // 同じセッションの別の質問へは画面を移らずにスクロールする
+      vi.mocked(router.navigate).mockClear();
+      scrolled = [];
+      await c.openHit('s2', 22);
+      await tick();
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(scrolled).toEqual(['22']);
+
+      // 名前を選ぶと通常どおり開き、強調を外す
+      el.querySelector<HTMLElement>('[data-testid=history-title]')!.click();
+      await f.whenStable();
+      expect(router.navigate).toHaveBeenCalledWith(['/chat', 's2']);
+      expect(c.focusMessageId()).toBeNull();
+    });
+
+    it('生成中は結果から開かない。新しいチャット・送信で強調を外す', async () => {
+      const { c } = await create();
+      c.busy.set(true);
+      await c.openHit('s2', 21);
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(c.focusMessageId()).toBeNull();
+      c.busy.set(false);
+      await c.openHit('s2', 21);
+      expect(c.focusMessageId()).toBe(21);
+      await c.newChat();
+      expect(c.focusMessageId()).toBeNull();
+      await c.openHit('s2', 21);
+      c.input = '質問';
+      await c.send();
+      expect(c.flashMessageId()).toBeNull();
+    });
+
+    it('強調する質問がまだ描画されていなければ何もしない', async () => {
+      const { f, c } = await create();
+      c.focusMessageId.set(999);
+      c.messages.set([msg(1, 'user')]);
+      await f.whenStable();
+      await tick();
+      expect(scrolled).toEqual([]);
     });
   });
 });

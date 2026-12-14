@@ -803,6 +803,111 @@ a.chip:hover {
   padding: var(--space-2);
   color: var(--muted);
 }
+/* 質問履歴の検索(サイドバー。chat-view 13) */
+.history-search {
+  position: relative;
+  margin-bottom: var(--space-2);
+}
+.history-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--muted);
+  pointer-events: none;
+}
+.history-search input {
+  padding-left: 30px;
+  padding-right: 32px;
+}
+.history-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.history-search-clear {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.history-list > li {
+  border-radius: var(--radius-sm);
+  margin: 2px 0;
+  padding: var(--space-1) 0;
+}
+.history-list > li.active {
+  background: var(--selected-bg);
+}
+.sidebar .history-title,
+.sidebar .history-match {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 4px var(--space-2);
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-weight: 400;
+  color: var(--fg);
+}
+.sidebar .history-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar .history-title:hover:not(:disabled),
+.sidebar .history-match:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.history-match {
+  font-size: var(--text-sm);
+}
+.history-match-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  color: var(--fg-secondary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.history-match-time {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.history-more,
+.history-note {
+  margin: 0;
+  padding: 2px var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.history-note {
+  padding: var(--space-2);
+}
+.history-error {
+  margin: 0;
+  padding: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--danger);
+}
+.history-results mark {
+  background: var(--warning-bg);
+  color: inherit;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--warning-border);
+}
+/* 検索結果から開いた質問を一時的に強調する */
+.message.message-focus .bubble {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  transition: outline-color var(--duration-fast) var(--ease);
+}
 .session-title {
   flex: 1;
   min-width: 0;

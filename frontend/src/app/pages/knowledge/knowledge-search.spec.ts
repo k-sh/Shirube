@@ -4,7 +4,8 @@ import { provideRouter, Router } from '@angular/router';
 import { KnowledgeService } from '../../core/knowledge.service';
 import type { SearchResult } from '../../core/models';
 import { markdownHeadingLines } from '../../shared/markdown.component';
-import { headingIndexAt, KnowledgeSearchComponent, splitRanges } from './knowledge-search.component';
+import { splitRanges } from '../../core/util';
+import { headingIndexAt, KnowledgeSearchComponent } from './knowledge-search.component';
 
 describe('splitRanges', () => {
   it('一致位置で分け、並べ替え・重なりの統合・範囲外の切り詰めを行う', () => {
