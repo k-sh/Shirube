@@ -411,7 +411,7 @@
   - マイグレーション v10 で `answer_stats` が加わり、既存の回答から記録が作られる。回答(正常・確認・遮断・エラー)を保存すると記録が加わり、本文を含まず、会話・アカウントを削除しても残る。100% で通る
   - _Boundary: database, AnswerStatsRepository, ChatService_
   - _Requirements: 29.1, 29.2_
-- [ ] 26.2 統計を集計して提供する
+- [x] 26.2 統計を集計して提供する
   - `GET /api/admin/stats` が期間・時差に応じて、合計・時間の平均・中央値・90 パーセンタイル・状態の内訳・フィードバックの件数、日ごとの推移(0 件の日を含む)、SKILL ごと(登録済みで 0 回・削除済み・評価)・経路なし・システム・モデルの統計を返す。範囲外の指定は 400、管理者以外は 403。フロントエンドの型が API と一致する。100% で通る
   - _Depends: 26.1_
   - _Boundary: StatsService, admin.routes, core/models, core/admin.service_

@@ -448,3 +448,54 @@ export interface ProposalResult {
   /** 対象外などで除いた変更の件数 */
   ignored: number;
 }
+
+/** 統計の期間(直近の日数) */
+export type StatsDays = 7 | 30 | 90;
+
+/** 応答時間の要約(ミリ秒。記録がなければ null) */
+export interface DurationSummary {
+  avg: number | null;
+  median: number | null;
+  p90: number | null;
+  /** 時間の記録がある回答の数 */
+  count: number;
+}
+
+/** 日ごとの統計(日付は管理者の時差での YYYY-MM-DD) */
+export interface DailyStat {
+  date: string;
+  questions: number;
+  avgDurationMs: number | null;
+  /** その日に付いた評価の数 */
+  good: number;
+  bad: number;
+}
+
+/** SKILL ごとの統計 */
+export interface SkillStat {
+  name: string;
+  /** 登録済みのスキルか(false は削除されたスキル) */
+  registered: boolean;
+  uses: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+
+/** 利用状況の統計(`GET /api/admin/stats`) */
+export interface UsageStats {
+  period: { days: StatsDays; from: string; to: string; tzOffsetMinutes: number };
+  summary: {
+    questions: number;
+    users: number;
+    durationMs: DurationSummary;
+    status: { ok: number; clarify: number; blocked: number; error: number };
+    feedback: { good: number; bad: number };
+  };
+  daily: DailyStat[];
+  skills: SkillStat[];
+  /** スキルを使わなかった回答 */
+  noRoute: { uses: number; good: number; bad: number };
+  systems: Array<{ name: string; uses: number }>;
+  models: Array<{ name: string; uses: number; avgDurationMs: number | null }>;
+}
