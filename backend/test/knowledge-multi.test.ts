@@ -254,6 +254,8 @@ describe('AgentWorkspace(複数構成)', () => {
         { from: path.join(base, 'link-b'), to: './knowledge/b/' },
         { from: fs.realpathSync(path.join(base, 'k-b')), to: './knowledge/b/' },
         { from: path.join(base, 'none'), to: './knowledge/gone/' },
+        { from: ws.codexHome, to: '$CODEX_HOME' },
+        { from: ws.homeDir, to: '~' },
       ]),
     );
   });

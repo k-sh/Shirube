@@ -468,7 +468,7 @@ export class AgentWorkspace {
 
   /**
    * 思考の過程から取り除くサーバの絶対パスと、その作業ディレクトリからの相対表記を返す。
-   * 作業ディレクトリ(実体のパスを含む)と、作業ディレクトリにリンクしたナレッジディレクトリ(実体のパスを含む)を対象にする。
+   * 作業ディレクトリ(実体のパスを含む)と、作業ディレクトリにリンクしたナレッジディレクトリ(実体のパスを含む)、Codex の HOME・CODEX_HOME を対象にする。
    *
    * @param runDir - 作業ディレクトリの絶対パス
    * @returns 置き換えるパスと代わりの表記
@@ -487,6 +487,8 @@ export class AgentWorkspace {
       const to = `./${this.bases.workspacePath(b)}`;
       for (const from of real(b.dir)) masks.push({ from, to });
     }
+    for (const from of real(this.codexHome)) masks.push({ from, to: '$CODEX_HOME' });
+    for (const from of real(this.homeDir)) masks.push({ from, to: '~' });
     return masks;
   }
 

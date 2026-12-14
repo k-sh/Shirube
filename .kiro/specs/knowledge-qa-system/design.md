@@ -444,7 +444,7 @@ class ThoughtCollector {
 - CodexRunner(23.1): `item.completed` の `reasoning`(`item.text` があるもの)を `kind: 'reasoning'`、`item.started` の `command_execution`(`item.command`)を `kind: 'command'` として `onThought` を呼ぶ。
   `codex exec --json` はアイテム単位で出力するため、思考は要約のまとまりごとに届く(トークン単位では流れない)。思考の本文を返すかはモデルと Codex の設定(`model_reasoning_summary` など。管理設定の追加の TOML で変えられる)による
 - ChatService: 実行ごとに `ThoughtCollector` を作り、`onThought` で受けたものを `add` で整えて SSE `{type:'thought', step}` で送る(23.1)。回答の保存(正常・確認・エラー)で `steps` が空でなければ `thoughts` に JSON で保存する(23.2)。遮断は AI を実行しないので保存しない
-- 整え方(23.4、23.5): `AgentWorkspace.pathMasks(runDir)` が、作業ディレクトリ(→ `.`)と各ナレッジディレクトリ(→ `./knowledge/<名前>/`。単一構成は `./knowledge/`)の絶対パスと、それぞれの実体のパス(`realpath`)を返し、長いものから置き換える。前後の空白を除き、空なら捨てる。2,000 文字(コードポイント)を超えたら切り詰めて `…` を付ける。100 件を超えたら捨てる
+- 整え方(23.4、23.5): `AgentWorkspace.pathMasks(runDir)` が、作業ディレクトリ(→ `.`)と各ナレッジディレクトリ(→ `./knowledge/<名前>/`。単一構成は `./knowledge/`)の絶対パスと、それぞれの実体のパス(`realpath`)、Codex の HOME(→ `~`)と CODEX_HOME(→ `$CODEX_HOME`)を返し、長いものから置き換える。前後の空白を除き、空なら捨てる。2,000 文字(コードポイント)を超えたら切り詰めて `…` を付ける。100 件を超えたら捨てる
 - 終わった後の出力(23.1): CodexRunner は時間切れ・中止で終えた後に届いた出力を処理しない。SSE の送信は応答を終えた後・切断後には書かない
 - 会話履歴と要約(23.3): `ContextBuilder` と `Summarizer` はメッセージの `role` と `content` だけを使い、`thoughts` 列を読まない。テストで、保存済みの思考の過程がプロンプトと要約の入力に入らないことを確かめる
 - 表示の安全: 思考の過程はプレーンテキストとして JSON で返し、画面は補間(テキスト)でのみ表示する(Markdown・HTML として解釈しない)
