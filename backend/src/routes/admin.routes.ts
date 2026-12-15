@@ -8,6 +8,7 @@ import { toPublicUser } from '../repositories/user.repository';
 import { toFeedbackDetail, toFeedbackSummary } from '../services/feedback.service';
 import { PROPOSAL_MAX_FEEDBACK } from '../services/improvement.service';
 import { resolveModel, validateModel } from '../services/settings.service';
+import { STATS_DAYS, STATS_TZ_MAX, type StatsDays } from '../services/stats.service';
 
 const usernameRe = /^[A-Za-z0-9._@-]{3,50}$/;
 const roleSchema = z.enum(['admin', 'user']);
@@ -36,6 +37,13 @@ const feedbackQuery = z.object({
 const proposalSchema = z.object({
   ids: z.array(z.number().int().positive()).min(1).max(PROPOSAL_MAX_FEEDBACK),
   model: z.string().max(200).nullable().optional(),
+});
+const statsQuery = z.object({
+  days: z.coerce
+    .number()
+    .refine((n): n is StatsDays => (STATS_DAYS as readonly number[]).includes(n), { message: '期間は 7・30・90 日のいずれかです' })
+    .default(30),
+  tz: z.coerce.number().int().min(-STATS_TZ_MAX).max(STATS_TZ_MAX).default(0),
 });
 const feedbackStatusSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(100), status: z.enum(['open', 'done']) });
 
@@ -203,6 +211,12 @@ export function adminRoutes(c: Container): Router {
     if (!c.repos.feedback.delete(id)) throw new AppError('NOT_FOUND', 'フィードバックが見つかりません');
     c.repos.audit.log(actor(req), 'feedback_deleted', { id });
     res.json({ ok: true });
+  });
+
+  // ---- stats(利用状況の統計)
+  r.get('/stats', (req, res) => {
+    const q = parse(statsQuery, req.query);
+    res.json({ stats: c.stats.compute(q.days as StatsDays, q.tz) });
   });
 
   // ---- audit / system

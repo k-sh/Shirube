@@ -11,7 +11,8 @@ import { IconComponent } from '../../shared/icon.component';
   template: `
     <div class="login-wrap">
       <form class="card login-card" (ngSubmit)="submit()" #f="ngForm">
-        <h1 class="login-brand"><span class="brand-mark large" aria-hidden="true">S</span>{{ auth.config().title }}</h1>
+        <h1 class="login-brand"><img class="brand-mark large" src="favicon.svg" alt="" width="32" height="32" />{{ auth.config().title }}</h1>
+        <p class="login-tagline" data-testid="login-tagline">ナレッジの AI 司書</p>
         <label>
           ユーザ名
           <input name="username" [(ngModel)]="username" required autocomplete="username" data-testid="login-username" />

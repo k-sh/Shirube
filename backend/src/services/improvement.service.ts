@@ -40,7 +40,7 @@ const outputSchema = z.object({
     .default([]),
 });
 
-const SYSTEM_PROMPT = `あなたは、社内ナレッジを検索して回答する AI エージェントの指示書(AGENTS.md と SKILL)を改善する担当です。
+const SYSTEM_PROMPT = `あなたは、ナレッジを検索して回答する AI エージェントの指示書(AGENTS.md と SKILL)を改善する担当です。
 利用者のフィードバック(回答が役に立ったか、どう調べるとよかったか)をもとに、検索の手順がよくなるように指示書の変更を提案してください。
 
 # 出力

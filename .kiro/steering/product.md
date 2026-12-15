@@ -1,9 +1,10 @@
 # Product Overview
 
-**Shirube(しるべ)** — その問いに、たどるべき知を。
+**Shirube(しるべ)** — その問いに、たどるべき知を。(ナレッジの AI 司書)
 
-社内ナレッジ(Markdown 化された Excel 資料など)を根拠に回答するウェブ QA システム。
+ナレッジ(Markdown 化された Excel 資料など)を根拠に回答するウェブ QA システム。
 システムごとのナレッジ検索エージェント(SKILL)の中から、質問ごとにふさわしいものを見極めて選び取り、根拠の資料まで案内することを目指す。
+図書館の司書のレファレンスサービス(問いを聞き、ふさわしい棚を選び、資料まで案内する)にならい、「AI 司書」を役割の説明に使う(製品名は Shirube のまま)。
 AI エージェント(Codex CLI)が SKILL(GitHub Copilot 互換の Agent Skills 形式)を使ってナレッジを検索し、根拠ファイルへのリンク付きで回答する。
 
 ## Core Capabilities
@@ -19,7 +20,7 @@ AI エージェント(Codex CLI)が SKILL(GitHub Copilot 互換の Agent Skills 
 - 管理者が LLM 接続先(Ollama / LiteLLM)、選択可能なモデル、全体の同時接続数・タイムアウト、圧縮閾値、ガードレールをチューニングする
 
 ## Value Proposition
-- ローカル LLM(Ollama)や社内 LiteLLM ゲートウェイだけで完結し、データを外部に出さない
+- ローカル LLM(Ollama)や自前の LiteLLM ゲートウェイだけで完結し、データを外部に出さない
 - Copilot 向けに作成済みの SKILL をそのまま流用できる
 - 根拠ファイルと原本 Excel を同じ画面で確認でき、回答の検証が容易
 

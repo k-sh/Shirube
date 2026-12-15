@@ -1,7 +1,7 @@
 # Design Document
 
 ## Overview
-**Purpose**: 社内ナレッジを根拠に回答するウェブ QA システムを、Angular SPA + Node.js(Express/TypeScript)+ SQLite + Codex CLI で提供する。
+**Purpose**: ナレッジを根拠に回答するウェブ QA システムを、Angular SPA + Node.js(Express/TypeScript)+ SQLite + Codex CLI で提供する。
 本 spec はシステム全体の規則(API・データ・AI 実行・セキュリティ・品質)と、全画面に共通する UI(画面共通の枠・Markdown の表示)を設計する。
 各画面の UI は画面ごとの spec(`login-view` / `account-view` / `chat-view` / `knowledge-view` / `admin-view`)が設計し、本 spec の API と共通部品に依存する。
 
@@ -481,6 +481,78 @@ class SessionRepository { setPinned(id: string, pinned: boolean): void }  // 真
 - 一覧(25.2): `ORDER BY pinned_at IS NULL, pinned_at DESC, updated_at DESC, rowid DESC`
 - 更新日時(25.3): `setPinned` は `updated_at` を更新しない(質問・名前の変更だけが更新する)
 
+### 質問履歴の検索(要件 28)
+```typescript
+type SearchRange = [number, number];                 // 文字列内の一致位置 [開始, 終了)(UTF-16 の位置。ナレッジの検索と同じ形)
+interface HistoryMatch {
+  messageId: number; createdAt: string;
+  text: string;                                      // 改行を空白にした 1 行。100 文字まで(28.6)
+  before: boolean; after: boolean;                   // 先頭・末尾を切ったか
+  ranges: SearchRange[];                             // text の中の各語の一致位置
+}
+interface HistoryResult {
+  session: PublicSession;
+  titleRanges: SearchRange[];                        // セッション名の中の一致位置(名前が一致しなければ空)
+  matchCount: number;                                // 一致した質問の件数(28.3)
+  matches: HistoryMatch[];                           // 新しい順に 3 件まで
+}
+class MessageRepository { searchQuestions(userId: number, terms: string[]): QuestionHitRow[] }  // 質問だけ。新しい順
+class SessionRepository { searchTitles(userId: number, terms: string[]): SessionRow[] }
+function searchHistory(repos, userId: number, query: string): { results: HistoryResult[]; truncated: boolean }  // services/history-search.ts
+```
+- API(28.1、28.7): `GET /api/sessions/search?q=<検索語>`(user。自分のセッションだけ)。`q` を前後の空白を除いて 1〜200 文字、空白(`\s`。全角の空白を含む)で区切った語が 1〜10 個でなければ 400(`VALIDATION`)
+- 照合(28.2): SQL の `LIKE ? ESCAPE '\'` を語ごとに AND でつなぐ(語の `%`・`_`・`\` は `\` で無効にする)。SQLite の `LIKE` は英字(ASCII)だけ大文字・小文字を区別しないため、一致位置の計算も英字だけを小文字にそろえて `indexOf` で探す(同じ規則で照合する)
+  - 質問: `messages` を `chat_sessions` と結び、`chat_sessions.user_id = ? AND messages.role = 'user'` に限る(28.1)。`ORDER BY messages.created_at DESC, messages.id DESC`
+  - セッション名: `chat_sessions.user_id = ? AND title LIKE …`(28.4)
+- まとめ方(28.3〜28.5): 質問の一致をセッションごとに数え、新しい順の先頭 3 件を `matches` にする。名前だけが一致したセッションは `matchCount: 0`・`matches: []`。並びの基準は最も新しい一致した質問の `createdAt`(なければ `session.updatedAt`)の降順、同じなら作成日時・ID の降順。31 件以上なら先頭 30 件と `truncated: true`
+- 周辺の本文(28.6): 改行(`\r\n`・`\n`・`\r`)を空白にし、最初の一致の 20 文字前から 100 文字を切り出す(末尾に近ければ末尾から 100 文字)。切り出しの端がサロゲートペアを割らないようにずらす。切り出した中で各語の一致位置をすべて求めて `ranges` にする(端で切れた一致は切り出しの範囲に収める)
+- 件数: 検索は利用者のセッション・質問の数に比例する走査(索引は使わない)。利用者 1 人の質問の数(数千件程度)を前提とし、全文検索の索引(FTS)は使わない
+- 本文はテキストとして返し、画面は HTML として解釈しない(chat-view 13)
+
+### 利用状況の統計(要件 29)
+```typescript
+interface AnswerStatRow {                 // マイグレーション v10: answer_stats(会話・アカウントを消しても残す)
+  id: number;
+  message_id: number | null;              // UNIQUE。messages(id) ON DELETE SET NULL
+  user_id: number | null;                 // users(id) ON DELETE SET NULL
+  status: 'ok' | 'blocked' | 'error';
+  clarify: 0 | 1;                         // 確認(問い返し)の回答か
+  model: string | null; system: string | null;   // system は質問の対象システムの指定
+  routes: string | null;                  // RouteStep[] の JSON(メッセージの列と同じ形)
+  duration_ms: number | null;
+  created_at: string;                     // 回答のメッセージの日時
+}
+class AnswerStatsRepository {
+  add(row: Omit<AnswerStatRow, 'id'>): void;
+  listSince(fromIso: string): AnswerStatRow[];
+}
+type StatsDays = 7 | 30 | 90;
+interface UsageStats {
+  period: { days: StatsDays; from: string; to: string; tzOffsetMinutes: number };   // from は期間の最初の日の 0 時(指定の時差)
+  summary: {
+    questions: number; users: number;
+    durationMs: { avg: number | null; median: number | null; p90: number | null; count: number };
+    status: { ok: number; clarify: number; blocked: number; error: number };
+    feedback: { good: number; bad: number };
+  };
+  daily: Array<{ date: string; questions: number; avgDurationMs: number | null; good: number; bad: number }>;  // date は YYYY-MM-DD(指定の時差)。期間のすべての日
+  skills: Array<{ name: string; registered: boolean; uses: number; avgDurationMs: number | null; good: number; bad: number }>;
+  noRoute: { uses: number; good: number; bad: number };     // 経路のない回答(正常・確認)
+  systems: Array<{ name: string; uses: number }>;
+  models: Array<{ name: string; uses: number; avgDurationMs: number | null }>;
+}
+class StatsService { compute(days: StatsDays, tzOffsetMinutes: number, now?: Date): UsageStats }
+```
+- 記録(29.1): `ChatService` が回答のメッセージを保存したところ(正常・確認・遮断・エラーの 4 か所)で `answerStats.add`(同じ日時・`messageId`・`userId`・質問の `system`・経路・時間)。本文は入れない
+- 移行(29.2): v10 で `answer_stats` を作り、`INSERT … SELECT` で既存の回答(`role = 'assistant'`)から作る。利用者は `chat_sessions.user_id`、確認は `clarify IS NOT NULL`、対象システムは同じセッションの直前の質問の `system`
+- API(29.3、29.8): `GET /api/admin/stats?days=30&tz=<分>`(admin)。`tz` はブラウザの `getTimezoneOffset()` の値(UTC − 現地。−840〜840)。どちらも省略時は 30 日・0。範囲外・整数でなければ 400(`VALIDATION`)
+- 期間(29.3、29.4): 指定の時差で「今日」を求め、`days − 1` 日前の 0 時から現在まで。`answer_stats.created_at >= from` と、`feedback.created_at >= from` を読む(どちらも ISO 文字列で比べる)。日ごとの欄は期間のすべての日を 0 で用意してから数える
+- 時間(29.3): `duration_ms` が null でない回答だけで、平均(四捨五入したミリ秒)・中央値・90 パーセンタイル(順位法: 昇順に並べて ⌈0.9n⌉ 番目)。0 件なら null
+- 状態(29.3): `status = 'ok'` のうち `clarify = 1` を確認、それ以外を正常として数える
+- SKILL(29.5、29.6): 回答の経路の `agent` の重複を除いてそれぞれに数える。評価は `feedback.routes`(写し)の `agent` で数える。`workspace.listSkills()` の名前を回数 0 で先に入れ、ないものは `registered: false`。並びは回数の降順 → 名前。経路のない正常・確認の回答とそのフィードバック(写しの経路が空)は `noRoute`
+- システム・モデル(29.7): 経路の `system`(1 回答で重複を除く)、`model`(null は除く)ごとに数え、回数の降順 → 名前
+- 量: 期間の記録をまとめて読み、集計は JS で行う(90 日で数万件程度を想定)。索引 `idx_answer_stats_created(created_at)`
+
 ### 回答へのフィードバック(要件 26)
 ```typescript
 type FeedbackRating = 'good' | 'bad';
@@ -544,6 +616,8 @@ class ImprovementService {
 | 26.1〜26.9 | 回答へのフィードバック | FeedbackRepository, sessions.routes(`/messages/:messageId/feedback`), ChatService.listMessages(`feedback`), admin.routes(`/feedback`) |
 | 27.1〜27.8 | フィードバックからの改善案 | ImprovementService, ProposalGenerator(LLM / Mock), admin.routes(`/feedback/proposals`) |
 | 25.1〜25.4 | セッションのピン留め | sessions.routes(`pinned`), SessionRepository(`pinned_at`・`setPinned`・一覧の順) |
+| 29.1〜29.8 | 利用状況の統計 | AnswerStatsRepository(`answer_stats`), ChatService(記録), StatsService, admin.routes(`/stats`) |
+| 28.1〜28.7 | 質問履歴の検索 | sessions.routes(`/search`), searchHistory(services/history-search), MessageRepository.searchQuestions, SessionRepository.searchTitles |
 | 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
 | 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
 | 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
@@ -715,8 +789,8 @@ interface FormatRule { type: 'ext' | 'name' | 'dir'; value: string; format: Text
 // FileView に htmlUrl?: string(html)、preview?: { ok: boolean; reason?: string }(word / powerpoint)を加える
 // TreeEntry / FileView に format?: TextFormat(kind === 'text' のとき)を加える
 ```
-- 規則の検証(zod): 100 件まで。`ext` は `^\.?[A-Za-z0-9_+-]{1,20}$`(保存時に `.` 付きの小文字へ正規化)、`name` は 1〜100 文字で `/`・`\\`・NUL を含まず `.`・`..` でない、
-  `dir` はナレッジ内の相対パス(先頭 `/`・`\\`・`..` のセグメント・NUL を含まない。末尾の `/` は除く)、`format` は列挙値。違反は項目を特定できる 400
+- 規則の検証(zod): 100 件まで。`ext` は `^\.?[A-Za-z0-9_+-]{1,20}$`(保存時に `.` 付きの小文字へ正規化)、`name` は 1〜100 文字で `/`・`\`・NUL を含まず `.`・`..` でない、
+  `dir` はナレッジ内の相対パス(先頭 `/`・`\`・`..` のセグメント・NUL を含まない。末尾の `/` は除く)、`format` は列挙値。違反は項目を特定できる 400
 - 原本探索: ① Markdown フロントマター `original:` / `source_excel:`(ORIGINALS_DIR 相対)② ORIGINALS_DIR 内の同一相対パスで拡張子違い ③ ORIGINALS_DIR 全体の同名(拡張子違い)を索引から検索
 - フロントマター `sheet:` を `originalSheet` として返す。画面は `sheet` クエリで受け取り、数値は 1 始まりの番号、それ以外はシート名として初期選択(同名シート優先)
 - Excel は `ExcelService` で読む(下記)
@@ -814,6 +888,8 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | POST | /api/auth/password | パスワード変更 | user |
 | GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` と `knowledge: { names, nested }` も) | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
+| GET | /api/admin/stats | 利用状況の統計(`?days=<7・30・90>&tz=<分>`) | admin |
+| GET | /api/sessions/search | 自分の質問履歴とセッション名の検索(`?q=`) | user |
 | PATCH/DELETE | /api/sessions/:id | 名称・モデル・対象システム・ピン留めの変更(`{title?, model?, system?, pinned?}`)/ 削除 | owner |
 | GET | /api/models | 選択可能モデルとデフォルトモデル | user |
 | GET | /api/sessions/:id/messages | メッセージ(+ファイル) | owner |
@@ -873,7 +949,7 @@ class MarkdownComponent {
   出力は highlight.js がエスケープ済みの `span` のみだが、DOMPurify(`span` と `class` だけ許可)を通してから挿入する
 - `MarkdownComponent`: サニタイズ後の `pre > code[class*="language-"]`(mermaid を除く)を色分けし、`code` に `hljs` を付ける。`rendered` / `renderComplete` は色分けの完了後
 - 色分けの配色は `DESIGN.md` のトークン(`--code-accent`(キーワード)/ `--code-string` / `--code-number` / `--code-title` / `--code-type` / `--code-attr`、既存の `--code-comment`)を `.hljs-*` に割り当てる
-- `copyText` は Clipboard API が使えない・拒否された場合に一時 textarea + `execCommand('copy')` で代替する(社内 HTTP 運用を考慮)
+- `copyText` は Clipboard API が使えない・拒否された場合に一時 textarea + `execCommand('copy')` で代替する(HTTP での運用を考慮)
 
 ## Data Models
 ```mermaid
@@ -940,6 +1016,8 @@ erDiagram
   - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
   - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
   - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)
+  - 統計: 回答の 4 種の記録・本文を含まない・会話とアカウントの削除後も残る、マイグレーションでの既存の回答からの作成、期間と日の区切り(時差)・0 件の日、時間の平均・中央値・90 パーセンタイル、状態の内訳、フィードバックの日ごとの件数、SKILL ごとの回数・評価(写しの経路)・登録済みで 0 回・削除済み・重複の除去、経路なし、システム・モデル、400、管理者以外は 403(29.1〜29.8)
+  - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)
   - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
   - 対象システム: セッションの作成・変更での保存と 400(案内できるシステムにない名前)、外されたシステムを指定なしとして扱う、質問のメッセージへの記録、プロンプトの指定の節(指定なしでは出さない)、履歴と要約の入力に添える(24.1〜24.6)
   - ThoughtCollector: 空の除外、作業ディレクトリの置き換え、2,000 文字の切り詰め、100 件の上限。CodexRunner: `reasoning`・`command_execution` から `onThought`、本文のない reasoning は無視。ChatService: SSE `thought` の順序、正常・確認・エラーでの保存、遮断・思考なしでは保存しない。ContextBuilder / Summarizer: 保存済みの思考の過程を含めない(23.1〜23.5)

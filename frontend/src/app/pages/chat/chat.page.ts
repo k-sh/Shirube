@@ -9,6 +9,7 @@ import { MarkdownComponent } from '../../shared/markdown.component';
 import { IconComponent } from '../../shared/icon.component';
 import { ClarifyCardComponent } from './clarify-card.component';
 import { FeedbackBarComponent } from './feedback-bar.component';
+import { HistorySearchComponent } from './history-search.component';
 import { ThoughtListComponent } from './thought-list.component';
 import { RouteTrailComponent } from './route-trail.component';
 
@@ -23,7 +24,17 @@ interface SessionGroup {
 
 @Component({
   selector: 'app-chat-page',
-  imports: [FormsModule, RouterLink, MarkdownComponent, IconComponent, RouteTrailComponent, ClarifyCardComponent, ThoughtListComponent, FeedbackBarComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    MarkdownComponent,
+    IconComponent,
+    RouteTrailComponent,
+    ClarifyCardComponent,
+    ThoughtListComponent,
+    FeedbackBarComponent,
+    HistorySearchComponent,
+  ],
   templateUrl: './chat.page.html',
 })
 export class ChatPage {
@@ -55,6 +66,15 @@ export class ChatPage {
   /** ピン留めの保存中のセッション(二度押しで同じ要求を重ねない) */
   private readonly pinPending = new Set<string>();
   readonly messages = signal<Message[]>([]);
+  /** 質問履歴の検索語がある間は、セッション一覧の代わりに検索結果を出す */
+  readonly searching = signal(false);
+  /** 検索結果から開いた質問(読み込み後にその位置へスクロールする。ある間は末尾へスクロールしない) */
+  readonly focusMessageId = signal<number | null>(null);
+  /** 一時的に強調している質問 */
+  readonly flashMessageId = signal<number | null>(null);
+  private focusTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 検索結果から開いた質問を強調する時間(ミリ秒。テストで短くできる) */
+  focusMs = 2000;
   readonly pendingFiles = signal<FileInfo[]>([]);
   readonly busy = signal(false);
   readonly uploading = signal(false);
@@ -126,7 +146,10 @@ export class ChatPage {
   readonly knowledgeQuery = knowledgeQuery;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.pollTimer));
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.pollTimer);
+      clearTimeout(this.focusTimer);
+    });
     void this.loadSessions();
     void this.loadModels();
     this.route.paramMap.subscribe((p) => {
@@ -144,8 +167,10 @@ export class ChatPage {
       this.liveThoughts();
       // Markdown・図の描画で高さが変わるため、描画後にも再度スクロールする
       untracked(() => {
-        setTimeout(() => this.scrollToBottom(), 0);
-        setTimeout(() => this.scrollToBottom(), 400);
+        // 検索結果から開いた質問があれば、末尾ではなくその質問へ
+        const move = (): void => (this.focusMessageId() !== null ? this.revealFocus() : this.scrollToBottom());
+        setTimeout(move, 0);
+        setTimeout(move, 400);
       });
     });
   }
@@ -262,12 +287,49 @@ export class ChatPage {
 
   async newChat(): Promise<void> {
     if (this.busy()) return;
+    this.clearFocus();
     await this.router.navigate(['/chat']);
   }
 
   async select(id: string): Promise<void> {
     if (this.busy()) return;
+    this.clearFocus();
     await this.router.navigate(['/chat', id]);
+  }
+
+  /**
+   * 質問履歴の検索結果から質問を開く。セッションを開き、その質問までスクロールして一時的に強調する。
+   *
+   * @param sessionId - セッションの ID
+   * @param messageId - 質問のメッセージの ID
+   */
+  async openHit(sessionId: string, messageId: number): Promise<void> {
+    if (this.busy()) return;
+    this.clearFocus();
+    // 強調の時間は、質問を見つけてスクロールしてから数える(読み込みが遅くても末尾へ流さない)
+    this.focusMessageId.set(messageId);
+    if (this.currentId() === sessionId) {
+      setTimeout(() => this.revealFocus(), 0);
+      return;
+    }
+    await this.router.navigate(['/chat', sessionId]);
+  }
+
+  private clearFocus(): void {
+    clearTimeout(this.focusTimer);
+    this.focusMessageId.set(null);
+    this.flashMessageId.set(null);
+  }
+
+  /** 検索結果から開いた質問が見える位置までスクロールし、一時的に強調する(まだ描画されていなければ何もしない) */
+  private revealFocus(): void {
+    const id = this.focusMessageId();
+    const el = this.scroller()?.nativeElement.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center' });
+    if (this.flashMessageId() === id) return;
+    this.flashMessageId.set(id);
+    this.focusTimer = setTimeout(() => this.clearFocus(), this.focusMs);
   }
 
   /**
@@ -399,6 +461,7 @@ export class ChatPage {
     const content = this.input.trim();
     if (!content || this.busy() || this.uploading()) return;
     this.busy.set(true);
+    this.clearFocus();
     this.error.set('');
     this.pendingAgents.set([]);
     this.liveThoughts.set([]);

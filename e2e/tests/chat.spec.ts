@@ -265,3 +265,53 @@ test.describe('chat-view Requirement 11: セッションのピン留め', () => 
     await expect(page.getByTestId('session-list').locator('.session-title')).toHaveText(['二つ目の会話', '三つ目の会話', '一つ目の会話']);
   });
 });
+
+test.describe('chat-view Requirement 13: 質問履歴の検索', () => {
+  test('13.2〜13.6 検索で一致したセッションと質問が強調付きで出て、質問を選ぶとその質問が見え、クリアで一覧に戻る', async ({ page, browser }) => {
+    // 他の利用者の質問は出ない
+    const other = await createUser();
+    const ctx = await browser.newContext();
+    const otherPage = await ctx.newPage();
+    await loginUi(otherPage, other.username, other.password);
+    await newChat(otherPage);
+    await ask(otherPage, '他人の夜間バッチの質問');
+    await ctx.close();
+
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await newChat(page);
+    await ask(page, '夜間バッチが失敗したときの確認');
+    for (const q of ['ログの場所は', '再実行の手順は', '連絡先は', '影響範囲は']) await ask(page, q);
+    await newChat(page);
+    await ask(page, '日次の集計について');
+
+    const input = page.getByTestId('history-search-input');
+    await input.fill('夜間 バッチ');
+    const results = page.getByTestId('history-results');
+    await expect(page.getByTestId('history-count')).toHaveText('検索結果(1 件)');
+    await expect(page.getByTestId('session-item')).toHaveCount(0);
+    const item = results.getByTestId('history-item');
+    await expect(item.getByTestId('history-title')).toHaveText('夜間バッチが失敗したときの確認');
+    await expect(item.getByTestId('history-match')).toHaveCount(1);
+    await expect(item.getByTestId('history-match').locator('mark')).toHaveText(['夜間バッチ']);
+    await expect(results).not.toContainText('他人');
+
+    // 質問を選ぶと、そのセッションが開いてその質問が見え、強調される
+    await item.getByTestId('history-match').click();
+    await expect(page.getByTestId('chat-title')).toHaveText('夜間バッチが失敗したときの確認');
+    const question = page.getByTestId('message-user').filter({ hasText: '夜間バッチが失敗したときの確認' });
+    await expect(question).toHaveClass(/message-focus/);
+    await expect(question).toBeInViewport();
+    // 開いたあとも結果が残る
+    await expect(item).toHaveClass(/active/);
+
+    // 0 件
+    await input.fill('存在しない語');
+    await expect(page.getByTestId('history-empty')).toHaveText('一致する質問はありません');
+
+    // クリアで一覧に戻る
+    await page.getByTestId('history-search-clear').click();
+    await expect(page.getByTestId('history-results')).toHaveCount(0);
+    await expect(page.getByTestId('session-item')).toHaveCount(2);
+  });
+});

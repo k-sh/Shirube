@@ -102,6 +102,7 @@ frontend/src/app/pages/chat/
 | 11.1、11.4 | ピン留めのボタンと印 | chat.page.html(testid `pin-session`・`pin-mark`、アイコン `pin` / `pin-off`) |
 | 11.2、11.3、11.5 | 欄の分け方と並び | ChatPage(`pinnedSessions`・`recentSessions`)、togglePin |
 | 11.6、11.7 | 失敗・生成中 | ChatPage.togglePin |
+| 13.1〜13.9 | 質問履歴の検索 | HistorySearchComponent(検索欄・結果・強調)、ChatPage(`openHit`・`focusMessageId`・結果の表示中の一覧の切替)、ChatService(core)`searchHistory`、`splitRanges`(core/util へ移す) |
 | 12.1〜12.7 | 回答へのフィードバック | FeedbackBarComponent(評価のボタン・メモ欄・保存済みのメモ)、ChatService(core)`setFeedback`・`deleteFeedback` |
 | 9.4 | コピーに含めない | ChatPage.copyMessage(本文だけ。変更なし) |
 | 2.9 | 回答にかかった時間 | chat.page.html(answer-footer、testid `answer-duration`)、`formatDuration`(core/util) |
@@ -130,6 +131,8 @@ class ChatPage {
   onFiles(ev: Event): Promise<void>; removePending(f: FileInfo): void;
   changeModel(value: string): Promise<void>;          // '' は既定のモデル
   togglePin(s: ChatSession): Promise<void>;           // PATCH {pinned}。成功したら一覧を読み直す
+  openHit(sessionId: string, messageId: number | null): Promise<void>;  // 検索結果から開く。messageId があればその質問へスクロールして強調
+  readonly searching: WritableSignal<boolean>;        // 検索欄に語がある間は一覧の代わりに結果を出す
   readonly pinnedSessions: Signal<ChatSession[]>;     // pinnedAt の新しい順
   readonly recentSessions: Signal<ChatSession[]>;     // ピン留めなし。sessions の順(質問の送信で先頭へ移る)
   changeSystem(value: string): Promise<void>;         // '' は自動(指定なし)
@@ -199,7 +202,21 @@ class ClarifyCardComponent {
   - 共有の表示(12.5): メモ欄の下に「フィードバックは改善のため、質問・思考の過程・回答とともに管理者に共有されます(会話を削除しても残ります)」
   - 読み込み(12.7): `GET /api/sessions/:id/messages` の `feedback` から表示する
 
+- **質問履歴の検索**(要件 13):
+  - `HistorySearchComponent`(`app-history-search`。入力 `disabled`(生成中)、出力 `active(boolean)`・`openSession(id)`・`openMessage({sessionId, messageId})`): サイドバーの「新しいチャット」の下に置く。`active` が真の間、ChatPage はセッション一覧の欄を出さず、このコンポーネントの結果だけを出す(13.2、13.6)
+  - 検索欄(13.1): `<input type="search">`(ラベル「質問履歴を検索」は `aria-label` と placeholder、アイコン `search`)、検索語があればクリアのボタン(`aria-label`「検索をクリア」、アイコン `x`)
+  - 検索(13.2): 入力から 300 ミリ秒止まったら `GET /api/sessions/search`。Enter ですぐ送る。要求ごとに連番を振り、最新の連番の応答だけを表示する(遅れて返った前の結果で上書きしない)。前後の空白を除いて空なら検索せず一覧に戻す(13.6)
+  - 結果(13.3、13.4): 見出し「検索結果(N 件)」(N はセッションの数)。セッションごとに、名前のボタン(`titleRanges` を `<mark>`)と、一致した質問のボタンのリスト(周辺の本文を `ranges` で `<mark>`、切った側に「…」、送った日時は `formatDateTime`)。`matchCount` が 3 を超えたら「ほか N 件」。0 件は「一致する質問はありません」、`truncated` は「新しい 30 件を表示しています」
+  - 開く(13.5): 質問を選んだら `openMessage`。ChatPage は `focusMessageId` を立ててから `/chat/<id>` へ移る(同じセッションならそのまま)。メッセージの読み込み後、`data-message-id` の要素を `scrollIntoView({ block: 'center' })` し、2 秒間 `message-focus` の枠で強調する(2 秒は質問を見つけてスクロールしてから数え、読み込みが遅くても移る先を忘れない)。強調の対象がある間は末尾へのスクロールをしない。名前を選んだら `select(id)` と同じ
+  - 生成中(13.7): 結果のボタンを無効にする(`disabled` 入力)。検索欄は有効のまま
+  - 失敗(13.8): 結果の位置にエラーを出し(`role="alert"`)、検索欄の語は残す
+  - 表示(13.9): 本文と名前は補間(`{{ }}`)で出し、`innerHTML` を使わない。`splitRanges` はナレッジの検索と共通にするため `core/util.ts` へ移す
+  - 見た目: 結果はセッション一覧と同じ幅・余白。名前は `--text-sm` の太字、質問は `--text-sm`・`--muted` の 2 行まで(はみ出しは省略)、`<mark>` はナレッジの検索と同じ色。DESIGN.md のサイドバーの節に追記する
+  - アイコン: lucide の `Search`(既存でなければ)・`X` を `IconComponent` に加える
+
 ## Testing Strategy
+- Unit(`chat-parts.spec.ts`): HistorySearchComponent の入力の待ち・Enter・連番(古い応答を捨てる)・空で戻る・Esc とクリア・結果の名前と質問の強調・「…」・「ほか N 件」・0 件・打ち切り・失敗で語を残す・生成中の無効・HTML として解釈しない(13.1〜13.4、13.6〜13.9)
+- Unit(`chat.page.spec.ts`): 検索中は一覧の代わりに結果を出す、質問を選ぶとセッションを開いてその質問へスクロールして強調し末尾へスクロールしない、同じセッションの別の質問へ移る、名前を選ぶと通常どおり開く(13.2、13.5、13.6)
 - Unit(`chat.page.spec.ts`): 一覧・選択・失敗表示、新規・送信中の無効、改名・削除、添付、Enter / IME、SSE の反映、遮断 / エラー表示、
   送信しない条件、スクロール、モデル選択と失敗、回答のコピー(1.1〜6.7)、`route` イベントと途中の経路、読み上げの文言、確認の選択と自由入力、
   回答済みの判定(2.7、7.3〜7.5、8.2〜8.4)、質問の日時・回答にかかった時間の表示と、時間のない回答で出さないこと(2.8、2.9)

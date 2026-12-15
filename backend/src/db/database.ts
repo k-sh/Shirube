@@ -112,6 +112,29 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_feedback_status ON feedback(status, created_at);
   `,
+  // v10: 統計用の回答ごとの記録(本文は持たない。会話・アカウントを消しても残す)。既存の回答から作る
+  `
+  CREATE TABLE answer_stats (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    message_id INTEGER UNIQUE REFERENCES messages(id) ON DELETE SET NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    status TEXT NOT NULL CHECK (status IN ('ok', 'blocked', 'error')),
+    clarify INTEGER NOT NULL DEFAULT 0,
+    model TEXT,
+    system TEXT,
+    routes TEXT,
+    duration_ms INTEGER,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_answer_stats_created ON answer_stats(created_at);
+  INSERT INTO answer_stats (message_id, user_id, status, clarify, model, system, routes, duration_ms, created_at)
+  SELECT m.id, s.user_id, m.status, CASE WHEN m.clarify IS NULL THEN 0 ELSE 1 END, m.model,
+    (SELECT u.system FROM messages u WHERE u.session_id = m.session_id AND u.role = 'user' AND u.id < m.id ORDER BY u.id DESC LIMIT 1),
+    m.routes, m.duration_ms, m.created_at
+  FROM messages m JOIN chat_sessions s ON s.id = m.session_id
+  WHERE m.role = 'assistant'
+  ORDER BY m.id;
+  `,
 ];
 
 /**
@@ -137,6 +160,16 @@ export function migrate(db: Db): void {
       db.pragma(`user_version = ${v + 1}`);
     })();
   }
+}
+
+/**
+ * 文字列を含むかを調べる LIKE のパターンを作る。`%`・`_`・`\` は `\` で無効にするため、`ESCAPE '\'` と組み合わせて使う。
+ *
+ * @param term - 探す文字列
+ * @returns `%<term>%` の形のパターン
+ */
+export function likeContains(term: string): string {
+  return `%${term.replace(/[\\%_]/g, '\\$&')}%`;
 }
 
 export function nowIso(): string {

@@ -17,7 +17,7 @@
 - **Implication**: 接続先種別に関わらず `responses` 固定。管理画面の Wire API は接続先種別から自動入力し編集不可にする。Ollama / LiteLLM は Responses API 対応版が前提
 
 ### クリップボード(回答のコピー)
-- `navigator.clipboard` は安全なコンテキスト(HTTPS / localhost)でのみ利用可能。社内 HTTP 運用では undefined になる
+- `navigator.clipboard` は安全なコンテキスト(HTTPS / localhost)でのみ利用可能。HTTP での運用では undefined になる
 - **Implication**: Clipboard API が無い・拒否された場合は一時 textarea + `document.execCommand('copy')` で代替する
 
 ### SKILL 互換性

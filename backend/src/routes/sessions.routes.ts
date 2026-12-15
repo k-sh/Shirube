@@ -9,6 +9,7 @@ import { toPublicFile } from '../repositories/file.repository';
 import { toPublicSession, type SessionRow } from '../repositories/session.repository';
 import { DEFAULT_SESSION_TITLE, type ChatEvent } from '../services/chat.service';
 import { FEEDBACK_MEMO_MAX } from '../services/feedback.service';
+import { parseHistoryQuery, searchHistory } from '../services/history-search';
 import { validateModel, validateSystem } from '../services/settings.service';
 
 const titleSchema = z.object({ title: z.string().trim().min(1).max(100) });
@@ -20,6 +21,7 @@ const patchSchema = z
     message: 'title・model・system・pinned のいずれかを指定してください',
   });
 const feedbackSchema = z.object({ rating: z.enum(['good', 'bad']), memo: z.string().max(FEEDBACK_MEMO_MAX).default('') });
+const searchSchema = z.object({ q: z.string() });
 const messageIdParam = z.coerce.number().int().positive();
 const askSchema = z.object({
   content: z.string().max(100_000),
@@ -38,6 +40,12 @@ export function sessionRoutes(c: Container): Router {
 
   r.get('/', (req, res) => {
     res.json({ sessions: c.repos.sessions.listByUser(req.user!.id).map(toPublicSession) });
+  });
+
+  // 自分の質問履歴とセッション名の検索
+  r.get('/search', (req, res) => {
+    const { q } = parse(searchSchema, req.query);
+    res.json(searchHistory(c.repos, req.user!.id, parseHistoryQuery(q)));
   });
 
   r.post('/', (req, res) => {

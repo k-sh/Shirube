@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import type { KnowledgeConfig } from './models';
+import type { KnowledgeConfig, SearchRange } from './models';
 
 /**
  * API のエラーから、画面に出すメッセージを取り出す。
@@ -92,7 +92,7 @@ export function knowledgeQuery(path: string, root: 'knowledge' | 'originals' = '
 /**
  * テキストをクリップボードへコピーする。
  * Clipboard API は安全なコンテキスト(HTTPS / localhost)でしか使えないため、
- * 社内の HTTP 運用でも動くよう、使えない・失敗した場合は選択範囲 + execCommand で代替する。
+ * HTTP での運用でも動くよう、使えない・失敗した場合は選択範囲 + execCommand で代替する。
  *
  * @param text - コピーする文字列
  * @param doc - 代替の方法で使う document(テストで差し替える)
@@ -159,4 +159,39 @@ export function fromLines(text: string): string[] {
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l !== '');
+}
+
+/** 文字列の一部分(hit は検索語に一致した部分) */
+export interface TextPart {
+  text: string;
+  hit: boolean;
+}
+
+/**
+ * 一致位置で文字列を分ける(範囲は並べ替え・重なりの統合・文字列の範囲への切り詰めを行う)。
+ *
+ * @param text - 分ける文字列(一致した行・名前など)
+ * @param ranges - 一致位置。[開始, 終了) の文字位置(0 始まり)の組
+ * @returns 一致した部分かどうかの印を付けた、文字列の断片の並び
+ */
+export function splitRanges(text: string, ranges: SearchRange[] = []): TextPart[] {
+  const merged: SearchRange[] = [];
+  const sorted = ranges
+    .map(([s, e]): SearchRange => [Math.max(0, s), Math.min(text.length, e)])
+    .filter(([s, e]) => e > s)
+    .sort((a, b) => a[0] - b[0]);
+  for (const [s, e] of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  const parts: TextPart[] = [];
+  let pos = 0;
+  for (const [s, e] of merged) {
+    if (s > pos) parts.push({ text: text.slice(pos, s), hit: false });
+    parts.push({ text: text.slice(s, e), hit: true });
+    pos = e;
+  }
+  if (pos < text.length) parts.push({ text: text.slice(pos), hit: false });
+  return parts;
 }

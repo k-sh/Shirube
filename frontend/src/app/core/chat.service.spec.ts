@@ -51,6 +51,11 @@ describe('ChatService', () => {
     expect(pm.request.body).toEqual({ model: null });
     pm.flush({ session: s });
     await p;
+    p = svc.searchHistory('夜間 バッチ');
+    const sh = http.expectOne((req) => req.url === '/api/sessions/search');
+    expect(sh.request.params.get('q')).toBe('夜間 バッチ');
+    sh.flush({ results: [], truncated: false });
+    expect(await p).toEqual({ results: [], truncated: false });
     p = svc.setPinned('s1', true);
     const pp = http.expectOne({ method: 'PATCH', url: '/api/sessions/s1' });
     expect(pp.request.body).toEqual({ pinned: true });

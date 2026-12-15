@@ -4,13 +4,22 @@ import { AdminAuditComponent } from './admin-audit.component';
 import { AdminFeedbackComponent } from './admin-feedback.component';
 import { AdminSettingsComponent } from './admin-settings.component';
 import { AdminSkillsComponent } from './admin-skills.component';
+import { AdminStatsComponent } from './admin-stats.component';
 import { AdminUsersComponent } from './admin-users.component';
 
-export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'feedback' | 'audit';
+export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'feedback' | 'stats' | 'audit';
 
 @Component({
   selector: 'app-admin-page',
-  imports: [AdminUsersComponent, AdminSettingsComponent, AdminAgentsComponent, AdminSkillsComponent, AdminFeedbackComponent, AdminAuditComponent],
+  imports: [
+    AdminUsersComponent,
+    AdminSettingsComponent,
+    AdminAgentsComponent,
+    AdminSkillsComponent,
+    AdminFeedbackComponent,
+    AdminStatsComponent,
+    AdminAuditComponent,
+  ],
   template: `
     <div class="page admin">
       <h2 class="page-title">管理</h2>
@@ -37,6 +46,9 @@ export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'feedback' |
         @case ('feedback') {
           <app-admin-feedback />
         }
+        @case ('stats') {
+          <app-admin-stats />
+        }
         @case ('audit') {
           <app-admin-audit />
         }
@@ -52,6 +64,7 @@ export class AdminPage {
     { id: 'agents', label: 'AGENTS.md' },
     { id: 'skills', label: 'SKILL' },
     { id: 'feedback', label: 'フィードバック' },
+    { id: 'stats', label: '統計' },
     { id: 'audit', label: '監査ログ / システム' },
   ];
 }

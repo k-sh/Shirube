@@ -42,7 +42,7 @@ test.describe('Requirement 8: 回答のレンダリング', () => {
 
   test('8.6 HTTP(Clipboard API が使えない環境)でもコピーできる', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    // 社内の HTTP 運用を再現: 安全でないコンテキストとして扱わせる
+    // HTTP での運用を再現: 安全でないコンテキストとして扱わせる
     await page.addInitScript(() => {
       Object.defineProperty(window, 'isSecureContext', { get: () => false });
       const w = window as unknown as { __clipboardApiCalls: number };

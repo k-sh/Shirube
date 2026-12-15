@@ -14,7 +14,9 @@ import type {
   ProviderModels,
   Role,
   Skill,
+  StatsDays,
   SystemInfo,
+  UsageStats,
   User,
 } from './models';
 
@@ -123,6 +125,17 @@ export class AdminService {
   }
   async setFeedbackStatus(ids: number[], status: FeedbackStatus): Promise<number> {
     return (await firstValueFrom(this.http.patch<{ updated: number }>('/api/admin/feedback', { ids, status }))).updated;
+  }
+  /**
+   * 利用状況の統計を取得する。
+   *
+   * @param days - 期間(直近の日数)
+   * @param tz - 時差(分。`Date#getTimezoneOffset()` の値)
+   * @returns 統計
+   */
+  async stats(days: StatsDays, tz: number): Promise<UsageStats> {
+    const params = new HttpParams().set('days', days).set('tz', tz);
+    return (await firstValueFrom(this.http.get<{ stats: UsageStats }>('/api/admin/stats', { params }))).stats;
   }
   async deleteFeedback(id: number): Promise<void> {
     await firstValueFrom(this.http.delete(`/api/admin/feedback/${id}`));

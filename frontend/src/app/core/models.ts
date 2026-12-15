@@ -40,6 +40,35 @@ export interface ChatSession {
   updatedAt: string;
 }
 
+/** 質問履歴の検索で一致した質問 */
+export interface HistoryMatch {
+  messageId: number;
+  createdAt: string;
+  /** 一致箇所の周辺の本文(改行を空白にした 1 行) */
+  text: string;
+  /** 先頭・末尾を切ったか */
+  before: boolean;
+  after: boolean;
+  ranges: SearchRange[];
+}
+
+/** 質問履歴の検索の結果(セッションごと) */
+export interface HistoryResult {
+  session: ChatSession;
+  /** セッション名の中の一致位置(名前が一致しなければ空) */
+  titleRanges: SearchRange[];
+  /** 一致した質問の件数 */
+  matchCount: number;
+  /** 一致した質問(新しい順に 3 件まで) */
+  matches: HistoryMatch[];
+}
+
+export interface HistorySearchResult {
+  results: HistoryResult[];
+  /** 30 件で打ち切ったか */
+  truncated: boolean;
+}
+
 export interface FileInfo {
   id: string;
   name: string;
@@ -418,4 +447,55 @@ export interface ProposalResult {
   changes: ProposalChange[];
   /** 対象外などで除いた変更の件数 */
   ignored: number;
+}
+
+/** 統計の期間(直近の日数) */
+export type StatsDays = 7 | 30 | 90;
+
+/** 応答時間の要約(ミリ秒。記録がなければ null) */
+export interface DurationSummary {
+  avg: number | null;
+  median: number | null;
+  p90: number | null;
+  /** 時間の記録がある回答の数 */
+  count: number;
+}
+
+/** 日ごとの統計(日付は管理者の時差での YYYY-MM-DD) */
+export interface DailyStat {
+  date: string;
+  questions: number;
+  avgDurationMs: number | null;
+  /** その日に付いた評価の数 */
+  good: number;
+  bad: number;
+}
+
+/** SKILL ごとの統計 */
+export interface SkillStat {
+  name: string;
+  /** 登録済みのスキルか(false は削除されたスキル) */
+  registered: boolean;
+  uses: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+
+/** 利用状況の統計(`GET /api/admin/stats`) */
+export interface UsageStats {
+  period: { days: StatsDays; from: string; to: string; tzOffsetMinutes: number };
+  summary: {
+    questions: number;
+    users: number;
+    durationMs: DurationSummary;
+    status: { ok: number; clarify: number; blocked: number; error: number };
+    feedback: { good: number; bad: number };
+  };
+  daily: DailyStat[];
+  skills: SkillStat[];
+  /** スキルを使わなかった回答 */
+  noRoute: { uses: number; good: number; bad: number };
+  systems: Array<{ name: string; uses: number }>;
+  models: Array<{ name: string; uses: number; avgDurationMs: number | null }>;
 }

@@ -1,0 +1,254 @@
+import type { AnswerStatRow, AnswerStatsRepository } from '../repositories/answer-stats.repository';
+import type { FeedbackRepository } from '../repositories/feedback.repository';
+import type { RouteStep } from './route.service';
+
+/** 統計の期間(直近の日数) */
+export const STATS_DAYS = [7, 30, 90] as const;
+export type StatsDays = (typeof STATS_DAYS)[number];
+/** 時差の範囲(分。`getTimezoneOffset()` の値 = UTC − 現地) */
+export const STATS_TZ_MAX = 14 * 60;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface DurationSummary {
+  avg: number | null;
+  median: number | null;
+  p90: number | null;
+  /** 時間の記録がある回答の数 */
+  count: number;
+}
+
+export interface DailyStat {
+  /** YYYY-MM-DD(指定の時差) */
+  date: string;
+  questions: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+
+export interface SkillStat {
+  name: string;
+  /** 登録済みのスキルか(false は削除済み) */
+  registered: boolean;
+  uses: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+
+export interface UsageStats {
+  period: { days: StatsDays; from: string; to: string; tzOffsetMinutes: number };
+  summary: {
+    questions: number;
+    users: number;
+    durationMs: DurationSummary;
+    status: { ok: number; clarify: number; blocked: number; error: number };
+    feedback: { good: number; bad: number };
+  };
+  daily: DailyStat[];
+  skills: SkillStat[];
+  /** 経路のない回答(正常・確認) */
+  noRoute: { uses: number; good: number; bad: number };
+  systems: Array<{ name: string; uses: number }>;
+  models: Array<{ name: string; uses: number; avgDurationMs: number | null }>;
+}
+
+export interface StatsDeps {
+  answerStats: AnswerStatsRepository;
+  feedback: FeedbackRepository;
+  /** 登録済みのスキルの名前 */
+  skillNames: () => string[];
+  /** 現在時刻 */
+  now: () => Date;
+}
+
+/**
+ * 経路の JSON を読む。
+ *
+ * @param json - RouteStep[] の JSON(null は経路なし)
+ * @returns 経路(読めなければ空)
+ */
+function parseRoutes(json: string | null): RouteStep[] {
+  if (!json) return [];
+  try {
+    const v = JSON.parse(json) as unknown;
+    return Array.isArray(v) ? (v as RouteStep[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 経路から、重複を除いた値を取り出す。
+ *
+ * @param routes - 経路
+ * @param key - 取り出す項目
+ * @returns 重複を除いた値(空文字は除く)
+ */
+function unique(routes: RouteStep[], key: 'agent' | 'system'): string[] {
+  return [...new Set(routes.map((r) => r[key]).filter((v): v is string => typeof v === 'string' && v !== ''))];
+}
+
+/**
+ * 時間の記録の平均・中央値・90 パーセンタイルを求める。
+ *
+ * @param values - 時間(ミリ秒)
+ * @returns 要約(記録がなければ null)
+ */
+export function summarizeDurations(values: number[]): DurationSummary {
+  if (!values.length) return { avg: null, median: null, p90: null, count: 0 };
+  const sorted = [...values].sort((a, b) => a - b);
+  // 順位法: 昇順で ⌈p·n⌉ 番目
+  const rank = (p: number): number => sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];
+  return { avg: average(sorted), median: rank(0.5), p90: rank(0.9), count: sorted.length };
+}
+
+/**
+ * 平均を四捨五入したミリ秒で返す。
+ *
+ * @param values - 値
+ * @returns 平均(値がなければ null)
+ */
+function average(values: number[]): number | null {
+  return values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null;
+}
+
+/**
+ * 日時を、指定の時差での日付にする。
+ *
+ * @param ms - 日時(エポックからのミリ秒)
+ * @param tz - 時差(分。UTC − 現地)
+ * @returns YYYY-MM-DD
+ */
+function localDate(ms: number, tz: number): string {
+  return new Date(ms - tz * 60_000).toISOString().slice(0, 10);
+}
+
+/** 期間の利用状況を集計する(管理者向け) */
+export class StatsService {
+  constructor(private readonly d: StatsDeps) {}
+
+  /**
+   * 期間の統計を求める。
+   *
+   * @param days - 期間(直近の日数)
+   * @param tz - 時差(分。ブラウザの `getTimezoneOffset()` の値)
+   * @returns 統計
+   */
+  compute(days: StatsDays, tz: number): UsageStats {
+    const now = this.d.now();
+    // 指定の時差での今日の 0 時から days − 1 日さかのぼる
+    const today = Date.parse(`${localDate(now.getTime(), tz)}T00:00:00.000Z`);
+    const fromLocal = today - (days - 1) * DAY_MS;
+    const from = new Date(fromLocal + tz * 60_000).toISOString();
+
+    const daily = new Map<string, DailyStat & { durations: number[] }>();
+    for (let i = 0; i < days; i++) {
+      const date = new Date(fromLocal + i * DAY_MS).toISOString().slice(0, 10);
+      daily.set(date, { date, questions: 0, avgDurationMs: null, good: 0, bad: 0, durations: [] });
+    }
+    const dayOf = (iso: string) => daily.get(localDate(Date.parse(iso), tz));
+
+    const rows = this.d.answerStats.listSince(from);
+    const users = new Set<number>();
+    const status = { ok: 0, clarify: 0, blocked: 0, error: 0 };
+    const durations: number[] = [];
+    const skills = new Map<string, { uses: number; durations: number[]; good: number; bad: number }>();
+    const skill = (name: string) => {
+      let s = skills.get(name);
+      if (!s) {
+        s = { uses: 0, durations: [], good: 0, bad: 0 };
+        skills.set(name, s);
+      }
+      return s;
+    };
+    for (const name of this.d.skillNames()) skill(name);
+    const noRoute = { uses: 0, good: 0, bad: 0 };
+    const systems = new Map<string, number>();
+    const models = new Map<string, number[]>();
+    const modelUses = new Map<string, number>();
+
+    for (const r of rows) this.addAnswer(r, { users, status, durations, dayOf, skill, noRoute, systems, models, modelUses });
+
+    const feedback = { good: 0, bad: 0 };
+    for (const f of this.d.feedback.listSince(from)) {
+      feedback[f.rating]++;
+      const day = dayOf(f.created_at);
+      if (day) day[f.rating]++;
+      const agents = unique(parseRoutes(f.routes), 'agent');
+      if (!agents.length) noRoute[f.rating]++;
+      for (const a of agents) skill(a)[f.rating]++;
+    }
+
+    const registered = new Set(this.d.skillNames());
+    const byUsesThenName = <T extends { name: string; uses: number }>(a: T, b: T): number => b.uses - a.uses || a.name.localeCompare(b.name);
+    return {
+      period: { days, from, to: now.toISOString(), tzOffsetMinutes: tz },
+      summary: { questions: rows.length, users: users.size, durationMs: summarizeDurations(durations), status, feedback },
+      daily: [...daily.values()].map(({ durations: d, ...rest }) => ({ ...rest, avgDurationMs: average(d) })),
+      skills: [...skills.entries()]
+        .map(([name, s]) => ({ name, registered: registered.has(name), uses: s.uses, avgDurationMs: average(s.durations), good: s.good, bad: s.bad }))
+        .sort(byUsesThenName),
+      noRoute,
+      systems: [...systems.entries()].map(([name, uses]) => ({ name, uses })).sort(byUsesThenName),
+      models: [...modelUses.entries()].map(([name, uses]) => ({ name, uses, avgDurationMs: average(models.get(name)!) })).sort(byUsesThenName),
+    };
+  }
+
+  /**
+   * 1 件の回答を集計に加える。
+   *
+   * @param r - 回答の記録
+   * @param acc - 集計中の値
+   * @param acc.users - 質問した利用者
+   * @param acc.status - 状態ごとの件数
+   * @param acc.durations - 時間の記録
+   * @param acc.dayOf - 日時から日ごとの欄を引く
+   * @param acc.skill - スキルの欄を引く(なければ作る)
+   * @param acc.noRoute - 経路のない回答
+   * @param acc.systems - システムごとの回数
+   * @param acc.models - モデルごとの時間の記録
+   * @param acc.modelUses - モデルごとの回数
+   */
+  private addAnswer(
+    r: AnswerStatRow,
+    acc: {
+      users: Set<number>;
+      status: UsageStats['summary']['status'];
+      durations: number[];
+      dayOf: (iso: string) => (DailyStat & { durations: number[] }) | undefined;
+      skill: (name: string) => { uses: number; durations: number[] };
+      noRoute: { uses: number };
+      systems: Map<string, number>;
+      models: Map<string, number[]>;
+      modelUses: Map<string, number>;
+    },
+  ): void {
+    if (r.user_id !== null) acc.users.add(r.user_id);
+    if (r.status === 'ok') acc.status[r.clarify ? 'clarify' : 'ok']++;
+    else acc.status[r.status]++;
+    const ms = r.duration_ms;
+    if (ms !== null) acc.durations.push(ms);
+    const day = acc.dayOf(r.created_at);
+    if (day) {
+      day.questions++;
+      if (ms !== null) day.durations.push(ms);
+    }
+    const routes = parseRoutes(r.routes);
+    const agents = unique(routes, 'agent');
+    for (const a of agents) {
+      const s = acc.skill(a);
+      s.uses++;
+      if (ms !== null) s.durations.push(ms);
+    }
+    if (!agents.length && r.status === 'ok') acc.noRoute.uses++;
+    for (const sys of unique(routes, 'system')) acc.systems.set(sys, (acc.systems.get(sys) ?? 0) + 1);
+    if (r.model) {
+      acc.modelUses.set(r.model, (acc.modelUses.get(r.model) ?? 0) + 1);
+      const list = acc.models.get(r.model) ?? [];
+      if (ms !== null) list.push(ms);
+      acc.models.set(r.model, list);
+    }
+  }
+}
