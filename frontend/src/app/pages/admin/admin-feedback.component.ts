@@ -4,13 +4,14 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
 import { ChatService } from '../../core/chat.service';
-import type { FeedbackDetail, FeedbackRating, FeedbackStatus, FeedbackSummary, ProposalChange, ProposalResult } from '../../core/models';
+import type { AgentConfigLayout, FeedbackDetail, FeedbackRating, FeedbackStatus, FeedbackSummary, ProposalChange, ProposalResult } from '../../core/models';
 import { copyText, errorMessage } from '../../core/util';
 import { IconComponent } from '../../shared/icon.component';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { RouteTrailComponent } from '../chat/route-trail.component';
 import { ThoughtListComponent } from '../chat/thought-list.component';
 import { DiffViewComponent } from './diff-view.component';
+import { toLayoutPath } from './agent-labels';
 
 /** 一覧の 1 回に読み込む件数 */
 export const FEEDBACK_PAGE = 50;
@@ -104,7 +105,7 @@ interface ApplyState {
         @for (c of p.changes; track c.path) {
           <article class="proposal-change" data-testid="proposal-change">
             <div class="row">
-              <code class="proposal-path">{{ c.path }}</code>
+              <code class="proposal-path" data-testid="proposal-path">{{ shown(c.path) }}</code>
               <span class="chip" data-testid="change-action">{{ c.action === 'create' ? '新規' : '更新' }}</span>
               @if (applyState()[c.path]?.state === 'applied') {
                 <span class="success small" role="status" data-testid="change-applied"><app-icon name="check" [size]="14" />適用済み</span>
@@ -223,9 +224,31 @@ export class AdminFeedbackComponent {
   /** 読み込みの連番(絞り込みを変えたとき、前の応答を捨てる) */
   private seq = 0;
 
+  /** 改善案のパスを見せる構成(読めなければ Codex) */
+  readonly layout = signal<AgentConfigLayout>('codex');
+
   constructor() {
     void this.load(true);
     void this.loadModels();
+    void this.loadLayout();
+  }
+
+  private async loadLayout(): Promise<void> {
+    try {
+      this.layout.set((await this.admin.agentConfigTree()).layout);
+    } catch {
+      // パスの見せ方だけなので、読めなければ保存の場所のパスのまま見せる
+    }
+  }
+
+  /**
+   * 改善案のパス(保存の場所のパス)を、選んだ構成のパスにする。
+   *
+   * @param path - 保存の場所のパス
+   * @returns 構成のパス
+   */
+  shown(path: string): string {
+    return toLayoutPath(this.layout(), path);
   }
 
   /**
@@ -360,7 +383,7 @@ export class AdminFeedbackComponent {
    * @param c - 適用する変更
    */
   async apply(c: ProposalChange): Promise<void> {
-    if (!confirm(`${c.path} を${c.action === 'create' ? '新規作成' : '上書き'}します。よろしいですか?`)) return;
+    if (!confirm(`${this.shown(c.path)} を${c.action === 'create' ? '新規作成' : '上書き'}します。よろしいですか?`)) return;
     this.setApply(c.path, { state: 'applying' });
     const isAgents = c.path === 'AGENTS.md';
     const [, name, ...rest] = c.path.split('/');

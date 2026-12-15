@@ -45,6 +45,7 @@ describe('AdminFeedbackComponent', () => {
       setFeedbackStatus: vi.fn().mockResolvedValue(1),
       deleteFeedback: vi.fn().mockResolvedValue(undefined),
       proposals: vi.fn(),
+      agentConfigTree: vi.fn().mockResolvedValue({ layout: 'codex' }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
       agentsMd: vi.fn().mockResolvedValue({ content: 'a\nb\n', missingVars: [] }),
       skillFile: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 404 })),
@@ -264,6 +265,26 @@ describe('AdminFeedbackComponent', () => {
     expect([...el.querySelectorAll('[data-testid=proposal-model] option')].map((o) => o.textContent?.trim())).toEqual(['既定のモデル']);
   });
 
+  it('改善案のパスを、選んだ構成のパスで見せる(構成を読めなければ Codex)', async () => {
+    admin['proposals'].mockResolvedValue({
+      summary: 's',
+      ignored: 0,
+      changes: [
+        { path: 'AGENTS.md', action: 'update', reason: '', before: 'a', after: 'b' },
+        { path: 'skills/ks/SKILL.md', action: 'update', reason: '', before: 'a', after: 'b' },
+      ],
+    });
+    admin['agentConfigTree'].mockResolvedValueOnce({ layout: 'claude-code' });
+    const { f, c, el } = await create();
+    c.toggle(1, true);
+    await c.propose();
+    await f.whenStable();
+    expect(all(el, 'proposal-path').map((x) => x.textContent)).toEqual(['CLAUDE.md', '.claude/skills/ks/SKILL.md']);
+    admin['agentConfigTree'].mockRejectedValueOnce(new Error('x'));
+    const r = await create();
+    expect(r.c.shown('skills/ks/SKILL.md')).toBe('.agents/skills/ks/SKILL.md');
+  });
+
   it('改善案: 差分と理由を出し、確認のうえ適用する(AGENTS.md・スキルのファイル)。失敗はカードに出す。使ったものを対応済みにする', async () => {
     const proposal: ProposalResult = {
       summary: 's',
@@ -306,7 +327,7 @@ describe('AdminFeedbackComponent', () => {
     // 新規のスキルのファイル。失敗はカードに出す
     admin['saveSkillFile'].mockRejectedValueOnce(httpError('未設定のプレースホルダ', 400));
     await c.apply(c.proposal()!.changes[1]);
-    expect(confirmSpy).toHaveBeenLastCalledWith('skills/ks/references/notes.md を新規作成します。よろしいですか?');
+    expect(confirmSpy).toHaveBeenLastCalledWith('.agents/skills/ks/references/notes.md を新規作成します。よろしいですか?');
     expect(admin['saveSkillFile']).toHaveBeenCalledWith('ks', 'references/notes.md', '# メモ\n');
     await f.whenStable();
     expect(all(el, 'proposal-change')[1].querySelector('[data-testid=change-error]')!.textContent).toContain('未設定のプレースホルダ');

@@ -3,6 +3,8 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { STRICT_CODEC } from './knowledge.service';
 import type {
+  AgentConfigTree,
+  AgentVersionSummary,
   AgentsMd,
   AppSettings,
   AuditLog,
@@ -125,6 +127,99 @@ export class AdminService {
   }
   async setFeedbackStatus(ids: number[], status: FeedbackStatus): Promise<number> {
     return (await firstValueFrom(this.http.patch<{ updated: number }>('/api/admin/feedback', { ids, status }))).updated;
+  }
+  /**
+   * AGENT 設定の版を新しい順に取得する。
+   *
+   * @param limit - 件数
+   * @param offset - 飛ばす件数
+   * @param path - 指定すると、このファイルを変えた版だけにする
+   * @returns 版と版の総数(絞ったときは絞った数)
+   */
+  async agentHistory(limit: number, offset: number, path?: string): Promise<{ items: AgentVersionSummary[]; total: number }> {
+    let params = new HttpParams({ encoder: STRICT_CODEC }).set('limit', limit).set('offset', offset);
+    if (path !== undefined) params = params.set('path', path);
+    return firstValueFrom(this.http.get<{ items: AgentVersionSummary[]; total: number }>('/api/admin/agent-history', { params }));
+  }
+  /**
+   * 版のファイルと、直前の版の同じファイルの内容を取得する。
+   *
+   * @param id - 版の ID
+   * @param path - ファイルのパス
+   * @returns 直前の版の内容とこの版の内容(ないほうは null)
+   */
+  async agentHistoryFile(id: number, path: string): Promise<{ before: string | null; after: string | null }> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    return firstValueFrom(this.http.get<{ path: string; before: string | null; after: string | null }>(`/api/admin/agent-history/${id}/file`, { params }));
+  }
+  /**
+   * AGENT 設定の全体、1 つのファイル、または 1 つの SKILL を版の内容に戻す。
+   *
+   * @param id - 戻す版の ID
+   * @param base - 前提にしている最新の版の ID
+   * @param scope - 戻す範囲(省略時は全体)
+   * @param scope.path - 戻すファイル(構成のパス)
+   * @param scope.skill - 戻す SKILL の名前
+   * @returns 戻したことを残した版の ID(何も変わらなければ null)
+   */
+  async restoreAgentVersion(id: number, base: number, scope: { path?: string; skill?: string } = {}): Promise<number | null> {
+    const body = { base, ...scope };
+    return (await firstValueFrom(this.http.post<{ version: number | null }>(`/api/admin/agent-history/${id}/restore`, body))).version;
+  }
+  /**
+   * AGENT 設定のファイルの一覧(構成のパス)を取得する。
+   *
+   * @returns 構成・指示ファイル・SKILL のディレクトリ・ファイル・SKILL
+   */
+  async agentConfigTree(): Promise<AgentConfigTree> {
+    return firstValueFrom(this.http.get<AgentConfigTree>('/api/admin/agent-config/tree'));
+  }
+  /**
+   * AGENT 設定のファイルを読む。
+   *
+   * @param path - 構成のパス
+   * @returns 内容と、指示ファイルなら設定されていない番号のプレースホルダの環境変数の名前
+   */
+  async agentConfigFile(path: string): Promise<{ content: string; missingVars?: string[] }> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    return firstValueFrom(this.http.get<{ content: string; missingVars?: string[] }>('/api/admin/agent-config/file', { params }));
+  }
+  /**
+   * AGENT 設定のファイルを保存する。
+   *
+   * @param path - 構成のパス
+   * @param content - 内容
+   */
+  async saveAgentConfigFile(path: string, content: string): Promise<void> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    await firstValueFrom(this.http.put('/api/admin/agent-config/file', { content }, { params }));
+  }
+  /**
+   * SKILL の中に新しいファイルを空で作る(既にあれば、サーバが 409 で拒否する)。
+   *
+   * @param path - 構成のパス
+   */
+  async createAgentConfigFile(path: string): Promise<void> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    await firstValueFrom(this.http.post('/api/admin/agent-config/file', {}, { params }));
+  }
+  /**
+   * SKILL の中のファイルを削除する。
+   *
+   * @param path - 構成のパス
+   */
+  async deleteAgentConfigFile(path: string): Promise<void> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    await firstValueFrom(this.http.delete('/api/admin/agent-config/file', { params }));
+  }
+  /**
+   * SKILL・SKILL の中のフォルダ・ファイルの名前を変える。
+   *
+   * @param from - 今の構成のパス
+   * @param to - 新しい構成のパス
+   */
+  async renameAgentConfig(from: string, to: string): Promise<void> {
+    await firstValueFrom(this.http.post('/api/admin/agent-config/rename', { from, to }));
   }
   /**
    * 利用状況の統計を取得する。

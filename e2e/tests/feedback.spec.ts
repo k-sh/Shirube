@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, ask, createUser, loginUi, newChat, xsrfToken } from './helpers';
+import { ADMIN, ask, createUser, loginUi, newChat, xsrfToken, openConfigFile, openHarness } from './helpers';
 
 const lastAnswer = (page: Page) => page.getByTestId('message-assistant').last();
 
@@ -55,7 +55,7 @@ test.describe('admin-view Requirement 6 / 7: フィードバックタブと改�
     const refPath = 'references/feedback-notes.md';
     try {
       await page.goto('/admin');
-      await page.getByTestId('tab-feedback').click();
+      await openHarness(page, 'feedback');
       const row = page.getByTestId('feedback-row').filter({ hasText: question });
       await expect(row).toHaveCount(1);
       await expect(row).toContainText('役に立たなかった');
@@ -79,7 +79,7 @@ test.describe('admin-view Requirement 6 / 7: フィードバックタブと改�
       await expect(changes.nth(0)).toContainText('AGENTS.md');
       await expect(changes.nth(0).getByTestId('change-action')).toHaveText('更新');
       await expect(changes.nth(0).locator('.diff-add')).toContainText(['フィードバックからの補足']);
-      await expect(changes.nth(1)).toContainText(`skills/${skill}/${refPath}`);
+      await expect(changes.nth(1).getByTestId('proposal-path')).toHaveText(`.agents/skills/${skill}/${refPath}`);
       await expect(changes.nth(1).getByTestId('change-action')).toHaveText('新規');
 
       // 適用(確認ダイアログを受け入れる)
@@ -88,13 +88,15 @@ test.describe('admin-view Requirement 6 / 7: フィードバックタブと改�
         await changes.nth(i).getByTestId('apply-change').click();
         await expect(changes.nth(i).getByTestId('change-applied')).toBeVisible();
       }
-      await page.getByTestId('tab-agents').click();
-      await expect(page.getByTestId('agents-md')).toHaveValue(/フィードバックからの補足/);
-      await page.getByTestId('tab-skills').click();
-      await expect(page.getByTestId('skill-list').locator('li', { hasText: skill }).getByTestId('skill-file').filter({ hasText: refPath })).toHaveCount(1);
+      await openHarness(page, 'config');
+      await openConfigFile(page, 'AGENTS.md');
+      await expect(page.getByTestId('config-content')).toHaveValue(/フィードバックからの補足/);
+      await openConfigFile(page, `.agents/skills/${skill}/${refPath}`);
+      // 改善案の適用も版として履歴に残る
+      await expect(page.getByTestId('history-action').first()).toHaveText(`SKILL「${skill}」の ${refPath} を保存`);
 
       // 対応済みにすると未対応の一覧から消える
-      await page.getByTestId('tab-feedback').click();
+      await openHarness(page, 'feedback');
       const row2 = page.getByTestId('feedback-row').filter({ hasText: question });
       await row2.getByTestId('feedback-select').check();
       await page.getByTestId('propose').click();

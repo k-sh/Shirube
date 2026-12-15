@@ -16,6 +16,18 @@ Shirube の変更をバージョンごとに記録します。
 
 ## [Unreleased]
 
+### 追加
+
+- 管理画面: 「AGENTS.md」「SKILL」「フィードバック」のタブを「ハーネス設計」タブにまとめ、その中で「AGENT 設定」「フィードバック・改善案」を切り替えるようにしました(上のタブは「アカウント」「設定」「ハーネス設計」「統計」「監査ログ / システム」)
+- 管理画面: 「AGENT 設定」の画面を加えました。左上のファイルツリー・左下の履歴・右の編集エリアで、指示ファイルと SKILL を 1 つの画面で扱います。ファイルを左クリックで開き、右クリック(メニューキー・Shift+F10)で SKILL・ファイルの作成・名前の変更・削除ができます
+- AGENT 設定の版の管理を加えました。指示ファイルと SKILL(スキルのすべてのファイル)を保存・作成・削除・名前の変更するたび(改善案の適用を含む)に全体を版として残し(最新の 100 個まで)、版ごとの変わったファイルと差分を編集エリアで確かめて、全体・ファイル・削除したファイル・削除した SKILL を前の版に戻せます。サーバの上で直接編集した変更も、起動時に版として残します(DB マイグレーション v11)
+- AGENT 設定のディレクトリ構成(Codex・Claude Code・GitHub Copilot)を設定で選べるようにしました。ファイルツリー・履歴・改善案を選んだ構成のパス(`AGENTS.md`・`.agents/skills`、`CLAUDE.md`・`.claude/skills`、`.github/copilot-instructions.md`・`.github/skills`)で表示し、実行ディレクトリにもその場所へ置きます(設定 `agent.configLayout`)
+- API: `GET /api/admin/agent-config/tree`、`GET/PUT/POST/DELETE /api/admin/agent-config/file`、`POST /api/admin/agent-config/rename`、`GET /api/admin/agent-history`、`GET /api/admin/agent-history/:id/file`、`POST /api/admin/agent-history/:id/restore`(パスは構成のパス)
+
+### 更新時の作業
+
+- 起動時に、今の AGENTS.md と SKILL を最初の版として残します(手作業は不要です)。この更新より前の変更は履歴にありません
+
 ## [0.3.0] - 2026-12-15
 
 ### 追加

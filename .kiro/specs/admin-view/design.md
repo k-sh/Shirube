@@ -3,7 +3,7 @@
 ## Overview
 **Purpose**: 管理画面(`/admin`)で、管理者がアカウント・設定・AGENTS.md・SKILL を管理し、監査ログとシステム情報を確認できるようにする。
 **Users**: 管理者。
-**Impact**: 既存実装(`AdminPage` と各タブのコンポーネント)を本 spec の設計として記録する。設定タブの「画面」に「案内できるシステム」(2.10)と「表示形式の規則」(2.11)を加える。見た目の DESIGN.md への変更(カード・2 列の並び・下端の保存の帯)は実装済み。複数のナレッジ(`knowledge-qa-system` 22)に合わせ、SKILL タブにスキルごとの参照するナレッジ(4.8〜4.10)を、システム情報にナレッジごとのディレクトリ(5.1)を加える。AI 接続先の既定のモデルと選択可能モデルの入力を、接続先から取得した一覧と手で追加した行からなる 1 つのモデルの表(2.12〜2.16)にする。AGENTS.md タブに設定からの自動生成(3.6〜3.8)を加える。
+**Impact**: 既存実装(`AdminPage` と各タブのコンポーネント)を本 spec の設計として記録する。設定タブの「画面」に「案内できるシステム」(2.10)と「表示形式の規則」(2.11)を加える。見た目の DESIGN.md への変更(カード・2 列の並び・下端の保存の帯)は実装済み。複数のナレッジ(`knowledge-qa-system` 22)に合わせ、SKILL タブにスキルごとの参照するナレッジ(4.8〜4.10)を、システム情報にナレッジごとのディレクトリ(5.1)を加える。AI 接続先の既定のモデルと選択可能モデルの入力を、接続先から取得した一覧と手で追加した行からなる 1 つのモデルの表(2.12〜2.16)にする。AGENTS.md タブに設定からの自動生成(3.6〜3.8)を加える。AGENTS.md タブ・SKILL タブは、ハーネス設計タブの「AGENT 設定」の画面(要件 9。ファイルツリー・履歴・編集エリア)にまとめる。以下で「AGENTS.md タブ」「SKILL タブ」と書いた振る舞い(読み込みに成功するまで保存できない、プレースホルダの表など)は、その画面の編集エリアに引き継ぐ。
 
 ### Goals
 - タブごとの表示と操作を要件 1〜5 に対応付け、`knowledge-qa-system` の管理 API との境界を明確にする
@@ -66,12 +66,16 @@ frontend/src/app/pages/admin/
 ├── admin-settings.component.html
 ├── format-rules.component.ts      # 表示形式の規則の編集(2.11)
 ├── provider-models.component.ts   # 新規: モデルの表(2.12〜2.16)
-├── admin-agents.component.ts      # AGENTS.md タブ
-├── admin-skills.component.ts      # SKILL タブ
 ├── admin-audit.component.ts       # 監査ログ・システム情報タブ
 ├── admin-feedback.component.ts    # 新規: フィードバックタブと改善案(6.x、7.x)
 ├── admin-stats.component.ts       # 新規: 統計タブ(8.x)
 ├── stats-chart.component.ts       # 新規: 日ごとの推移のグラフ(SVG。縦棒・折れ線・上下の縦棒)
+├── admin-harness.component.ts     # 新規: ハーネス設計タブ(サブタブ。10.1)
+├── agent-config.component.ts      # 新規: AGENT 設定の画面(ツリー・履歴・編集エリアの配置と連携。9.x)
+├── config-tree.component.ts       # 新規: ファイルツリーと右クリックメニュー(9.2〜9.4、4.x)
+├── config-history.component.ts    # 新規: 版の履歴と版の中のファイル(9.5、9.6)
+├── config-editor.component.ts     # 新規: 編集エリア(指示ファイル・SKILL のファイルの編集と差分。3.x、4.x、9.7)
+├── agent-labels.ts                # 新規: 操作の文言・構成のパスの変換
 ├── diff-view.component.ts         # 新規: 改善案の差分(行単位。追加・削除・同じ行を色と記号で示す)
 └── admin.spec.ts
 ```
@@ -90,15 +94,18 @@ frontend/src/app/pages/admin/
 | 2.11 | 表示形式の規則 | FormatRulesComponent(行の追加・削除・上下移動、条件の種類・値・表示形式の選択。表示形式の選択肢は knowledge-qa-system 19 の一覧(XML・HTML を含む))⇔ `app.formatRules` |
 | 2.12〜2.16 | モデルの表 | ProviderModelsComponent(保存済みの行・取得した行・手で追加した行、既定の選択・選択可能の切り替え・行の追加と削除・接続先での状態のアイコン・絞り込み)⇔ AdminSettingsComponent(`f.llm.model`、`f.llm.models`)。取得は `AdminService.providerModels()`(`GET /api/admin/llm/models`)。既定のモデルの入力欄と選択可能モデルの 1 行 1 件の欄は置かない |
 | 2.10 | 案内できるシステム | AdminSettingsComponent(「画面」の `lists.systems` ⇔ `app.systems`、fromLines) |
-| 3.1〜3.5 | AGENTS.md タブ | AdminAgentsComponent |
-| 4.1〜4.7 | SKILL タブ | AdminSkillsComponent(create, open, save, newFile, removeFile, removeSkill) |
+| 3.1〜3.5 | 指示ファイルの編集 | ConfigEditorComponent |
+| 4.1〜4.7、4.12 | SKILL の管理 | ConfigTreeComponent(メニュー)、AgentConfigComponent(createSkill, createFile, rename, remove)、ConfigEditorComponent |
 | 5.1〜5.3 | 監査ログ・システム情報 | AdminAuditComponent(system, cleanup, load。5.1 は knowledgeBases の表) |
-| 4.8〜4.11 | スキルの参照するナレッジ・未設定の番号 | AdminSkillsComponent、KnowledgeVarsComponent |
-| 3.1、3.4、3.5 | プレースホルダの説明と表・未設定の警告 | AdminAgentsComponent、KnowledgeVarsComponent |
+| 4.8〜4.11 | スキルの参照するナレッジ・未設定の番号 | ConfigTreeComponent(警告の印)、ConfigEditorComponent、KnowledgeVarsComponent |
+| 3.1、3.4、3.5 | プレースホルダの説明と表・未設定の警告 | ConfigEditorComponent、KnowledgeVarsComponent |
 | 6.1〜6.5 | フィードバックタブ | AdminFeedbackComponent(load, open, setStatus, remove)、AdminService(`feedback*`) |
 | 8.1〜8.8 | 統計タブ | AdminStatsComponent(期間・主な数値・表・注記)、StatsChartComponent(グラフ・吹き出し・表で見る)、AdminService.stats() |
 | 7.1〜7.7 | フィードバックからの改善案 | AdminFeedbackComponent(propose, apply, markDone)、DiffViewComponent |
-| 3.6〜3.8 | AGENTS.md の自動生成 | AdminAgentsComponent(generate)、AdminService.generatedAgentsMd() |
+| 9.1〜9.10 | AGENT 設定の画面 | AgentConfigComponent、ConfigTreeComponent、ConfigHistoryComponent、ConfigEditorComponent、DiffViewComponent、AdminService(`agentConfig*`・`agentHistory*`) |
+| 10.1〜10.3 | ハーネス設計タブ | AdminPage(タブ)、AdminHarnessComponent(サブタブ)、AdminFeedbackComponent(構成のパスの表示) |
+| 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
+| 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
 
 ## Components and Interfaces
 ```typescript
@@ -139,7 +146,7 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 ```
 
 ### フィードバックタブと改善案(要件 6、7)
-- タブ: 「SKILL」の後に「フィードバック」(6.1)。一覧は表(日時・評価・質問・メモ・利用者・状態)。評価はアイコンと文言(「役に立った」「役に立たなかった」)。行を押すと、その下に詳細を開く(6.4。思考の過程は chat-view の `ThoughtListComponent`、回答は `MarkdownComponent`、メモ・質問は補間)
+- タブ: ハーネス設計タブのサブタブ「フィードバック・改善案」(6.1。要件 10)。一覧は表(日時・評価・質問・メモ・利用者・状態)。評価はアイコンと文言(「役に立った」「役に立たなかった」)。行を押すと、その下に詳細を開く(6.4。思考の過程は chat-view の `ThoughtListComponent`、回答は `MarkdownComponent`、メモ・質問は補間)
 - 絞り込み(6.2): 評価・状態の `<select>` と「メモありのみ」のチェック。変えたら 1 ページ目から読み直す。「さらに読み込む」は `offset` を進めて足す
 - 状態・削除(6.5): 行の「対応済みにする」/「未対応に戻す」、「削除」(確認)
 - 改善案(7.x):
@@ -152,7 +159,7 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
   - 失敗(7.7): エラーメッセージ(サーバのメッセージ)を出す
 
 ### 統計タブ(要件 8)
-- タブ: 「フィードバック」の後に「統計」(8.1)。期間は `<select>`(直近 7 日 / 30 日 / 90 日)。`GET /api/admin/stats?days=<n>&tz=<new Date().getTimezoneOffset()>`。読み込み中は前の表示を残し、連番で古い応答を捨てる
+- タブ: 「ハーネス設計」の後に「統計」(8.1)。期間は `<select>`(直近 7 日 / 30 日 / 90 日)。`GET /api/admin/stats?days=<n>&tz=<new Date().getTimezoneOffset()>`。読み込み中は前の表示を残し、連番で古い応答を捨てる
 - 主な数値(8.2): 5 つの数値の枠を 1 行に並べる(狭いときは折り返す)。数値は `--text-2xl`、説明は `--text-xs`・`--muted`。時間は `formatDuration`、率は整数の %。値のないものは「—」
 - グラフ(8.3、8.4): `StatsChartComponent`(入力 `kind: 'bar' | 'line' | 'diverging'`、`points: { date, value, value2? }[]`、`label`、`format`)。外部のライブラリは使わず SVG で描く
   - 縦軸は 0 から(上下の縦棒は 0 を中心)、目盛りは切りのよい値で 3〜5 本、薄い格子線。横軸は日付(`M/D`)を間引いて出す(7 日はすべて、30 日は 5 日ごと、90 日は 15 日ごと)
@@ -165,8 +172,35 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - 注記(8.7): タブの説明に「統計は回答ごとの記録から数えます。記録は会話やアカウントを削除しても残ります(この機能を入れる前に削除された会話は含まれません)。評価はフィードバックを付けた日で数えます」
 - 空・失敗(8.8): 質問の数が 0 なら、主な数値の下に「この期間の記録はありません」(グラフと表は出さない)。失敗はエラーを出す
 
+### ハーネス設計タブ(要件 10)
+- タブ(10.1): `AdminTab` は `users | settings | harness | stats | audit`。`harness` の中に `AdminHarnessComponent`(サブタブ `config | feedback`、ラベル「AGENT 設定」「フィードバック・改善案」。既定は `config`)。サブタブは下線タブより小さい切り替え(`role="tablist"`。`data-testid` は `tab-config` / `tab-feedback`。上のタブは `tab-harness`)。開くたびにコンポーネントを作り直すため、ツリーと履歴はそのときに読み込む(10.2)
+- 改善案のパス(10.3): `AdminFeedbackComponent` は `AuthService` ではなく `agentConfigTree()` の `layout` を読み、`toLayoutPath` で表示する(適用は内部のパスのまま)
+
+### AGENT 設定の画面(要件 9、3、4)
+- 配置(9.1): `.config-layout` の grid(`grid-template-columns: 300px minmax(0, 1fr)`、`grid-template-rows: auto 1fr`。左上 `.config-tree`、左下 `.config-history`、右は 2 行にまたがる `.config-editor`)。高さは画面に合わせ(`calc(100vh - <上の部分>)`、最小 560px)、ツリー・履歴・編集エリアはそれぞれ中でスクロールする。幅 900px 未満は 1 列(ツリー・編集エリア・履歴の順)
+- 状態(`AgentConfigComponent`): `tree`(`GET /api/admin/agent-config/tree`)、`open`(開いているファイルのパス)、`content`・`saved`(編集欄と最後に読んだ内容。`dirty` は違うとき)、`diff`(`{ version, path, kind }` か null)。子は入力と出力だけを持ち、API の呼び出しと読み直しは親が行う
+- ツリー(9.2〜9.4、`ConfigTreeComponent`): `files` のパスを `/` で分けて木にする(フォルダが先、名前の順)。根は指示ファイルと構成の SKILL のディレクトリ(`.agents/skills` などは 1 つの節として表示)。`role="tree"`・`treeitem`・`aria-expanded`、↑↓で移動・→←で開閉・Enter で開く。SKILL のフォルダには `title` で説明、未設定の番号は警告のアイコン(色だけに頼らず `aria-label` に「警告」)
+  - 右クリック(`contextmenu`、キーボードはメニューキー・Shift+F10)で、項目の位置に `role="menu"` のメニュー。項目: SKILL のディレクトリ「新しい SKILL」/ SKILL のフォルダ「新しいファイル」「名前の変更」「削除」/ SKILL の中のフォルダ「新しいファイル」「名前の変更」「削除」/ ファイル「名前の変更」「削除」(SKILL.md・指示ファイルは出さない。指示ファイルではメニューを出さない)。Esc・外のクリック・選んだ後で閉じ、フォーカスを項目に戻す
+  - 名前の入力は `prompt` ではなく、メニューの位置に出す小さな入力のポップアップ(新しい SKILL は名前と説明。新しいファイルはフォルダからの相対パス)。Enter で確定、Esc で取り消し。削除は `confirm`(「SKILL「<名前>」と、そのすべてのファイルを削除します。」・「<パス> を削除します。」。フォルダは中のファイルの数を示す)
+  - SKILL の中のフォルダの削除は、中のファイルを順に削除する(1 つずつ版が残る)
+- 編集エリア(3.x、4.x、9.7、`ConfigEditorComponent`): 上にパスと状態(「未保存」)、ボタン(保存。指示ファイルでは「設定から自動生成」)。下に編集欄。プレースホルダの説明と表は、編集欄の上の折りたためる欄(`<details>`「プレースホルダの説明」。既定は閉じる)に出す。SKILL の参照するナレッジ(4.8)と警告(3.5、4.9)は、いつも見えるよう編集欄の上に出す
+  - 差分(9.7): `diff` があるとき、編集欄を `hidden` で隠して(内容は保つ)差分の表示を出す。上に「版 <n> の <パス>(版 <n> の直前 → 版 <n>)」・操作の文言、ボタン「このファイルをこの版に戻す」/「このファイルを削除前に戻す」(`previous` の版を指定)・「差分を閉じる」。下に `DiffViewComponent`(`GET …/:id/file`。連番で古い応答を捨てる)
+  - 何も開いていないときは「左のファイルを選んでください」
+- 履歴(9.5、9.6、`ConfigHistoryComponent`): 版の項目(版・`MM-dd HH:mm`・管理者・操作・ファイル数・「現在」)。押すと項目の下に変わったファイル(「追加」「変更」「削除」のチップと構成のパス)と、「全体をこの版の状態に戻す」(最新以外)・「この SKILL を削除前に戻す」(`skill_deleted`。`previous` の版を `skill` で戻す)。もう一度押すと閉じる。50 件ずつ「さらに読み込む」
+- 戻す(9.8、9.9): `base` は `agentHistory(1, 0)` で取り直した全体の最新の版の ID。確認文:
+  - ファイル「<パス> を版 <n> の内容に戻します。[保存していない編集欄の内容は失われます。]今の内容は履歴に残ります。」
+  - 削除前「<パス> を、削除する前(版 <m>)の内容に戻します。…」
+  - 全体「指示ファイルとすべての SKILL を版 <n> の状態に戻します。この版より後のすべてのファイルの変更が取り消されます。…」
+  - SKILL「SKILL「<名前>」を、削除する前(版 <m>)の内容に戻します。…」
+  - 成功で完了を表示し、ツリー・履歴を読み直し、開いているファイルを読み直す(なくなったら閉じる)。差分を閉じる。409 は「ほかの変更が先に保存されました。履歴を読み直したので、もう一度戻してください」、400 は `errorMessage`
+- 読み直し(9.10): 保存・作成・削除・名前の変更・戻すの後でツリーと履歴。名前の変更で開いているファイルのパスが変わったら、新しいパスで開いたままにする(同じフォルダの下なら前置きを置き換える)
+- 操作の文言(`agent-labels.ts`): `initial` 最初の版 / `external` 画面の外での変更 / `agents_md_saved` <指示ファイル> を保存 / `skill_created` SKILL「<名前>」を作成 / `skill_deleted` SKILL「<名前>」を削除 / `skill_file_saved` <パス> を保存 / `skill_file_deleted` <パス> を削除 / `renamed` <前> を <後> に名前を変更 / `restored` 版 <n> に戻す / `file_restored` 版 <n> の <パス> に戻す / `skill_restored` 版 <n> の SKILL「<名前>」に戻す。パスは構成のパス
+- これまでの AGENTS.md・SKILL・変更履歴のコンポーネント(`AdminAgentsComponent`・`AdminSkillsComponent`・`AdminHistoryComponent`・`FileHistoryComponent`)は除く
+
 ## Testing Strategy
 - Unit(`admin-stats.spec.ts`): 期間の選択と読み直し・古い応答の破棄、主な数値(時間・率・「—」)、SKILL の表の並び・棒・削除済み・経路なし・0 回、システム・モデルの表、注記、空と失敗(8.1、8.2、8.5〜8.8)。StatsChartComponent の目盛り・縦棒・折れ線の切れ目・上下の縦棒・凡例・吹き出し(ポインタとキーボード)・表で見る(8.3、8.4)
+- Unit(`agent-config.spec.ts`・`config-tree.spec.ts`・`config-history.spec.ts`・`config-editor.spec.ts`): ツリーの組み立てと開閉・キーボード、左クリックで開く(保存していない変更の確認)、右クリックのメニューの項目の出し分け・Esc・外のクリック・入力のポップアップ・削除の確認、名前の変更後に開いたままにすること、編集エリアの保存・自動生成・警告・プレースホルダの欄、版の項目と変わったファイル・戻すボタンの出し分け、差分の表示と閉じる(編集欄の内容が保たれる)、戻す(確認・送る base・読み直し・開いていたファイルがなくなる・409・400)(3.x、4.x、9.x)
+- E2E: `agent-config.spec.ts`(ツリーのファイルを開いて保存すると履歴に版が出る、右クリックで SKILL・ファイルを作り、名前を変え、削除する、版を開いて変わったファイルの差分を確かめ、ファイル・全体を戻す、SKILL を削除前に戻す、構成を Claude Code に変えるとツリーのパスが `.claude/skills` と `CLAUDE.md` になる)
 - E2E: `admin-stats.spec.ts`(チャットで質問しフィードバックを付けると、統計タブの質問の数・SKILL の利用回数・評価に反映され、会話を削除しても数が変わらないこと)
 - Unit(`admin.spec.ts`、`testing-templates.spec.ts`): タブ、アカウント操作と自分の行の無効化、設定の保存・検証エラー・一覧の変換・自動入力・接続テスト、
   AGENTS.md、SKILL の操作、監査ログ・クリーンアップ、案内できるシステムの 1 行 1 件の変換(1.1〜5.3、2.10)、
@@ -174,5 +208,5 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
   プレースホルダの表(単一・複数)、スキルの参照するナレッジの表示・未設定の警告、AGENTS.md の未設定の警告、保存の拒否のエラー(3.4、3.5、4.8〜4.11)、ナレッジごとの環境変数の表(5.1)、
   モデルの表の保存済みの行・取得・絞り込み・既定の選択・選択可能の切り替え(既定のモデルは選択可能の一覧に入れない)・行の追加と削除・状態のアイコン・取得失敗の表示(2.12〜2.16)、AGENTS.md の自動生成の反映・確認の取り消し・失敗の表示(3.6〜3.8)
 - Unit(`admin-feedback.spec.ts`): 一覧と絞り込み・さらに読み込む・詳細・状態・削除(6.1〜6.5)、選択の上限・作成中・結果の表示・差分・適用(新規・更新・失敗)・対応済み・失敗の表示(7.1〜7.7)。DiffViewComponent の追加・削除・畳み込み
-- E2E: `feedback.spec.ts`(chat-view 12 で付けたフィードバックが一覧に出て、詳細に質問・思考の過程・回答・メモが出る。モックの改善案を作って AGENTS.md と references を適用し、AGENTS.md タブ・SKILL タブに反映される。対応済みにすると未対応の一覧から消える)
+- E2E: `feedback.spec.ts`(chat-view 12 で付けたフィードバックが一覧に出て、詳細に質問・思考の過程・回答・メモが出る。モックの改善案を作って AGENTS.md と references を適用し、AGENT 設定の画面で開くと反映されている。対応済みにすると未対応の一覧から消える)
 - E2E: `admin-users.spec.ts`(1.x)、`admin-settings.spec.ts`(2.x〜5.x。2.10 は保存後に `/api/config` の `systems` を確認。2.11 は規則を保存し、ナレッジ画面の表示形式が変わることを確認)、`models.spec.ts`(2.4、2.5、2.12〜2.16。テスト用の OpenAI 互換のモデル一覧を返す口に向け、表で選んで保存した結果が利用者のモデルの選択肢に反映されること、取得できないときに行を追加して保存できることを確認)、`admin-settings.spec.ts` の AGENTS.md の自動生成(3.6、3.7。生成した内容が編集欄に入り、保存するまで `GET /api/admin/agents-md` が変わらず、保存後に反映されること)。4.8〜4.11・3.4 は複数構成のプロジェクト `multi` で、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表を確認する

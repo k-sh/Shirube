@@ -1,4 +1,4 @@
-import { expect, request as pwRequest, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, request as pwRequest, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -102,6 +102,59 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<vo
     const res = await request.put('/api/admin/settings', { data: patch, headers: { 'X-XSRF-TOKEN': xsrf } });
     expect(res.status(), await res.text()).toBe(200);
   });
+}
+
+/**
+ * 管理画面のハーネス設計タブを開き、その中の切り替えを選ぶ。
+ *
+ * @param page - ページ
+ * @param sub - 切り替え(AGENT 設定・フィードバック・改善案)
+ */
+export async function openHarness(page: Page, sub: 'config' | 'feedback'): Promise<void> {
+  await page.getByTestId('tab-harness').click();
+  await page.getByTestId(`tab-${sub}`).click();
+}
+
+/**
+ * AGENT 設定のファイルツリーの項目。
+ *
+ * @param page - ページ
+ * @param path - 構成のパス
+ * @returns 項目
+ */
+export function treeItem(page: Page, path: string): Locator {
+  return page.locator(`[role=treeitem][data-path="${path}"]`);
+}
+
+/**
+ * AGENT 設定のファイルツリーで、上のフォルダを開いてから項目を左クリックする。
+ *
+ * @param page - ページ
+ * @param path - 構成のパス
+ * @param skillsDir - SKILL のディレクトリ
+ */
+export async function openConfigFile(page: Page, path: string, skillsDir = '.agents/skills'): Promise<void> {
+  if (path.startsWith(`${skillsDir}/`)) {
+    const parts = path.slice(skillsDir.length + 1).split('/');
+    for (let i = 1; i < parts.length; i++) {
+      const up = treeItem(page, `${skillsDir}/${parts.slice(0, i).join('/')}`);
+      if ((await up.getAttribute('aria-expanded')) === 'false') await up.click();
+    }
+  }
+  await treeItem(page, path).click();
+  await expect(page.getByTestId('editor-path')).toHaveText(path);
+}
+
+/**
+ * AGENT 設定のファイルツリーの項目を右クリックし、メニューの操作を選ぶ。
+ *
+ * @param page - ページ
+ * @param path - 構成のパス
+ * @param item - メニューの操作
+ */
+export async function treeMenu(page: Page, path: string, item: 'new-skill' | 'new-file' | 'rename' | 'delete'): Promise<void> {
+  await treeItem(page, path).click({ button: 'right' });
+  await page.getByTestId(`menu-${item}`).click();
 }
 
 /**

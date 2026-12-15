@@ -135,6 +135,21 @@ const MIGRATIONS: string[] = [
   WHERE m.role = 'assistant'
   ORDER BY m.id;
   `,
+  // v11: AGENT 設定(AGENTS.md と SKILL のファイル)の版。内容は同じものを 1 行にまとめて持つ
+  `
+  CREATE TABLE agent_blobs (
+    hash TEXT PRIMARY KEY,
+    content TEXT NOT NULL
+  );
+  CREATE TABLE agent_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    action TEXT NOT NULL,
+    detail TEXT,
+    files TEXT NOT NULL
+  );
+  `,
 ];
 
 /**

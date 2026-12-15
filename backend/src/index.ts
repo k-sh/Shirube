@@ -5,6 +5,7 @@ import { createContainer } from './container';
 const env = loadEnv();
 const c = createContainer(env);
 c.workspace.seedDefaults();
+c.agentHistory.recordStartup();
 c.workspace.sync(c.settings.get());
 for (const w of c.workspace.placeholderWarnings()) console.warn(`[warn] ${w}`);
 const generated = c.auth.ensureInitialAdmin(env.initialAdmin.username, env.initialAdmin.password);

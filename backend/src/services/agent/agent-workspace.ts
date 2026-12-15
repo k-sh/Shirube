@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AppError } from '../../errors';
 import type { KnowledgeBase, KnowledgeBases } from '../knowledge-bases';
+import { LAYOUTS, type AgentConfigLayout } from './agent-layout';
 import type { AppSettings } from '../settings.service';
 import { resolveWithin } from '../safe-path';
 import { buildAgentsMd } from './agents-md-template';
@@ -10,6 +11,10 @@ import type { PathMask } from './thoughts';
 export const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MAX_SKILL_FILE_BYTES = 1024 * 1024;
 const MAX_SKILL_FILES = 100;
+/** 版のパスでの AGENTS.md */
+export const AGENTS_MD_PATH = 'AGENTS.md';
+/** 版のパスでのスキルのファイルの接頭辞 */
+export const SKILLS_PREFIX = 'skills/';
 /** ナレッジの場所のプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`。番号なしは 1) */
 const KNOWLEDGE_PLACEHOLDER_RE = /\{\{KNOWLEDGE_DIR(\d*)\}\}/g;
 /** すべてのナレッジの場所のプレースホルダ */
@@ -288,6 +293,58 @@ export class AgentWorkspace {
     return { knowledge, missingVars: [...missing].sort() };
   }
 
+  /**
+   * 版として残す AGENT 設定のファイル(AGENTS.md と、すべてのスキルのテキストのファイル)を読む。
+   * 1MB を超えるファイルと NUL を含むファイル(画面で編集できないもの)は含めない。
+   *
+   * @returns パス(`AGENTS.md` か `skills/<スキル名>/<相対パス>`)→ 内容
+   */
+  readConfigFiles(): Map<string, string> {
+    const out = new Map<string, string>();
+    if (fs.existsSync(this.agentsMdPath)) out.set(AGENTS_MD_PATH, fs.readFileSync(this.agentsMdPath, 'utf8'));
+    for (const skill of this.listSkills()) {
+      for (const rel of skill.files) {
+        const buf = fs.readFileSync(path.join(this.skillsDir, skill.name, rel));
+        if (buf.length > MAX_SKILL_FILE_BYTES || buf.includes(0)) continue;
+        out.set(`${SKILLS_PREFIX}${skill.name}/${rel}`, buf.toString('utf8'));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * AGENT 設定のファイルを書き、指定のファイルを消す。中身のなくなったスキルのディレクトリは消す。
+   *
+   * @param writes - 書くファイル(パス → 内容)
+   * @param removes - 消すファイルのパス
+   * @throws AppError(BAD_PATH) AGENT 設定のパスでないとき
+   */
+  writeConfigFiles(writes: Map<string, string>, removes: string[]): void {
+    const target = (p: string): { full: string; skill: string | null } => {
+      if (p === AGENTS_MD_PATH) return { full: this.agentsMdPath, skill: null };
+      const rest = p.startsWith(SKILLS_PREFIX) ? p.slice(SKILLS_PREFIX.length) : '';
+      const slash = rest.indexOf('/');
+      const name = rest.slice(0, slash);
+      if (slash < 1 || !SKILL_NAME_RE.test(name)) throw new AppError('BAD_PATH', `不正なパスです: ${p}`);
+      return { full: resolveWithin(this.skillsDir, rest, { mustExist: false }), skill: name };
+    };
+    const touched = new Set<string>();
+    for (const p of removes) {
+      const t = target(p);
+      fs.rmSync(t.full, { force: true });
+      if (t.skill) touched.add(t.skill);
+    }
+    for (const [p, content] of writes) {
+      const t = target(p);
+      fs.mkdirSync(path.dirname(t.full), { recursive: true });
+      fs.writeFileSync(t.full, content);
+    }
+    for (const name of touched) {
+      const dir = path.join(this.skillsDir, name);
+      if (this.listSkillFiles(name).length === 0) fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
   listSkills(): SkillSummary[] {
     return fs
       .readdirSync(this.skillsDir, { withFileTypes: true })
@@ -368,6 +425,51 @@ export class AgentWorkspace {
     };
     walk(root, '');
     return out.sort();
+  }
+
+  /**
+   * SKILL の名前(フォルダ)を変える。SKILL.md の front matter の name は変えない。
+   *
+   * @param from - 今の名前
+   * @param to - 新しい名前
+   * @throws AppError(NOT_FOUND) SKILL がないとき
+   * @throws AppError(VALIDATION) 新しい名前が規則に違反するとき
+   * @throws AppError(CONFLICT) 新しい名前の SKILL が既にあるとき
+   */
+  renameSkill(from: string, to: string): void {
+    const src = this.skillDir(from);
+    this.validateName(to);
+    const dest = path.join(this.skillsDir, to);
+    if (fs.existsSync(dest)) throw new AppError('CONFLICT', '同名のスキルが既に存在します');
+    fs.renameSync(src, dest);
+  }
+
+  /**
+   * SKILL の中のファイル・フォルダを、同じ SKILL の中で移す(名前を変える)。
+   *
+   * @param name - SKILL の名前
+   * @param fromRel - 今の相対パス(ファイルかフォルダ)
+   * @param toRel - 新しい相対パス
+   * @throws AppError(NOT_FOUND) SKILL・移すものがないとき
+   * @throws AppError(BAD_PATH) パスが SKILL の外を指すとき
+   * @throws AppError(VALIDATION) SKILL.md・SKILL.md を含むフォルダを移す、または SKILL.md に移すとき
+   * @throws AppError(CONFLICT) 移す先が既にあるとき
+   */
+  renameSkillPath(name: string, fromRel: string, toRel: string): void {
+    const dir = this.skillDir(name);
+    const src = resolveWithin(dir, fromRel);
+    const dest = resolveWithin(dir, toRel, { mustExist: false });
+    const relSrc = path.relative(dir, src);
+    const relDest = path.relative(dir, dest);
+    if (relSrc === 'SKILL.md' || relDest === 'SKILL.md' || relSrc === '' || relDest === '') {
+      throw new AppError('VALIDATION', 'SKILL.md の名前は変えられません');
+    }
+    if (relDest === relSrc || relDest.startsWith(relSrc + path.sep)) throw new AppError('VALIDATION', '移す先がフォルダ自身の中です');
+    if (fs.existsSync(dest)) throw new AppError('CONFLICT', '同じ名前のファイル・フォルダが既にあります');
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.renameSync(src, dest);
+    // 空になったフォルダを残さない
+    for (let d = path.dirname(src); d !== dir && fs.readdirSync(d).length === 0; d = path.dirname(d)) fs.rmdirSync(d);
   }
 
   private validateName(name: string): void {
@@ -498,19 +600,26 @@ export class AgentWorkspace {
    * スキルのファイルは 1 回だけ読む。
    *
    * @param runDir - 作る実行ディレクトリ
+   * @param layout - AGENT 設定のディレクトリ構成(その配置でも指示ファイルと SKILL を置く)
    * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前
    * @throws AppError(VALIDATION) 保存済みの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
    */
-  prepareRun(runDir: string): { outputDir: string; attachmentsDir: string; skills: string[] } {
+  prepareRun(runDir: string, layout: AgentConfigLayout = 'codex'): { outputDir: string; attachmentsDir: string; skills: string[] } {
     const outputDir = path.join(runDir, 'outputs');
     const attachmentsDir = path.join(runDir, 'attachments');
     fs.mkdirSync(outputDir, { recursive: true });
     fs.mkdirSync(attachmentsDir, { recursive: true });
     const all = this.listSkills();
     const usable = all.filter((s) => s.missingVars.length === 0);
-    fs.writeFileSync(path.join(runDir, 'AGENTS.md'), this.renderAgentsMd('outputs/', all));
-    this.copySkills(path.join(runDir, '.agents', 'skills'), usable);
-    this.copySkills(path.join(runDir, '.github', 'skills'), usable);
+    const instructions = this.renderAgentsMd('outputs/', all);
+    fs.writeFileSync(path.join(runDir, 'AGENTS.md'), instructions);
+    const skillDirs = new Set(['.agents/skills', '.github/skills', LAYOUTS[layout].skillsDir]);
+    for (const d of skillDirs) this.copySkills(path.join(runDir, ...d.split('/')), usable);
+    const extra = LAYOUTS[layout].instructions;
+    if (extra !== 'AGENTS.md') {
+      fs.mkdirSync(path.dirname(path.join(runDir, extra)), { recursive: true });
+      fs.writeFileSync(path.join(runDir, extra), instructions);
+    }
     const link = path.join(runDir, 'knowledge');
     if (this.bases.nested) {
       fs.mkdirSync(link);

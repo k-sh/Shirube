@@ -395,6 +395,32 @@
 7. The QA システム shall 経路のシステムごとの回答の数と、モデルごとの回答の数・回答にかかった時間の平均を提供する
 8. If 期間が 7・30・90 日のいずれでもない、または時差が −14 時間〜+14 時間の範囲にない, then the QA システム shall 400 を返す
 
+### Requirement 30: AGENT 設定の版の管理
+**Objective:** As a 管理者, I want AGENTS.md と SKILL の変更を版として残し、前の状態に戻したい, so that 編集や改善案の適用で回答が悪くなっても、すぐに元に戻せる
+
+#### Acceptance Criteria
+1. When 管理者が AGENTS.md を保存した、SKILL を作成・削除した、SKILL のファイルを作成・保存・削除した, the QA システム shall 変更後の AGENT 設定(AGENTS.md と、すべての SKILL のファイル)の全体を 1 つの版として、日時・操作した管理者・操作の内容とともに保存する。内容が直前の版と同じなら版を作らない
+2. When 起動した, the QA システム shall 版がなければ今の AGENT 設定を最初の版として保存し、版があってファイルの内容が最新の版と違えば(画面の外での変更)、今の内容を「画面の外での変更」の版として保存する
+3. The QA システム shall 版を新しいものから最大 100 個保存し、それより古い版は削除する。同じ内容のファイルは版をまたいで 1 つだけ保存する
+4. The QA システム shall 管理者だけに、版の一覧(新しい順。日時・操作した管理者(削除されたアカウントはその旨)・操作の内容・直前の版から追加・変更・削除されたファイル)と、版ごとのファイルの直前の版との内容を提供する
+5. When 管理者が版を指定して戻すことを求めた, the QA システム shall AGENT 設定の全体をその版の内容にし(その版にない SKILL とファイルは削除する)、戻したことを新しい版として保存し、監査ログに記録する
+6. When 管理者が版とファイルを指定して戻すことを求めた, the QA システム shall そのファイルだけをその版の内容にして、新しい版として保存する。その版にないファイルは指定できない
+7. If 戻す求めが最新の版を前提にしていない(ほかの変更が先に保存された), then the QA システム shall 戻さずに 409 を返す。If 戻す内容に設定されていない番号のプレースホルダがある, then the QA システム shall 戻さずに 400 を返し、該当するファイルを示す
+8. When 管理者がファイルを指定して版の一覧を求めた, the QA システム shall そのファイルを追加・変更・削除した版だけを新しい順に返す
+9. The QA システム shall 版の一覧の各版に直前の版の ID を添える。When 管理者が版と SKILL を指定して戻すことを求めた, the QA システム shall その SKILL のファイルだけをその版の内容にし(その版にないその SKILL のファイルは削除し)、新しい版と監査ログを残す。ほかのファイルは変えない
+10. When 管理者が SKILL・SKILL の中のフォルダ・ファイルの名前を変えた, the QA システム shall 名前を変えたことを版として残す
+
+### Requirement 31: AGENT 設定のファイルの構成と操作
+**Objective:** As a 管理者, I want AGENT 設定を Claude Code・GitHub Copilot・Codex のどれかのディレクトリ構成で扱い、ファイルの一覧から追加・削除・名前の変更をしたい, so that 使い慣れたツールと同じ配置で指示を管理し、そのまま持ち出せる
+
+#### Acceptance Criteria
+1. The QA システム shall 設定の「AGENT 設定のディレクトリ構成」で Codex・Claude Code・GitHub Copilot のどれかを選べるようにする。既定は Codex とする
+2. The QA システム shall 選んだ構成に応じて、指示ファイルと SKILL のディレクトリを次のパスとして扱う: Codex は `AGENTS.md` と `.agents/skills/<名前>/`、Claude Code は `CLAUDE.md` と `.claude/skills/<名前>/`、GitHub Copilot は `.github/copilot-instructions.md` と `.github/skills/<名前>/`
+3. When 管理者が AGENT 設定のファイルの一覧を求めた, the QA システム shall 選んだ構成のパスで、指示ファイルと各 SKILL のファイルを返す。AGENT 設定のファイルの読み込み・保存・作成・削除・名前の変更と、版の一覧・差分・戻すことは、選んだ構成のパスで受け付け、返す
+4. When 構成を変えた, the QA システム shall ファイルの内容と版をそのまま保ち、パスの表示だけを変える
+5. When 管理者が SKILL のファイル・SKILL の中のフォルダの名前を変えた, the QA システム shall 同じ SKILL の中で移す(SKILL.md は変えられない)。When 管理者が SKILL の名前を変えた, the QA システム shall SKILL のフォルダの名前を変える。If 名前が規則に違反する、または変えた先が既にある, then the QA システム shall 変えずにエラーを返す
+6. The QA システム shall 質問の実行ディレクトリに、エージェント方式が読む配置(`AGENTS.md`・`.agents/skills/`・`.github/skills/`)に加えて、選んだ構成の配置でも指示ファイルと SKILL を置く
+
 ## 旧番号との対応
 画面ごとの spec へ分割する前の番号(テスト名・テスト仕様書で使用)との対応。「→ 画面 spec」は移した先を示す。
 

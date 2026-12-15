@@ -170,6 +170,52 @@ describe('AdminService', () => {
     ).toEqual(proposal);
   });
 
+  it('AGENT 設定の版の一覧・ファイル・戻す', async () => {
+    const page = { items: [], total: 0 };
+    expect(
+      await call(svc.agentHistory(50, 100), 'GET', '/api/admin/agent-history', page, (_b, p) => {
+        expect(p.get('limit')).toBe('50');
+        expect(p.get('offset')).toBe('100');
+        expect(p.has('path')).toBe(false);
+      }),
+    ).toEqual(page);
+    expect(
+      await call(svc.agentHistory(50, 0, 'skills/a/b+c.md'), 'GET', '/api/admin/agent-history', page, (_b, p) =>
+        expect(p.toString()).toBe('limit=50&offset=0&path=skills%2Fa%2Fb%2Bc.md'),
+      ),
+    ).toEqual(page);
+    expect(
+      await call(svc.agentHistoryFile(3, 'skills/a/b+c.md'), 'GET', '/api/admin/agent-history/3/file', { path: 'x', before: null, after: 'A' }, (_b, p) =>
+        expect(p.toString()).toBe('path=skills%2Fa%2Fb%2Bc.md'),
+      ),
+    ).toEqual({ path: 'x', before: null, after: 'A' });
+    expect(
+      await call(svc.restoreAgentVersion(3, 9), 'POST', '/api/admin/agent-history/3/restore', { version: 10 }, (b) => expect(b).toEqual({ base: 9 })),
+    ).toBe(10);
+    expect(
+      await call(svc.restoreAgentVersion(3, 9, { path: 'AGENTS.md' }), 'POST', '/api/admin/agent-history/3/restore', { version: null }, (b) =>
+        expect(b).toEqual({ base: 9, path: 'AGENTS.md' }),
+      ),
+    ).toBeNull();
+    await call(svc.restoreAgentVersion(3, 9, { skill: 'a' }), 'POST', '/api/admin/agent-history/3/restore', { version: 11 }, (b) =>
+      expect(b).toEqual({ base: 9, skill: 'a' }),
+    );
+  });
+
+  it('AGENT 設定のファイルの一覧・読み書き・名前の変更', async () => {
+    const tree = { layout: 'codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills', files: [], skills: [], instructionsMissingVars: [] };
+    expect(await call(svc.agentConfigTree(), 'GET', '/api/admin/agent-config/tree', tree)).toEqual(tree);
+    const q = (_b: unknown, p: URLSearchParams) => expect(p.toString()).toBe('path=.agents%2Fskills%2Fa%2Bb.md');
+    expect(await call(svc.agentConfigFile('.agents/skills/a+b.md'), 'GET', '/api/admin/agent-config/file', { content: 'X' }, q)).toEqual({ content: 'X' });
+    await call(svc.saveAgentConfigFile('.agents/skills/a+b.md', 'Y'), 'PUT', '/api/admin/agent-config/file', {}, (b, p) => {
+      expect(b).toEqual({ content: 'Y' });
+      q(b, p);
+    });
+    await call(svc.createAgentConfigFile('.agents/skills/a+b.md'), 'POST', '/api/admin/agent-config/file', {}, q);
+    await call(svc.deleteAgentConfigFile('.agents/skills/a+b.md'), 'DELETE', '/api/admin/agent-config/file', {}, q);
+    await call(svc.renameAgentConfig('a', 'b'), 'POST', '/api/admin/agent-config/rename', {}, (b) => expect(b).toEqual({ from: 'a', to: 'b' }));
+  });
+
   it('統計は期間と時差を送る', async () => {
     const stats = { daily: [] };
     expect(

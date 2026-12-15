@@ -4,6 +4,7 @@ import type { Container } from '../container';
 import { AppError } from '../errors';
 import { requireAdmin } from '../middleware/auth';
 import { parse } from '../middleware/validate';
+import { registerAgentConfigRoutes } from './agent-config.routes';
 import { toPublicUser } from '../repositories/user.repository';
 import { toFeedbackDetail, toFeedbackSummary } from '../services/feedback.service';
 import { PROPOSAL_MAX_FEEDBACK } from '../services/improvement.service';
@@ -133,6 +134,7 @@ export function adminRoutes(c: Container): Router {
   r.put('/agents-md', (req, res) => {
     c.workspace.setAgentsMd(parse(contentSchema, req.body).content);
     resync();
+    c.agentHistory.record(actor(req), 'agents_md_saved');
     c.repos.audit.log(actor(req), 'agents_md_updated');
     res.json({ ok: true });
   });
@@ -145,6 +147,7 @@ export function adminRoutes(c: Container): Router {
     const body = parse(skillCreateSchema, req.body);
     c.workspace.createSkill(body.name, body.description);
     resync();
+    c.agentHistory.record(actor(req), 'skill_created', { name: body.name });
     c.repos.audit.log(actor(req), 'skill_created', { name: body.name });
     res.status(201).json({ skills: c.workspace.listSkills() });
   });
@@ -153,6 +156,7 @@ export function adminRoutes(c: Container): Router {
     if (!c.workspace.listSkills().some((s) => s.name === name)) throw new AppError('NOT_FOUND', 'スキルが見つかりません');
     c.workspace.deleteSkill(name);
     resync();
+    c.agentHistory.record(actor(req), 'skill_deleted', { name });
     c.repos.audit.log(actor(req), 'skill_deleted', { name });
     res.json({ ok: true });
   });
@@ -164,6 +168,7 @@ export function adminRoutes(c: Container): Router {
     const { path } = parse(skillFileQuery, req.query);
     c.workspace.createSkillFile(String(req.params.name), path);
     resync();
+    c.agentHistory.record(actor(req), 'skill_file_saved', { name: String(req.params.name), path });
     c.repos.audit.log(actor(req), 'skill_file_saved', { name: req.params.name, path });
     res.status(201).json({ ok: true });
   });
@@ -171,6 +176,7 @@ export function adminRoutes(c: Container): Router {
     const { path } = parse(skillFileQuery, req.query);
     c.workspace.writeSkillFile(String(req.params.name), path, parse(contentSchema, req.body).content);
     resync();
+    c.agentHistory.record(actor(req), 'skill_file_saved', { name: String(req.params.name), path });
     c.repos.audit.log(actor(req), 'skill_file_saved', { name: req.params.name, path });
     res.json({ ok: true });
   });
@@ -178,9 +184,13 @@ export function adminRoutes(c: Container): Router {
     const { path } = parse(skillFileQuery, req.query);
     c.workspace.deleteSkillFile(String(req.params.name), path);
     resync();
+    c.agentHistory.record(actor(req), 'skill_file_deleted', { name: String(req.params.name), path });
     c.repos.audit.log(actor(req), 'skill_file_deleted', { name: req.params.name, path });
     res.json({ ok: true });
   });
+
+  // ---- AGENT 設定のファイル(構成のパス)と版
+  registerAgentConfigRoutes(r, c, actor, resync);
 
   // ---- feedback(利用者のフィードバックと写し)
   r.get('/feedback', (req, res) => {

@@ -114,7 +114,7 @@
   - _Depends: 8.2_
   - _Requirements: 6.1, 6.4, 7.3, 7.4, 7.6_
 
-- [ ] 9. 統計タブ
+- [x] 9. 統計タブ
   > 前提: `knowledge-qa-system` のタスク 26.2(`GET /api/admin/stats`)。
 - [x] 9.1 統計タブに主な数値と表を加える
   - 「統計」タブで期間を選べ、主な数値(質問・利用者・応答時間・役に立った率・遮断とエラー)、SKILL の表(棒・削除済み・経路なし・0 回)、システム・モデルの表、数え方の注記が出る。空と失敗の表示が出る。単体テストが通る
@@ -129,3 +129,57 @@
   - チャットで質問してフィードバックを付けると、統計タブの質問の数・SKILL の利用回数・評価に反映され、会話を削除しても数が変わらないことを確認できる。既存の E2E がすべて通る
   - _Depends: 9.2_
   - _Requirements: 8.1, 8.2, 8.5_
+
+- [x] 10. AGENT 設定の変更履歴タブ
+  > 前提: `knowledge-qa-system` のタスク 27.2(`/api/admin/agent-history`)。
+- [x] 10.1 変更履歴タブに版の一覧と差分を加える
+  - 「変更履歴」タブで版の一覧(日時・管理者・操作・ファイル数・現在の印・続きの読み込み)が出て、版を選ぶと変わったファイルと直前の版との差分が見られる。説明に 100 個までと出る。単体テストが通る
+  - _Boundary: AdminPage, AdminHistoryComponent, AdminService_
+  - _Requirements: 9.1, 9.2, 9.6_
+- [x] 10.2 版・ファイルを戻せるようにする
+  - 確認の後で全体・ファイルを戻せ、完了の表示と一覧の読み直しがある。最新の版・削除されたファイルには戻すボタンが出ない。409・400・失敗のエラーが出る。単体テストが通る
+  - _Depends: 10.1_
+  - _Boundary: AdminHistoryComponent, AdminService_
+  - _Requirements: 9.3, 9.4, 9.5_
+- [x] 10.3 E2E を追加する
+  - AGENTS.md の保存と SKILL の削除が版として並び、差分を確かめ、ファイルを戻すと AGENTS.md タブに前の内容が出て、全体を戻すと削除した SKILL が戻ることを確認できる。既存の E2E がすべて通る
+  - _Depends: 10.2_
+  - _Requirements: 9.1, 9.2, 9.3, 9.4_
+
+- [x] 11. ハーネス設計タブ
+  > 前提: `knowledge-qa-system` のタスク 27.4(`?path=` で絞った版の一覧)。
+- [x] 11.1 AGENTS.md・SKILL・変更履歴・フィードバックをハーネス設計タブにまとめる
+  - 上のタブが「アカウント」「設定」「ハーネス設計」「統計」「監査ログ / システム」になり、ハーネス設計タブの中で「AGENTS.md」「SKILL」「変更履歴」「フィードバック・改善案」を切り替えられる。既存の E2E がサブタブの操作に追随して通る。単体テストが通る
+  - _Boundary: AdminPage, AdminHarnessComponent, e2e_
+  - _Requirements: 10.1_
+- [x] 11.2 AGENTS.md・SKILL の編集欄の横にファイルの履歴を加える
+  - 開いているファイルを変えた版が編集欄の横(狭い画面では下)に並び、選ぶと差分が出て、確認(保存していない変更の注意を含む)の後でそのファイルを戻せ、編集欄と履歴が読み直される。保存すると履歴が読み直される。409・400 のエラーが出る。単体テストが通る
+  - _Depends: 11.1_
+  - _Boundary: FileHistoryComponent, AdminAgentsComponent, AdminSkillsComponent, AdminService_
+  - _Requirements: 10.2, 10.3, 10.4, 10.5_
+- [x] 11.3 E2E を追加する
+  - ハーネス設計タブで AGENTS.md を保存すると編集欄の横の履歴に版が出て、差分を確かめ、前の版に戻すと編集欄に前の内容が出ることを確認できる。既存の E2E がすべて通る
+  - _Depends: 11.2_
+  - _Requirements: 10.1, 10.2, 10.3, 10.4_
+
+- [x] 12. AGENT 設定の画面(ツリー・履歴・編集エリア)
+  > 前提: `knowledge-qa-system` のタスク 28。タスク 10・11 の画面(AGENTS.md・SKILL・変更履歴のサブタブ)を置き換える。
+- [x] 12.1 構成の選択と、AGENT 設定の画面の配置・ファイルツリー・編集エリアを作る
+  - 設定タブで構成を選べる。ハーネス設計タブが「AGENT 設定」「フィードバック・改善案」になり、AGENT 設定に左上のツリー・左下の履歴の場所・右の編集エリアが出る。ツリーのファイルを左クリックすると編集エリアで開き、保存・自動生成・プレースホルダの欄・警告が今までどおり動く。保存していない変更の確認がある。単体テストが通る
+  - _Boundary: AdminSettingsComponent, AdminHarnessComponent, AgentConfigComponent, ConfigTreeComponent, ConfigEditorComponent, styles.css_
+  - _Requirements: 2.17, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 4.1, 4.3, 4.8, 4.9, 4.10, 4.11, 9.1, 9.2, 9.3, 10.1, 10.2_
+- [x] 12.2 右クリックのメニューで SKILL・ファイルの追加・削除・名前の変更をできるようにする
+  - 右クリック(メニューキー・Shift+F10)で場所に応じたメニューが出て、新しい SKILL・新しいファイル・名前の変更・削除ができ、ツリーと履歴が読み直される。SKILL.md・指示ファイルにはその操作が出ない。単体テストが通る
+  - _Depends: 12.1_
+  - _Boundary: ConfigTreeComponent, AgentConfigComponent_
+  - _Requirements: 4.2, 4.4, 4.5, 4.6, 4.7, 4.12, 9.4, 9.10_
+- [x] 12.3 履歴に版と変わったファイルを出し、編集エリアに差分を出して戻せるようにする
+  - 履歴の版を押すと変わったファイルが出て、ファイルを押すと編集エリアに差分が出る(編集欄の内容は保たれる)。ファイル・削除前・全体・SKILL を戻せ、ツリー・編集エリア・履歴が読み直される。409・400 のエラーが出る。改善案のパスが構成のパスで出る。単体テストが通る
+  - _Depends: 12.1_
+  - _Boundary: ConfigHistoryComponent, ConfigEditorComponent, AgentConfigComponent, AdminFeedbackComponent_
+  - _Requirements: 9.5, 9.6, 9.7, 9.8, 9.9, 10.3_
+- [x] 12.4 前の画面を除き、E2E とドキュメントを追随させる
+  - AGENTS.md・SKILL・変更履歴のコンポーネントが除かれ、E2E で AGENT 設定の画面の操作(開く・保存・右クリックの操作・版の差分・戻す・構成の切り替え)が確かめられ、既存の E2E がすべて通る。管理者ガイド・README・CHANGELOG・DESIGN.md・テスト仕様書が追随する
+  - _Depends: 12.2, 12.3_
+  - _Boundary: e2e, docs_
+  - _Requirements: 9.1, 10.1_

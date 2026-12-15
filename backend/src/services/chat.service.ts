@@ -148,7 +148,7 @@ export class ChatService {
 
       // 3. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
-      const { outputDir, attachmentsDir, skills } = this.d.workspace.prepareRun(runDir);
+      const { outputDir, attachmentsDir, skills } = this.d.workspace.prepareRun(runDir, this.d.getSettings().agent.configLayout);
       thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir));
       const collector = thoughts;
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);

@@ -406,7 +406,7 @@
   - _Depends: 25.1_
   - _Requirements: 28.1_
 
-- [ ] 26. 利用状況の統計
+- [x] 26. 利用状況の統計
 - [x] 26.1 回答ごとの統計用の記録を残す
   - マイグレーション v10 で `answer_stats` が加わり、既存の回答から記録が作られる。回答(正常・確認・遮断・エラー)を保存すると記録が加わり、本文を含まず、会話・アカウントを削除しても残る。100% で通る
   - _Boundary: database, AnswerStatsRepository, ChatService_
@@ -420,6 +420,38 @@
   - `docs/admin-guide.md`(統計の見方と数え方)、`CHANGELOG.md`(更新時に既存の回答から記録を作ること)、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
   - _Depends: 26.2_
   - _Requirements: 29.2, 29.3_
+
+- [x] 27. AGENT 設定の版の管理
+- [x] 27.1 AGENT 設定の変更を版として残す
+  - マイグレーション v11 で `agent_versions`・`agent_blobs` が加わる。AGENTS.md の保存・SKILL の作成・削除・ファイルの作成・保存・削除で版が残り、同じ内容なら残らない。起動時に最初の版と画面の外での変更の版が残る。100 個を超えた古い版と使われない内容が消える。100% で通る
+  - _Boundary: database, AgentHistoryRepository, AgentHistoryService, AgentWorkspace, admin.routes, index.ts_
+  - _Requirements: 30.1, 30.2, 30.3_
+- [x] 27.2 版の一覧・差分・戻すを提供する
+  - `GET /api/admin/agent-history` が版の一覧と直前の版との違いを、`GET …/:id/file` がファイルの内容を返す。`POST …/:id/restore` で全体・ファイルを戻せ、新しい版と監査ログが残る。最新でない版を前提にすると 409、未設定の番号は 400、管理者以外は 403。フロントエンドの型が API と一致する。100% で通る
+  - _Depends: 27.1_
+  - _Boundary: AgentHistoryService, admin.routes, core/models, core/admin.service_
+  - _Requirements: 30.4, 30.5, 30.6, 30.7_
+- [x] 27.4 ファイルで絞った版の一覧を提供する
+  - `GET /api/admin/agent-history?path=` が、そのファイルを追加・変更・削除した版だけを新しい順に返し、`total` も絞った数になる。フロントエンドのサービスが `path` を送れる。100% で通る
+  - _Depends: 27.2_
+  - _Boundary: AgentHistoryService, admin.routes, core/admin.service_
+  - _Requirements: 30.8_
+- [x] 27.3 ドキュメントとテスト仕様書を追随させる
+  - `docs/admin-guide.md`(変更履歴と戻し方。改善案の適用の「以前の内容は残らない」の記述を直す)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 27.4_
+  - _Requirements: 30.1, 30.5_
+
+- [x] 28. AGENT 設定のファイルの構成と操作
+  > admin-view のタスク 12(AGENT 設定の画面)が依存する。
+- [x] 28.1 ディレクトリ構成の設定とパスの変換を加え、版の API を構成のパスにする
+  - 設定 `agent.configLayout`(既定 codex)が保存でき、版の一覧・差分・戻すが構成のパスで受け付け・返す。版の一覧に直前の版の ID が付き、`skill` を指定して SKILL を戻せる。構成を変えても内容と版はそのまま。実行ディレクトリに構成の配置でも置かれる。100% で通る
+  - _Boundary: settings.service, agent-layout, AgentHistoryService, AgentWorkspace.prepareRun, admin.routes_
+  - _Requirements: 30.9, 31.1, 31.2, 31.4, 31.6_
+- [x] 28.2 AGENT 設定のファイルのツリー・読み書き・名前の変更の API を加える
+  - `/api/admin/agent-config/tree`・`/file`・`/rename` が構成のパスで動き、保存・作成・削除・名前の変更が版と監査ログに残る。規則違反・先がある・SKILL.md・指示ファイルの削除は拒否される。フロントエンドの型とサービスが追随する。100% で通る
+  - _Depends: 28.1_
+  - _Boundary: AgentWorkspace, admin.routes, core/models, core/admin.service_
+  - _Requirements: 30.10, 31.3, 31.5_
 
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る

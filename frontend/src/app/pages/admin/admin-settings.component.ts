@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
 import type { AppSettings, FormatRule, LlmProvider } from '../../core/models';
 import { errorMessage, fromLines, toLines } from '../../core/util';
+import { LAYOUT_INFO, LAYOUT_ORDER } from './agent-labels';
 import { FormatRulesComponent, ruleErrors } from './format-rules.component';
 import { ProviderModelsComponent } from './provider-models.component';
 
@@ -26,6 +27,8 @@ export { fromLines, toLines } from '../../core/util';
 export class AdminSettingsComponent {
   private readonly admin = inject(AdminService);
   readonly form = signal<AppSettings | null>(null);
+  readonly layouts = LAYOUT_ORDER;
+  readonly layoutInfo = LAYOUT_INFO;
   readonly allowMock = signal(false);
   readonly error = signal('');
   readonly message = signal('');
