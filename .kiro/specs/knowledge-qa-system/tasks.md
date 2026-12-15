@@ -421,7 +421,7 @@
   - _Depends: 26.2_
   - _Requirements: 29.2, 29.3_
 
-- [x] 27. AGENT 設定の版の管理
+- [ ] 27. AGENT 設定の版の管理
 - [x] 27.1 AGENT 設定の変更を版として残す
   - マイグレーション v11 で `agent_versions`・`agent_blobs` が加わる。AGENTS.md の保存・SKILL の作成・削除・ファイルの作成・保存・削除で版が残り、同じ内容なら残らない。起動時に最初の版と画面の外での変更の版が残る。100 個を超えた古い版と使われない内容が消える。100% で通る
   - _Boundary: database, AgentHistoryRepository, AgentHistoryService, AgentWorkspace, admin.routes, index.ts_
@@ -436,6 +436,11 @@
   - _Depends: 27.2_
   - _Boundary: AgentHistoryService, admin.routes, core/admin.service_
   - _Requirements: 30.8_
+- [ ] 27.5 削除した SKILL の一覧と、SKILL を戻すことを提供する
+  - `GET /api/admin/agent-history/deleted-skills` が、残っている版の中で削除され今はない SKILL を名前・削除した日時・直前の版とともに返す。`POST …/:id/restore` に `skill` を指定すると、その SKILL のファイルだけがその版の内容になり、新しい版(`skill_restored`)と監査ログが残る。`path` との同時指定・その版にない SKILL は 400。フロントエンドの型とサービスが追随する。100% で通る
+  - _Depends: 27.4_
+  - _Boundary: AgentHistoryService, admin.routes, core/models, core/admin.service_
+  - _Requirements: 30.9_
 - [x] 27.3 ドキュメントとテスト仕様書を追随させる
   - `docs/admin-guide.md`(変更履歴と戻し方。改善案の適用の「以前の内容は残らない」の記述を直す)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
   - _Depends: 27.4_

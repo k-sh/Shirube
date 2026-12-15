@@ -583,7 +583,8 @@ class AgentHistoryService {
 - 起動(30.2): 起動処理(`index.ts`。テストは `setup`)の `seedDefaults()` の後で `recordStartup()`。版がなければ `initial`、最新の版と違えば `external`
 - 保存(30.3): 内容は `INSERT OR IGNORE INTO agent_blobs`。版が 100 を超えたら古い版を消し、どの版からも参照されない `agent_blobs` を消す(同じトランザクション)
 - 一覧・差分(30.4、30.8): `GET /api/admin/agent-history?limit=50&offset=0[&path=<ファイル>]`(新しい順。`changes` は直前の版の `files` と比べる。古い版を消したため直前の版がない版(`initial` を除く)は、変わったものが分からないため変更なしとし、差分もその版自身と比べる。`path` を指定すると、そのファイルが `changes` にある版だけに絞り、`total` も絞った数。版は最大 100 個のため、すべて読んで絞ってからページを切る)、`GET /api/admin/agent-history/:id/file?path=`(その版と直前の版の内容。ないほうは null。版・パスが無ければ 404)
-- 戻す(30.5〜30.7): `POST /api/admin/agent-history/:id/restore`、本文 `{ base: <画面が見ている最新の版の ID>, path?: <ファイル> }`
+- 削除した SKILL(30.9): `GET /api/admin/agent-history/deleted-skills` → `{ items: [{ name, deletedAt, version }] }`。今の版にない SKILL の名前を、版を新しい順にたどって最初に見つかった版(=削除する直前の版。`version`)と、その次に新しい版の日時(=削除した日時。`deletedAt`)で返す(削除の新しい順)。版は最大 100 個のため、すべて読んで求める。SKILL を戻すのは `POST …/:id/restore` の本文 `{ base, skill: <名前> }`(`path` と同時には指定できない)。その版の `skills/<名前>/` のファイルを書き、今あるその SKILL のファイルでその版にないものを消す。その版にその SKILL がなければ 400。操作 `skill_restored`(`{ from, name }`)の版と、監査ログ `agent_config_restored`(`{ from, skill, version }`)を残す
+- 戻す(30.5〜30.7): `POST /api/admin/agent-history/:id/restore`、本文 `{ base: <画面が見ている最新の版の ID>, path?: <ファイル>, skill?: <SKILL の名前> }`
   - `base` が最新の版の ID でなければ 409(`CONFLICT`)
   - 書く内容のプレースホルダを `assertPlaceholders` で確かめ、未設定の番号があれば 400(`VALIDATION`。`details` にファイルのパス)
   - 全体: AGENTS.md を書き、`skills/` の下をその版のファイルの集合にする(版にないスキルのディレクトリ・ファイルは消す。パスは `resolveWithin` で確かめる)
@@ -654,7 +655,7 @@ class ImprovementService {
 | 27.1〜27.8 | フィードバックからの改善案 | ImprovementService, ProposalGenerator(LLM / Mock), admin.routes(`/feedback/proposals`) |
 | 25.1〜25.4 | セッションのピン留め | sessions.routes(`pinned`), SessionRepository(`pinned_at`・`setPinned`・一覧の順) |
 | 29.1〜29.8 | 利用状況の統計 | AnswerStatsRepository(`answer_stats`), ChatService(記録), StatsService, admin.routes(`/stats`) |
-| 30.1〜30.8 | AGENT 設定の版の管理 | AgentHistoryService(`agent_versions` / `agent_blobs`), AgentHistoryRepository, AgentWorkspace(readConfigFiles / writeConfigFiles), admin.routes(`/agent-history`), index.ts(起動時の記録) |
+| 30.1〜30.9 | AGENT 設定の版の管理 | AgentHistoryService(`agent_versions` / `agent_blobs`), AgentHistoryRepository, AgentWorkspace(readConfigFiles / writeConfigFiles), admin.routes(`/agent-history`), index.ts(起動時の記録) |
 | 28.1〜28.7 | 質問履歴の検索 | sessions.routes(`/search`), searchHistory(services/history-search), MessageRepository.searchQuestions, SessionRepository.searchTitles |
 | 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
 | 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
@@ -928,8 +929,9 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
 | GET | /api/admin/stats | 利用状況の統計(`?days=<7・30・90>&tz=<分>`) | admin |
 | GET | /api/admin/agent-history | AGENT 設定の版の一覧(`?limit=&offset=&path=`) | admin |
+| GET | /api/admin/agent-history/deleted-skills | 削除された SKILL と削除する直前の版 | admin |
 | GET | /api/admin/agent-history/:id/file | 版のファイルと直前の版の内容(`?path=`) | admin |
-| POST | /api/admin/agent-history/:id/restore | 版(またはそのファイル)に戻す(`{ base, path? }`) | admin |
+| POST | /api/admin/agent-history/:id/restore | 版(またはそのファイル・SKILL)に戻す(`{ base, path?, skill? }`) | admin |
 | GET | /api/sessions/search | 自分の質問履歴とセッション名の検索(`?q=`) | user |
 | PATCH/DELETE | /api/sessions/:id | 名称・モデル・対象システム・ピン留めの変更(`{title?, model?, system?, pinned?}`)/ 削除 | owner |
 | GET | /api/models | 選択可能モデルとデフォルトモデル | user |
@@ -1058,7 +1060,7 @@ erDiagram
   - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
   - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)
   - 統計: 回答の 4 種の記録・本文を含まない・会話とアカウントの削除後も残る、マイグレーションでの既存の回答からの作成、期間と日の区切り(時差)・0 件の日、時間の平均・中央値・90 パーセンタイル、状態の内訳、フィードバックの日ごとの件数、SKILL ごとの回数・評価(写しの経路)・登録済みで 0 回・削除済み・重複の除去、経路なし、システム・モデル、400、管理者以外は 403(29.1〜29.8)
-  - AGENT 設定の版: 保存・作成・削除ごとの版と同じ内容での省略、起動時の最初の版と画面の外での変更、100 個の上限と使われない内容の削除、一覧の違い(追加・変更・削除)と削除されたアカウント、ファイルの差分と 404、全体・ファイルを戻す(版にないスキル・ファイルの削除)、最新でない版を前提にした 409、未設定の番号の 400、監査ログ、管理者以外は 403(30.1〜30.7)
+  - AGENT 設定の版: 保存・作成・削除ごとの版と同じ内容での省略、起動時の最初の版と画面の外での変更、100 個の上限と使われない内容の削除、一覧の違い(追加・変更・削除)と削除されたアカウント、ファイルの差分と 404、全体・ファイルを戻す(版にないスキル・ファイルの削除)、最新でない版を前提にした 409、未設定の番号の 400、監査ログ、管理者以外は 403(30.1〜30.7)、削除した SKILL の一覧と SKILL を戻すこと(30.9)
   - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)
   - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
   - 対象システム: セッションの作成・変更での保存と 400(案内できるシステムにない名前)、外されたシステムを指定なしとして扱う、質問のメッセージへの記録、プロンプトの指定の節(指定なしでは出さない)、履歴と要約の入力に添える(24.1〜24.6)

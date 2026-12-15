@@ -161,3 +161,25 @@
   - ハーネス設計タブで AGENTS.md を保存すると編集欄の横の履歴に版が出て、差分を確かめ、前の版に戻すと編集欄に前の内容が出ることを確認できる。既存の E2E がすべて通る
   - _Depends: 11.2_
   - _Requirements: 10.1, 10.2, 10.3, 10.4_
+
+- [ ] 12. ハーネス設計タブの 2 列と、変更履歴タブの廃止
+  > 前提: `knowledge-qa-system` のタスク 27.5(削除した SKILL と SKILL を戻す API)。
+- [ ] 12.1 AGENTS.md・SKILL を 2 列にし、履歴を左の列に、差分を右のエリアに出す
+  - AGENTS.md・SKILL が左の列(SKILL は追加・一覧・履歴の順)と右の編集欄の 2 列になり、履歴の版を選ぶと右が差分に替わり、編集に戻ると保存していない内容が残っている。ファイル・全体を戻せ(ボタンの出し分け・確認・読み直し)、409・400 のエラーが出る。単体テストが通る
+  - _Boundary: FileHistoryComponent, VersionDiffComponent, AdminAgentsComponent, AdminSkillsComponent, styles.css_
+  - _Requirements: 9.1, 9.2, 9.3, 9.6, 10.2, 10.3, 10.4, 10.5, 10.6_
+- [ ] 12.2 削除した SKILL を左の列に出し、戻せるようにする
+  - SKILL の左の列に削除した SKILL(名前・日時)が出て、0 件なら出ない。「戻す」で確認の後に SKILL が一覧に戻る。単体テストが通る
+  - _Depends: 12.1_
+  - _Boundary: DeletedSkillsComponent, AdminSkillsComponent, AdminService_
+  - _Requirements: 9.4, 9.5, 9.6_
+- [ ] 12.3 フィードバック・改善案を 2 列にする
+  - 左の列に絞り込み・改善案の操作・一覧、右のエリアに詳細(状態の切り替え・削除)または改善案が出て、選ぶ前は案内が出る。「改善案を見る」で改善案に戻れる。単体テストが通る
+  - _Depends: 12.1_
+  - _Boundary: AdminFeedbackComponent, styles.css_
+  - _Requirements: 6.3, 6.4, 6.5, 6.6, 7.3, 7.8_
+- [ ] 12.4 変更履歴タブを除き、E2E とドキュメントを追随させる
+  - サブタブが「AGENTS.md」「SKILL」「フィードバック・改善案」になる。E2E で、左の履歴から版を選んで右の差分でファイル・全体を戻すこと、削除した SKILL を戻すこと、フィードバックの 2 列での操作を確認でき、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・DESIGN.md・テスト仕様書が追随する
+  - _Depends: 12.2, 12.3_
+  - _Boundary: AdminHarnessComponent, AdminHistoryComponent, e2e, docs_
+  - _Requirements: 9.1, 10.1_
