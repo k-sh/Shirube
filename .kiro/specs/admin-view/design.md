@@ -104,6 +104,7 @@ frontend/src/app/pages/admin/
 | 7.1〜7.7 | フィードバックからの改善案 | AdminFeedbackComponent(propose, apply, markDone)、DiffViewComponent |
 | 9.1〜9.10 | AGENT 設定の画面 | AgentConfigComponent、ConfigTreeComponent、ConfigHistoryComponent、ConfigEditorComponent、DiffViewComponent、AdminService(`agentConfig*`・`agentHistory*`) |
 | 10.1〜10.3 | ハーネス設計タブ | AdminPage(タブ)、AdminHarnessComponent(サブタブ)、AdminFeedbackComponent(構成のパスの表示) |
+| 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
 
@@ -197,10 +198,21 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - 操作の文言(`agent-labels.ts`): `initial` 最初の版 / `external` 画面の外での変更 / `agents_md_saved` <指示ファイル> を保存 / `skill_created` SKILL「<名前>」を作成 / `skill_deleted` SKILL「<名前>」を削除 / `skill_file_saved` <パス> を保存 / `skill_file_deleted` <パス> を削除 / `renamed` <前> を <後> に名前を変更 / `restored` 版 <n> に戻す / `file_restored` 版 <n> の <パス> に戻す / `skill_restored` 版 <n> の SKILL「<名前>」に戻す。パスは構成のパス
 - これまでの AGENTS.md・SKILL・変更履歴のコンポーネント(`AdminAgentsComponent`・`AdminSkillsComponent`・`AdminHistoryComponent`・`FileHistoryComponent`)は除く
 
+### 試し実行(要件 11)
+- 置き場所(11.1、11.7): `AgentConfigComponent` に `trialOpen` の状態と `ConfigTrialComponent` を置く。編集エリアの上部(パスとボタンの行。ファイルを開いていないときは「左のファイルを選んでください」の上)に「試し実行」のトグルボタン(`aria-expanded`、`data-testid="trial-toggle"`)。開くと `.config-editor` を上下 2 段(編集欄・差分が上、試し実行の欄が下。`grid-template-rows: minmax(0, 1fr) minmax(0, 1fr)`、それぞれの中でスクロール)にする。`ConfigTrialComponent` は開いている間だけ作り、閉じると実行中なら止める。別のファイルを開く・差分を出すときもコンポーネントは作り直さない(11.7)
+- 入力(`ConfigTrialComponent`。入力: `file`(開いているファイルの構成のパスか null)・`content`・`dirty`。出力: なし。API は `AdminService.agentTrial` を自分で呼ぶ):
+  - 質問の `<textarea>`(`trial-question`)、モデルの `<select>`(`trial-model`。`ChatService.models()` の `models`、既定は `default`)、対象システムの `<select>`(`trial-system`。「指定なし」と `AuthService.config().systems`。空なら出さない)、チェック「編集中の内容で試す」(`trial-use-draft`。`file && dirty` のときだけ有効。`dirty` が false から true になったら選ぶ)、「実行」(`trial-run`)・「止める」(`trial-stop`)
+  - 説明: 「保存済みの AGENT 設定に、編集中のファイルを重ねて 1 回だけ質問します。会話の履歴・添付は使わず、結果は会話・統計・フィードバックに残りません。」
+- 実行(11.4): `AdminService.agentTrial(req, onEvent, signal)` は `fetch`(`credentials: 'same-origin'`、`X-XSRF-TOKEN`、`Content-Type: application/json`)で `POST /api/admin/agent-config/trial` を送り、`core/sse.ts` の `readSse` でイベントを渡す。SSE の前の 400・409 は本文の `error` を `AppHttpError` 相当で投げる。`req.file` は「編集中の内容で試す」が選ばれていて有効なときだけ `{ path: file, content }`。実行の開始時の `file`・`content` を写して送るため、実行中に編集欄を変えても送った内容は変わらない
+- 表示(11.4〜11.6): 実行中は `progress` の最新の文言、`RouteTrailComponent`(`routes`)、`ThoughtListComponent`(`steps`、`follow`)。`trial_result` で `MarkdownComponent` の回答、経路、確認(問いと選択肢を一覧で。選んでも送らない)、「<秒> 秒・<モデル>」、出力ファイルの名前の一覧(ダウンロードはしない)、「<パス> の編集中の内容で実行」/「保存済みの設定で実行」(`trial-used`)。`error` イベントと例外は `errorMessage` で欄の中に(`role="alert"`)。止めたら「止めました」
+- 「止める」は `AbortController.abort()`。コンポーネントの破棄でも止める
+
 ## Testing Strategy
 - Unit(`admin-stats.spec.ts`): 期間の選択と読み直し・古い応答の破棄、主な数値(時間・率・「—」)、SKILL の表の並び・棒・削除済み・経路なし・0 回、システム・モデルの表、注記、空と失敗(8.1、8.2、8.5〜8.8)。StatsChartComponent の目盛り・縦棒・折れ線の切れ目・上下の縦棒・凡例・吹き出し(ポインタとキーボード)・表で見る(8.3、8.4)
 - Unit(`agent-config.spec.ts`・`config-tree.spec.ts`・`config-history.spec.ts`・`config-editor.spec.ts`): ツリーの組み立てと開閉・キーボード、左クリックで開く(保存していない変更の確認)、右クリックのメニューの項目の出し分け・Esc・外のクリック・入力のポップアップ・削除の確認、名前の変更後に開いたままにすること、編集エリアの保存・自動生成・警告・プレースホルダの欄、版の項目と変わったファイル・戻すボタンの出し分け、差分の表示と閉じる(編集欄の内容が保たれる)、戻す(確認・送る base・読み直し・開いていたファイルがなくなる・409・400)(3.x、4.x、9.x)
 - E2E: `agent-config.spec.ts`(ツリーのファイルを開いて保存すると履歴に版が出る、右クリックで SKILL・ファイルを作り、名前を変え、削除する、版を開いて変わったファイルの差分を確かめ、ファイル・全体を戻す、SKILL を削除前に戻す、構成を Claude Code に変えるとツリーのパスが `.claude/skills` と `CLAUDE.md` になる)
+- Unit(`config-trial.spec.ts`): 欄の開閉と閉じたときの中止、モデル・システムの選択肢、「編集中の内容で試す」の有効・既定・送る `file`、実行中のボタンと Ctrl+Enter、イベントの表示(進捗・経路・思考・結果・確認・出力・使った内容)、止める、400・409・`error` イベントの表示、別のファイルを開いても結果が残ること(11.1〜11.7)。`AdminService.agentTrial` の送る内容・SSE の読み取り・SSE の前のエラー
+- E2E: `agent-config.spec.ts` の試し実行(AGENTS.md の先頭を保存せずに変えて試すと、モックの進捗に変えた先頭が出て、回答と「AGENTS.md の編集中の内容で実行」が出る。`GET /api/admin/agent-config/file` の内容と履歴の版は変わらず、セッションの一覧も増えない。チェックを外すと保存済みの先頭が出る)
 - E2E: `admin-stats.spec.ts`(チャットで質問しフィードバックを付けると、統計タブの質問の数・SKILL の利用回数・評価に反映され、会話を削除しても数が変わらないこと)
 - Unit(`admin.spec.ts`、`testing-templates.spec.ts`): タブ、アカウント操作と自分の行の無効化、設定の保存・検証エラー・一覧の変換・自動入力・接続テスト、
   AGENTS.md、SKILL の操作、監査ログ・クリーンアップ、案内できるシステムの 1 行 1 件の変換(1.1〜5.3、2.10)、
