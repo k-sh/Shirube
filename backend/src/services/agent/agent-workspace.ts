@@ -652,7 +652,7 @@ export class AgentWorkspace {
     settings: AppSettings,
     override: { path: string; content: string } | null,
   ): { outputDir: string; attachmentsDir: string; skills: string[]; codexHome: string; masks: PathMask[] } {
-    if (override) this.checkOverride(override);
+    if (override) this.checkTrialOverride(override);
     const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems);
     if (fs.existsSync(this.agentsMdPath)) fs.copyFileSync(this.agentsMdPath, shadow.agentsMdPath);
     fs.cpSync(this.skillsDir, shadow.skillsDir, { recursive: true });
@@ -672,7 +672,7 @@ export class AgentWorkspace {
    * @throws AppError(NOT_FOUND) SKILL がないとき
    * @throws AppError(VALIDATION) 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
    */
-  private checkOverride(override: { path: string; content: string }): void {
+  checkTrialOverride(override: { path: string; content: string }): void {
     if (override.path !== AGENTS_MD_PATH) {
       const rest = override.path.startsWith(SKILLS_PREFIX) ? override.path.slice(SKILLS_PREFIX.length) : '';
       const slash = rest.indexOf('/');

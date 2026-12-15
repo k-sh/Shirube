@@ -1,9 +1,14 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { readSse } from './sse';
+import { readCookie } from './util';
+import type { FetchFn } from './chat.service';
 import { STRICT_CODEC } from './knowledge.service';
 import type {
   AgentConfigTree,
+  AgentTrialEvent,
+  AgentTrialRequest,
   AgentVersionSummary,
   AgentsMd,
   AppSettings,
@@ -25,6 +30,8 @@ import type {
 @Injectable({ providedIn: 'root' })
 export class AdminService {
   private readonly http = inject(HttpClient);
+  // 試し実行の SSE を読むための fetch(テストで差し替える)
+  fetchFn: FetchFn = (...args) => fetch(...args);
 
   async users(): Promise<User[]> {
     return (await firstValueFrom(this.http.get<{ users: User[] }>('/api/admin/users'))).users;
@@ -171,6 +178,31 @@ export class AdminService {
    *
    * @returns 構成・指示ファイル・SKILL のディレクトリ・ファイル・SKILL
    */
+  /**
+   * AGENT 設定の試し実行を送り、経過と結果の SSE イベントを受け取る。
+   *
+   * @param req - 質問・モデル・対象システム・重ねる編集中のファイル
+   * @param onEvent - イベントを受け取るたびに呼ばれる関数
+   * @param signal - 中止の合図
+   * @throws Error 実行を始める前に拒否されたとき(入力の誤り・実行中の重複など。サーバのエラーの文言)
+   */
+  async agentTrial(req: AgentTrialRequest, onEvent: (e: AgentTrialEvent) => void, signal: AbortSignal): Promise<void> {
+    const res = await this.fetchFn('/api/admin/agent-config/trial', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': readCookie('XSRF-TOKEN') ?? '' },
+      body: JSON.stringify(req),
+      signal,
+    });
+    if (!res.ok || !res.body) {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      throw new Error(body?.error?.message ?? `試し実行に失敗しました (${res.status})`);
+    }
+    await readSse(res.body, (event, data) => {
+      if (event !== 'done') onEvent(data as AgentTrialEvent);
+    });
+  }
+
   async agentConfigTree(): Promise<AgentConfigTree> {
     return firstValueFrom(this.http.get<AgentConfigTree>('/api/admin/agent-config/tree'));
   }

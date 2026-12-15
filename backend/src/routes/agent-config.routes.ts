@@ -4,6 +4,7 @@ import type { Container } from '../container';
 import { AppError } from '../errors';
 import { parse } from '../middleware/validate';
 import type { AgentChangeDetail, AgentVersionSummary } from '../services/agent-history.service';
+import type { AgentTrialEvent } from '../services/agent-trial.service';
 import { fromLayoutPath, LAYOUTS, toLayoutPath, type AgentConfigLayout } from '../services/agent/agent-layout';
 import { AGENTS_MD_PATH, SKILLS_PREFIX } from '../services/agent/agent-workspace';
 
@@ -16,6 +17,17 @@ const historyQuery = z.object({
 });
 const pathQuery = z.object({ path: pathSchema });
 const contentSchema = z.object({ content: z.string().max(1024 * 1024) });
+const trialSchema = z
+  .object({
+    question: z.string().min(1).max(10_000),
+    model: z.string().max(200).nullish(),
+    system: z.string().max(200).nullish(),
+    file: z
+      .object({ path: pathSchema, content: z.string().max(1024 * 1024) })
+      .strict()
+      .nullish(),
+  })
+  .strict();
 const renameSchema = z.object({ from: pathSchema, to: pathSchema }).strict();
 const restoreSchema = z
   .object({ base: z.number().int().positive(), path: pathSchema.optional(), skill: z.string().min(1).max(64).optional() })
@@ -129,6 +141,29 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     c.agentHistory.record(actor(req), 'skill_file_deleted', { name, path: rel });
     c.repos.audit.log(actor(req), 'skill_file_deleted', { name, path: rel });
     res.json({ ok: true });
+  });
+  // 試し実行。応答は SSE(text/event-stream)。保存済みの設定・会話・統計には何も残さない
+  r.post('/agent-config/trial', async (req, res) => {
+    const body = parse(trialSchema, req.body);
+    const prepared = c.agentTrial.prepare(actor(req), body);
+    res.status(200);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+    const controller = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+    const emit = (e: AgentTrialEvent): void => {
+      if (res.writableEnded || res.destroyed) return;
+      res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+    };
+    await c.agentTrial.run(prepared, emit, controller.signal);
+    if (!res.writableEnded && !res.destroyed) {
+      res.write('event: done\ndata: {}\n\n');
+      res.end();
+    }
   });
   r.post('/agent-config/rename', (req, res) => {
     const body = parse(renameSchema, req.body);

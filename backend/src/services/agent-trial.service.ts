@@ -1,0 +1,196 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { AuditRepository } from '../repositories/audit.repository';
+import { AppError } from '../errors';
+import { AgentError, type AgentRunner, type Semaphore, type ThoughtStep } from './agent/agent-runner';
+import { fromLayoutPath } from './agent/agent-layout';
+import type { AgentWorkspace } from './agent/agent-workspace';
+import { ThoughtCollector } from './agent/thoughts';
+import type { CitationService } from './citation.service';
+import { renderPrompt } from './context-builder.service';
+import { extractRoute, type Clarify, type RouteStep } from './route.service';
+import { resolveModel, validateModel, validateSystem, type AppSettings } from './settings.service';
+
+/** 試し実行の要求 */
+export interface AgentTrialRequest {
+  question: string;
+  /** 選択可能なモデル。省略時は既定 */
+  model?: string | null;
+  /** 案内できるシステム。省略時は指定なし */
+  system?: string | null;
+  /** 保存済みの設定に重ねる編集中のファイル(構成のパス) */
+  file?: { path: string; content: string } | null;
+}
+
+/** 試し実行の経過と結果 */
+export type AgentTrialEvent =
+  | { type: 'progress'; text: string }
+  | { type: 'route'; agent: string }
+  | { type: 'thought'; step: ThoughtStep }
+  | {
+      type: 'trial_result';
+      content: string;
+      routes: RouteStep[];
+      clarify: Clarify | null;
+      durationMs: number;
+      model: string;
+      outputs: string[];
+      file: string | null;
+    }
+  | { type: 'error'; message: string };
+
+/** 試し実行で返す出力ファイルの名前の数の上限 */
+const MAX_OUTPUT_NAMES = 20;
+
+export interface AgentTrialDeps {
+  getSettings: () => AppSettings;
+  workspace: AgentWorkspace;
+  citation: CitationService;
+  runners: Partial<Record<AppSettings['agent']['runner'], AgentRunner>>;
+  semaphore: Semaphore;
+  runsDir: string;
+  audit: AuditRepository;
+}
+
+/** 検証済みの試し実行の要求 */
+export interface PreparedTrial {
+  userId: number;
+  question: string;
+  model: string;
+  system: string | null;
+  /** 構成のパスと、重ねる内部のパス・内容 */
+  file: { shown: string; path: string; content: string } | null;
+}
+
+/** AGENT 設定の試し実行(保存済みの設定に編集中のファイルを重ね、記録を残さずに 1 回だけ実行する) */
+export class AgentTrialService {
+  private readonly running = new Set<number>();
+
+  constructor(private readonly d: AgentTrialDeps) {}
+
+  /**
+   * 試し実行を受け付ける前の検証を行う(失敗は SSE を始める前に、通常の JSON エラーで返す)。
+   *
+   * @param userId - 管理者の ID
+   * @param req - 要求
+   * @returns 検証済みの要求
+   * @throws AppError(VALIDATION) 質問が空、または選べないモデル・システムのとき
+   * @throws AppError(BAD_PATH) 編集中のファイルのパスが構成のパスでない、または SKILL の中のファイルでないとき
+   * @throws AppError(NOT_FOUND) 編集中のファイルの SKILL がないとき
+   * @throws AppError(VALIDATION) 編集中のファイルに設定されていない番号のプレースホルダがあるとき
+   * @throws AppError(CONFLICT) 同じ管理者の試し実行が実行中のとき
+   */
+  prepare(userId: number, req: AgentTrialRequest): PreparedTrial {
+    const s = this.d.getSettings();
+    const question = req.question.trim();
+    if (!question) throw new AppError('VALIDATION', '質問を入力してください', [{ path: 'question', message: '質問を入力してください' }]);
+    const model = resolveModel(s, validateModel(s, req.model));
+    const system = validateSystem(s, req.system ?? null);
+    const file = req.file ? { shown: req.file.path, path: fromLayoutPath(s.agent.configLayout, req.file.path), content: req.file.content } : null;
+    if (file) this.d.workspace.checkTrialOverride({ path: file.path, content: file.content });
+    if (this.running.has(userId)) throw new AppError('CONFLICT', '試し実行の実行中です。終わるまでお待ちください');
+    return { userId, question, model, system, file };
+  }
+
+  /**
+   * 試し実行する。経過と結果は emit で送り、エラーは `error` イベントにする(中止では送らない)。
+   *
+   * @param t - 検証済みの要求
+   * @param emit - イベントを送る関数
+   * @param signal - 中止の合図
+   */
+  async run(t: PreparedTrial, emit: (e: AgentTrialEvent) => void, signal: AbortSignal): Promise<void> {
+    const startedAt = performance.now();
+    const elapsed = (): number => Math.round(performance.now() - startedAt);
+    const id = crypto.randomUUID();
+    const runDir = path.join(this.d.runsDir, `trial-${id}`);
+    const homeBase = path.join(this.d.runsDir, `trial-${id}-home`);
+    this.running.add(t.userId);
+    let result: 'ok' | 'clarify' | 'error' | 'aborted' = 'error';
+    try {
+      const s = this.d.getSettings();
+      emit({ type: 'progress', text: '試し実行の準備をしています…' });
+      const override = t.file ? { path: t.file.path, content: t.file.content } : null;
+      const run = this.d.workspace.prepareTrialRun(runDir, homeBase, s.agent.configLayout, s, override);
+      const thoughts = new ThoughtCollector(run.masks);
+      const prompt = renderPrompt({ summary: null, recent: [], compressed: false }, t.question, [], t.system);
+      const runner = this.d.runners[s.agent.runner];
+      if (!runner) throw new AgentError('エージェントが設定されていません');
+      if (this.d.semaphore.running >= s.llm.maxConcurrent) {
+        emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' });
+      }
+      const release = await this.d.semaphore.acquire();
+      let text: string;
+      try {
+        ({ text } = await runner.run({
+          prompt,
+          model: t.model,
+          runDir,
+          outputDir: run.outputDir,
+          attachments: [],
+          signal,
+          onProgress: (x) => emit({ type: 'progress', text: x }),
+          onRoute: (agent) => emit({ type: 'route', agent }),
+          onThought: (step) => {
+            const added = thoughts.add(step);
+            if (added) emit({ type: 'thought', step: added });
+          },
+          skills: run.skills,
+          codexHome: run.codexHome,
+        }));
+      } finally {
+        release();
+      }
+      const route = extractRoute(text, { skills: run.skills, systems: s.app.systems });
+      const { content } = this.d.citation.linkify(route.content, new Map());
+      result = route.clarify ? 'clarify' : 'ok';
+      emit({
+        type: 'trial_result',
+        content,
+        routes: route.routes,
+        clarify: route.clarify ?? null,
+        durationMs: elapsed(),
+        model: t.model,
+        outputs: this.outputNames(run.outputDir),
+        file: t.file?.shown ?? null,
+      });
+    } catch (e) {
+      if (signal.aborted) {
+        result = 'aborted';
+      } else {
+        const known = e instanceof AgentError || e instanceof AppError;
+        if (!known) console.error('[trial] unexpected error', e);
+        emit({ type: 'error', message: known ? (e as Error).message : '内部エラーが発生しました' });
+      }
+    } finally {
+      this.running.delete(t.userId);
+      fs.rmSync(runDir, { recursive: true, force: true });
+      fs.rmSync(homeBase, { recursive: true, force: true });
+      this.d.audit.log(t.userId, 'agent_trial', {
+        length: t.question.length,
+        file: t.file?.shown ?? null,
+        model: t.model,
+        system: t.system,
+        result,
+        durationMs: elapsed(),
+      });
+    }
+  }
+
+  /**
+   * AI が書き出したファイルの名前を返す(登録はしない)。
+   *
+   * @param outputDir - 出力先
+   * @returns ファイルの名前(名前の順、最大 MAX_OUTPUT_NAMES 件)
+   */
+  private outputNames(outputDir: string): string[] {
+    if (!fs.existsSync(outputDir)) return [];
+    return fs
+      .readdirSync(outputDir, { withFileTypes: true })
+      .filter((d) => d.isFile() && !d.name.startsWith('.'))
+      .map((d) => d.name)
+      .sort()
+      .slice(0, MAX_OUTPUT_NAMES);
+  }
+}

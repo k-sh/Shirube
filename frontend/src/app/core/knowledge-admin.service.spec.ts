@@ -232,3 +232,47 @@ describe('AdminService', () => {
     expect(await call(svc.cleanup(), 'POST', '/api/admin/cleanup', { files: 1, runs: 0 })).toEqual({ files: 1, runs: 0 });
   });
 });
+
+describe('AdminService.agentTrial', () => {
+  let svc: AdminService;
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    svc = TestBed.inject(AdminService);
+  });
+  const req = { question: 'q', model: null, system: 'sys1', file: { path: 'AGENTS.md', content: 'draft' } };
+
+  it('CSRF ヘッダ付きで送り、done 以外のイベントを渡す', async () => {
+    document.cookie = 'XSRF-TOKEN=abc';
+    const text =
+      'event: progress\ndata: {"type":"progress","text":"p"}\n\n' +
+      'event: trial_result\ndata: {"type":"trial_result","content":"A"}\n\nevent: done\ndata: {}\n\n';
+    const fetchFn = vi.fn().mockImplementation(async () => new Response(text, { status: 200 }));
+    svc.fetchFn = fetchFn;
+    const events: unknown[] = [];
+    const ac = new AbortController();
+    await svc.agentTrial(req, (e) => events.push(e), ac.signal);
+    expect(events).toEqual([
+      { type: 'progress', text: 'p' },
+      { type: 'trial_result', content: 'A' },
+    ]);
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe('/api/admin/agent-config/trial');
+    expect(init.method).toBe('POST');
+    expect(init.signal).toBe(ac.signal);
+    expect(init.headers['X-XSRF-TOKEN']).toBe('abc');
+    expect(JSON.parse(init.body)).toEqual(req);
+    document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    await svc.agentTrial(req, () => undefined, ac.signal);
+    expect(fetchFn.mock.calls[1][1].headers['X-XSRF-TOKEN']).toBe('');
+  });
+
+  it('実行前の拒否はサーバの文言で例外にする', async () => {
+    const signal = new AbortController().signal;
+    svc.fetchFn = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: '試し実行の実行中です' } }), { status: 409 }));
+    await expect(svc.agentTrial(req, () => undefined, signal)).rejects.toThrow('試し実行の実行中です');
+    svc.fetchFn = vi.fn().mockResolvedValue(new Response('x', { status: 500 }));
+    await expect(svc.agentTrial(req, () => undefined, signal)).rejects.toThrow('試し実行に失敗しました (500)');
+    svc.fetchFn = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 400 }));
+    await expect(svc.agentTrial(req, () => undefined, signal)).rejects.toThrow('試し実行に失敗しました (400)');
+  });
+});

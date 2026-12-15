@@ -630,13 +630,14 @@ interface AgentTrialRequest {
 }
 type AgentTrialEvent =
   | { type: 'progress'; text: string }
-  | { type: 'route'; routes: RouteStep[] }
+  | { type: 'route'; agent: string }                  // SKILL.md を読んだとき(チャットと同じ)
   | { type: 'thought'; step: ThoughtStep }
   | { type: 'trial_result'; content: string; routes: RouteStep[]; clarify: Clarify | null;
       durationMs: number; model: string; outputs: string[]; file: string | null }
-  | { type: 'error'; code: string; message: string };
+  | { type: 'error'; message: string };
 class AgentTrialService {
-  run(userId: number, req: AgentTrialRequest, emit: (e: AgentTrialEvent) => void, signal: AbortSignal): Promise<void>;
+  prepare(userId: number, req: AgentTrialRequest): PreparedTrial;   // 検証(400・404・409。SSE の前)
+  run(t: PreparedTrial, emit: (e: AgentTrialEvent) => void, signal: AbortSignal): Promise<void>;
 }
 ```
 - API(32.1〜32.3): `POST /api/admin/agent-config/trial`(管理者のみ。CSRF は既存のミドルウェア)。本文を zod で検証(質問の長さ・`file.content` は 1MB まで)し、検証の誤り・`fromLayoutPath` の `BAD_PATH`・未設定の番号(`details` に構成のパスと番号)は SSE を始める前に 400 で返す。受け付けたら `text/event-stream` で `AgentTrialEvent` を送る。チャットの SSE と同じく、接続が切れたら `AbortController` で止める(32.6)
