@@ -162,7 +162,7 @@
   - _Depends: 11.2_
   - _Requirements: 10.1, 10.2, 10.3, 10.4_
 
-- [ ] 12. AGENT 設定の画面(ツリー・履歴・編集エリア)
+- [x] 12. AGENT 設定の画面(ツリー・履歴・編集エリア)
   > 前提: `knowledge-qa-system` のタスク 28。タスク 10・11 の画面(AGENTS.md・SKILL・変更履歴のサブタブ)を置き換える。
 - [x] 12.1 構成の選択と、AGENT 設定の画面の配置・ファイルツリー・編集エリアを作る
   - 設定タブで構成を選べる。ハーネス設計タブが「AGENT 設定」「フィードバック・改善案」になり、AGENT 設定に左上のツリー・左下の履歴の場所・右の編集エリアが出る。ツリーのファイルを左クリックすると編集エリアで開き、保存・自動生成・プレースホルダの欄・警告が今までどおり動く。保存していない変更の確認がある。単体テストが通る
@@ -178,7 +178,7 @@
   - _Depends: 12.1_
   - _Boundary: ConfigHistoryComponent, ConfigEditorComponent, AgentConfigComponent, AdminFeedbackComponent_
   - _Requirements: 9.5, 9.6, 9.7, 9.8, 9.9, 10.3_
-- [ ] 12.4 前の画面を除き、E2E とドキュメントを追随させる
+- [x] 12.4 前の画面を除き、E2E とドキュメントを追随させる
   - AGENTS.md・SKILL・変更履歴のコンポーネントが除かれ、E2E で AGENT 設定の画面の操作(開く・保存・右クリックの操作・版の差分・戻す・構成の切り替え)が確かめられ、既存の E2E がすべて通る。管理者ガイド・README・CHANGELOG・DESIGN.md・テスト仕様書が追随する
   - _Depends: 12.2, 12.3_
   - _Boundary: e2e, docs_
