@@ -4,6 +4,7 @@ import type { Container } from '../container';
 import { AppError } from '../errors';
 import { requireAdmin } from '../middleware/auth';
 import { parse } from '../middleware/validate';
+import { registerAgentConfigRoutes } from './agent-config.routes';
 import { toPublicUser } from '../repositories/user.repository';
 import { toFeedbackDetail, toFeedbackSummary } from '../services/feedback.service';
 import { PROPOSAL_MAX_FEEDBACK } from '../services/improvement.service';
@@ -45,13 +46,6 @@ const statsQuery = z.object({
     .default(30),
   tz: z.coerce.number().int().min(-STATS_TZ_MAX).max(STATS_TZ_MAX).default(0),
 });
-const historyQuery = z.object({
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
-  path: z.string().min(1).max(600).optional(),
-});
-const historyFileQuery = z.object({ path: z.string().min(1).max(600) });
-const restoreSchema = z.object({ base: z.number().int().positive(), path: z.string().min(1).max(600).optional() }).strict();
 const feedbackStatusSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(100), status: z.enum(['open', 'done']) });
 
 export function adminRoutes(c: Container): Router {
@@ -195,24 +189,8 @@ export function adminRoutes(c: Container): Router {
     res.json({ ok: true });
   });
 
-  // ---- AGENT 設定の版(AGENTS.md と SKILL のファイル)
-  r.get('/agent-history', (req, res) => {
-    const q = parse(historyQuery, req.query);
-    res.json(c.agentHistory.list(q.limit, q.offset, q.path));
-  });
-  r.get('/agent-history/:id/file', (req, res) => {
-    const id = parse(idParam, req.params.id);
-    const { path } = parse(historyFileQuery, req.query);
-    res.json({ path, ...c.agentHistory.fileDiff(id, path) });
-  });
-  r.post('/agent-history/:id/restore', (req, res) => {
-    const id = parse(idParam, req.params.id);
-    const body = parse(restoreSchema, req.body);
-    const version = c.agentHistory.restore(id, body.base, actor(req), body.path);
-    resync();
-    c.repos.audit.log(actor(req), 'agent_config_restored', { from: id, ...(body.path ? { path: body.path } : {}), version });
-    res.json({ version });
-  });
+  // ---- AGENT 設定のファイル(構成のパス)と版
+  registerAgentConfigRoutes(r, c, actor, resync);
 
   // ---- feedback(利用者のフィードバックと写し)
   r.get('/feedback', (req, res) => {

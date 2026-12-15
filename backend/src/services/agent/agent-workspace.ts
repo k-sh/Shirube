@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AppError } from '../../errors';
 import type { KnowledgeBase, KnowledgeBases } from '../knowledge-bases';
+import { LAYOUTS, type AgentConfigLayout } from './agent-layout';
 import type { AppSettings } from '../settings.service';
 import { resolveWithin } from '../safe-path';
 import { buildAgentsMd } from './agents-md-template';
@@ -426,6 +427,51 @@ export class AgentWorkspace {
     return out.sort();
   }
 
+  /**
+   * SKILL の名前(フォルダ)を変える。SKILL.md の front matter の name は変えない。
+   *
+   * @param from - 今の名前
+   * @param to - 新しい名前
+   * @throws AppError(NOT_FOUND) SKILL がないとき
+   * @throws AppError(VALIDATION) 新しい名前が規則に違反するとき
+   * @throws AppError(CONFLICT) 新しい名前の SKILL が既にあるとき
+   */
+  renameSkill(from: string, to: string): void {
+    const src = this.skillDir(from);
+    this.validateName(to);
+    const dest = path.join(this.skillsDir, to);
+    if (fs.existsSync(dest)) throw new AppError('CONFLICT', '同名のスキルが既に存在します');
+    fs.renameSync(src, dest);
+  }
+
+  /**
+   * SKILL の中のファイル・フォルダを、同じ SKILL の中で移す(名前を変える)。
+   *
+   * @param name - SKILL の名前
+   * @param fromRel - 今の相対パス(ファイルかフォルダ)
+   * @param toRel - 新しい相対パス
+   * @throws AppError(NOT_FOUND) SKILL・移すものがないとき
+   * @throws AppError(BAD_PATH) パスが SKILL の外を指すとき
+   * @throws AppError(VALIDATION) SKILL.md・SKILL.md を含むフォルダを移す、または SKILL.md に移すとき
+   * @throws AppError(CONFLICT) 移す先が既にあるとき
+   */
+  renameSkillPath(name: string, fromRel: string, toRel: string): void {
+    const dir = this.skillDir(name);
+    const src = resolveWithin(dir, fromRel);
+    const dest = resolveWithin(dir, toRel, { mustExist: false });
+    const relSrc = path.relative(dir, src);
+    const relDest = path.relative(dir, dest);
+    if (relSrc === 'SKILL.md' || relDest === 'SKILL.md' || relSrc === '' || relDest === '') {
+      throw new AppError('VALIDATION', 'SKILL.md の名前は変えられません');
+    }
+    if (relDest === relSrc || relDest.startsWith(relSrc + path.sep)) throw new AppError('VALIDATION', '移す先がフォルダ自身の中です');
+    if (fs.existsSync(dest)) throw new AppError('CONFLICT', '同じ名前のファイル・フォルダが既にあります');
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.renameSync(src, dest);
+    // 空になったフォルダを残さない
+    for (let d = path.dirname(src); d !== dir && fs.readdirSync(d).length === 0; d = path.dirname(d)) fs.rmdirSync(d);
+  }
+
   private validateName(name: string): void {
     if (!SKILL_NAME_RE.test(name)) {
       throw new AppError('VALIDATION', 'スキル名は英小文字・数字・ハイフン(先頭は英数字、64 文字以内)にしてください');
@@ -554,19 +600,26 @@ export class AgentWorkspace {
    * スキルのファイルは 1 回だけ読む。
    *
    * @param runDir - 作る実行ディレクトリ
+   * @param layout - AGENT 設定のディレクトリ構成(その配置でも指示ファイルと SKILL を置く)
    * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前
    * @throws AppError(VALIDATION) 保存済みの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
    */
-  prepareRun(runDir: string): { outputDir: string; attachmentsDir: string; skills: string[] } {
+  prepareRun(runDir: string, layout: AgentConfigLayout = 'codex'): { outputDir: string; attachmentsDir: string; skills: string[] } {
     const outputDir = path.join(runDir, 'outputs');
     const attachmentsDir = path.join(runDir, 'attachments');
     fs.mkdirSync(outputDir, { recursive: true });
     fs.mkdirSync(attachmentsDir, { recursive: true });
     const all = this.listSkills();
     const usable = all.filter((s) => s.missingVars.length === 0);
-    fs.writeFileSync(path.join(runDir, 'AGENTS.md'), this.renderAgentsMd('outputs/', all));
-    this.copySkills(path.join(runDir, '.agents', 'skills'), usable);
-    this.copySkills(path.join(runDir, '.github', 'skills'), usable);
+    const instructions = this.renderAgentsMd('outputs/', all);
+    fs.writeFileSync(path.join(runDir, 'AGENTS.md'), instructions);
+    const skillDirs = new Set(['.agents/skills', '.github/skills', LAYOUTS[layout].skillsDir]);
+    for (const d of skillDirs) this.copySkills(path.join(runDir, ...d.split('/')), usable);
+    const extra = LAYOUTS[layout].instructions;
+    if (extra !== 'AGENTS.md') {
+      fs.mkdirSync(path.dirname(path.join(runDir, extra)), { recursive: true });
+      fs.writeFileSync(path.join(runDir, extra), instructions);
+    }
     const link = path.join(runDir, 'knowledge');
     if (this.bases.nested) {
       fs.mkdirSync(link);

@@ -443,11 +443,11 @@
 
 - [ ] 28. AGENT 設定のファイルの構成と操作
   > admin-view のタスク 12(AGENT 設定の画面)が依存する。
-- [ ] 28.1 ディレクトリ構成の設定とパスの変換を加え、版の API を構成のパスにする
+- [x] 28.1 ディレクトリ構成の設定とパスの変換を加え、版の API を構成のパスにする
   - 設定 `agent.configLayout`(既定 codex)が保存でき、版の一覧・差分・戻すが構成のパスで受け付け・返す。版の一覧に直前の版の ID が付き、`skill` を指定して SKILL を戻せる。構成を変えても内容と版はそのまま。実行ディレクトリに構成の配置でも置かれる。100% で通る
   - _Boundary: settings.service, agent-layout, AgentHistoryService, AgentWorkspace.prepareRun, admin.routes_
   - _Requirements: 30.9, 31.1, 31.2, 31.4, 31.6_
-- [ ] 28.2 AGENT 設定のファイルのツリー・読み書き・名前の変更の API を加える
+- [x] 28.2 AGENT 設定のファイルのツリー・読み書き・名前の変更の API を加える
   - `/api/admin/agent-config/tree`・`/file`・`/rename` が構成のパスで動き、保存・作成・削除・名前の変更が版と監査ログに残る。規則違反・先がある・SKILL.md・指示ファイルの削除は拒否される。フロントエンドの型とサービスが追随する。100% で通る
   - _Depends: 28.1_
   - _Boundary: AgentWorkspace, admin.routes, core/models, core/admin.service_

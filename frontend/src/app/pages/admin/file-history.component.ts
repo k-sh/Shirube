@@ -205,7 +205,7 @@ export class FileHistoryComponent {
     this.message.set('');
     try {
       const base = (await this.admin.agentHistory(1, 0)).items[0].id;
-      const version = await this.admin.restoreAgentVersion(v.id, base, path);
+      const version = await this.admin.restoreAgentVersion(v.id, base, { path });
       this.message.set(version === null ? '今の内容と同じため、変更はありません' : `版 ${v.id} の内容に戻しました`);
       if (version !== null) this.restored.emit();
       await this.reload();

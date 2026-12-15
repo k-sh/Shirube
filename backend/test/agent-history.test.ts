@@ -137,12 +137,13 @@ describe('AGENT 設定の版の API', () => {
     expect(all.items[0].latest).toBe(false);
     const page = (await a.agent.get('/api/admin/agent-history?path=AGENTS.md&limit=1&offset=1').expect(200)).body;
     expect(page).toMatchObject({ total: 3, items: [{ id: all.items[1].id }] });
-    const skill = (await a.agent.get('/api/admin/agent-history?path=skills/hist-x/SKILL.md').expect(200)).body;
+    const skill = (await a.agent.get('/api/admin/agent-history?path=.agents/skills/hist-x/SKILL.md').expect(200)).body;
     expect(skill.items.map((v: { action: string; latest: boolean }) => [v.action, v.latest])).toEqual([
       ['skill_deleted', true],
       ['skill_created', false],
     ]);
-    expect((await a.agent.get('/api/admin/agent-history?path=nothing').expect(200)).body).toEqual({ items: [], total: 0 });
+    expect((await a.agent.get('/api/admin/agent-history?path=.agents/skills/nothing/x.md').expect(200)).body).toEqual({ items: [], total: 0, layout: 'codex' });
+    expect((await a.agent.get('/api/admin/agent-history?path=nothing')).status).toBe(400);
     expect((await a.agent.get('/api/admin/agent-history?path=')).status).toBe(400);
   });
 
@@ -154,11 +155,11 @@ describe('AGENT 設定の版の API', () => {
     expect((await get(v2.id, 'AGENTS.md').expect(200)).body).toEqual({ path: 'AGENTS.md', before, after: '# new' });
     expect((await get(v1.id, 'AGENTS.md')).body).toEqual({ path: 'AGENTS.md', before: null, after: before });
     await a.agent.delete('/api/admin/skills/knowledge-search').set('x-xsrf-token', a.xsrf).expect(200);
-    const del = (await get(latest(t).id, 'skills/knowledge-search/SKILL.md')).body;
+    const del = (await get(latest(t).id, '.agents/skills/knowledge-search/SKILL.md')).body;
     expect(del.after).toBeNull();
     expect(del.before).toContain('knowledge-search');
     expect((await get(9999, 'AGENTS.md')).status).toBe(404);
-    expect((await get(v2.id, 'skills/none/SKILL.md')).status).toBe(404);
+    expect((await get(v2.id, '.agents/skills/none/SKILL.md')).status).toBe(404);
     expect((await get('x', 'AGENTS.md')).status).toBe(400);
     expect((await a.agent.get(`/api/admin/agent-history/${v2.id}/file`)).status).toBe(400);
   });
@@ -208,7 +209,7 @@ describe('AGENT 設定の版の API', () => {
     expect(latest(t)).toMatchObject({ id: r.body.version, action: 'file_restored', detail: { from: first.id, path: 'AGENTS.md' } });
     expect(JSON.parse((t.c.repos.audit.list(1)[0] as { detail: string }).detail)).toMatchObject({ path: 'AGENTS.md' });
     // その版にないファイルは指定できない
-    expect((await restore(first.id, { base: latest(t).id, path: 'skills/faq/SKILL.md' })).status).toBe(400);
+    expect((await restore(first.id, { base: latest(t).id, path: '.agents/skills/faq/SKILL.md' })).status).toBe(400);
   });
 
   it('最新でない版を前提にすると 409、版がなければ 404、本文の誤りは 400', async () => {
@@ -232,21 +233,24 @@ describe('AGENT 設定の版の API', () => {
     await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# now' }).expect(200);
     const r = await restore(id, { base: latest(t).id });
     expect(r.status).toBe(400);
-    expect(r.body.error.message).toContain('AGENTS.md、skills/knowledge-search/references/x.md');
+    expect(r.body.error.message).toContain('AGENTS.md、.agents/skills/knowledge-search/references/x.md');
     expect(r.body.error.details).toEqual([
       { path: 'AGENTS.md', message: '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR5' },
-      { path: 'skills/knowledge-search/references/x.md', message: '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR7' },
+      { path: '.agents/skills/knowledge-search/references/x.md', message: '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR7' },
     ]);
     expect(t.c.workspace.getAgentsMd()).toBe('# now');
     expect(t.c.workspace.listSkills()[0].files).toEqual(['SKILL.md']);
+    // 表示するパスの指定がなければ、内部のパスで示す
+    expect(() => t.c.agentHistory.restore(id, latest(t).id, 1)).toThrow(
+      expect.objectContaining({ message: expect.stringContaining('skills/knowledge-search/references/x.md') }),
+    );
   });
 
   it('AGENT 設定でないパスの版は戻せない(400)', async () => {
     for (const bad of ['other/x.md', 'skills/Bad/x.md', 'skills/x', 'skills//x.md', 'skills/a/../../x.md']) {
       const files = new Map([[bad, 'x']]);
       const id = t.c.repos.agentHistory.add({ createdAt: 't', userId: null, action: 'external', detail: null, files }, AGENT_HISTORY_MAX);
-      const r = await restore(id, { base: id, path: bad });
-      expect([bad, r.status, r.body.error.code]).toEqual([bad, 400, 'BAD_PATH']);
+      expect(() => t.c.agentHistory.restore(id, id, 1, { path: bad })).toThrow(expect.objectContaining({ code: 'BAD_PATH' }));
     }
   });
 

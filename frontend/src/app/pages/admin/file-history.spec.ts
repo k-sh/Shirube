@@ -14,6 +14,7 @@ const v = (id: number, extra: Partial<AgentVersionSummary> = {}): AgentVersionSu
   detail: null,
   changes: [{ path: 'AGENTS.md', kind: 'modified' }],
   latest: false,
+  previous: null,
   ...extra,
 });
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -229,7 +230,7 @@ describe('FileHistoryComponent', () => {
       'SKILL「faq」の SKILL.md を版 5 の内容に戻します。保存していない編集欄の内容は失われます。今の内容は履歴に残ります。',
     );
     expect(admin['agentHistory']).toHaveBeenNthCalledWith(1, 1, 0);
-    expect(admin['restoreAgentVersion']).toHaveBeenCalledWith(5, 12, 'skills/faq/SKILL.md');
+    expect(admin['restoreAgentVersion']).toHaveBeenCalledWith(5, 12, { path: 'skills/faq/SKILL.md' });
     expect(restored).toHaveBeenCalledTimes(1);
     expect(admin['agentHistory']).toHaveBeenLastCalledWith(HISTORY_PAGE, 0, 'skills/faq/SKILL.md');
     expect(q(el, 'file-history-message')[0].textContent).toContain('版 5 の内容に戻しました');

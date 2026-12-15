@@ -50,6 +50,10 @@ export function actionLabel(v: Pick<AgentVersionSummary, 'action' | 'detail'>): 
       return `版 ${d.from} に戻す`;
     case 'file_restored':
       return `版 ${d.from} の ${fileLabel(d.path ?? '')} に戻す`;
+    case 'renamed':
+      return `${d.from} の名前を ${d.to} に変更`;
+    case 'skill_restored':
+      return `版 ${d.from} の SKILL「${d.name}」に戻す`;
   }
 }
 
@@ -262,7 +266,7 @@ export class AdminHistoryComponent implements OnInit {
    */
   async restoreFile(v: AgentVersionSummary, path: string): Promise<void> {
     if (!confirm(`${fileLabel(path)} を版 ${v.id} の内容に戻します。今の内容は履歴に残ります。`)) return;
-    await this.run(() => this.admin.restoreAgentVersion(v.id, this.latestId(), path), `${fileLabel(path)} を版 ${v.id} の内容に戻しました`);
+    await this.run(() => this.admin.restoreAgentVersion(v.id, this.latestId(), { path }), `${fileLabel(path)} を版 ${v.id} の内容に戻しました`);
   }
 
   /**

@@ -31,7 +31,7 @@ const user = (id: number, username: string, extra: Partial<User> = {}): User => 
 const settings = (): AppSettings => ({
   llm: { provider: 'ollama', baseUrl: 'http://x/v1', apiKey: '', model: 'm', models: ['m2'], wireApi: 'responses', maxConcurrent: 2, timeoutSec: 300 },
   lightModel: { baseUrl: 'http://x/v1', apiKey: '', embeddingModel: 'e', summaryModel: '' },
-  agent: { runner: 'codex', codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '' },
+  agent: { runner: 'codex', configLayout: 'codex', codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '' },
   history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
   guardrail: {
     enabled: true,

@@ -13,6 +13,7 @@ const v = (id: number, extra: Partial<AgentVersionSummary> = {}): AgentVersionSu
   detail: null,
   changes: [{ path: 'AGENTS.md', kind: 'modified' }],
   latest: false,
+  previous: null,
   ...extra,
 });
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -213,7 +214,7 @@ describe('AdminHistoryComponent', () => {
     confirmSpy.mockReturnValue(true);
     q(el, 'history-restore-file')[0].click();
     await settle(f);
-    expect(admin['restoreAgentVersion']).toHaveBeenCalledWith(2, 3, 'skills/faq/references/a.md');
+    expect(admin['restoreAgentVersion']).toHaveBeenCalledWith(2, 3, { path: 'skills/faq/references/a.md' });
     expect(q(el, 'history-message')[0].textContent).toBe('SKILL「faq」の references/a.md を版 2 の内容に戻しました');
 
     // 戻した後は最新の版を選ぶ。版 2 を選び直して、同じ内容で戻す

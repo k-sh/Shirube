@@ -138,6 +138,21 @@ describe('AgentWorkspace', () => {
     ws2.prepareRun(path.join(base, 'run2'));
     expect(fs.existsSync(path.join(base, 'run2', 'knowledge'))).toBe(false);
   });
+
+  it('prepareRun: 選んだ構成の配置でも指示ファイルと SKILL を置く', () => {
+    const { ws, base } = workspace();
+    ws.seedDefaults();
+    const claude = path.join(base, 'run-claude');
+    ws.prepareRun(claude, 'claude-code');
+    expect(fs.readFileSync(path.join(claude, 'CLAUDE.md'), 'utf8')).toBe(fs.readFileSync(path.join(claude, 'AGENTS.md'), 'utf8'));
+    expect(fs.existsSync(path.join(claude, '.claude/skills/knowledge-search/SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(claude, '.agents/skills/knowledge-search/SKILL.md'))).toBe(true);
+    const copilot = path.join(base, 'run-copilot');
+    ws.prepareRun(copilot, 'copilot');
+    expect(fs.readFileSync(path.join(copilot, '.github/copilot-instructions.md'), 'utf8')).toContain('Shirube');
+    expect(fs.existsSync(path.join(copilot, '.github/skills/knowledge-search/SKILL.md'))).toBe(true);
+    expect(fs.existsSync(path.join(copilot, 'CLAUDE.md'))).toBe(false);
+  });
 });
 
 class FakeChild extends EventEmitter {

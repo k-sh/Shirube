@@ -310,6 +310,7 @@ export interface AppSettings {
   lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
   agent: {
     runner: 'codex' | 'direct' | 'mock';
+    configLayout: AgentConfigLayout;
     codexPath: string;
     sandbox: 'read-only' | 'workspace-write';
     extraConfigToml: string;
@@ -502,11 +503,21 @@ export interface UsageStats {
 
 /** AGENT 設定の版を作った操作 */
 export type AgentChangeAction =
-  'initial' | 'external' | 'agents_md_saved' | 'skill_created' | 'skill_deleted' | 'skill_file_saved' | 'skill_file_deleted' | 'restored' | 'file_restored';
+  | 'initial'
+  | 'external'
+  | 'agents_md_saved'
+  | 'skill_created'
+  | 'skill_deleted'
+  | 'skill_file_saved'
+  | 'skill_file_deleted'
+  | 'renamed'
+  | 'restored'
+  | 'file_restored'
+  | 'skill_restored';
 
 /** 直前の版との違い */
 export interface AgentFileChange {
-  /** `AGENTS.md` か `skills/<スキル名>/<相対パス>` */
+  /** 構成のパス(例 `AGENTS.md`・`.agents/skills/<スキル名>/<相対パス>`) */
   path: string;
   kind: 'added' | 'modified' | 'deleted';
 }
@@ -519,7 +530,26 @@ export interface AgentVersionSummary {
   userName: string | null;
   userDeleted: boolean;
   action: AgentChangeAction;
-  detail: { name?: string; path?: string; from?: number } | null;
+  /** 対象。`path` は skill_file_* では SKILL の中の相対パス、file_restored では構成のパス。`from`・`to` は renamed では構成のパス、戻した版では版の ID */
+  detail: { name?: string; path?: string; from?: number | string; to?: string } | null;
   changes: AgentFileChange[];
   latest: boolean;
+  /** 直前の版の ID(なければ null) */
+  previous: number | null;
+}
+
+/** AGENT 設定のディレクトリ構成 */
+export type AgentConfigLayout = 'codex' | 'claude-code' | 'copilot';
+
+/** AGENT 設定のファイルの一覧(`GET /api/admin/agent-config/tree`。パスは構成のパス) */
+export interface AgentConfigTree {
+  layout: AgentConfigLayout;
+  /** 指示ファイルのパス(例 `AGENTS.md`・`CLAUDE.md`) */
+  instructions: string;
+  /** SKILL のディレクトリ(例 `.agents/skills`) */
+  skillsDir: string;
+  files: Array<{ path: string; skill: string | null }>;
+  skills: Skill[];
+  /** 保存済みの指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
+  instructionsMissingVars: string[];
 }

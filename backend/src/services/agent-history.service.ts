@@ -1,20 +1,33 @@
 import { nowIso } from '../db/database';
 import { AppError, notFound } from '../errors';
 import { contentHash, type AgentHistoryRepository, type AgentVersionListRow, type AgentVersionRow } from '../repositories/agent-history.repository';
-import type { AgentWorkspace } from './agent/agent-workspace';
+import { SKILLS_PREFIX, type AgentWorkspace } from './agent/agent-workspace';
 
 /** 残す版の数 */
 export const AGENT_HISTORY_MAX = 100;
 
 /** 版を作った操作 */
 export type AgentChangeAction =
-  'initial' | 'external' | 'agents_md_saved' | 'skill_created' | 'skill_deleted' | 'skill_file_saved' | 'skill_file_deleted' | 'restored' | 'file_restored';
+  | 'initial'
+  | 'external'
+  | 'agents_md_saved'
+  | 'skill_created'
+  | 'skill_deleted'
+  | 'skill_file_saved'
+  | 'skill_file_deleted'
+  | 'renamed'
+  | 'restored'
+  | 'file_restored'
+  | 'skill_restored';
 
-/** 版の対象(スキル名・パス・戻した版) */
+/** 版の対象(スキル名・パス・戻した版・名前の変更の前後) */
 export interface AgentChangeDetail {
   name?: string;
   path?: string;
-  from?: number;
+  /** 戻した版の ID(restored・file_restored・skill_restored)、または名前の変更の前のパス(renamed) */
+  from?: number | string;
+  /** 名前の変更の後のパス(renamed) */
+  to?: string;
 }
 
 /** 直前の版との違い */
@@ -36,6 +49,8 @@ export interface AgentVersionSummary {
   changes: AgentFileChange[];
   /** 最新の版か */
   latest: boolean;
+  /** 直前の版の ID(古い版を消したなどでなければ null) */
+  previous: number | null;
 }
 
 /** 起動時に作る版(操作した管理者がいない) */
@@ -121,6 +136,7 @@ export class AgentHistoryService {
       detail: r.detail ? (JSON.parse(r.detail) as AgentChangeDetail) : null,
       changes: diffManifests(this.baseOf(r), manifest(r)),
       latest: r.id === latestId,
+      previous: this.repo.previous(r.id)?.id ?? null,
     });
     if (path === undefined) {
       const { rows, total } = this.repo.list(limit, offset);
@@ -165,26 +181,34 @@ export class AgentHistoryService {
   }
 
   /**
-   * AGENT 設定の全体、または 1 つのファイルを版の内容に戻し、戻したことを版として残す。
+   * AGENT 設定の全体、1 つのファイル、または 1 つの SKILL を版の内容に戻し、戻したことを版として残す。
    *
    * @param id - 戻す版の ID
    * @param base - 画面が前提にしている最新の版の ID
    * @param userId - 操作した管理者
-   * @param path - 戻すファイル(省略時は全体)
+   * @param scope - 戻す範囲(ファイルのパスか SKILL の名前。省略時は全体)
+   * @param scope.path - 戻すファイル(内部のパス)
+   * @param scope.skill - 戻す SKILL の名前
+   * @param show - エラーの文で内部のパスを表示するパスにする関数
    * @returns 残した版の ID(今と同じ内容で何も変わらなければ null)
    * @throws AppError(NOT_FOUND) 版がないとき
    * @throws AppError(CONFLICT) base が最新の版でないとき
-   * @throws AppError(VALIDATION) その版にないファイルを指定したとき、戻す内容に設定されていない番号のプレースホルダがあるとき
+   * @throws AppError(VALIDATION) その版にないファイル・SKILL を指定したとき、戻す内容に設定されていない番号のプレースホルダがあるとき
    */
-  restore(id: number, base: number, userId: number, path?: string): number | null {
+  restore(id: number, base: number, userId: number, scope: { path?: string; skill?: string } = {}, show: (p: string) => string = (p) => p): number | null {
     const row = this.repo.find(id);
     if (!row) throw notFound('版');
     if (this.repo.latest()?.id !== base) throw new AppError('CONFLICT', 'ほかの変更が先に保存されました。一覧を読み直してから、もう一度戻してください');
     const target = manifest(row);
     const current = this.workspace.readConfigFiles();
-    const paths = path === undefined ? Object.keys(target) : [path];
-    if (path !== undefined && !(path in target))
+    const { path, skill } = scope;
+    const skillPrefix = skill === undefined ? null : `${SKILLS_PREFIX}${skill}/`;
+    const inScope = (p: string): boolean => (path !== undefined ? p === path : skillPrefix !== null ? p.startsWith(skillPrefix) : true);
+    const paths = Object.keys(target).filter(inScope);
+    if (path !== undefined && !paths.length)
       throw new AppError('VALIDATION', 'この版にないファイルは戻せません', [{ path: 'path', message: 'この版にないファイルです' }]);
+    if (skillPrefix !== null && !paths.length)
+      throw new AppError('VALIDATION', 'この版にない SKILL は戻せません', [{ path: 'skill', message: 'この版にない SKILL です' }]);
 
     const writes = new Map<string, string>();
     const problems: Array<{ path: string; message: string }> = [];
@@ -192,15 +216,17 @@ export class AgentHistoryService {
       const content = this.content(target[p]);
       if (current.get(p) === content) continue;
       const missing = this.workspace.missingVars(content);
-      if (missing.length) problems.push({ path: p, message: `設定されていない環境変数のプレースホルダがあります: ${missing.join('、')}` });
+      if (missing.length) problems.push({ path: show(p), message: `設定されていない環境変数のプレースホルダがあります: ${missing.join('、')}` });
       writes.set(p, content);
     }
     if (problems.length) {
       throw new AppError('VALIDATION', `設定されていない環境変数のプレースホルダがあるため戻せません: ${problems.map((x) => x.path).join('、')}`, problems);
     }
-    const removes = path === undefined ? [...current.keys()].filter((p) => !(p in target)) : [];
+    const removes = path === undefined ? [...current.keys()].filter((p) => inScope(p) && !(p in target)) : [];
     this.workspace.writeConfigFiles(writes, removes);
-    return this.record(userId, path === undefined ? 'restored' : 'file_restored', path === undefined ? { from: id } : { from: id, path });
+    if (path !== undefined) return this.record(userId, 'file_restored', { from: id, path });
+    if (skill !== undefined) return this.record(userId, 'skill_restored', { from: id, name: skill });
+    return this.record(userId, 'restored', { from: id });
   }
 
   /**
