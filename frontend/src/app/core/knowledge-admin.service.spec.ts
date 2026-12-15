@@ -170,6 +170,29 @@ describe('AdminService', () => {
     ).toEqual(proposal);
   });
 
+  it('AGENT 設定の版の一覧・ファイル・戻す', async () => {
+    const page = { items: [], total: 0 };
+    expect(
+      await call(svc.agentHistory(50, 100), 'GET', '/api/admin/agent-history', page, (_b, p) => {
+        expect(p.get('limit')).toBe('50');
+        expect(p.get('offset')).toBe('100');
+      }),
+    ).toEqual(page);
+    expect(
+      await call(svc.agentHistoryFile(3, 'skills/a/b+c.md'), 'GET', '/api/admin/agent-history/3/file', { path: 'x', before: null, after: 'A' }, (_b, p) =>
+        expect(p.toString()).toBe('path=skills%2Fa%2Fb%2Bc.md'),
+      ),
+    ).toEqual({ path: 'x', before: null, after: 'A' });
+    expect(
+      await call(svc.restoreAgentVersion(3, 9), 'POST', '/api/admin/agent-history/3/restore', { version: 10 }, (b) => expect(b).toEqual({ base: 9 })),
+    ).toBe(10);
+    expect(
+      await call(svc.restoreAgentVersion(3, 9, 'AGENTS.md'), 'POST', '/api/admin/agent-history/3/restore', { version: null }, (b) =>
+        expect(b).toEqual({ base: 9, path: 'AGENTS.md' }),
+      ),
+    ).toBeNull();
+  });
+
   it('統計は期間と時差を送る', async () => {
     const stats = { daily: [] };
     expect(

@@ -149,6 +149,7 @@ export async function setup(envExtra: TestEnvExtra = {}, overrides: ContainerOve
   const runner = new FakeRunner();
   const c = createContainer(makeEnv(base, envExtra), { llm: llm.asClient(), runners: { mock: runner }, ...overrides });
   c.workspace.seedDefaults();
+  c.agentHistory.recordStartup();
   c.auth.ensureInitialAdmin('admin', 'adminpass1');
   // テストでは Embedding ガードレールを既定で無効化(個別テストで有効化)
   c.settings.update({ guardrail: { useEmbedding: false } });

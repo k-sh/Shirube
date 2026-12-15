@@ -1,0 +1,253 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { AGENT_HISTORY_MAX, diffManifests } from '../src/services/agent-history.service';
+import { login, setup, type TestCtx } from './helpers';
+
+type Agent = Awaited<ReturnType<typeof login>>;
+
+const versions = (t: TestCtx) => t.c.agentHistory.list(100, 0).items;
+const latest = (t: TestCtx) => versions(t)[0];
+
+describe('AGENT 設定の版を残す', () => {
+  let t: TestCtx;
+  let a: Agent;
+  beforeEach(async () => {
+    t = await setup();
+    a = await login(t.app);
+  });
+
+  it('起動時に最初の版を残す(AGENTS.md と SKILL のファイル)', () => {
+    const v = versions(t);
+    expect(v).toHaveLength(1);
+    expect(v[0]).toMatchObject({ action: 'initial', userName: null, userDeleted: false, detail: null, latest: true });
+    expect(v[0].changes).toEqual([
+      { path: 'AGENTS.md', kind: 'added' },
+      { path: 'skills/knowledge-search/SKILL.md', kind: 'added' },
+    ]);
+  });
+
+  it('保存・作成・削除ごとに操作と対象を残し、同じ内容なら残さない', async () => {
+    const x = a.xsrf;
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', x).send({ content: '# v2' }).expect(200);
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', x).send({ content: '# v2' }).expect(200);
+    await a.agent.post('/api/admin/skills').set('x-xsrf-token', x).send({ name: 'faq' }).expect(201);
+    await a.agent.post('/api/admin/skills/faq/files?path=references/a.md').set('x-xsrf-token', x).expect(201);
+    await a.agent.put('/api/admin/skills/faq/files?path=references/a.md').set('x-xsrf-token', x).send({ content: 'A' }).expect(200);
+    await a.agent.delete('/api/admin/skills/faq/files?path=references/a.md').set('x-xsrf-token', x).expect(200);
+    await a.agent.delete('/api/admin/skills/faq').set('x-xsrf-token', x).expect(200);
+    const v = versions(t);
+    expect(v.map((x) => [x.action, x.detail])).toEqual([
+      ['skill_deleted', { name: 'faq' }],
+      ['skill_file_deleted', { name: 'faq', path: 'references/a.md' }],
+      ['skill_file_saved', { name: 'faq', path: 'references/a.md' }],
+      ['skill_file_saved', { name: 'faq', path: 'references/a.md' }],
+      ['skill_created', { name: 'faq' }],
+      ['agents_md_saved', null],
+      ['initial', null],
+    ]);
+    expect(v[0].userName).toBe('管理者');
+    expect(v[0].changes).toEqual([{ path: 'skills/faq/SKILL.md', kind: 'deleted' }]);
+    expect(v[3].changes).toEqual([{ path: 'skills/faq/references/a.md', kind: 'added' }]);
+    expect(v[2].changes).toEqual([{ path: 'skills/faq/references/a.md', kind: 'modified' }]);
+    expect(v[5].changes).toEqual([{ path: 'AGENTS.md', kind: 'modified' }]);
+    expect(v.map((x) => x.latest)).toEqual([true, false, false, false, false, false, false]);
+  });
+
+  it('起動時に画面の外での変更を残し、変わっていなければ残さない', () => {
+    fs.writeFileSync(t.c.workspace.agentsMdPath, '# 手で編集');
+    t.c.agentHistory.recordStartup();
+    t.c.agentHistory.recordStartup();
+    const v = versions(t);
+    expect(v.map((x) => x.action)).toEqual(['external', 'initial']);
+    expect(v[0].changes).toEqual([{ path: 'AGENTS.md', kind: 'modified' }]);
+  });
+
+  it('画面で編集できないファイル(1MB 超・NUL を含む)と、ない AGENTS.md は版に含めない', () => {
+    const dir = path.join(t.c.workspace.skillsDir, 'knowledge-search');
+    fs.writeFileSync(path.join(dir, 'bin.dat'), Buffer.from([0x41, 0, 0x42]));
+    fs.writeFileSync(path.join(dir, 'big.md'), 'x'.repeat(1024 * 1024 + 1));
+    fs.writeFileSync(path.join(dir, 'ok.md'), 'ok');
+    fs.rmSync(t.c.workspace.agentsMdPath);
+    expect([...t.c.workspace.readConfigFiles().keys()]).toEqual(['skills/knowledge-search/SKILL.md', 'skills/knowledge-search/ok.md']);
+  });
+
+  it(`最新の ${AGENT_HISTORY_MAX} 個だけ残し、使われない内容を消す`, () => {
+    for (let i = 0; i < AGENT_HISTORY_MAX + 2; i++) {
+      t.c.workspace.setAgentsMd(`# ${i}`);
+      t.c.agentHistory.record(1, 'agents_md_saved');
+    }
+    const { items, total } = t.c.agentHistory.list(100, 0);
+    expect(total).toBe(AGENT_HISTORY_MAX);
+    expect(items.at(-1)!.action).toBe('agents_md_saved');
+    const blobs = t.c.db.prepare('SELECT COUNT(*) AS n FROM agent_blobs').get() as { n: number };
+    // AGENTS.md の 100 通りと、変わらない SKILL.md の 1 つ
+    expect(blobs.n).toBe(AGENT_HISTORY_MAX + 1);
+    // 最も古い版は、直前の版がないためすべて追加として示す
+    expect(items.at(-1)!.changes.map((c) => c.kind)).toEqual(['added', 'added']);
+  });
+
+  it('版の違いの比べ方', () => {
+    expect(diffManifests({ a: '1', b: '2', c: '3' }, { b: '2', c: '4', d: '5' })).toEqual([
+      { path: 'a', kind: 'deleted' },
+      { path: 'c', kind: 'modified' },
+      { path: 'd', kind: 'added' },
+    ]);
+  });
+});
+
+describe('AGENT 設定の版の API', () => {
+  let t: TestCtx;
+  let a: Agent;
+  beforeEach(async () => {
+    t = await setup();
+    a = await login(t.app);
+  });
+  const restore = (id: number, body: object) => a.agent.post(`/api/admin/agent-history/${id}/restore`).set('x-xsrf-token', a.xsrf).send(body);
+
+  it('一覧(新しい順・ページ)と、操作した管理者が削除されたことを示す', async () => {
+    t.c.userAdmin.create(1, { username: 'sub', displayName: '副管理者', password: 'password1', role: 'admin' });
+    const b = await login(t.app, 'sub', 'password1');
+    await b.agent.put('/api/admin/agents-md').set('x-xsrf-token', b.xsrf).send({ content: '# sub' }).expect(200);
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# admin' }).expect(200);
+    const subId = (t.c.repos.users.findByUsername('sub') as { id: number }).id;
+    t.c.userAdmin.delete(1, subId);
+    const r = (await a.agent.get('/api/admin/agent-history?limit=2&offset=0').expect(200)).body;
+    expect(r.total).toBe(3);
+    expect(r.items.map((x: { action: string; userName: string | null; userDeleted: boolean }) => [x.action, x.userName, x.userDeleted])).toEqual([
+      ['agents_md_saved', '管理者', false],
+      ['agents_md_saved', null, true],
+    ]);
+    const rest = (await a.agent.get('/api/admin/agent-history?limit=2&offset=2').expect(200)).body;
+    expect(rest.items.map((x: { action: string }) => x.action)).toEqual(['initial']);
+    expect((await a.agent.get('/api/admin/agent-history?limit=0')).status).toBe(400);
+  });
+
+  it('ファイルの差分(直前の版の内容とこの版の内容。ないほうは null)と 404・400', async () => {
+    const before = t.c.workspace.getAgentsMd();
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# new' }).expect(200);
+    const [v2, v1] = versions(t);
+    const get = (id: number | string, p: string) => a.agent.get(`/api/admin/agent-history/${id}/file?path=${encodeURIComponent(p)}`);
+    expect((await get(v2.id, 'AGENTS.md').expect(200)).body).toEqual({ path: 'AGENTS.md', before, after: '# new' });
+    expect((await get(v1.id, 'AGENTS.md')).body).toEqual({ path: 'AGENTS.md', before: null, after: before });
+    await a.agent.delete('/api/admin/skills/knowledge-search').set('x-xsrf-token', a.xsrf).expect(200);
+    const del = (await get(latest(t).id, 'skills/knowledge-search/SKILL.md')).body;
+    expect(del.after).toBeNull();
+    expect(del.before).toContain('knowledge-search');
+    expect((await get(9999, 'AGENTS.md')).status).toBe(404);
+    expect((await get(v2.id, 'skills/none/SKILL.md')).status).toBe(404);
+    expect((await get('x', 'AGENTS.md')).status).toBe(400);
+    expect((await a.agent.get(`/api/admin/agent-history/${v2.id}/file`)).status).toBe(400);
+  });
+
+  it('全体を戻す: AGENTS.md と SKILL をその版にし、版にない SKILL・ファイルを消し、新しい版と監査ログを残す', async () => {
+    const x = a.xsrf;
+    const first = latest(t);
+    const original = t.c.workspace.getAgentsMd();
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', x).send({ content: '# 変更' }).expect(200);
+    await a.agent.post('/api/admin/skills').set('x-xsrf-token', x).send({ name: 'faq' }).expect(201);
+    await a.agent.put('/api/admin/skills/knowledge-search/files?path=references/r.md').set('x-xsrf-token', x).send({ content: 'R' }).expect(200);
+    await a.agent.delete('/api/admin/skills/knowledge-search/files?path=references/r.md').set('x-xsrf-token', x).expect(200);
+    // 消した後に戻すと、references/r.md は戻る
+    const withRef = versions(t)[1];
+    await a.agent.delete('/api/admin/skills/knowledge-search').set('x-xsrf-token', x).expect(200);
+    const r = await restore(withRef.id, { base: latest(t).id }).expect(200);
+    expect(t.c.workspace.listSkills().map((s) => [s.name, s.files])).toEqual([
+      ['faq', ['SKILL.md']],
+      ['knowledge-search', ['SKILL.md', 'references/r.md']],
+    ]);
+    expect(latest(t)).toMatchObject({ id: r.body.version, action: 'restored', detail: { from: withRef.id }, userName: '管理者' });
+
+    const r2 = await restore(first.id, { base: latest(t).id }).expect(200);
+    expect(t.c.workspace.getAgentsMd()).toBe(original);
+    expect(t.c.workspace.listSkills().map((s) => [s.name, s.files])).toEqual([['knowledge-search', ['SKILL.md']]]);
+    expect(fs.existsSync(path.join(t.c.workspace.skillsDir, 'faq'))).toBe(false);
+    expect(latest(t).changes.map((c) => c.path)).toEqual(['AGENTS.md', 'skills/faq/SKILL.md', 'skills/knowledge-search/references/r.md']);
+    const logs = t.c.repos.audit.list(10).filter((l: { action: string }) => l.action === 'agent_config_restored');
+    expect(logs).toHaveLength(2);
+    expect(JSON.parse((logs[0] as { detail: string }).detail)).toEqual({ from: first.id, version: r2.body.version });
+
+    // 今と同じ状態に戻しても版は増えない
+    const count = versions(t).length;
+    expect((await restore(first.id, { base: latest(t).id }).expect(200)).body).toEqual({ version: null });
+    expect(versions(t)).toHaveLength(count);
+  });
+
+  it('ファイルを戻す: そのファイルだけを戻し、ほかのファイルはそのまま', async () => {
+    const x = a.xsrf;
+    const first = latest(t);
+    const original = t.c.workspace.getAgentsMd();
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', x).send({ content: '# 変更' }).expect(200);
+    await a.agent.post('/api/admin/skills').set('x-xsrf-token', x).send({ name: 'faq' }).expect(201);
+    const r = await restore(first.id, { base: latest(t).id, path: 'AGENTS.md' }).expect(200);
+    expect(t.c.workspace.getAgentsMd()).toBe(original);
+    expect(t.c.workspace.listSkills().map((s) => s.name)).toEqual(['faq', 'knowledge-search']);
+    expect(latest(t)).toMatchObject({ id: r.body.version, action: 'file_restored', detail: { from: first.id, path: 'AGENTS.md' } });
+    expect(JSON.parse((t.c.repos.audit.list(1)[0] as { detail: string }).detail)).toMatchObject({ path: 'AGENTS.md' });
+    // その版にないファイルは指定できない
+    expect((await restore(first.id, { base: latest(t).id, path: 'skills/faq/SKILL.md' })).status).toBe(400);
+  });
+
+  it('最新でない版を前提にすると 409、版がなければ 404、本文の誤りは 400', async () => {
+    const first = latest(t);
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# 変更' }).expect(200);
+    const r = await restore(first.id, { base: first.id });
+    expect(r.status).toBe(409);
+    expect(r.body.error.message).toContain('ほかの変更が先に保存されました');
+    expect(t.c.workspace.getAgentsMd()).toBe('# 変更');
+    expect((await restore(9999, { base: latest(t).id })).status).toBe(404);
+    expect((await restore(first.id, {})).status).toBe(400);
+    expect((await restore(first.id, { base: latest(t).id, extra: 1 })).status).toBe(400);
+  });
+
+  it('設定されていない番号のプレースホルダを戻そうとすると 400 で、ファイルを示し、何も書かない', async () => {
+    const files = t.c.workspace.readConfigFiles();
+    files.set('AGENTS.md', '{{KNOWLEDGE_DIR5}}');
+    files.set('skills/knowledge-search/references/x.md', '{{KNOWLEDGE_DIR7}}');
+    files.set('skills/knowledge-search/references/ok.md', 'ok');
+    const id = t.c.repos.agentHistory.add({ createdAt: 't', userId: null, action: 'external', detail: null, files }, AGENT_HISTORY_MAX);
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# now' }).expect(200);
+    const r = await restore(id, { base: latest(t).id });
+    expect(r.status).toBe(400);
+    expect(r.body.error.message).toContain('AGENTS.md、skills/knowledge-search/references/x.md');
+    expect(r.body.error.details).toEqual([
+      { path: 'AGENTS.md', message: '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR5' },
+      { path: 'skills/knowledge-search/references/x.md', message: '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR7' },
+    ]);
+    expect(t.c.workspace.getAgentsMd()).toBe('# now');
+    expect(t.c.workspace.listSkills()[0].files).toEqual(['SKILL.md']);
+  });
+
+  it('AGENT 設定でないパスの版は戻せない(400)', async () => {
+    for (const bad of ['other/x.md', 'skills/Bad/x.md', 'skills/x', 'skills//x.md', 'skills/a/../../x.md']) {
+      const files = new Map([[bad, 'x']]);
+      const id = t.c.repos.agentHistory.add({ createdAt: 't', userId: null, action: 'external', detail: null, files }, AGENT_HISTORY_MAX);
+      const r = await restore(id, { base: id, path: bad });
+      expect([bad, r.status, r.body.error.code]).toEqual([bad, 400, 'BAD_PATH']);
+    }
+  });
+
+  it('SKILL の中身がバイナリだけ残るときは、ディレクトリを残す', async () => {
+    const first = latest(t);
+    await a.agent.post('/api/admin/skills').set('x-xsrf-token', a.xsrf).send({ name: 'faq' }).expect(201);
+    fs.writeFileSync(path.join(t.c.workspace.skillsDir, 'faq', 'bin.dat'), Buffer.from([0]));
+    await restore(first.id, { base: latest(t).id }).expect(200);
+    expect(fs.readdirSync(path.join(t.c.workspace.skillsDir, 'faq'))).toEqual(['bin.dat']);
+  });
+
+  it('AGENTS.md のない版(画面の外で消したとき)に戻すと、AGENTS.md も消える', async () => {
+    fs.rmSync(t.c.workspace.agentsMdPath);
+    t.c.agentHistory.recordStartup();
+    const gone = latest(t);
+    expect(gone.changes).toEqual([{ path: 'AGENTS.md', kind: 'deleted' }]);
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# back' }).expect(200);
+    await restore(gone.id, { base: latest(t).id }).expect(200);
+    expect(fs.existsSync(t.c.workspace.agentsMdPath)).toBe(false);
+  });
+
+  it('管理者以外は 403', async () => {
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const b = await login(t.app, 'bob', 'password1');
+    expect((await b.agent.get('/api/admin/agent-history')).status).toBe(403);
+    expect((await b.agent.post('/api/admin/agent-history/1/restore').set('x-xsrf-token', b.xsrf).send({ base: 1 })).status).toBe(403);
+  });
+});

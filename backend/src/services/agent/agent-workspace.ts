@@ -10,6 +10,10 @@ import type { PathMask } from './thoughts';
 export const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MAX_SKILL_FILE_BYTES = 1024 * 1024;
 const MAX_SKILL_FILES = 100;
+/** 版のパスでの AGENTS.md */
+export const AGENTS_MD_PATH = 'AGENTS.md';
+/** 版のパスでのスキルのファイルの接頭辞 */
+export const SKILLS_PREFIX = 'skills/';
 /** ナレッジの場所のプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`。番号なしは 1) */
 const KNOWLEDGE_PLACEHOLDER_RE = /\{\{KNOWLEDGE_DIR(\d*)\}\}/g;
 /** すべてのナレッジの場所のプレースホルダ */
@@ -286,6 +290,58 @@ export class AgentWorkspace {
       .sort((a, b) => a - b)
       .map((i) => ({ variable: `KNOWLEDGE_DIR${i}`, name: this.bases.nested ? (this.bases.byIndex(i) as KnowledgeBase).name : null }));
     return { knowledge, missingVars: [...missing].sort() };
+  }
+
+  /**
+   * 版として残す AGENT 設定のファイル(AGENTS.md と、すべてのスキルのテキストのファイル)を読む。
+   * 1MB を超えるファイルと NUL を含むファイル(画面で編集できないもの)は含めない。
+   *
+   * @returns パス(`AGENTS.md` か `skills/<スキル名>/<相対パス>`)→ 内容
+   */
+  readConfigFiles(): Map<string, string> {
+    const out = new Map<string, string>();
+    if (fs.existsSync(this.agentsMdPath)) out.set(AGENTS_MD_PATH, fs.readFileSync(this.agentsMdPath, 'utf8'));
+    for (const skill of this.listSkills()) {
+      for (const rel of skill.files) {
+        const buf = fs.readFileSync(path.join(this.skillsDir, skill.name, rel));
+        if (buf.length > MAX_SKILL_FILE_BYTES || buf.includes(0)) continue;
+        out.set(`${SKILLS_PREFIX}${skill.name}/${rel}`, buf.toString('utf8'));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * AGENT 設定のファイルを書き、指定のファイルを消す。中身のなくなったスキルのディレクトリは消す。
+   *
+   * @param writes - 書くファイル(パス → 内容)
+   * @param removes - 消すファイルのパス
+   * @throws AppError(BAD_PATH) AGENT 設定のパスでないとき
+   */
+  writeConfigFiles(writes: Map<string, string>, removes: string[]): void {
+    const target = (p: string): { full: string; skill: string | null } => {
+      if (p === AGENTS_MD_PATH) return { full: this.agentsMdPath, skill: null };
+      const rest = p.startsWith(SKILLS_PREFIX) ? p.slice(SKILLS_PREFIX.length) : '';
+      const slash = rest.indexOf('/');
+      const name = rest.slice(0, slash);
+      if (slash < 1 || !SKILL_NAME_RE.test(name)) throw new AppError('BAD_PATH', `不正なパスです: ${p}`);
+      return { full: resolveWithin(this.skillsDir, rest, { mustExist: false }), skill: name };
+    };
+    const touched = new Set<string>();
+    for (const p of removes) {
+      const t = target(p);
+      fs.rmSync(t.full, { force: true });
+      if (t.skill) touched.add(t.skill);
+    }
+    for (const [p, content] of writes) {
+      const t = target(p);
+      fs.mkdirSync(path.dirname(t.full), { recursive: true });
+      fs.writeFileSync(t.full, content);
+    }
+    for (const name of touched) {
+      const dir = path.join(this.skillsDir, name);
+      if (this.listSkillFiles(name).length === 0) fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 
   listSkills(): SkillSummary[] {

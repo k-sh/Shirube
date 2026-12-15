@@ -45,6 +45,12 @@ const statsQuery = z.object({
     .default(30),
   tz: z.coerce.number().int().min(-STATS_TZ_MAX).max(STATS_TZ_MAX).default(0),
 });
+const historyQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+const historyFileQuery = z.object({ path: z.string().min(1).max(600) });
+const restoreSchema = z.object({ base: z.number().int().positive(), path: z.string().min(1).max(600).optional() }).strict();
 const feedbackStatusSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(100), status: z.enum(['open', 'done']) });
 
 export function adminRoutes(c: Container): Router {
@@ -133,6 +139,7 @@ export function adminRoutes(c: Container): Router {
   r.put('/agents-md', (req, res) => {
     c.workspace.setAgentsMd(parse(contentSchema, req.body).content);
     resync();
+    c.agentHistory.record(actor(req), 'agents_md_saved');
     c.repos.audit.log(actor(req), 'agents_md_updated');
     res.json({ ok: true });
   });
@@ -145,6 +152,7 @@ export function adminRoutes(c: Container): Router {
     const body = parse(skillCreateSchema, req.body);
     c.workspace.createSkill(body.name, body.description);
     resync();
+    c.agentHistory.record(actor(req), 'skill_created', { name: body.name });
     c.repos.audit.log(actor(req), 'skill_created', { name: body.name });
     res.status(201).json({ skills: c.workspace.listSkills() });
   });
@@ -153,6 +161,7 @@ export function adminRoutes(c: Container): Router {
     if (!c.workspace.listSkills().some((s) => s.name === name)) throw new AppError('NOT_FOUND', 'スキルが見つかりません');
     c.workspace.deleteSkill(name);
     resync();
+    c.agentHistory.record(actor(req), 'skill_deleted', { name });
     c.repos.audit.log(actor(req), 'skill_deleted', { name });
     res.json({ ok: true });
   });
@@ -164,6 +173,7 @@ export function adminRoutes(c: Container): Router {
     const { path } = parse(skillFileQuery, req.query);
     c.workspace.createSkillFile(String(req.params.name), path);
     resync();
+    c.agentHistory.record(actor(req), 'skill_file_saved', { name: String(req.params.name), path });
     c.repos.audit.log(actor(req), 'skill_file_saved', { name: req.params.name, path });
     res.status(201).json({ ok: true });
   });
@@ -171,6 +181,7 @@ export function adminRoutes(c: Container): Router {
     const { path } = parse(skillFileQuery, req.query);
     c.workspace.writeSkillFile(String(req.params.name), path, parse(contentSchema, req.body).content);
     resync();
+    c.agentHistory.record(actor(req), 'skill_file_saved', { name: String(req.params.name), path });
     c.repos.audit.log(actor(req), 'skill_file_saved', { name: req.params.name, path });
     res.json({ ok: true });
   });
@@ -178,8 +189,28 @@ export function adminRoutes(c: Container): Router {
     const { path } = parse(skillFileQuery, req.query);
     c.workspace.deleteSkillFile(String(req.params.name), path);
     resync();
+    c.agentHistory.record(actor(req), 'skill_file_deleted', { name: String(req.params.name), path });
     c.repos.audit.log(actor(req), 'skill_file_deleted', { name: req.params.name, path });
     res.json({ ok: true });
+  });
+
+  // ---- AGENT 設定の版(AGENTS.md と SKILL のファイル)
+  r.get('/agent-history', (req, res) => {
+    const q = parse(historyQuery, req.query);
+    res.json(c.agentHistory.list(q.limit, q.offset));
+  });
+  r.get('/agent-history/:id/file', (req, res) => {
+    const id = parse(idParam, req.params.id);
+    const { path } = parse(historyFileQuery, req.query);
+    res.json({ path, ...c.agentHistory.fileDiff(id, path) });
+  });
+  r.post('/agent-history/:id/restore', (req, res) => {
+    const id = parse(idParam, req.params.id);
+    const body = parse(restoreSchema, req.body);
+    const version = c.agentHistory.restore(id, body.base, actor(req), body.path);
+    resync();
+    c.repos.audit.log(actor(req), 'agent_config_restored', { from: id, ...(body.path ? { path: body.path } : {}), version });
+    res.json({ version });
   });
 
   // ---- feedback(利用者のフィードバックと写し)

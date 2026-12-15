@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { STRICT_CODEC } from './knowledge.service';
 import type {
+  AgentVersionSummary,
   AgentsMd,
   AppSettings,
   AuditLog,
@@ -125,6 +126,40 @@ export class AdminService {
   }
   async setFeedbackStatus(ids: number[], status: FeedbackStatus): Promise<number> {
     return (await firstValueFrom(this.http.patch<{ updated: number }>('/api/admin/feedback', { ids, status }))).updated;
+  }
+  /**
+   * AGENT 設定の版を新しい順に取得する。
+   *
+   * @param limit - 件数
+   * @param offset - 飛ばす件数
+   * @returns 版と版の総数
+   */
+  async agentHistory(limit: number, offset: number): Promise<{ items: AgentVersionSummary[]; total: number }> {
+    const params = new HttpParams().set('limit', limit).set('offset', offset);
+    return firstValueFrom(this.http.get<{ items: AgentVersionSummary[]; total: number }>('/api/admin/agent-history', { params }));
+  }
+  /**
+   * 版のファイルと、直前の版の同じファイルの内容を取得する。
+   *
+   * @param id - 版の ID
+   * @param path - ファイルのパス
+   * @returns 直前の版の内容とこの版の内容(ないほうは null)
+   */
+  async agentHistoryFile(id: number, path: string): Promise<{ before: string | null; after: string | null }> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    return firstValueFrom(this.http.get<{ path: string; before: string | null; after: string | null }>(`/api/admin/agent-history/${id}/file`, { params }));
+  }
+  /**
+   * AGENT 設定の全体、または 1 つのファイルを版の内容に戻す。
+   *
+   * @param id - 戻す版の ID
+   * @param base - 前提にしている最新の版の ID
+   * @param path - 戻すファイル(省略時は全体)
+   * @returns 戻したことを残した版の ID(何も変わらなければ null)
+   */
+  async restoreAgentVersion(id: number, base: number, path?: string): Promise<number | null> {
+    const body = path === undefined ? { base } : { base, path };
+    return (await firstValueFrom(this.http.post<{ version: number | null }>(`/api/admin/agent-history/${id}/restore`, body))).version;
   }
   /**
    * 利用状況の統計を取得する。

@@ -499,3 +499,27 @@ export interface UsageStats {
   systems: Array<{ name: string; uses: number }>;
   models: Array<{ name: string; uses: number; avgDurationMs: number | null }>;
 }
+
+/** AGENT 設定の版を作った操作 */
+export type AgentChangeAction =
+  'initial' | 'external' | 'agents_md_saved' | 'skill_created' | 'skill_deleted' | 'skill_file_saved' | 'skill_file_deleted' | 'restored' | 'file_restored';
+
+/** 直前の版との違い */
+export interface AgentFileChange {
+  /** `AGENTS.md` か `skills/<スキル名>/<相対パス>` */
+  path: string;
+  kind: 'added' | 'modified' | 'deleted';
+}
+
+/** AGENT 設定の版(`GET /api/admin/agent-history`) */
+export interface AgentVersionSummary {
+  id: number;
+  createdAt: string;
+  /** 操作した管理者の表示名(起動時の版・削除されたアカウントは null) */
+  userName: string | null;
+  userDeleted: boolean;
+  action: AgentChangeAction;
+  detail: { name?: string; path?: string; from?: number } | null;
+  changes: AgentFileChange[];
+  latest: boolean;
+}

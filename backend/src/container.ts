@@ -20,6 +20,7 @@ import { KnowledgeService } from './services/knowledge.service';
 import { SearchService } from './services/search/search.service';
 import { LlmClient } from './services/llm-client';
 import { SettingsService, type AppSettings } from './services/settings.service';
+import { AgentHistoryService } from './services/agent-history.service';
 import { StatsService } from './services/stats.service';
 import { Summarizer } from './services/summarizer.service';
 
@@ -40,6 +41,7 @@ export interface Container {
   feedback: FeedbackService;
   improvement: ImprovementService;
   stats: StatsService;
+  agentHistory: AgentHistoryService;
 }
 
 export interface ContainerOverrides {
@@ -95,5 +97,24 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     skillNames: () => workspace.listSkills().map((s) => s.name),
     now: overrides.now ?? (() => new Date()),
   });
-  return { env, db, repos, settings, auth, userAdmin, llm, fileStore, knowledge, search, workspace, semaphore, chat, feedback, improvement, stats };
+  const agentHistory = new AgentHistoryService(repos.agentHistory, workspace);
+  return {
+    env,
+    db,
+    repos,
+    settings,
+    auth,
+    userAdmin,
+    llm,
+    fileStore,
+    knowledge,
+    search,
+    workspace,
+    semaphore,
+    chat,
+    feedback,
+    improvement,
+    stats,
+    agentHistory,
+  };
 }

@@ -580,7 +580,7 @@ class AgentHistoryService {
 }
 ```
 - 記録(30.1): `admin.routes` の AGENTS.md の保存・SKILL の作成・削除・ファイルの作成・保存・削除の後で `history.record(<管理者>, <操作>, <対象>)`。改善案の適用は画面からこれらの API を使うため、同じく記録される。`record` はディスクの AGENTS.md と `listSkills()` の各ファイルを読み、直前の版の `files` と同じなら何もしない
-- 起動(30.2): `createContainer` の `seedDefaults()` の後で `recordStartup()`。版がなければ `initial`、最新の版と違えば `external`
+- 起動(30.2): 起動処理(`index.ts`。テストは `setup`)の `seedDefaults()` の後で `recordStartup()`。版がなければ `initial`、最新の版と違えば `external`
 - 保存(30.3): 内容は `INSERT OR IGNORE INTO agent_blobs`。版が 100 を超えたら古い版を消し、どの版からも参照されない `agent_blobs` を消す(同じトランザクション)
 - 一覧・差分(30.4): `GET /api/admin/agent-history?limit=50&offset=0`(新しい順。`changes` は直前の版の `files` と比べる)、`GET /api/admin/agent-history/:id/file?path=`(その版と直前の版の内容。ないほうは null。版・パスが無ければ 404)
 - 戻す(30.5〜30.7): `POST /api/admin/agent-history/:id/restore`、本文 `{ base: <画面が見ている最新の版の ID>, path?: <ファイル> }`
@@ -654,7 +654,7 @@ class ImprovementService {
 | 27.1〜27.8 | フィードバックからの改善案 | ImprovementService, ProposalGenerator(LLM / Mock), admin.routes(`/feedback/proposals`) |
 | 25.1〜25.4 | セッションのピン留め | sessions.routes(`pinned`), SessionRepository(`pinned_at`・`setPinned`・一覧の順) |
 | 29.1〜29.8 | 利用状況の統計 | AnswerStatsRepository(`answer_stats`), ChatService(記録), StatsService, admin.routes(`/stats`) |
-| 30.1〜30.7 | AGENT 設定の版の管理 | AgentHistoryService(`agent_versions` / `agent_blobs`), admin.routes(`/agent-history`), createContainer(起動時の記録) |
+| 30.1〜30.7 | AGENT 設定の版の管理 | AgentHistoryService(`agent_versions` / `agent_blobs`), AgentHistoryRepository, AgentWorkspace(readConfigFiles / writeConfigFiles), admin.routes(`/agent-history`), index.ts(起動時の記録) |
 | 28.1〜28.7 | 質問履歴の検索 | sessions.routes(`/search`), searchHistory(services/history-search), MessageRepository.searchQuestions, SessionRepository.searchTitles |
 | 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
 | 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
