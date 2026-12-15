@@ -553,6 +553,43 @@ class StatsService { compute(days: StatsDays, tzOffsetMinutes: number, now?: Dat
 - システム・モデル(29.7): 経路の `system`(1 回答で重複を除く)、`model`(null は除く)ごとに数え、回数の降順 → 名前
 - 量: 期間の記録をまとめて読み、集計は JS で行う(90 日で数万件程度を想定)。索引 `idx_answer_stats_created(created_at)`
 
+### AGENT 設定の版の管理(要件 30)
+```typescript
+// マイグレーション v11
+interface AgentBlobRow { hash: string; content: string }       // agent_blobs: hash は内容の SHA-256(16 進)。同じ内容は 1 行
+interface AgentVersionRow {                                     // agent_versions
+  id: number; created_at: string;
+  user_id: number | null;                                       // users(id) ON DELETE SET NULL。起動時の版は null
+  action: AgentChangeAction; detail: string | null;             // detail は対象(スキル名・パス・戻した版)の JSON
+  files: string;                                                // { [path]: hash } の JSON。path は `AGENTS.md` か `skills/<スキル名>/<相対パス>`
+}
+type AgentChangeAction = 'initial' | 'external' | 'agents_md_saved' | 'skill_created' | 'skill_deleted'
+  | 'skill_file_saved' | 'skill_file_deleted' | 'restored' | 'file_restored';
+interface AgentVersionSummary {
+  id: number; createdAt: string; userName: string | null; userDeleted: boolean;
+  action: AgentChangeAction; detail: { name?: string; path?: string; from?: number } | null;
+  changes: Array<{ path: string; kind: 'added' | 'modified' | 'deleted' }>;   // 直前の版との違い(最も古い版はすべて added)
+  latest: boolean;
+}
+class AgentHistoryService {
+  record(userId: number | null, action: AgentChangeAction, detail?: object): AgentVersionSummary | null;  // 直前と同じなら null
+  recordStartup(): void;                                        // 30.2
+  list(limit: number, offset: number): { items: AgentVersionSummary[]; total: number };
+  fileDiff(id: number, path: string): { before: string | null; after: string | null };
+  restore(id: number, base: number, userId: number, path?: string): AgentVersionSummary | null;
+}
+```
+- 記録(30.1): `admin.routes` の AGENTS.md の保存・SKILL の作成・削除・ファイルの作成・保存・削除の後で `history.record(<管理者>, <操作>, <対象>)`。改善案の適用は画面からこれらの API を使うため、同じく記録される。`record` はディスクの AGENTS.md と `listSkills()` の各ファイルを読み、直前の版の `files` と同じなら何もしない
+- 起動(30.2): `createContainer` の `seedDefaults()` の後で `recordStartup()`。版がなければ `initial`、最新の版と違えば `external`
+- 保存(30.3): 内容は `INSERT OR IGNORE INTO agent_blobs`。版が 100 を超えたら古い版を消し、どの版からも参照されない `agent_blobs` を消す(同じトランザクション)
+- 一覧・差分(30.4): `GET /api/admin/agent-history?limit=50&offset=0`(新しい順。`changes` は直前の版の `files` と比べる)、`GET /api/admin/agent-history/:id/file?path=`(その版と直前の版の内容。ないほうは null。版・パスが無ければ 404)
+- 戻す(30.5〜30.7): `POST /api/admin/agent-history/:id/restore`、本文 `{ base: <画面が見ている最新の版の ID>, path?: <ファイル> }`
+  - `base` が最新の版の ID でなければ 409(`CONFLICT`)
+  - 書く内容のプレースホルダを `assertPlaceholders` で確かめ、未設定の番号があれば 400(`VALIDATION`。`details` にファイルのパス)
+  - 全体: AGENTS.md を書き、`skills/` の下をその版のファイルの集合にする(版にないスキルのディレクトリ・ファイルは消す。パスは `resolveWithin` で確かめる)
+  - ファイル: その版にあるパスだけ。書いた後 `record(<管理者>, 'restored' | 'file_restored', { from: id, path })`、作業ディレクトリへの反映(`resync`)、監査ログ `agent_config_restored`
+- 量: ファイルは 1 つ 1MB まで(既存の制限)。同じ内容は 1 行のため、1 つのファイルの保存で増えるのは 1 行と版の 1 行
+
 ### 回答へのフィードバック(要件 26)
 ```typescript
 type FeedbackRating = 'good' | 'bad';
@@ -617,6 +654,7 @@ class ImprovementService {
 | 27.1〜27.8 | フィードバックからの改善案 | ImprovementService, ProposalGenerator(LLM / Mock), admin.routes(`/feedback/proposals`) |
 | 25.1〜25.4 | セッションのピン留め | sessions.routes(`pinned`), SessionRepository(`pinned_at`・`setPinned`・一覧の順) |
 | 29.1〜29.8 | 利用状況の統計 | AnswerStatsRepository(`answer_stats`), ChatService(記録), StatsService, admin.routes(`/stats`) |
+| 30.1〜30.7 | AGENT 設定の版の管理 | AgentHistoryService(`agent_versions` / `agent_blobs`), admin.routes(`/agent-history`), createContainer(起動時の記録) |
 | 28.1〜28.7 | 質問履歴の検索 | sessions.routes(`/search`), searchHistory(services/history-search), MessageRepository.searchQuestions, SessionRepository.searchTitles |
 | 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
 | 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
@@ -889,6 +927,9 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` と `knowledge: { names, nested }` も) | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
 | GET | /api/admin/stats | 利用状況の統計(`?days=<7・30・90>&tz=<分>`) | admin |
+| GET | /api/admin/agent-history | AGENT 設定の版の一覧(`?limit=&offset=`) | admin |
+| GET | /api/admin/agent-history/:id/file | 版のファイルと直前の版の内容(`?path=`) | admin |
+| POST | /api/admin/agent-history/:id/restore | 版(またはそのファイル)に戻す(`{ base, path? }`) | admin |
 | GET | /api/sessions/search | 自分の質問履歴とセッション名の検索(`?q=`) | user |
 | PATCH/DELETE | /api/sessions/:id | 名称・モデル・対象システム・ピン留めの変更(`{title?, model?, system?, pinned?}`)/ 削除 | owner |
 | GET | /api/models | 選択可能モデルとデフォルトモデル | user |
@@ -1017,6 +1058,7 @@ erDiagram
   - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
   - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)
   - 統計: 回答の 4 種の記録・本文を含まない・会話とアカウントの削除後も残る、マイグレーションでの既存の回答からの作成、期間と日の区切り(時差)・0 件の日、時間の平均・中央値・90 パーセンタイル、状態の内訳、フィードバックの日ごとの件数、SKILL ごとの回数・評価(写しの経路)・登録済みで 0 回・削除済み・重複の除去、経路なし、システム・モデル、400、管理者以外は 403(29.1〜29.8)
+  - AGENT 設定の版: 保存・作成・削除ごとの版と同じ内容での省略、起動時の最初の版と画面の外での変更、100 個の上限と使われない内容の削除、一覧の違い(追加・変更・削除)と削除されたアカウント、ファイルの差分と 404、全体・ファイルを戻す(版にないスキル・ファイルの削除)、最新でない版を前提にした 409、未設定の番号の 400、監査ログ、管理者以外は 403(30.1〜30.7)
   - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)
   - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
   - 対象システム: セッションの作成・変更での保存と 400(案内できるシステムにない名前)、外されたシステムを指定なしとして扱う、質問のメッセージへの記録、プロンプトの指定の節(指定なしでは出さない)、履歴と要約の入力に添える(24.1〜24.6)

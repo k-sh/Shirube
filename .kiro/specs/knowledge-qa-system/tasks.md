@@ -421,6 +421,21 @@
   - _Depends: 26.2_
   - _Requirements: 29.2, 29.3_
 
+- [ ] 27. AGENT 設定の版の管理
+- [ ] 27.1 AGENT 設定の変更を版として残す
+  - マイグレーション v11 で `agent_versions`・`agent_blobs` が加わる。AGENTS.md の保存・SKILL の作成・削除・ファイルの作成・保存・削除で版が残り、同じ内容なら残らない。起動時に最初の版と画面の外での変更の版が残る。100 個を超えた古い版と使われない内容が消える。100% で通る
+  - _Boundary: database, AgentHistoryService, admin.routes, createContainer_
+  - _Requirements: 30.1, 30.2, 30.3_
+- [ ] 27.2 版の一覧・差分・戻すを提供する
+  - `GET /api/admin/agent-history` が版の一覧と直前の版との違いを、`GET …/:id/file` がファイルの内容を返す。`POST …/:id/restore` で全体・ファイルを戻せ、新しい版と監査ログが残る。最新でない版を前提にすると 409、未設定の番号は 400、管理者以外は 403。フロントエンドの型が API と一致する。100% で通る
+  - _Depends: 27.1_
+  - _Boundary: AgentHistoryService, admin.routes, core/models, core/admin.service_
+  - _Requirements: 30.4, 30.5, 30.6, 30.7_
+- [ ] 27.3 ドキュメントとテスト仕様書を追随させる
+  - `docs/admin-guide.md`(変更履歴と戻し方。改善案の適用の「以前の内容は残らない」の記述を直す)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 27.2_
+  - _Requirements: 30.1, 30.5_
+
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
 - 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す
