@@ -39,11 +39,11 @@ export class CodexRunner implements AgentRunner {
     return ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', s.agent.sandbox, '-C', runDir, '-m', model, '-o', lastFile, '-'];
   }
 
-  buildEnv(s: AppSettings): NodeJS.ProcessEnv {
+  buildEnv(s: AppSettings, codexHome: string = this.workspace.codexHome): NodeJS.ProcessEnv {
     return {
       PATH: process.env.PATH,
       HOME: this.workspace.homeDir,
-      CODEX_HOME: this.workspace.codexHome,
+      CODEX_HOME: codexHome,
       LANG: process.env.LANG ?? 'C.UTF-8',
       // Ollama などキー不要の接続先でも env_key は必須のためダミー値を入れる
       QA_LLM_API_KEY: s.llm.apiKey || 'not-required',
@@ -58,7 +58,7 @@ export class CodexRunner implements AgentRunner {
       try {
         child = this.spawnFn(s.agent.codexPath, this.buildArgs(s, input.runDir, lastFile, input.model), {
           cwd: input.runDir,
-          env: this.buildEnv(s),
+          env: this.buildEnv(s, input.codexHome),
         });
       } catch (e) {
         reject(new AgentError(`Codex を起動できません: ${(e as Error).message}`));

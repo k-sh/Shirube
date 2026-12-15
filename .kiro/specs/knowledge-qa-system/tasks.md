@@ -455,7 +455,7 @@
 
 - [ ] 29. AGENT 設定の試し実行
   > admin-view のタスク 13(試し実行の欄)が依存する。
-- [ ] 29.1 編集中のファイルを重ねた実行ディレクトリと、試し実行用の CODEX_HOME を作れるようにする
+- [x] 29.1 編集中のファイルを重ねた実行ディレクトリと、試し実行用の CODEX_HOME を作れるようにする
   - `prepareTrialRun` が保存済みの設定の写しに編集中のファイルを重ね、チャットと同じ配置を作る。試し実行用の `CODEX_HOME` に `config.toml` と重ねた SKILL が置かれ、`AgentRunInput.codexHome` で Codex に渡る。保存済みの設定・版・共通の `CODEX_HOME` は変わらない。不正なパス・SKILL の外・未設定の番号はエラー。100% で通る
   - _Boundary: AgentWorkspace, agent-runner, CodexRunner_
   - _Requirements: 32.1, 32.5_

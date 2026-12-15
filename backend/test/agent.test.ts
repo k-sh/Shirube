@@ -153,6 +153,91 @@ describe('AgentWorkspace', () => {
     expect(fs.existsSync(path.join(copilot, '.github/skills/knowledge-search/SKILL.md'))).toBe(true);
     expect(fs.existsSync(path.join(copilot, 'CLAUDE.md'))).toBe(false);
   });
+
+  describe('prepareTrialRun', () => {
+    function trial() {
+      const w = workspace();
+      w.ws.seedDefaults();
+      w.ws.setAgentsMd('saved {{KNOWLEDGE_DIR}}');
+      w.ws.createSkill('extra', 'x');
+      fs.writeFileSync(path.join(w.ws.skillsDir, 'extra', 'bin.dat'), Buffer.from([0, 1]));
+      w.ws.sync(defaultSettings());
+      const run = path.join(w.base, 'trial');
+      const home = path.join(w.base, 'trial-home');
+      return { ...w, run, home };
+    }
+    const snapshot = (ws: AgentWorkspace) => [...ws.readConfigFiles()].join('|') + fs.readdirSync(path.join(ws.codexHome, 'skills')).join(',');
+
+    it('編集中の指示ファイルを重ね、保存済みの設定と共通の CODEX_HOME は変えない', () => {
+      const { ws, run, home, base } = trial();
+      const before = snapshot(ws);
+      const s = defaultSettings();
+      const r = ws.prepareTrialRun(run, home, 'claude-code', s, { path: 'AGENTS.md', content: 'draft {{OUTPUT_DIR}}' });
+      expect(r.outputDir).toBe(path.join(run, 'outputs'));
+      expect(r.attachmentsDir).toBe(path.join(run, 'attachments'));
+      expect(r.skills).toEqual(['extra', 'knowledge-search']);
+      expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('draft outputs/');
+      expect(fs.readFileSync(path.join(run, 'CLAUDE.md'), 'utf8')).toBe('draft outputs/');
+      expect(fs.existsSync(path.join(run, '.claude/skills/extra/bin.dat'))).toBe(true);
+      expect(r.codexHome.startsWith(home)).toBe(true);
+      expect(fs.readFileSync(path.join(r.codexHome, 'config.toml'), 'utf8')).toBe(ws.buildConfigToml(s));
+      expect(fs.existsSync(path.join(r.codexHome, 'skills/knowledge-search/SKILL.md'))).toBe(true);
+      expect(r.masks).toEqual(
+        expect.arrayContaining([
+          { from: r.codexHome, to: '$CODEX_HOME' },
+          { from: ws.homeDir, to: '~' },
+          { from: run, to: '.' },
+        ]),
+      );
+      expect(snapshot(ws)).toBe(before);
+      expect(ws.getAgentsMd()).toBe('saved {{KNOWLEDGE_DIR}}');
+      expect(fs.readdirSync(base)).not.toContain('outputs');
+    });
+
+    it('編集中の SKILL のファイル(既存・新しいパス)を重ね、共通の CODEX_HOME の SKILL は変えない', () => {
+      const { ws, run, home } = trial();
+      const r = ws.prepareTrialRun(run, home, 'codex', defaultSettings(), { path: 'skills/extra/SKILL.md', content: 'draft {{KNOWLEDGE_DIR}}' });
+      expect(fs.readFileSync(path.join(run, '.agents/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/');
+      expect(fs.readFileSync(path.join(run, '.github/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/');
+      expect(fs.readFileSync(path.join(r.codexHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/');
+      expect(fs.readFileSync(path.join(ws.codexHome, 'skills/extra/SKILL.md'), 'utf8')).not.toContain('draft');
+      expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/');
+      const run2 = path.join(home, '..', 'trial2');
+      ws.prepareTrialRun(run2, `${home}2`, 'codex', defaultSettings(), { path: 'skills/extra/references/new.md', content: 'N' });
+      expect(fs.readFileSync(path.join(run2, '.agents/skills/extra/references/new.md'), 'utf8')).toBe('N');
+      expect(fs.existsSync(path.join(ws.skillsDir, 'extra/references/new.md'))).toBe(false);
+      // 重ねない場合は保存済みのまま
+      const run3 = path.join(home, '..', 'trial3');
+      ws.prepareTrialRun(run3, `${home}3`, 'codex', defaultSettings(), null);
+      expect(fs.readFileSync(path.join(run3, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/');
+    });
+
+    it('AGENTS.md がなくても作れる', () => {
+      const { ws, base } = workspace();
+      const r = ws.prepareTrialRun(path.join(base, 't'), path.join(base, 'h'), 'codex', defaultSettings(), null);
+      expect(r.skills).toEqual([]);
+      expect(fs.readFileSync(path.join(base, 't', 'AGENTS.md'), 'utf8')).toBe('');
+    });
+
+    it('不正なパス・SKILL の外・ない SKILL・未設定の番号を拒否する', () => {
+      const { ws, run, home } = trial();
+      const s = defaultSettings();
+      const go =
+        (p: string, content = 'x') =>
+        () =>
+          ws.prepareTrialRun(run, home, 'codex', s, { path: p, content });
+      expect(go('README.md')).toThrow('不正なパスです: README.md');
+      expect(go('skills/Bad/SKILL.md')).toThrow('不正なパスです');
+      expect(go('skills/extra')).toThrow('不正なパスです');
+      expect(go('skills/extra/')).toThrow('不正なパスです');
+      expect(go('skills/extra/../knowledge-search/SKILL.md')).toThrow('不正なパスです');
+      fs.mkdirSync(path.join(ws.skillsDir, 'extra', 'refs'));
+      expect(go('skills/extra/refs')).toThrow('不正なパスです');
+      expect(go('skills/none/SKILL.md')).toThrow('スキルが見つかりません');
+      expect(go('AGENTS.md', '{{KNOWLEDGE_DIR2}}')).toThrow('設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR2');
+      expect(fs.existsSync(run)).toBe(false);
+    });
+  });
 });
 
 class FakeChild extends EventEmitter {
@@ -282,6 +367,16 @@ describe('CodexRunner', () => {
     child.emit('close', 0);
     await expect(p).resolves.toEqual({ text: 'A' });
     expect(routes).toEqual([]);
+  });
+
+  it('CODEX_HOME を差し替えられる', async () => {
+    const { child, calls, runner, runDir, ws } = make();
+    expect(runner.buildEnv(defaultSettings()).CODEX_HOME).toBe(ws.codexHome);
+    const p = runner.run({ ...runInput(runDir), codexHome: '/trial-home' });
+    child.stdout.end();
+    child.emit('close', 0);
+    await p.catch(() => undefined);
+    expect(calls[0].opts.env?.CODEX_HOME).toBe('/trial-home');
   });
 
   it('API キーと LANG を渡す', () => {
