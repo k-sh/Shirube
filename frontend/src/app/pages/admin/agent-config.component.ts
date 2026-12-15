@@ -7,6 +7,7 @@ import { actionLabel, HISTORY_PAGE } from './agent-labels';
 import { ConfigEditorComponent, type ConfigDiff } from './config-editor.component';
 import { ConfigHistoryComponent } from './config-history.component';
 import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
+import { ConfigTrialComponent } from './config-trial.component';
 
 /**
  * AGENT 設定の画面。左上にファイルツリー、左下に版の履歴、右に編集エリアを出す。
@@ -14,7 +15,7 @@ import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
  */
 @Component({
   selector: 'app-agent-config',
-  imports: [ConfigTreeComponent, ConfigHistoryComponent, ConfigEditorComponent],
+  imports: [ConfigTreeComponent, ConfigHistoryComponent, ConfigEditorComponent, ConfigTrialComponent],
   template: `
     @if (error()) {
       <p class="error" role="alert" data-testid="config-error">{{ error() }}</p>
@@ -44,7 +45,12 @@ import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
           (restoreSkill)="restoreSkill($event)"
         />
       </section>
-      <section class="config-editor card" aria-label="編集エリア">
+      <section class="config-editor card" [class.trial-open]="trialOpen()" aria-label="編集エリア">
+        <div class="config-editor-bar">
+          <button type="button" class="small" (click)="trialOpen.set(!trialOpen())" [attr.aria-expanded]="trialOpen()" data-testid="trial-toggle">
+            {{ trialOpen() ? '試し実行を閉じる' : '試し実行' }}
+          </button>
+        </div>
         <app-config-editor
           [path]="open()"
           [instructions]="isInstructions()"
@@ -62,6 +68,11 @@ import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
           (restoreFile)="restoreDiffFile()"
           (closeDiff)="closeDiff()"
         />
+        @if (trialOpen()) {
+          <section class="config-trial-pane" aria-label="試し実行">
+            <app-config-trial [file]="loaded() ? open() : null" [content]="content()" [dirty]="dirty()" />
+          </section>
+        }
       </section>
     </div>
   `,
@@ -88,6 +99,8 @@ export class AgentConfigComponent {
   readonly missingVars = signal<string[]>([]);
   readonly bases = signal<KnowledgeBaseInfo[]>([]);
   readonly diff = signal<ConfigDiff | null>(null);
+  /** 試し実行の欄を開いているか */
+  readonly trialOpen = signal(false);
   /** ファイルを開く・差分を読む要求の連番(遅れて返った前の応答を捨てる) */
   private openSeq = 0;
   private diffSeq = 0;

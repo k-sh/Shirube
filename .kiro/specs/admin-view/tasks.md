@@ -186,7 +186,7 @@
 
 - [ ] 13. 試し実行の欄
   > 前提: `knowledge-qa-system` のタスク 29。
-- [ ] 13.1 AGENT 設定の編集エリアに試し実行の欄を加える
+- [x] 13.1 AGENT 設定の編集エリアに試し実行の欄を加える
   - 「試し実行」のボタンで欄が開閉し、質問・モデル・システム・「編集中の内容で試す」を選んで実行すると、進捗・経路・思考の過程・回答・使った内容が出る。止める・エラーの表示・別のファイルを開いても結果が残ることが動く。単体テストが通る
   - _Boundary: AgentConfigComponent, ConfigTrialComponent, core/admin.service, styles.css_
   - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7_
