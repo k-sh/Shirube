@@ -42,14 +42,16 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | `core/guards-interceptor.spec.ts` | ガード・インターセプタ | 未ログイン時のログイン画面誘導(returnUrl)、一般ユーザの管理画面拒否、API の 401 で状態をクリア | 1.3, 2.7 | 4 |
 | `core/sse.spec.ts` | SSE 読取 | チャンク境界をまたぐイベントの復元、末尾の空白 | 4.2, 4.3 | 2 |
 | `core/auth.service.spec.ts` | 認証サービス | 公開設定の読込(失敗時は既定値)、ログイン状態の読込(401 は未ログイン)、ログイン/ログアウト(失敗してもクリア)、ログイン後の画面設定の再読込とログアウト時の案内できるシステムの消去、パスワード変更、ログアウト時のナレッジの一覧の破棄 | 1.1, 1.3, 1.4, 1.6, 22.5 | 3 |
-| `core/knowledge-admin.service.spec.ts` | ナレッジ / 管理サービス | 各 API の URL・パラメータ・応答の取り出し、パスの `+` などをすべてエンコードする送信(`STRICT_CODEC`)、バイト列での取得、検索の `kb`、スキルの参照するナレッジの設定 | 12, 13, 2, 22.5, 22.8 | 9 |
+| `core/knowledge-admin.service.spec.ts` | ナレッジ / 管理サービス | 各 API の URL・パラメータ・応答の取り出し、パスの `+` などをすべてエンコードする送信(`STRICT_CODEC`)、バイト列での取得、検索の `kb`、スキルの参照するナレッジの設定 | 12, 13, 2, 22.5, 22.8 | 10 |
 | `core/util.spec.ts` | 共通関数 | エラーメッセージ整形(検証エラー詳細を含む)、Cookie 読取、バイト表記、ナレッジ遷移パラメータ、クリップボードへのコピー(Clipboard API / HTTP 環境の代替 / 失敗)、ナレッジパスの分割(`splitKnowledgePath`) | 8, 8.6, 12, 22.5 | 11 |
+| `pages/admin/admin-stats.spec.ts` | 統計タブ | 既定の期間と時差での読み込み、期間の選び直しと古い応答・古い失敗の破棄、主な数値(時間・率・「—」)、SKILL の表(並び・比例の棒・削除済み・0 回・経路なし)、システム・モデルの表と記録なし、空の期間、失敗と回復(前の表示を残す)、グラフへの日ごとの値の受け渡し | admin-view 8.1, 8.2, 8.5〜8.8 | 10 |
+| `pages/admin/stats-chart.spec.ts` | 統計のグラフ | 目盛り(切りのよい間隔・件数は整数)・日付の間引き・縦棒の形、縦棒・折れ線(記録のない日で切る・点)・上下の縦棒(0 を中心・凡例)、表で見る、ポインタでの補助線と吹き出し(右端で左に出す)・読み上げ、←/→・Home/End・フォーカスが外れたら消す | admin-view 8.3, 8.4 | 9 |
 
 ## 5. 実施結果
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 279 件中 279 件合格 |
+| テストケース | 299 件中 299 件合格 |
 | Statements | 99.81%(2655 / 2660) |
 | Branches | 99.81%(1090 / 1092) |
 | Functions | 98.91%(454 / 459) |
@@ -145,7 +147,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 44 | ChatPage > 質問履歴の検索 > 検索語がある間はセッション一覧の代わりに結果を出し、空にすると一覧に戻す | 合格 |
 | 45 | ChatPage > 質問履歴の検索 > 質問を選ぶとセッションを開き、その質問へスクロールして一時的に強調する。名前を選ぶと通常どおり開く | 合格 |
 | 46 | ChatPage > 質問履歴の検索 > 生成中は結果から開かない。新しいチャット・送信で強調を外す | 合格 |
-| 47 | ChatPage > 質問履歴の検索 > 強調する質問がまだ描画されていなければ何もしない | 合格 |
+| 47 | ChatPage > 質問履歴の検索 > 強調する質問がまだ描画されていなければ何もしない。読み込みが遅くても、描画されてからその質問へ移る | 合格 |
 
 ### pages/admin/admin.spec.ts
 
@@ -340,7 +342,8 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 6 | AdminService > 設定・接続テスト・AGENTS.md | 合格 |
 | 7 | AdminService > SKILL | 合格 |
 | 8 | AdminService > フィードバック | 合格 |
-| 9 | AdminService > 監査ログ・システム・クリーンアップ | 合格 |
+| 9 | AdminService > 統計は期間と時差を送る | 合格 |
+| 10 | AdminService > 監査ログ・システム・クリーンアップ | 合格 |
 
 ### core/util.spec.ts
 
@@ -458,3 +461,32 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 7 | AdminFeedbackComponent > 改善案: 差分と理由を出し、確認のうえ適用する(AGENTS.md・スキルのファイル)。失敗はカードに出す。使ったものを対応済みにする | 合格 |
 | 8 | DiffViewComponent > diffRows は追加・削除・同じ行を並べ、変わらない行が続くところを前後 3 行を残して畳む | 合格 |
 | 9 | DiffViewComponent > 畳んだ行を押すと開き、内容が変わったら閉じる | 合格 |
+
+### pages/admin/admin-stats.spec.ts
+
+| No | テストケース | 結果 |
+|---|---|---|
+| 1 | AdminStatsComponent > 既定の 30 日と時差で読み込み、注記・主な数値を出す | 合格 |
+| 2 | AdminStatsComponent > SKILL の表: 並び・棒・削除済み・0 回・経路なし、システム・モデルの表 | 合格 |
+| 3 | AdminStatsComponent > システム・モデル・SKILL の記録がなければその旨を出す | 合格 |
+| 4 | AdminStatsComponent > 期間を選び直すと読み直し、遅れて返った古い応答は捨てる | 合格 |
+| 5 | AdminStatsComponent > 遅れて失敗した古い要求のエラーは出さない | 合格 |
+| 6 | AdminStatsComponent > 空の期間は「この期間の記録はありません」で、グラフと表は出さない | 合格 |
+| 7 | AdminStatsComponent > 失敗はエラーを出し、成功したら消す。前の表示は残す | 合格 |
+| 8 | AdminStatsComponent > 時間・率の表示 | 合格 |
+| 9 | AdminStatsComponent のグラフ > 日ごとの値を 3 つのグラフに渡す | 合格 |
+| 10 | AdminStatsComponent の読み込み前 > 統計がなければグラフの値は空、棒は 0。SKILL がすべて 0 回なら棒は 0 | 合格 |
+
+### pages/admin/stats-chart.spec.ts
+
+| No | テストケース | 結果 |
+|---|---|---|
+| 1 | StatsChartComponent > 目盛りの計算 | 合格 |
+| 2 | StatsChartComponent > 縦棒: 値のある日だけ棒、目盛り、7 日は日付をすべて出す。表で見る | 合格 |
+| 3 | StatsChartComponent > 30 日・90 日は最新の日から 5 日・15 日ごとに日付を出す | 合格 |
+| 4 | StatsChartComponent > 折れ線: 記録のない日で線を切り、点は記録のある日だけ。表は「—」 | 合格 |
+| 5 | StatsChartComponent > 折れ線: 最後まで記録が続けば最後の線も描く。すべて記録なしなら線なし | 合格 |
+| 6 | StatsChartComponent > 上下の縦棒: 0 を中心に上下の大きい方で目盛り、凡例、上・下の棒、表は 2 列 | 合格 |
+| 7 | StatsChartComponent > ポインタを重ねると補助線と吹き出し、外れると消す | 合格 |
+| 8 | StatsChartComponent > キーボード: ←/→・Home/End で日を移り、ほかのキーとフォーカスが外れたら | 合格 |
+| 9 | StatsChartComponent > 日がなければキーは何もしない | 合格 |

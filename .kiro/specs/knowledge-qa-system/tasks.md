@@ -416,7 +416,7 @@
   - _Depends: 26.1_
   - _Boundary: StatsService, admin.routes, core/models, core/admin.service_
   - _Requirements: 29.3, 29.4, 29.5, 29.6, 29.7, 29.8_
-- [ ] 26.3 ドキュメントとテスト仕様書を追随させる
+- [x] 26.3 ドキュメントとテスト仕様書を追随させる
   - `docs/admin-guide.md`(統計の見方と数え方)、`CHANGELOG.md`(更新時に既存の回答から記録を作ること)、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
   - _Depends: 26.2_
   - _Requirements: 29.2, 29.3_
