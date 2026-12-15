@@ -56,6 +56,18 @@ export class FeedbackRepository {
   constructor(private readonly db: Db) {}
 
   /**
+   * 日時以降に付けたフィードバックの評価と経路の写しを返す(統計に使う)。
+   *
+   * @param fromIso - この日時(ISO 文字列)以降
+   * @returns 評価・経路の写し・日時
+   */
+  listSince(fromIso: string): Array<Pick<FeedbackRow, 'rating' | 'routes' | 'created_at'>> {
+    return this.db.prepare('SELECT rating, routes, created_at FROM feedback WHERE created_at >= ? ORDER BY created_at, id').all(fromIso) as Array<
+      Pick<FeedbackRow, 'rating' | 'routes' | 'created_at'>
+    >;
+  }
+
+  /**
    * 回答へのフィードバックを保存する。すでにあれば評価とメモを更新して状態を未対応に戻す(写しは最初のまま)。
    *
    * @param input - 回答・利用者・評価・メモと、新たに保存するときの写し

@@ -509,6 +509,50 @@ function searchHistory(repos, userId: number, query: string): { results: History
 - 件数: 検索は利用者のセッション・質問の数に比例する走査(索引は使わない)。利用者 1 人の質問の数(数千件程度)を前提とし、全文検索の索引(FTS)は使わない
 - 本文はテキストとして返し、画面は HTML として解釈しない(chat-view 13)
 
+### 利用状況の統計(要件 29)
+```typescript
+interface AnswerStatRow {                 // マイグレーション v10: answer_stats(会話・アカウントを消しても残す)
+  id: number;
+  message_id: number | null;              // UNIQUE。messages(id) ON DELETE SET NULL
+  user_id: number | null;                 // users(id) ON DELETE SET NULL
+  status: 'ok' | 'blocked' | 'error';
+  clarify: 0 | 1;                         // 確認(問い返し)の回答か
+  model: string | null; system: string | null;   // system は質問の対象システムの指定
+  routes: string | null;                  // RouteStep[] の JSON(メッセージの列と同じ形)
+  duration_ms: number | null;
+  created_at: string;                     // 回答のメッセージの日時
+}
+class AnswerStatsRepository {
+  add(row: Omit<AnswerStatRow, 'id'>): void;
+  listSince(fromIso: string): AnswerStatRow[];
+}
+type StatsDays = 7 | 30 | 90;
+interface UsageStats {
+  period: { days: StatsDays; from: string; to: string; tzOffsetMinutes: number };   // from は期間の最初の日の 0 時(指定の時差)
+  summary: {
+    questions: number; users: number;
+    durationMs: { avg: number | null; median: number | null; p90: number | null; count: number };
+    status: { ok: number; clarify: number; blocked: number; error: number };
+    feedback: { good: number; bad: number };
+  };
+  daily: Array<{ date: string; questions: number; avgDurationMs: number | null; good: number; bad: number }>;  // date は YYYY-MM-DD(指定の時差)。期間のすべての日
+  skills: Array<{ name: string; registered: boolean; uses: number; avgDurationMs: number | null; good: number; bad: number }>;
+  noRoute: { uses: number; good: number; bad: number };     // 経路のない回答(正常・確認)
+  systems: Array<{ name: string; uses: number }>;
+  models: Array<{ name: string; uses: number; avgDurationMs: number | null }>;
+}
+class StatsService { compute(days: StatsDays, tzOffsetMinutes: number, now?: Date): UsageStats }
+```
+- 記録(29.1): `ChatService` が回答のメッセージを保存したところ(正常・確認・遮断・エラーの 4 か所)で `answerStats.add`(同じ日時・`messageId`・`userId`・質問の `system`・経路・時間)。本文は入れない
+- 移行(29.2): v10 で `answer_stats` を作り、`INSERT … SELECT` で既存の回答(`role = 'assistant'`)から作る。利用者は `chat_sessions.user_id`、確認は `clarify IS NOT NULL`、対象システムは同じセッションの直前の質問の `system`
+- API(29.3、29.8): `GET /api/admin/stats?days=30&tz=<分>`(admin)。`tz` はブラウザの `getTimezoneOffset()` の値(UTC − 現地。−840〜840)。どちらも省略時は 30 日・0。範囲外・整数でなければ 400(`VALIDATION`)
+- 期間(29.3、29.4): 指定の時差で「今日」を求め、`days − 1` 日前の 0 時から現在まで。`answer_stats.created_at >= from` と、`feedback.created_at >= from` を読む(どちらも ISO 文字列で比べる)。日ごとの欄は期間のすべての日を 0 で用意してから数える
+- 時間(29.3): `duration_ms` が null でない回答だけで、平均(四捨五入したミリ秒)・中央値・90 パーセンタイル(順位法: 昇順に並べて ⌈0.9n⌉ 番目)。0 件なら null
+- 状態(29.3): `status = 'ok'` のうち `clarify = 1` を確認、それ以外を正常として数える
+- SKILL(29.5、29.6): 回答の経路の `agent` の重複を除いてそれぞれに数える。評価は `feedback.routes`(写し)の `agent` で数える。`workspace.listSkills()` の名前を回数 0 で先に入れ、ないものは `registered: false`。並びは回数の降順 → 名前。経路のない正常・確認の回答とそのフィードバック(写しの経路が空)は `noRoute`
+- システム・モデル(29.7): 経路の `system`(1 回答で重複を除く)、`model`(null は除く)ごとに数え、回数の降順 → 名前
+- 量: 期間の記録をまとめて読み、集計は JS で行う(90 日で数万件程度を想定)。索引 `idx_answer_stats_created(created_at)`
+
 ### 回答へのフィードバック(要件 26)
 ```typescript
 type FeedbackRating = 'good' | 'bad';
@@ -572,6 +616,7 @@ class ImprovementService {
 | 26.1〜26.9 | 回答へのフィードバック | FeedbackRepository, sessions.routes(`/messages/:messageId/feedback`), ChatService.listMessages(`feedback`), admin.routes(`/feedback`) |
 | 27.1〜27.8 | フィードバックからの改善案 | ImprovementService, ProposalGenerator(LLM / Mock), admin.routes(`/feedback/proposals`) |
 | 25.1〜25.4 | セッションのピン留め | sessions.routes(`pinned`), SessionRepository(`pinned_at`・`setPinned`・一覧の順) |
+| 29.1〜29.8 | 利用状況の統計 | AnswerStatsRepository(`answer_stats`), ChatService(記録), StatsService, admin.routes(`/stats`) |
 | 28.1〜28.7 | 質問履歴の検索 | sessions.routes(`/search`), searchHistory(services/history-search), MessageRepository.searchQuestions, SessionRepository.searchTitles |
 | 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
 | 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
@@ -843,6 +888,7 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | POST | /api/auth/password | パスワード変更 | user |
 | GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` と `knowledge: { names, nested }` も) | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
+| GET | /api/admin/stats | 利用状況の統計(`?days=<7・30・90>&tz=<分>`) | admin |
 | GET | /api/sessions/search | 自分の質問履歴とセッション名の検索(`?q=`) | user |
 | PATCH/DELETE | /api/sessions/:id | 名称・モデル・対象システム・ピン留めの変更(`{title?, model?, system?, pinned?}`)/ 削除 | owner |
 | GET | /api/models | 選択可能モデルとデフォルトモデル | user |
@@ -970,6 +1016,7 @@ erDiagram
   - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
   - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
   - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)
+  - 統計: 回答の 4 種の記録・本文を含まない・会話とアカウントの削除後も残る、マイグレーションでの既存の回答からの作成、期間と日の区切り(時差)・0 件の日、時間の平均・中央値・90 パーセンタイル、状態の内訳、フィードバックの日ごとの件数、SKILL ごとの回数・評価(写しの経路)・登録済みで 0 回・削除済み・重複の除去、経路なし、システム・モデル、400、管理者以外は 403(29.1〜29.8)
   - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)
   - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
   - 対象システム: セッションの作成・変更での保存と 400(案内できるシステムにない名前)、外されたシステムを指定なしとして扱う、質問のメッセージへの記録、プロンプトの指定の節(指定なしでは出さない)、履歴と要約の入力に添える(24.1〜24.6)

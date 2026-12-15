@@ -170,6 +170,16 @@ describe('AdminService', () => {
     ).toEqual(proposal);
   });
 
+  it('統計は期間と時差を送る', async () => {
+    const stats = { daily: [] };
+    expect(
+      await call(svc.stats(7, -540), 'GET', '/api/admin/stats', { stats }, (_b, p) => {
+        expect(p.get('days')).toBe('7');
+        expect(p.get('tz')).toBe('-540');
+      }),
+    ).toEqual(stats);
+  });
+
   it('監査ログ・システム・クリーンアップ', async () => {
     expect(await call(svc.auditLogs(), 'GET', '/api/admin/audit-logs', { logs: [1] }, (_b, p) => expect(p.get('limit')).toBe('200'))).toEqual([1]);
     expect(await call(svc.system(), 'GET', '/api/admin/system', { knowledgeBases: [] })).toEqual({ knowledgeBases: [] });

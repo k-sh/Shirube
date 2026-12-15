@@ -103,10 +103,11 @@ export class ChatService {
     let model: string | null = null;
     // 思考の過程(作業ディレクトリを用意してから集める。履歴と要約には使わない)
     let thoughts: ThoughtCollector | undefined;
+    let system: string | null = null;
     try {
       const isFirst = repos.messages.countBySession(session.id) === 0;
       // 対象システムは受け付けたときのものを質問に記録する(外されたシステムは指定なし)
-      const system = resolveSystem(this.d.getSettings(), session.system);
+      system = resolveSystem(this.d.getSettings(), session.system);
       const userMsg = repos.messages.add(session.id, 'user', q.content, 'ok', [], null, { system });
       repos.files.attachToMessage(
         q.files.map((f) => f.id),
@@ -133,6 +134,7 @@ export class ChatService {
         const msg = repos.messages.add(session.id, 'assistant', this.d.getSettings().guardrail.blockMessage, 'blocked', [], null, {
           durationMs: elapsed(),
         });
+        repos.answerStats.addFromMessage(msg, user.id, system);
         emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
         return;
       }
@@ -193,6 +195,7 @@ export class ChatService {
         durationMs: elapsed(),
         thoughts: collector.steps,
       });
+      repos.answerStats.addFromMessage(msg, user.id, system);
       repos.files.attachToMessage(
         outputs.map((f) => f.id),
         msg.id,
@@ -208,6 +211,7 @@ export class ChatService {
         durationMs: elapsed(),
         thoughts: thoughts?.steps,
       });
+      repos.answerStats.addFromMessage(msg, user.id, system);
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
     } finally {
       this.inFlight.delete(session.id);
