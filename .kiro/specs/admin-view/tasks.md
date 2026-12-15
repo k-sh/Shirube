@@ -141,7 +141,7 @@
   - _Depends: 10.1_
   - _Boundary: AdminHistoryComponent, AdminService_
   - _Requirements: 9.3, 9.4, 9.5_
-- [ ] 10.3 E2E を追加する
+- [x] 10.3 E2E を追加する
   - AGENTS.md の保存と SKILL の削除が版として並び、差分を確かめ、ファイルを戻すと AGENTS.md タブに前の内容が出て、全体を戻すと削除した SKILL が戻ることを確認できる。既存の E2E がすべて通る
   - _Depends: 10.2_
   - _Requirements: 9.1, 9.2, 9.3, 9.4_

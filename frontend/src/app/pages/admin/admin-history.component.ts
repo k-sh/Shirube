@@ -73,7 +73,7 @@ export function actionLabel(v: Pick<AgentVersionSummary, 'action' | 'detail'>): 
       <div>
         <table class="grid small history-table" data-testid="history-table">
           <thead>
-            <tr><th>版</th><th>日時</th><th>管理者</th><th>操作</th><th class="num">ファイル</th></tr>
+            <tr><th class="col-version">版</th><th class="col-date">日時</th><th class="col-user">管理者</th><th>操作</th><th class="num col-files">ファイル</th></tr>
           </thead>
           <tbody>
             @for (v of items(); track v.id) {
@@ -85,7 +85,7 @@ export function actionLabel(v: Pick<AgentVersionSummary, 'action' | 'detail'>): 
                   }
                 </td>
                 <td class="nowrap">{{ v.createdAt | date: 'yyyy-MM-dd HH:mm' }}</td>
-                <td>{{ userText(v) }}</td>
+                <td class="nowrap">{{ userText(v) }}</td>
                 <td data-testid="history-action">{{ action(v) }}</td>
                 <td class="num">{{ v.changes.length }}</td>
               </tr>
