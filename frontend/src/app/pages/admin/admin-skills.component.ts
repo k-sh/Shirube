@@ -1,13 +1,14 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
 import type { KnowledgeBaseInfo, Skill } from '../../core/models';
 import { errorMessage } from '../../core/util';
+import { FileHistoryComponent } from './file-history.component';
 import { KnowledgeVarsComponent } from './knowledge-vars.component';
 
 @Component({
   selector: 'app-admin-skills',
-  imports: [FormsModule, KnowledgeVarsComponent],
+  imports: [FormsModule, KnowledgeVarsComponent, FileHistoryComponent],
   template: `
     <p class="muted">GitHub Copilot 互換の Agent Skills 形式(<code>&lt;スキル名&gt;/SKILL.md</code>)で管理します。保存すると Codex に同期されます。</p>
     <p class="muted">
@@ -58,6 +59,8 @@ import { KnowledgeVarsComponent } from './knowledge-vars.component';
       </aside>
       <section class="editor">
         @if (selected(); as sel) {
+          <div class="editor-with-history">
+          <div>
           <div class="row">
             <strong>{{ sel.skill }}/{{ sel.path }}</strong>
           </div>
@@ -67,6 +70,9 @@ import { KnowledgeVarsComponent } from './knowledge-vars.component';
             @if (sel.path !== 'SKILL.md') {
               <button type="button" class="danger" (click)="removeFile()" data-testid="delete-skill-file">ファイル削除</button>
             }
+          </div>
+          </div>
+          <app-file-history [path]="'skills/' + sel.skill + '/' + sel.path" [dirty]="dirty()" (restored)="reopen()" />
           </div>
         } @else {
           <p class="muted">ファイルを選択してください</p>
@@ -82,6 +88,11 @@ export class AdminSkillsComponent {
   readonly error = signal('');
   readonly message = signal('');
   readonly content = signal('');
+  /** 最後に読み込んだ・保存した内容 */
+  private readonly saved = signal('');
+  /** 編集欄に保存していない変更があるか */
+  readonly dirty = computed(() => this.content() !== this.saved());
+  private readonly history = viewChild(FileHistoryComponent);
   /** ファイルを開く要求の連番(遅れて返った前のファイルの内容を使わない) */
   private openSeq = 0;
   newName = '';
@@ -148,14 +159,30 @@ export class AdminSkillsComponent {
       const content = await this.admin.skillFile(skill, path);
       if (seq !== this.openSeq) return;
       this.content.set(content);
+      this.saved.set(content);
       this.selected.set({ skill, path });
     }, '');
   }
 
   async save(): Promise<void> {
     const sel = this.selected() as { skill: string; path: string };
-    await this.run(() => this.admin.saveSkillFile(sel.skill, sel.path, this.content()), '保存しました');
+    const content = this.content();
+    if (await this.run(() => this.admin.saveSkillFile(sel.skill, sel.path, content), '保存しました')) {
+      this.saved.set(content);
+      void this.history()?.reload();
+    }
     await this.load();
+  }
+
+  /**
+   * 履歴から戻したファイルを読み直す。
+   *
+   * @returns 読み込みの完了
+   */
+  async reopen(): Promise<void> {
+    const sel = this.selected() as { skill: string; path: string };
+    await this.load();
+    await this.open(sel.skill, sel.path);
   }
 
   async newFile(s: Skill): Promise<void> {
@@ -167,6 +194,7 @@ export class AdminSkillsComponent {
     if (ok) {
       this.openSeq++;
       this.content.set('');
+      this.saved.set('');
       this.selected.set({ skill: s.name, path });
     }
   }

@@ -146,18 +146,18 @@
   - _Depends: 10.2_
   - _Requirements: 9.1, 9.2, 9.3, 9.4_
 
-- [ ] 11. ハーネス設計タブ
+- [x] 11. ハーネス設計タブ
   > 前提: `knowledge-qa-system` のタスク 27.4(`?path=` で絞った版の一覧)。
-- [ ] 11.1 AGENTS.md・SKILL・変更履歴・フィードバックをハーネス設計タブにまとめる
+- [x] 11.1 AGENTS.md・SKILL・変更履歴・フィードバックをハーネス設計タブにまとめる
   - 上のタブが「アカウント」「設定」「ハーネス設計」「統計」「監査ログ / システム」になり、ハーネス設計タブの中で「AGENTS.md」「SKILL」「変更履歴」「フィードバック・改善案」を切り替えられる。既存の E2E がサブタブの操作に追随して通る。単体テストが通る
   - _Boundary: AdminPage, AdminHarnessComponent, e2e_
   - _Requirements: 10.1_
-- [ ] 11.2 AGENTS.md・SKILL の編集欄の横にファイルの履歴を加える
+- [x] 11.2 AGENTS.md・SKILL の編集欄の横にファイルの履歴を加える
   - 開いているファイルを変えた版が編集欄の横(狭い画面では下)に並び、選ぶと差分が出て、確認(保存していない変更の注意を含む)の後でそのファイルを戻せ、編集欄と履歴が読み直される。保存すると履歴が読み直される。409・400 のエラーが出る。単体テストが通る
   - _Depends: 11.1_
   - _Boundary: FileHistoryComponent, AdminAgentsComponent, AdminSkillsComponent, AdminService_
   - _Requirements: 10.2, 10.3, 10.4, 10.5_
-- [ ] 11.3 E2E を追加する
+- [x] 11.3 E2E を追加する
   - ハーネス設計タブで AGENTS.md を保存すると編集欄の横の履歴に版が出て、差分を確かめ、前の版に戻すと編集欄に前の内容が出ることを確認できる。既存の E2E がすべて通る
   - _Depends: 11.2_
   - _Requirements: 10.1, 10.2, 10.3, 10.4_

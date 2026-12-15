@@ -12,6 +12,9 @@ import { AdminUsersComponent } from './admin-users.component';
 import { FormatRulesComponent, ruleErrors } from './format-rules.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AdminPage } from './admin.page';
+import { AdminHarnessComponent } from './admin-harness.component';
+import { HISTORY_PAGE } from './admin-history.component';
+import { FileHistoryComponent } from './file-history.component';
 import { By } from '@angular/platform-browser';
 import { MAX_SELECTABLE_MODELS, MODEL_NAME_MAX_LENGTH, ProviderModelsComponent } from './provider-models.component';
 
@@ -122,14 +125,41 @@ describe('管理画面', () => {
   it('AdminPage: タブ切替', async () => {
     const { c, f, el } = await create(AdminPage);
     expect(el.querySelector('app-admin-users')).not.toBeNull();
-    for (const t of ['settings', 'agents', 'skills', 'history', 'feedback', 'stats', 'audit'] as const) {
+    for (const t of ['settings', 'harness', 'stats', 'audit'] as const) {
       c.tab.set(t);
       await f.whenStable();
       expect(el.querySelector(`app-admin-${t}`)).not.toBeNull();
     }
+    expect([...el.querySelectorAll('.tabs [role=tab]')].map((b) => b.textContent?.trim())).toEqual([
+      'アカウント',
+      '設定',
+      'ハーネス設計',
+      '統計',
+      '監査ログ / システム',
+    ]);
     (el.querySelector('[data-testid=tab-users]') as HTMLButtonElement).click();
     await f.whenStable();
     expect(c.tab()).toBe('users');
+  });
+
+  it('AdminHarnessComponent: サブタブで AGENTS.md・SKILL・変更履歴・フィードバックを切り替える', async () => {
+    const { c, f, el } = await create(AdminHarnessComponent);
+    expect([...el.querySelectorAll('.subtabs [role=tab]')].map((b) => b.textContent?.trim())).toEqual([
+      'AGENTS.md',
+      'SKILL',
+      '変更履歴',
+      'フィードバック・改善案',
+    ]);
+    expect(el.querySelector('app-admin-agents')).not.toBeNull();
+    for (const t of ['skills', 'history', 'feedback'] as const) {
+      (el.querySelector(`[data-testid=tab-${t}]`) as HTMLButtonElement).click();
+      await f.whenStable();
+      expect(el.querySelector(`app-admin-${t}`)).not.toBeNull();
+      expect(el.querySelector(`[data-testid=tab-${t}]`)?.getAttribute('aria-selected')).toBe('true');
+    }
+    c.tab.set('agents');
+    await f.whenStable();
+    expect(el.querySelector('app-admin-agents')).not.toBeNull();
   });
 
   describe('AdminUsersComponent', () => {
@@ -772,6 +802,34 @@ describe('管理画面', () => {
       expect(c.error()).toBe('x');
     });
 
+    it('編集欄の横にファイルの履歴を出し、保存したら読み直し、戻したら編集欄を読み直す', async () => {
+      const { c, f, el } = await create(AdminAgentsComponent);
+      const hist = f.debugElement.query(By.directive(FileHistoryComponent)).componentInstance as FileHistoryComponent;
+      expect(el.querySelector('.editor-with-history app-file-history')).not.toBeNull();
+      expect(hist.path()).toBe('AGENTS.md');
+      expect(admin['agentHistory']).toHaveBeenCalledWith(HISTORY_PAGE, 0, 'AGENTS.md');
+      expect(hist.dirty()).toBe(false);
+      c.content.set('# 編集中');
+      await f.whenStable();
+      expect(hist.dirty()).toBe(true);
+      admin['agentHistory'].mockClear();
+      await c.save();
+      await f.whenStable();
+      expect(c.dirty()).toBe(false);
+      expect(admin['agentHistory']).toHaveBeenCalledWith(HISTORY_PAGE, 0, 'AGENTS.md');
+      admin['agentHistory'].mockClear();
+      c.content.set('# 失敗');
+      admin['saveAgentsMd'].mockRejectedValueOnce(new Error('大きすぎ'));
+      await c.save();
+      expect(admin['agentHistory']).not.toHaveBeenCalled();
+      expect(c.dirty()).toBe(true);
+      admin['agentsMd'].mockResolvedValueOnce({ content: '# 戻した', missingVars: [] });
+      hist.restored.emit();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(c.content()).toBe('# 戻した');
+      expect(c.dirty()).toBe(false);
+    });
+
     it('設定から自動生成: 確認して編集欄に入れ、保存はしない。取り消し・失敗では編集欄を変えない', async () => {
       const { c, f, el } = await create(AdminAgentsComponent);
       const button = el.querySelector('[data-testid=agents-md-generate]') as HTMLButtonElement;
@@ -905,6 +963,42 @@ describe('管理画面', () => {
       expect(c.selected()).not.toBeNull();
       promptSpy.mockRestore();
       confirmSpy.mockRestore();
+    });
+
+    it('開いたファイルの横に履歴を出し、保存したら読み直し、戻したらファイルを読み直す', async () => {
+      const { c, f, el } = await create(AdminSkillsComponent);
+      expect(el.querySelector('app-file-history')).toBeNull();
+      await c.open('ks', 'references/a.md');
+      await f.whenStable();
+      const hist = () => f.debugElement.query(By.directive(FileHistoryComponent)).componentInstance as FileHistoryComponent;
+      expect(hist().path()).toBe('skills/ks/references/a.md');
+      expect(c.dirty()).toBe(false);
+      c.content.set('changed');
+      await f.whenStable();
+      expect(hist().dirty()).toBe(true);
+      admin['agentHistory'].mockClear();
+      await c.save();
+      expect(c.dirty()).toBe(false);
+      expect(admin['agentHistory']).toHaveBeenCalledWith(HISTORY_PAGE, 0, 'skills/ks/references/a.md');
+      admin['agentHistory'].mockClear();
+      admin['saveSkillFile'].mockRejectedValueOnce(new Error('保存できません'));
+      c.content.set('again');
+      await c.save();
+      expect(admin['agentHistory']).not.toHaveBeenCalled();
+      expect(c.dirty()).toBe(true);
+      admin['skillFile'].mockResolvedValueOnce('restored');
+      admin['skills'].mockClear();
+      hist().restored.emit();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(admin['skills']).toHaveBeenCalled();
+      expect(admin['skillFile']).toHaveBeenLastCalledWith('ks', 'references/a.md');
+      expect(c.content()).toBe('restored');
+      expect(c.dirty()).toBe(false);
+      // 追加したばかりの空のファイルは、保存していない変更がない
+      vi.spyOn(window, 'prompt').mockReturnValueOnce('new.md');
+      await c.newFile(skill('ks'));
+      expect(c.content()).toBe('');
+      expect(c.dirty()).toBe(false);
     });
 
     it('続けて開いたとき、遅れて返った前のファイルの内容は使わない', async () => {

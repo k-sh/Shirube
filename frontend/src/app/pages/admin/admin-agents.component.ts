@@ -1,13 +1,14 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
 import type { KnowledgeBaseInfo } from '../../core/models';
 import { errorMessage } from '../../core/util';
+import { FileHistoryComponent } from './file-history.component';
 import { KnowledgeVarsComponent } from './knowledge-vars.component';
 
 @Component({
   selector: 'app-admin-agents',
-  imports: [FormsModule, KnowledgeVarsComponent],
+  imports: [FormsModule, KnowledgeVarsComponent, FileHistoryComponent],
   template: `
     <p class="muted">
       エージェントへの共通指示です。<code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> はその番号のナレッジの場所(下の表)、<code>{{ '{{KNOWLEDGE_ROOT}}' }}</code> はすべてのナレッジ、
@@ -25,6 +26,8 @@ import { KnowledgeVarsComponent } from './knowledge-vars.component';
         環境変数 {{ missingVars().join('、') }} が設定されていないため、このままでは質問に回答できません。プレースホルダを直して保存してください。
       </p>
     }
+    <div class="editor-with-history">
+      <div>
     <textarea class="code-editor" rows="24" [(ngModel)]="content" name="agentsMd" [disabled]="!loaded() || generating()" data-testid="agents-md"></textarea>
     <div class="row">
       <!-- 読み込めていない(空の)内容で上書きしないよう、読み込めるまで保存できない -->
@@ -36,6 +39,9 @@ import { KnowledgeVarsComponent } from './knowledge-vars.component';
       @if (message()) {
         <span class="success" role="status">{{ message() }}</span>
       }
+    </div>
+      </div>
+      <app-file-history path="AGENTS.md" [dirty]="dirty()" (restored)="load()" />
     </div>
   `,
 })
@@ -51,6 +57,11 @@ export class AdminAgentsComponent {
   readonly missingVars = signal<string[]>([]);
   /** 自動生成の取得中か */
   readonly generating = signal(false);
+  /** 最後に読み込んだ・保存した内容 */
+  private readonly saved = signal('');
+  /** 編集欄に保存していない変更があるか */
+  readonly dirty = computed(() => this.loaded() && this.content() !== this.saved());
+  private readonly history = viewChild.required(FileHistoryComponent);
   /** プレースホルダの表に出すナレッジ(読めなければ表を出さない) */
   readonly bases = signal<KnowledgeBaseInfo[]>([]);
 
@@ -71,6 +82,7 @@ export class AdminAgentsComponent {
     try {
       const md = await this.admin.agentsMd();
       this.content.set(md.content);
+      this.saved.set(md.content);
       this.missingVars.set(md.missingVars);
       this.loaded.set(true);
       this.error.set('');
@@ -84,7 +96,10 @@ export class AdminAgentsComponent {
     if (!this.loaded() || this.generating()) return;
     this.message.set('');
     try {
-      await this.admin.saveAgentsMd(this.content());
+      const content = this.content();
+      await this.admin.saveAgentsMd(content);
+      this.saved.set(content);
+      void this.history().reload();
       this.error.set('');
       this.missingVars.set([]);
       this.message.set('保存しました');

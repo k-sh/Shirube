@@ -728,6 +728,34 @@ a.chip:hover {
   color: var(--wine-700);
   font-weight: 600;
 }
+/* 下線タブの中の切り替え(ハーネス設計タブ) */
+.subtabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  margin-bottom: var(--space-5);
+}
+.subtabs button {
+  min-height: 32px;
+  border: none;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: none;
+  color: var(--fg-secondary);
+  font-weight: 400;
+}
+.subtabs button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+.subtabs button.active {
+  background: var(--panel);
+  color: var(--wine-700);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
 
 /* ---------- サイドバー ---------- */
 .chat-layout,
@@ -2367,6 +2395,64 @@ app-html-view {
   min-height: 60vh;
   background: var(--panel);
 }
+/* 編集欄と、その横のファイルの履歴(狭い画面では下) */
+.editor-with-history {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--space-4);
+  align-items: start;
+}
+.file-history {
+  padding: var(--space-4);
+  font-size: var(--text-sm);
+  max-height: 80vh;
+  overflow: auto;
+}
+.file-history h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-ui);
+}
+.file-history-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.file-history-list li {
+  border-bottom: 1px solid var(--border);
+}
+.file-history-list li.open {
+  background: var(--surface-sunken);
+}
+.file-history-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 0;
+  padding: var(--space-2);
+  border: none;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+.file-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.file-history-diff {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.file-history-diff app-diff-view {
+  align-self: stretch;
+}
 .skills-layout {
   display: grid;
   grid-template-columns: 320px 1fr;
@@ -2555,6 +2641,11 @@ app-html-view {
   }
   .skills-layout {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 1099px) {
+  .editor-with-history {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

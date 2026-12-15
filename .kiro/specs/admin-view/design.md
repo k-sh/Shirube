@@ -144,7 +144,7 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 ```
 
 ### フィードバックタブと改善案(要件 6、7)
-- タブ: 「SKILL」の後に「フィードバック」(6.1)。一覧は表(日時・評価・質問・メモ・利用者・状態)。評価はアイコンと文言(「役に立った」「役に立たなかった」)。行を押すと、その下に詳細を開く(6.4。思考の過程は chat-view の `ThoughtListComponent`、回答は `MarkdownComponent`、メモ・質問は補間)
+- タブ: ハーネス設計タブのサブタブ「フィードバック・改善案」(6.1。要件 10)。一覧は表(日時・評価・質問・メモ・利用者・状態)。評価はアイコンと文言(「役に立った」「役に立たなかった」)。行を押すと、その下に詳細を開く(6.4。思考の過程は chat-view の `ThoughtListComponent`、回答は `MarkdownComponent`、メモ・質問は補間)
 - 絞り込み(6.2): 評価・状態の `<select>` と「メモありのみ」のチェック。変えたら 1 ページ目から読み直す。「さらに読み込む」は `offset` を進めて足す
 - 状態・削除(6.5): 行の「対応済みにする」/「未対応に戻す」、「削除」(確認)
 - 改善案(7.x):
@@ -157,7 +157,7 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
   - 失敗(7.7): エラーメッセージ(サーバのメッセージ)を出す
 
 ### 統計タブ(要件 8)
-- タブ: 「フィードバック」の後に「統計」(8.1)。期間は `<select>`(直近 7 日 / 30 日 / 90 日)。`GET /api/admin/stats?days=<n>&tz=<new Date().getTimezoneOffset()>`。読み込み中は前の表示を残し、連番で古い応答を捨てる
+- タブ: 「ハーネス設計」の後に「統計」(8.1)。期間は `<select>`(直近 7 日 / 30 日 / 90 日)。`GET /api/admin/stats?days=<n>&tz=<new Date().getTimezoneOffset()>`。読み込み中は前の表示を残し、連番で古い応答を捨てる
 - 主な数値(8.2): 5 つの数値の枠を 1 行に並べる(狭いときは折り返す)。数値は `--text-2xl`、説明は `--text-xs`・`--muted`。時間は `formatDuration`、率は整数の %。値のないものは「—」
 - グラフ(8.3、8.4): `StatsChartComponent`(入力 `kind: 'bar' | 'line' | 'diverging'`、`points: { date, value, value2? }[]`、`label`、`format`)。外部のライブラリは使わず SVG で描く
   - 縦軸は 0 から(上下の縦棒は 0 を中心)、目盛りは切りのよい値で 3〜5 本、薄い格子線。横軸は日付(`M/D`)を間引いて出す(7 日はすべて、30 日は 5 日ごと、90 日は 15 日ごと)
@@ -181,7 +181,7 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 
 ### ハーネス設計タブ(要件 10)
 - タブ(10.1): `AdminTab` は `users | settings | harness | stats | audit`。`harness` の中に `AdminHarnessComponent`(サブタブ `agents | skills | history | feedback`。既定は `agents`)。サブタブは下線タブより小さい切り替え(`role="tablist"` のボタン。`data-testid` は今までのタブと同じ `tab-agents` / `tab-skills` / `tab-history` / `tab-feedback`。上のタブは `tab-harness`)。各サブタブは既存のコンポーネントをそのまま置く
-- 履歴(10.2〜10.5): `FileHistoryComponent`(入力 `path`(`AGENTS.md` か `skills/<名前>/<相対パス>`)、`dirty`(保存していない変更があるか)、出力 `restored`)。`GET /api/admin/agent-history?path=&limit=50`。版を選ぶと `GET …/:id/file` で差分(`DiffViewComponent`)。「このファイルをこの版に戻す」は `restoreAgentVersion(id, <全体の最新の版の ID>, path)`(全体の最新の版の ID は `agentHistory(1, 0)` で取り直す)。確認文に、`dirty` なら「保存していない編集欄の内容は失われます。」を加える。成功したら `restored` を出し、親が編集欄を読み直す。409・400 は変更履歴タブと同じ文言
+- 履歴(10.2〜10.5): `FileHistoryComponent`(入力 `path`(`AGENTS.md` か `skills/<名前>/<相対パス>`)、`dirty`(保存していない変更があるか)、出力 `restored`)。`GET /api/admin/agent-history?path=&limit=50`。版を選ぶと `GET …/:id/file` で差分(`DiffViewComponent`)。「このファイルをこの版に戻す」(そのファイルを変えた最新の版=今の内容の版には出さず、その版に「現在」の印)は `restoreAgentVersion(id, <全体の最新の版の ID>, path)`(全体の最新の版の ID は `agentHistory(1, 0)` で取り直す)。確認文に、`dirty` なら「保存していない編集欄の内容は失われます。」を加える。成功したら `restored` を出し、親が編集欄を読み直す。409・400 は変更履歴タブと同じ文言
   - AGENTS.md: 編集欄の右に幅 320px 程度の欄(幅 1100px 未満は下)。SKILL: ファイルを開いているときだけ、編集欄の右(同じ)
   - 読み直し(10.5): 親が保存したら `reload` を呼ぶ(`viewChild`)。改善案の適用は別のサブタブのため、サブタブを開き直したときに読み込む
 - 変更履歴タブ(要件 9)の表示は、サブタブの「変更履歴」に移す(内容は同じ)
