@@ -53,8 +53,8 @@ test.describe('admin-view Requirement 8: 統計タブ', () => {
     await loginUi(page, ADMIN.username, ADMIN.password);
     await page.goto('/admin');
     await expect(page.getByTestId('tab-stats')).toBeVisible();
-    const tabs = await page.getByRole('tab').allTextContents();
-    expect(tabs.map((t) => t.trim()).indexOf('統計')).toBe(tabs.map((t) => t.trim()).indexOf('フィードバック') + 1);
+    const tabs = (await page.locator('.tabs [role=tab]').allTextContents()).map((t) => t.trim());
+    expect(tabs.indexOf('統計')).toBe(tabs.indexOf('ハーネス設計') + 1);
     await page.getByTestId('tab-stats').click();
     await expect(page.getByTestId('stats-days')).toHaveValue(/30/);
     await page.getByTestId('stats-days').selectOption({ label: '直近 7 日' });

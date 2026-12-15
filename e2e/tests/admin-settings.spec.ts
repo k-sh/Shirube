@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ADMIN, ask, createUser, loginUi, newChat, updateSettings, WORK_DIR, xsrfToken } from './helpers';
+import { ADMIN, ask, createUser, loginUi, newChat, updateSettings, WORK_DIR, xsrfToken, openHarness } from './helpers';
 
 test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', () => {
   test.beforeEach(async ({ page }) => {
@@ -116,7 +116,7 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
   });
 
   test('13.3 / 7.2 AGENTS.md を保存するとワークスペースへ反映される', async ({ page }) => {
-    await page.getByTestId('tab-agents').click();
+    await openHarness(page, 'agents');
     const editor = page.getByTestId('agents-md');
     await expect(editor).toHaveValue(/ナレッジ/);
     const original = await editor.inputValue();
@@ -126,12 +126,12 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
     const agentsMd = fs.readFileSync(path.join(WORK_DIR, 'data', 'agent', 'AGENTS.md'), 'utf8');
     expect(agentsMd).toContain('E2E 追記');
     await page.reload();
-    await page.getByTestId('tab-agents').click();
+    await openHarness(page, 'agents');
     await expect(page.getByTestId('agents-md')).toHaveValue(/E2E 追記/);
   });
 
   test('13.4 / 13.5 / 7.3 SKILL を Copilot 互換構成で作成・編集・削除し、規則違反は拒否する', async ({ page }) => {
-    await page.getByTestId('tab-skills').click();
+    await openHarness(page, 'skills');
     await expect(page.getByTestId('skill-list')).toContainText('knowledge-search');
 
     // 規則違反の名前

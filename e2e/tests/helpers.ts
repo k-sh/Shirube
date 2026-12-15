@@ -109,6 +109,17 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<vo
  *
  * @param page - 操作するページ
  */
+/**
+ * 管理画面のハーネス設計タブを開き、その中の切り替えを選ぶ。
+ *
+ * @param page - ページ
+ * @param sub - 切り替え(AGENTS.md・SKILL・変更履歴・フィードバック)
+ */
+export async function openHarness(page: Page, sub: 'agents' | 'skills' | 'history' | 'feedback'): Promise<void> {
+  await page.getByTestId('tab-harness').click();
+  await page.getByTestId(`tab-${sub}`).click();
+}
+
 export async function newChat(page: Page): Promise<void> {
   await page.getByTestId('new-chat').click();
   await expect(page).toHaveURL(/\/chat$/);

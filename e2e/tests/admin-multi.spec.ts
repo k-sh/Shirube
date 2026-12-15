@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, loginApi, loginUi } from './helpers';
+import { ADMIN, loginApi, loginUi, openHarness } from './helpers';
 
 // プロジェクト multi: サンプルのナレッジを system1 と system2 に分けたサーバ(KNOWLEDGE_DIR1 / KNOWLEDGE_DIR2)で動かす
 
@@ -10,8 +10,8 @@ test.describe('admin-view: 複数のナレッジ', () => {
   });
 
   test('3.4 / 4.10 AGENTS.md・SKILL タブにプレースホルダと環境変数の表を出す', async ({ page }) => {
-    for (const tab of ['tab-agents', 'tab-skills']) {
-      await page.getByTestId(tab).click();
+    for (const tab of ['agents', 'skills'] as const) {
+      await openHarness(page, tab);
       const rows = page.getByTestId('knowledge-vars').locator('tbody tr');
       await expect(rows).toHaveCount(3);
       await expect(rows.nth(0).locator('td')).toHaveText([/^\{\{KNOWLEDGE_DIR1\}\}/, 'KNOWLEDGE_DIR1', 'system1', 'knowledge/system1/']);
@@ -21,7 +21,7 @@ test.describe('admin-view: 複数のナレッジ', () => {
   });
 
   test('3.6 / 3.7 AGENTS.md を設定から自動生成し、保存するまで反映しない', async ({ page }) => {
-    await page.getByTestId('tab-agents').click();
+    await openHarness(page, 'agents');
     const editor = page.getByTestId('agents-md');
     await expect(editor).toHaveValue(/KNOWLEDGE_LIST/);
     const original = await editor.inputValue();
@@ -55,7 +55,7 @@ test.describe('admin-view: 複数のナレッジ', () => {
   });
 
   test('4.8 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない', async ({ page }) => {
-    await page.getByTestId('tab-skills').click();
+    await openHarness(page, 'skills');
     const item = page.getByTestId('skill-list').locator('li', { hasText: 'knowledge-search' }).first();
     // サンプルスキルは {{KNOWLEDGE_ROOT}}(すべてのナレッジ)を使う
     await expect(item.getByTestId('skill-knowledge')).toHaveText('参照するナレッジ: system1(KNOWLEDGE_DIR1)、system2(KNOWLEDGE_DIR2)');
@@ -80,7 +80,7 @@ test.describe('admin-view: 複数のナレッジ', () => {
     expect(skills.find((s) => s.name === 'e2e-multi')?.knowledge).toEqual([{ variable: 'KNOWLEDGE_DIR2', name: 'system2' }]);
 
     // AGENTS.md も設定されていない番号は保存できない
-    await page.getByTestId('tab-agents').click();
+    await openHarness(page, 'agents');
     const editor = page.getByTestId('agents-md');
     await expect(editor).toHaveValue(/KNOWLEDGE_LIST/);
     const original = await editor.inputValue();
@@ -88,7 +88,7 @@ test.describe('admin-view: 複数のナレッジ', () => {
     await page.getByTestId('save-agents-md').click();
     await expect(page.getByRole('alert')).toContainText('KNOWLEDGE_DIR5');
 
-    await page.getByTestId('tab-skills').click();
+    await openHarness(page, 'skills');
     page.once('dialog', (d) => d.accept());
     await page.getByTestId('skill-list').locator('li', { hasText: 'e2e-multi' }).getByTestId('delete-skill').click();
     await expect(page.getByTestId('skill-list')).not.toContainText('e2e-multi');
