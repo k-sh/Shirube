@@ -119,7 +119,7 @@ export class AgentHistoryService {
       userDeleted: r.user_id === null && !SYSTEM_ACTIONS.includes(r.action),
       action: r.action as AgentChangeAction,
       detail: r.detail ? (JSON.parse(r.detail) as AgentChangeDetail) : null,
-      changes: diffManifests(manifest(this.repo.previous(r.id)), manifest(r)),
+      changes: diffManifests(this.baseOf(r), manifest(r)),
       latest: r.id === latestId,
     });
     if (path === undefined) {
@@ -135,6 +135,19 @@ export class AgentHistoryService {
   }
 
   /**
+   * 版と比べる直前の版のファイル。古い版を消したために直前の版がないとき(最初の版を除く)は、
+   * 何が変わったか分からないため、その版自身と比べて変更なしとする。
+   *
+   * @param row - 版
+   * @returns 直前の版のパス → ハッシュ
+   */
+  private baseOf(row: AgentVersionRow): Record<string, string> {
+    const prev = this.repo.previous(row.id);
+    if (!prev && row.action !== 'initial') return manifest(row);
+    return manifest(prev);
+  }
+
+  /**
    * 版のファイルと、直前の版の同じファイルの内容。
    *
    * @param id - 版の ID
@@ -146,7 +159,7 @@ export class AgentHistoryService {
     const row = this.repo.find(id);
     if (!row) throw notFound('版');
     const after = manifest(row)[path];
-    const before = manifest(this.repo.previous(id))[path];
+    const before = this.baseOf(row)[path];
     if (after === undefined && before === undefined) throw notFound('ファイル');
     return { before: before === undefined ? null : this.content(before), after: after === undefined ? null : this.content(after) };
   }

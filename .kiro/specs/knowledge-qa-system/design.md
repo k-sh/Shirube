@@ -582,7 +582,7 @@ class AgentHistoryService {
 - 記録(30.1): `admin.routes` の AGENTS.md の保存・SKILL の作成・削除・ファイルの作成・保存・削除の後で `history.record(<管理者>, <操作>, <対象>)`。改善案の適用は画面からこれらの API を使うため、同じく記録される。`record` はディスクの AGENTS.md と `listSkills()` の各ファイルを読み、直前の版の `files` と同じなら何もしない
 - 起動(30.2): 起動処理(`index.ts`。テストは `setup`)の `seedDefaults()` の後で `recordStartup()`。版がなければ `initial`、最新の版と違えば `external`
 - 保存(30.3): 内容は `INSERT OR IGNORE INTO agent_blobs`。版が 100 を超えたら古い版を消し、どの版からも参照されない `agent_blobs` を消す(同じトランザクション)
-- 一覧・差分(30.4、30.8): `GET /api/admin/agent-history?limit=50&offset=0[&path=<ファイル>]`(新しい順。`changes` は直前の版の `files` と比べる。`path` を指定すると、そのファイルが `changes` にある版だけに絞り、`total` も絞った数。版は最大 100 個のため、すべて読んで絞ってからページを切る)、`GET /api/admin/agent-history/:id/file?path=`(その版と直前の版の内容。ないほうは null。版・パスが無ければ 404)
+- 一覧・差分(30.4、30.8): `GET /api/admin/agent-history?limit=50&offset=0[&path=<ファイル>]`(新しい順。`changes` は直前の版の `files` と比べる。古い版を消したため直前の版がない版(`initial` を除く)は、変わったものが分からないため変更なしとし、差分もその版自身と比べる。`path` を指定すると、そのファイルが `changes` にある版だけに絞り、`total` も絞った数。版は最大 100 個のため、すべて読んで絞ってからページを切る)、`GET /api/admin/agent-history/:id/file?path=`(その版と直前の版の内容。ないほうは null。版・パスが無ければ 404)
 - 戻す(30.5〜30.7): `POST /api/admin/agent-history/:id/restore`、本文 `{ base: <画面が見ている最新の版の ID>, path?: <ファイル> }`
   - `base` が最新の版の ID でなければ 409(`CONFLICT`)
   - 書く内容のプレースホルダを `assertPlaceholders` で確かめ、未設定の番号があれば 400(`VALIDATION`。`details` にファイルのパス)

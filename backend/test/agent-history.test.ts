@@ -82,8 +82,11 @@ describe('AGENT 設定の版を残す', () => {
     const blobs = t.c.db.prepare('SELECT COUNT(*) AS n FROM agent_blobs').get() as { n: number };
     // AGENTS.md の 100 通りと、変わらない SKILL.md の 1 つ
     expect(blobs.n).toBe(AGENT_HISTORY_MAX + 1);
-    // 最も古い版は、直前の版がないためすべて追加として示す
-    expect(items.at(-1)!.changes.map((c) => c.kind)).toEqual(['added', 'added']);
+    // 最も古い版は、直前の版を消したため何が変わったか分からず、変更なしとする(ファイルで絞った一覧にも出さない)
+    const oldest = items.at(-1)!;
+    expect(oldest.changes).toEqual([]);
+    expect(t.c.agentHistory.fileDiff(oldest.id, 'AGENTS.md')).toEqual({ before: '# 2', after: '# 2' });
+    expect(t.c.agentHistory.list(100, 0, 'AGENTS.md').total).toBe(AGENT_HISTORY_MAX - 1);
   });
 
   it('版の違いの比べ方', () => {
