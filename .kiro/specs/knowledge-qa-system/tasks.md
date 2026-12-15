@@ -436,7 +436,7 @@
   - _Depends: 27.2_
   - _Boundary: AgentHistoryService, admin.routes, core/admin.service_
   - _Requirements: 30.8_
-- [ ] 27.3 ドキュメントとテスト仕様書を追随させる
+- [x] 27.3 ドキュメントとテスト仕様書を追随させる
   - `docs/admin-guide.md`(変更履歴と戻し方。改善案の適用の「以前の内容は残らない」の記述を直す)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
   - _Depends: 27.4_
   - _Requirements: 30.1, 30.5_
