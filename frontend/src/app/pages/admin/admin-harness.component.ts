@@ -1,16 +1,14 @@
 import { Component, signal } from '@angular/core';
-import { AdminAgentsComponent } from './admin-agents.component';
 import { AdminFeedbackComponent } from './admin-feedback.component';
-import { AdminHistoryComponent } from './admin-history.component';
-import { AdminSkillsComponent } from './admin-skills.component';
+import { AgentConfigComponent } from './agent-config.component';
 
 /** ハーネス設計タブの中の切り替え */
-export type HarnessTab = 'agents' | 'skills' | 'history' | 'feedback';
+export type HarnessTab = 'config' | 'feedback';
 
-/** AI への指示(AGENTS.md・SKILL)と、その変更履歴・利用者のフィードバックをまとめたタブ */
+/** AI への指示(AGENT 設定)と、利用者のフィードバック・改善案をまとめたタブ */
 @Component({
   selector: 'app-admin-harness',
-  imports: [AdminAgentsComponent, AdminSkillsComponent, AdminHistoryComponent, AdminFeedbackComponent],
+  imports: [AgentConfigComponent, AdminFeedbackComponent],
   template: `
     <nav class="subtabs" role="tablist" aria-label="ハーネス設計">
       @for (t of tabs; track t.id) {
@@ -20,14 +18,8 @@ export type HarnessTab = 'agents' | 'skills' | 'history' | 'feedback';
       }
     </nav>
     @switch (tab()) {
-      @case ('agents') {
-        <app-admin-agents />
-      }
-      @case ('skills') {
-        <app-admin-skills />
-      }
-      @case ('history') {
-        <app-admin-history />
+      @case ('config') {
+        <app-agent-config />
       }
       @case ('feedback') {
         <app-admin-feedback />
@@ -36,11 +28,9 @@ export type HarnessTab = 'agents' | 'skills' | 'history' | 'feedback';
   `,
 })
 export class AdminHarnessComponent {
-  readonly tab = signal<HarnessTab>('agents');
+  readonly tab = signal<HarnessTab>('config');
   readonly tabs: Array<{ id: HarnessTab; label: string }> = [
-    { id: 'agents', label: 'AGENTS.md' },
-    { id: 'skills', label: 'SKILL' },
-    { id: 'history', label: '変更履歴' },
+    { id: 'config', label: 'AGENT 設定' },
     { id: 'feedback', label: 'フィードバック・改善案' },
   ];
 }

@@ -4,10 +4,9 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { AdminService } from './core/admin.service';
 import { AuthService } from './core/auth.service';
 import { AccountPage } from './pages/account/account.page';
-import { AdminAgentsComponent } from './pages/admin/admin-agents.component';
 import { AdminAuditComponent } from './pages/admin/admin-audit.component';
-import { AdminSkillsComponent } from './pages/admin/admin-skills.component';
 import { AdminUsersComponent } from './pages/admin/admin-users.component';
+import { AgentConfigComponent } from './pages/admin/agent-config.component';
 import { LoginPage } from './pages/login/login.page';
 import { exerciseForm } from './testing/form-helpers';
 
@@ -131,41 +130,32 @@ describe('テンプレート操作', () => {
       <T>(v: T) =>
       () =>
         new Promise<T>((r) => setTimeout(() => r(v), 10));
-    admin['agentsMd'].mockImplementation(later({ content: '# a', missingVars: [] }));
-    admin['skillFile'].mockImplementation(later('c'));
-    const agents = TestBed.createComponent(AdminAgentsComponent);
-    agents.autoDetectChanges(true);
+    admin['agentConfigTree'].mockImplementation(
+      later({
+        layout: 'codex',
+        instructions: 'AGENTS.md',
+        skillsDir: '.agents/skills',
+        files: [{ path: 'AGENTS.md', skill: null }],
+        skills: [],
+        instructionsMissingVars: [],
+      }),
+    );
+    admin['agentConfigFile'].mockImplementation(later({ content: '# a', missingVars: [] }));
+    admin['agentHistory'].mockImplementation(later({ items: [], total: 0 }));
+    const config = TestBed.createComponent(AgentConfigComponent);
+    config.autoDetectChanges(true);
     await settle();
-    const ta = agents.nativeElement.querySelector('[data-testid=agents-md]') as HTMLTextAreaElement;
+    (config.nativeElement.querySelector('[role=treeitem][data-path="AGENTS.md"]') as HTMLElement).click();
+    await settle();
+    const ta = config.nativeElement.querySelector('[data-testid=config-content]') as HTMLTextAreaElement;
     await settle();
     expect(ta.value).toBe('# a');
     ta.value = '# 編集後';
     ta.dispatchEvent(new Event('input'));
-    expect(agents.componentInstance.content()).toBe('# 編集後');
-
-    const skills = TestBed.createComponent(AdminSkillsComponent);
-    skills.autoDetectChanges(true);
-    await settle();
-    (skills.nativeElement.querySelector('[data-testid=skill-file]') as HTMLButtonElement).click();
-    await settle();
-    const editor = skills.nativeElement.querySelector('[data-testid=skill-content]') as HTMLTextAreaElement;
-    await settle();
-    expect(editor.value).toBe('c');
-    editor.value = 'edited';
-    editor.dispatchEvent(new Event('input'));
-    expect(skills.componentInstance.content()).toBe('edited');
+    expect(config.componentInstance.content()).toBe('# 編集後');
   });
 
-  it('AdminAgentsComponent / AdminAuditComponent', async () => {
-    const agents = await render(AdminAgentsComponent);
-    await interact(agents.f, agents.el);
-    expect(admin['saveAgentsMd']).toHaveBeenCalledWith('# a');
-    expect(agents.el.querySelector('.success')).not.toBeNull();
-    admin['agentsMd'].mockRejectedValueOnce(new Error('e'));
-    await agents.c.load();
-    await agents.f.whenStable();
-    expect(agents.el.querySelector('.error')).not.toBeNull();
-
+  it('AdminAuditComponent', async () => {
     const audit = await render(AdminAuditComponent);
     await interact(audit.f, audit.el);
     expect(admin['cleanup']).toHaveBeenCalled();
@@ -174,26 +164,5 @@ describe('テンプレート操作', () => {
     await audit.c.load();
     await audit.f.whenStable();
     expect(audit.el.querySelector('.error')).not.toBeNull();
-  });
-
-  it('AdminSkillsComponent: ファイル選択・編集・追加/削除ボタン', async () => {
-    const { c, f, el } = await render(AdminSkillsComponent);
-    (el.querySelectorAll('[data-testid=skill-file]')[1] as HTMLButtonElement).click();
-    await new Promise((r) => setTimeout(r, 0));
-    await f.whenStable();
-    expect(c.selected()).toEqual({ skill: 'ks', path: 'ref.md' });
-    expect(el.querySelector('[data-testid=skill-file].active')).not.toBeNull();
-    exerciseForm(el);
-    expect(c.content()).toBe('c');
-    vi.mocked(window.confirm).mockReturnValueOnce(true);
-    (el.querySelector('[data-testid=delete-skill-file]') as HTMLButtonElement).click();
-    await new Promise((r) => setTimeout(r, 0));
-    await f.whenStable();
-    expect(admin['deleteSkillFile']).toHaveBeenCalledWith('ks', 'ref.md');
-    expect(el.querySelector('.success')).not.toBeNull();
-    await interact(f, el);
-    expect(admin['saveSkillFile']).toHaveBeenCalled();
-    expect(admin['createSkill']).toHaveBeenCalledWith('x', 'x');
-    expect(window.confirm).toHaveBeenCalled();
   });
 });

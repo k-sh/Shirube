@@ -164,16 +164,16 @@
 
 - [ ] 12. AGENT 設定の画面(ツリー・履歴・編集エリア)
   > 前提: `knowledge-qa-system` のタスク 28。タスク 10・11 の画面(AGENTS.md・SKILL・変更履歴のサブタブ)を置き換える。
-- [ ] 12.1 構成の選択と、AGENT 設定の画面の配置・ファイルツリー・編集エリアを作る
+- [x] 12.1 構成の選択と、AGENT 設定の画面の配置・ファイルツリー・編集エリアを作る
   - 設定タブで構成を選べる。ハーネス設計タブが「AGENT 設定」「フィードバック・改善案」になり、AGENT 設定に左上のツリー・左下の履歴の場所・右の編集エリアが出る。ツリーのファイルを左クリックすると編集エリアで開き、保存・自動生成・プレースホルダの欄・警告が今までどおり動く。保存していない変更の確認がある。単体テストが通る
   - _Boundary: AdminSettingsComponent, AdminHarnessComponent, AgentConfigComponent, ConfigTreeComponent, ConfigEditorComponent, styles.css_
   - _Requirements: 2.17, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 4.1, 4.3, 4.8, 4.9, 4.10, 4.11, 9.1, 9.2, 9.3, 10.1, 10.2_
-- [ ] 12.2 右クリックのメニューで SKILL・ファイルの追加・削除・名前の変更をできるようにする
+- [x] 12.2 右クリックのメニューで SKILL・ファイルの追加・削除・名前の変更をできるようにする
   - 右クリック(メニューキー・Shift+F10)で場所に応じたメニューが出て、新しい SKILL・新しいファイル・名前の変更・削除ができ、ツリーと履歴が読み直される。SKILL.md・指示ファイルにはその操作が出ない。単体テストが通る
   - _Depends: 12.1_
   - _Boundary: ConfigTreeComponent, AgentConfigComponent_
   - _Requirements: 4.2, 4.4, 4.5, 4.6, 4.7, 4.12, 9.4, 9.10_
-- [ ] 12.3 履歴に版と変わったファイルを出し、編集エリアに差分を出して戻せるようにする
+- [x] 12.3 履歴に版と変わったファイルを出し、編集エリアに差分を出して戻せるようにする
   - 履歴の版を押すと変わったファイルが出て、ファイルを押すと編集エリアに差分が出る(編集欄の内容は保たれる)。ファイル・削除前・全体・SKILL を戻せ、ツリー・編集エリア・履歴が読み直される。409・400 のエラーが出る。改善案のパスが構成のパスで出る。単体テストが通る
   - _Depends: 12.1_
   - _Boundary: ConfigHistoryComponent, ConfigEditorComponent, AgentConfigComponent, AdminFeedbackComponent_

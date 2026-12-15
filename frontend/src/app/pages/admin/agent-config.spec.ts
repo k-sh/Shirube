@@ -1,0 +1,714 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { type Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { AdminService } from '../../core/admin.service';
+import type { AgentConfigTree, AgentVersionSummary, KnowledgeBaseInfo, Skill } from '../../core/models';
+import { AgentConfigComponent } from './agent-config.component';
+import { actionLabel, toLayoutPath, userLabel } from './agent-labels';
+import { buildTree, ConfigTreeComponent, filesUnder, type TreeAction } from './config-tree.component';
+
+const skill = (name: string, extra: Partial<Skill> = {}): Skill => ({
+  name,
+  description: `${name} の説明`,
+  files: ['SKILL.md'],
+  knowledge: [],
+  missingVars: [],
+  ...extra,
+});
+
+const tree = (extra: Partial<AgentConfigTree> = {}): AgentConfigTree => ({
+  layout: 'codex',
+  instructions: 'AGENTS.md',
+  skillsDir: '.agents/skills',
+  files: [
+    { path: 'AGENTS.md', skill: null },
+    { path: '.agents/skills/faq/SKILL.md', skill: 'faq' },
+    { path: '.agents/skills/faq/references/a.md', skill: 'faq' },
+    { path: '.agents/skills/faq/references/b.md', skill: 'faq' },
+    { path: '.agents/skills/faq/z.md', skill: 'faq' },
+    { path: '.agents/skills/api/SKILL.md', skill: 'api' },
+  ],
+  skills: [skill('faq', { knowledge: [{ name: 'sys1', variable: 'KNOWLEDGE_DIR1' }] }), skill('api', { missingVars: ['KNOWLEDGE_DIR9'] })],
+  instructionsMissingVars: [],
+  ...extra,
+});
+
+const v = (id: number, extra: Partial<AgentVersionSummary> = {}): AgentVersionSummary => ({
+  id,
+  createdAt: '2026-12-15T01:02:03Z',
+  userName: '管理者',
+  userDeleted: false,
+  action: 'skill_file_saved',
+  detail: { name: 'faq', path: 'references/a.md' },
+  changes: [{ path: '.agents/skills/faq/references/a.md', kind: 'modified' }],
+  latest: false,
+  previous: id - 1,
+  ...extra,
+});
+
+const kb: KnowledgeBaseInfo = {
+  index: 1,
+  name: 'sys1',
+  nameVar: 'KNOWLEDGE_NAME1',
+  dir: '/k1',
+  dirVar: 'KNOWLEDGE_DIR1',
+  originalsDir: null,
+  originalsVar: 'ORIGINALS_DIR1',
+  placeholder: '{{KNOWLEDGE_DIR1}}',
+  workspacePath: 'knowledge/sys1/',
+};
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+describe('agent-labels', () => {
+  it('保存の場所のパスを構成のパスにする', () => {
+    expect(toLayoutPath('codex', 'AGENTS.md')).toBe('AGENTS.md');
+    expect(toLayoutPath('claude-code', 'AGENTS.md')).toBe('CLAUDE.md');
+    expect(toLayoutPath('copilot', 'skills/a/SKILL.md')).toBe('.github/skills/a/SKILL.md');
+    expect(toLayoutPath('claude-code', 'other.md')).toBe('other.md');
+  });
+
+  it('操作の文言', () => {
+    const l = (action: AgentVersionSummary['action'], detail: AgentVersionSummary['detail'] = null) => actionLabel({ action, detail }, 'CLAUDE.md');
+    expect(l('initial')).toBe('最初の版');
+    expect(l('external')).toBe('画面の外での変更');
+    expect(l('agents_md_saved')).toBe('CLAUDE.md を保存');
+    expect(l('skill_created', { name: 'a' })).toBe('SKILL「a」を作成');
+    expect(l('skill_deleted', { name: 'a' })).toBe('SKILL「a」を削除');
+    expect(l('skill_file_saved', { name: 'a', path: 'r.md' })).toBe('SKILL「a」の r.md を保存');
+    expect(l('skill_file_deleted', { name: 'a', path: 'r.md' })).toBe('SKILL「a」の r.md を削除');
+    expect(l('renamed', { from: 'x', to: 'y' })).toBe('x を y に名前を変更');
+    expect(l('restored', { from: 3 })).toBe('版 3 に戻す');
+    expect(l('file_restored', { from: 3, path: 'CLAUDE.md' })).toBe('版 3 の CLAUDE.md に戻す');
+    expect(l('skill_restored', { from: 3, name: 'a' })).toBe('版 3 の SKILL「a」に戻す');
+    expect(userLabel({ userName: null, userDeleted: false })).toBe('—');
+    expect(userLabel({ userName: 'x', userDeleted: true })).toBe('削除されたアカウント');
+  });
+});
+
+describe('buildTree', () => {
+  it('根は指示ファイルと SKILL のディレクトリ。フォルダが先、名前の順', () => {
+    const [inst, root] = buildTree(tree({ skills: [...tree().skills, skill('empty')] }));
+    expect(inst).toMatchObject({ kind: 'instructions', path: 'AGENTS.md' });
+    expect(root.children.map((c) => c.name)).toEqual(['api', 'empty', 'faq']);
+    const faq = root.children[2];
+    expect(faq.children.map((c) => `${c.kind}:${c.name}`)).toEqual(['folder:references', 'file:SKILL.md', 'file:z.md']);
+    expect(faq.children[0].children.map((c) => c.path)).toEqual(['.agents/skills/faq/references/a.md', '.agents/skills/faq/references/b.md']);
+    expect(filesUnder(faq)).toEqual([
+      '.agents/skills/faq/references/a.md',
+      '.agents/skills/faq/references/b.md',
+      '.agents/skills/faq/SKILL.md',
+      '.agents/skills/faq/z.md',
+    ]);
+    expect(filesUnder(inst)).toEqual(['AGENTS.md']);
+  });
+});
+
+describe('AGENT 設定の画面', () => {
+  let admin: Record<string, ReturnType<typeof vi.fn>>;
+  let confirmSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    admin = {
+      agentConfigTree: vi.fn().mockResolvedValue(tree()),
+      agentHistory: vi.fn().mockResolvedValue({ items: [v(3, { latest: true }), v(2), v(1, { action: 'initial', previous: null })], total: 3 }),
+      agentHistoryFile: vi.fn().mockResolvedValue({ path: 'x', before: 'A\n', after: 'B\n' }),
+      agentConfigFile: vi.fn(async (p: string) => (p === 'AGENTS.md' ? { content: '# AGENTS', missingVars: [] } : { content: `内容 ${p}` })),
+      saveAgentConfigFile: vi.fn().mockResolvedValue(undefined),
+      createAgentConfigFile: vi.fn().mockResolvedValue(undefined),
+      deleteAgentConfigFile: vi.fn().mockResolvedValue(undefined),
+      renameAgentConfig: vi.fn().mockResolvedValue(undefined),
+      createSkill: vi.fn().mockResolvedValue([]),
+      deleteSkill: vi.fn().mockResolvedValue(undefined),
+      generatedAgentsMd: vi.fn().mockResolvedValue('# 生成'),
+      restoreAgentVersion: vi.fn().mockResolvedValue(4),
+      system: vi.fn().mockResolvedValue({ knowledgeBases: [kb] }),
+    };
+    TestBed.configureTestingModule({ providers: [{ provide: AdminService, useValue: admin }] });
+    confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  });
+  afterEach(() => confirmSpy.mockRestore());
+
+  async function create<T>(cls: Type<T>) {
+    const f = TestBed.createComponent(cls);
+    await f.whenStable();
+    await tick();
+    await f.whenStable();
+    const el = f.nativeElement as HTMLElement;
+    const settle = async () => {
+      await tick();
+      await f.whenStable();
+    };
+    const q = <E extends Element = HTMLElement>(s: string) => el.querySelector(s) as E;
+    const qa = (s: string) => [...el.querySelectorAll<HTMLElement>(s)];
+    const item = (path: string) => q(`[role=treeitem][data-path="${path}"]`);
+    return { f, c: f.componentInstance, el, settle, q, qa, item };
+  }
+
+  const key = (target: Element, k: string, extra: KeyboardEventInit = {}) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
+
+  it('ツリーと履歴を読み込み、何も開いていなければ案内を出す。SKILL のフォルダには説明と警告の印', async () => {
+    const { qa, q, item } = await create(AgentConfigComponent);
+    expect(qa('[role=treeitem]').map((x) => x.textContent?.trim())).toEqual(['AGENTS.md', '.agents/skills', 'api', 'faq']);
+    expect(item('.agents/skills').getAttribute('aria-expanded')).toBe('true');
+    expect(item('.agents/skills/faq').getAttribute('aria-expanded')).toBe('false');
+    expect(item('.agents/skills/faq').getAttribute('title')).toBe('faq の説明');
+    expect(item('.agents/skills/api').querySelector('[data-testid=tree-warning]')?.getAttribute('aria-label')).toContain('警告');
+    expect(item('AGENTS.md').querySelector('[data-testid=tree-warning]')).toBeNull();
+    expect(item('AGENTS.md').getAttribute('tabindex')).toBe('0');
+    expect(q('[data-testid=editor-empty]').textContent).toContain('左のファイルを選んでください');
+    expect(qa('[data-testid=history-row]').length).toBe(3);
+    expect(q('[data-testid=history-latest]')).not.toBeNull();
+    expect(q('[data-testid=history-note]').textContent).toContain('最新の 100 個まで');
+  });
+
+  it('指示ファイルの警告の印と、読み込みの失敗', async () => {
+    admin['agentConfigTree'].mockResolvedValueOnce(tree({ instructionsMissingVars: ['KNOWLEDGE_DIR5'] }));
+    admin['agentHistory'].mockRejectedValueOnce(new HttpErrorResponse({ status: 500, error: { error: { message: '履歴の失敗' } } }));
+    const { item, q } = await create(AgentConfigComponent);
+    expect(item('AGENTS.md').querySelector('[data-testid=tree-warning]')).not.toBeNull();
+    expect(q('[data-testid=config-error]').textContent).toContain('履歴の失敗');
+  });
+
+  it('ツリーを読めなければエラーを出し、システム情報が読めなくても表なしで編集できる', async () => {
+    admin['agentConfigTree'].mockRejectedValueOnce(new HttpErrorResponse({ status: 500, error: { error: { message: 'ツリーの失敗' } } }));
+    admin['system'].mockRejectedValueOnce(new Error('x'));
+    const { q, c } = await create(AgentConfigComponent);
+    expect(q('[data-testid=config-error]').textContent).toContain('ツリーの失敗');
+    expect(c.bases()).toEqual([]);
+  });
+
+  it('フォルダを開閉し、ファイルを左クリックで開く。指示ファイルは自動生成・説明・表が出る', async () => {
+    const { q, item, settle, c } = await create(AgentConfigComponent);
+    item('.agents/skills/faq').click();
+    await settle();
+    expect(item('.agents/skills/faq').getAttribute('aria-expanded')).toBe('true');
+    expect(item('.agents/skills/faq/references')).not.toBeNull();
+    item('.agents/skills/faq').click();
+    await settle();
+    expect(item('.agents/skills/faq/references')).toBeNull();
+
+    item('AGENTS.md').click();
+    await settle();
+    expect(admin['agentConfigFile']).toHaveBeenCalledWith('AGENTS.md');
+    expect(q('[data-testid=editor-path]').textContent).toBe('AGENTS.md');
+    expect(q<HTMLTextAreaElement>('[data-testid=config-content]').value).toBe('# AGENTS');
+    expect(q('[data-testid=config-generate]')).not.toBeNull();
+    expect(item('AGENTS.md').getAttribute('aria-selected')).toBe('true');
+    expect(q('[data-testid=config-help]').textContent).toContain('{{SYSTEMS}}');
+    expect(q('[data-testid=knowledge-vars]')).not.toBeNull();
+    expect(q('[data-testid=skill-knowledge]')).toBeNull();
+    // 同じファイルをもう一度押しても読み直さない
+    item('AGENTS.md').click();
+    await settle();
+    expect(admin['agentConfigFile']).toHaveBeenCalledTimes(1);
+    expect(c.isInstructions()).toBe(true);
+  });
+
+  it('SKILL のファイルは参照するナレッジ・警告・説明を出し、開くと上のフォルダが開く', async () => {
+    const { q, item, settle, c } = await create(AgentConfigComponent);
+    await c.openFile('.agents/skills/faq/references/a.md');
+    await settle();
+    expect(item('.agents/skills/faq').getAttribute('aria-expanded')).toBe('true');
+    expect(item('.agents/skills/faq/references/a.md').classList).toContain('active');
+    expect(q('[data-testid=skill-knowledge]').textContent).toContain('sys1(KNOWLEDGE_DIR1)');
+    expect(q('[data-testid=config-generate]')).toBeNull();
+    expect(q('[data-testid=config-help]').textContent).toContain('そのスキルの参照するナレッジ');
+    await c.openFile('.agents/skills/api/SKILL.md');
+    await settle();
+    expect(q('[data-testid=skill-knowledge-missing]').textContent).toContain('KNOWLEDGE_DIR9');
+    expect(q('[data-testid=skill-knowledge]').textContent).toContain('なし');
+  });
+
+  it('保存していない変更があれば、ほかのファイルを開く前に確かめる', async () => {
+    const { q, settle, c } = await create(AgentConfigComponent);
+    await c.openFile('AGENTS.md');
+    await settle();
+    const ta = q<HTMLTextAreaElement>('[data-testid=config-content]');
+    ta.value = '変更';
+    ta.dispatchEvent(new Event('input'));
+    await settle();
+    expect(q('[data-testid=editor-dirty]')).not.toBeNull();
+    confirmSpy.mockReturnValueOnce(false);
+    await c.openFile('.agents/skills/faq/SKILL.md');
+    expect(c.open()).toBe('AGENTS.md');
+    expect(c.content()).toBe('変更');
+    await c.openFile('.agents/skills/faq/SKILL.md');
+    expect(confirmSpy).toHaveBeenLastCalledWith('編集欄に保存していない変更があります。破棄して開きますか?');
+    expect(c.open()).toBe('.agents/skills/faq/SKILL.md');
+    expect(c.dirty()).toBe(false);
+  });
+
+  it('続けて開いたとき、遅れて返った前のファイルの内容は使わない。読めなければエラー', async () => {
+    let release!: (x: { content: string }) => void;
+    admin['agentConfigFile'].mockImplementationOnce(() => new Promise((r) => (release = r)));
+    const { c } = await create(AgentConfigComponent);
+    const first = c.openFile('.agents/skills/faq/SKILL.md');
+    await c.openFile('.agents/skills/faq/z.md');
+    release({ content: '古い' });
+    await first;
+    expect(c.open()).toBe('.agents/skills/faq/z.md');
+    expect(c.content()).toBe('内容 .agents/skills/faq/z.md');
+    admin['agentConfigFile'].mockRejectedValueOnce(new HttpErrorResponse({ status: 404, error: { error: { message: 'ない' } } }));
+    await c.openFile('.agents/skills/faq/SKILL.md');
+    expect(c.error()).toBe('ない');
+    expect(c.open()).toBe('.agents/skills/faq/z.md');
+  });
+
+  it('保存するとツリーと履歴を読み直す。失敗したら内容を残してエラー', async () => {
+    const { q, settle, c } = await create(AgentConfigComponent);
+    await c.save();
+    expect(admin['saveAgentConfigFile']).not.toHaveBeenCalled();
+    await c.openFile('.agents/skills/faq/SKILL.md');
+    c.content.set('新しい');
+    await settle();
+    admin['agentConfigTree'].mockClear();
+    admin['agentHistory'].mockClear();
+    q<HTMLButtonElement>('[data-testid=config-save]').click();
+    await settle();
+    expect(admin['saveAgentConfigFile']).toHaveBeenCalledWith('.agents/skills/faq/SKILL.md', '新しい');
+    expect(admin['agentConfigTree']).toHaveBeenCalled();
+    expect(admin['agentHistory']).toHaveBeenCalled();
+    expect(c.message()).toBe('.agents/skills/faq/SKILL.md を保存しました');
+    expect(c.dirty()).toBe(false);
+    c.content.set('{{KNOWLEDGE_DIR9}}');
+    admin['saveAgentConfigFile'].mockRejectedValueOnce(
+      new HttpErrorResponse({ status: 400, error: { error: { message: '設定されていない環境変数: KNOWLEDGE_DIR9' } } }),
+    );
+    await c.save();
+    expect(c.error()).toContain('KNOWLEDGE_DIR9');
+    expect(c.content()).toBe('{{KNOWLEDGE_DIR9}}');
+  });
+
+  it('指示ファイルの未設定の警告は、保存できたら消す', async () => {
+    admin['agentConfigFile'].mockResolvedValueOnce({ content: '{{KNOWLEDGE_DIR5}}', missingVars: ['KNOWLEDGE_DIR5'] });
+    const { q, settle, c } = await create(AgentConfigComponent);
+    await c.openFile('AGENTS.md');
+    await settle();
+    expect(q('[data-testid=agents-md-missing]').textContent).toContain('KNOWLEDGE_DIR5');
+    await c.save();
+    await settle();
+    expect(q('[data-testid=agents-md-missing]')).toBeNull();
+  });
+
+  it('設定から自動生成: 確認して編集欄に入れ、保存はしない。取り消し・失敗・指示ファイル以外では変えない', async () => {
+    const { c } = await create(AgentConfigComponent);
+    await c.generate();
+    expect(admin['generatedAgentsMd']).not.toHaveBeenCalled();
+    await c.openFile('AGENTS.md');
+    confirmSpy.mockReturnValueOnce(false);
+    await c.generate();
+    expect(c.content()).toBe('# AGENTS');
+    await c.generate();
+    expect(c.content()).toBe('# 生成');
+    expect(admin['saveAgentConfigFile']).not.toHaveBeenCalled();
+    expect(c.message()).toContain('確認して保存してください');
+    admin['generatedAgentsMd'].mockRejectedValueOnce(new HttpErrorResponse({ status: 500, error: { error: { message: '生成の失敗' } } }));
+    await c.generate();
+    expect(c.error()).toBe('生成の失敗');
+    expect(c.content()).toBe('# 生成');
+    expect(c.generating()).toBe(false);
+    c.content.set('');
+    confirmSpy.mockClear();
+    await c.generate();
+    expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  describe('右クリックのメニュー', () => {
+    it('場所に応じた項目を出す。指示ファイル・SKILL.md には出さない', async () => {
+      const { q, qa, item, settle, c } = await create(AgentConfigComponent);
+      await c.openFile('.agents/skills/faq/references/a.md');
+      await settle();
+      const menuOf = async (path: string) => {
+        item(path).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 20 }));
+        await settle();
+        return qa('[role=menuitem]').map((b) => b.textContent?.trim());
+      };
+      expect(await menuOf('AGENTS.md')).toEqual([]);
+      expect(await menuOf('.agents/skills')).toEqual(['新しい SKILL']);
+      expect(q('[data-testid=context-menu]').style.left).toBe('10px');
+      expect(await menuOf('.agents/skills/faq')).toEqual(['新しいファイル', '名前の変更', '削除']);
+      expect(await menuOf('.agents/skills/faq/references')).toEqual(['新しいファイル', '名前の変更', '削除']);
+      expect(await menuOf('.agents/skills/faq/SKILL.md')).toEqual([]);
+      expect(await menuOf('.agents/skills/faq/references/a.md')).toEqual(['名前の変更', '削除']);
+      expect(document.activeElement?.textContent?.trim()).toBe('名前の変更');
+    });
+
+    it('キーボード: メニューキー・Shift+F10 で出し、↑↓ で選び、Esc で閉じて項目に戻る。外を押すと閉じる', async () => {
+      const { q, qa, item, settle } = await create(AgentConfigComponent);
+      key(item('.agents/skills'), 'ContextMenu');
+      await settle();
+      expect(q('[data-testid=context-menu]')).not.toBeNull();
+      key(q('[role=menuitem]'), 'Escape');
+      await settle();
+      expect(q('[data-testid=context-menu]')).toBeNull();
+      expect(document.activeElement).toBe(item('.agents/skills'));
+      key(item('.agents/skills/faq'), 'F10', { shiftKey: true });
+      await settle();
+      const items = qa('[role=menuitem]');
+      key(items[0], 'ArrowDown');
+      expect(document.activeElement).toBe(items[1]);
+      key(items[1], 'ArrowUp');
+      key(items[0], 'ArrowUp');
+      expect(document.activeElement).toBe(items[2]);
+      key(items[2], 'x');
+      expect(q('[data-testid=context-menu]')).not.toBeNull();
+      q('[role=menuitem]').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await settle();
+      expect(q('[data-testid=context-menu]')).not.toBeNull();
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await settle();
+      expect(q('[data-testid=context-menu]')).toBeNull();
+      key(item('.agents/skills/faq'), 'F10');
+      await settle();
+      expect(q('[data-testid=context-menu]')).toBeNull();
+    });
+
+    it('ツリーのキーボード: ↑↓ で移動、→← で開閉・親へ、Enter で開く', async () => {
+      const { item, settle, c } = await create(AgentConfigComponent);
+      key(item('AGENTS.md'), 'ArrowUp');
+      key(item('AGENTS.md'), 'ArrowDown');
+      await settle();
+      expect(document.activeElement).toBe(item('.agents/skills'));
+      key(item('.agents/skills'), 'ArrowLeft');
+      await settle();
+      expect(item('.agents/skills').getAttribute('aria-expanded')).toBe('false');
+      key(item('.agents/skills'), 'ArrowRight');
+      await settle();
+      expect(item('.agents/skills').getAttribute('aria-expanded')).toBe('true');
+      key(item('.agents/skills'), 'ArrowRight');
+      await settle();
+      expect(document.activeElement).toBe(item('.agents/skills/api'));
+      key(item('.agents/skills/api'), 'ArrowLeft');
+      await settle();
+      expect(document.activeElement).toBe(item('.agents/skills'));
+      key(item('.agents/skills'), 'Enter');
+      await settle();
+      expect(item('.agents/skills').getAttribute('aria-expanded')).toBe('false');
+      key(item('AGENTS.md'), 'Enter');
+      await settle();
+      expect(c.open()).toBe('AGENTS.md');
+      key(item('AGENTS.md'), 'ArrowRight');
+      key(item('AGENTS.md'), 'Home');
+      await settle();
+      expect(c.open()).toBe('AGENTS.md');
+    });
+
+    async function viaMenu(path: string, menu: string, inputs: Record<string, string> = {}, ok = true) {
+      const r = await create(AgentConfigComponent);
+      const parts = path.split('/');
+      for (let i = 3; i < parts.length; i++) {
+        const up = parts.slice(0, i).join('/');
+        if (r.item(up).getAttribute('aria-expanded') === 'false') r.item(up).click();
+        await r.settle();
+      }
+      r.item(path).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      await r.settle();
+      r.q<HTMLButtonElement>(`[data-testid=menu-${menu}]`).click();
+      await r.settle();
+      for (const [k, val] of Object.entries(inputs)) {
+        const input = r.q<HTMLInputElement>(`[data-testid=popup-${k}]`);
+        input.value = val;
+        input.dispatchEvent(new Event('input'));
+      }
+      await r.settle();
+      if (ok) {
+        r.q<HTMLButtonElement>('[data-testid=popup-ok]').click();
+        await r.settle();
+        await r.settle();
+      }
+      return r;
+    }
+
+    it('新しい SKILL: 名前と説明を入れて作り、SKILL.md を開く', async () => {
+      const { c } = await viaMenu('.agents/skills', 'new-skill', { name: 'newskill', desc: '説明' });
+      expect(admin['createSkill']).toHaveBeenCalledWith('newskill', '説明');
+      expect(admin['agentConfigFile']).toHaveBeenCalledWith('.agents/skills/newskill/SKILL.md');
+      expect(c.message()).toBe('SKILL「newskill」を作成しました');
+    });
+
+    it('新しいファイル: フォルダからの相対パスで作り、空で開く。失敗はエラー', async () => {
+      const { c } = await viaMenu('.agents/skills/faq', 'new-file', { name: 'references/new.md' });
+      expect(admin['createAgentConfigFile']).toHaveBeenCalledWith('.agents/skills/faq/references/new.md');
+      expect(c.open()).toBe('.agents/skills/faq/references/new.md');
+      expect(c.content()).toBe('');
+      expect(c.loaded()).toBe(true);
+      admin['createAgentConfigFile'].mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: { error: { message: '既にあります' } } }));
+      await c.onAction({ type: 'create-file', path: '.agents/skills/faq/z.md' });
+      expect(c.error()).toBe('既にあります');
+      expect(c.open()).toBe('.agents/skills/faq/references/new.md');
+    });
+
+    it('新しいファイル: 保存していない変更を破棄しなければ、作っても開かない', async () => {
+      const { c } = await create(AgentConfigComponent);
+      await c.openFile('AGENTS.md');
+      c.content.set('変更');
+      confirmSpy.mockReturnValueOnce(false);
+      await c.onAction({ type: 'create-file', path: '.agents/skills/faq/new.md' });
+      expect(admin['createAgentConfigFile']).toHaveBeenCalled();
+      expect(c.open()).toBe('AGENTS.md');
+    });
+
+    it('名前の変更: 今の名前を入れて出し、変えたら送る。開いていたファイルは新しいパスで開いたまま', async () => {
+      const r = await viaMenu('.agents/skills/faq/references', 'rename', {}, false);
+      expect(r.q<HTMLInputElement>('[data-testid=popup-name]').value).toBe('references');
+      r.c.open.set('.agents/skills/faq/references/a.md');
+      const input = r.q<HTMLInputElement>('[data-testid=popup-name]');
+      input.value = 'refs';
+      input.dispatchEvent(new Event('input'));
+      r.q<HTMLButtonElement>('[data-testid=popup-ok]').click();
+      await r.settle();
+      await r.settle();
+      expect(admin['renameAgentConfig']).toHaveBeenCalledWith('.agents/skills/faq/references', '.agents/skills/faq/refs');
+      expect(r.c.open()).toBe('.agents/skills/faq/refs/a.md');
+      expect(r.c.message()).toContain('名前を変更しました');
+      // 開いていないファイルの名前の変更では、開いているファイルは変わらない
+      await r.c.onAction({ type: 'rename', from: '.agents/skills/api', to: '.agents/skills/api2' });
+      expect(r.c.open()).toBe('.agents/skills/faq/refs/a.md');
+      admin['renameAgentConfig'].mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: { error: { message: '既にあります' } } }));
+      await r.c.onAction({ type: 'rename', from: '.agents/skills/faq/refs/a.md', to: '.agents/skills/faq/refs/b.md' });
+      expect(r.c.error()).toBe('既にあります');
+      expect(r.c.open()).toBe('.agents/skills/faq/refs/a.md');
+    });
+
+    it('入力: 空・同じ名前は何もしない。Esc・取り消し・外のクリックで閉じる', async () => {
+      const r = await viaMenu('.agents/skills/faq/z.md', 'rename');
+      expect(admin['renameAgentConfig']).not.toHaveBeenCalled();
+      await viaMenu('.agents/skills/faq', 'new-file', { name: ' / ' });
+      expect(admin['createAgentConfigFile']).not.toHaveBeenCalled();
+      const tr = r.f.debugElement.query((d) => d.componentInstance instanceof ConfigTreeComponent).componentInstance as ConfigTreeComponent;
+      const actions: TreeAction[] = [];
+      tr.action.subscribe((a) => actions.push(a));
+      for (const close of ['escape', 'cancel', 'outside'] as const) {
+        r.item('.agents/skills').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await r.settle();
+        r.q<HTMLButtonElement>('[data-testid=menu-new-skill]').click();
+        await r.settle();
+        expect(r.q('[data-testid=tree-popup]')).not.toBeNull();
+        r.q('[data-testid=popup-name]').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        if (close === 'escape') key(r.q('[data-testid=popup-name]'), 'Escape');
+        else if (close === 'cancel') r.q<HTMLButtonElement>('[data-testid=tree-popup] button[type=button]').click();
+        else document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        await r.settle();
+        expect(r.q('[data-testid=tree-popup]')).toBeNull();
+      }
+      tr.cancel();
+      expect(actions).toEqual([]);
+    });
+
+    it('削除: SKILL・フォルダ(中のファイルを順に)・ファイルを確かめて削除し、開いていたファイルがなくなれば閉じる', async () => {
+      const r = await create(AgentConfigComponent);
+      await r.c.openFile('.agents/skills/faq/references/a.md');
+      await r.settle();
+      admin['agentConfigTree'].mockResolvedValue(tree({ files: tree().files.filter((f) => !f.path.includes('references')) }));
+      r.item('.agents/skills/faq/references').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      await r.settle();
+      r.q<HTMLButtonElement>('[data-testid=menu-delete]').click();
+      await r.settle();
+      await r.settle();
+      expect(confirmSpy).toHaveBeenLastCalledWith('.agents/skills/faq/references と、その中の 2 個のファイルを削除します。');
+      expect(admin['deleteAgentConfigFile'].mock.calls).toEqual([['.agents/skills/faq/references/a.md'], ['.agents/skills/faq/references/b.md']]);
+      expect(r.c.open()).toBeNull();
+
+      await r.c.openFile('.agents/skills/faq/z.md');
+      const faq = buildTree(tree())[1].children[1];
+      const z = faq.children.find((n) => n.name === 'z.md')!;
+      confirmSpy.mockReturnValueOnce(false);
+      await r.c.onAction({ type: 'delete', node: z, files: [z.path] });
+      expect(admin['deleteAgentConfigFile']).toHaveBeenCalledTimes(2);
+      await r.c.onAction({ type: 'delete', node: z, files: [z.path] });
+      expect(confirmSpy).toHaveBeenLastCalledWith('.agents/skills/faq/z.md を削除します。');
+      expect(r.c.open()).toBe('.agents/skills/faq/z.md');
+
+      confirmSpy.mockReturnValueOnce(false);
+      await r.c.onAction({ type: 'delete', node: faq, files: filesUnder(faq) });
+      expect(admin['deleteSkill']).not.toHaveBeenCalled();
+      admin['agentConfigTree'].mockResolvedValue(tree({ files: tree().files.filter((f) => f.skill !== 'faq') }));
+      await r.c.onAction({ type: 'delete', node: faq, files: filesUnder(faq) });
+      expect(confirmSpy).toHaveBeenLastCalledWith('SKILL「faq」と、そのすべてのファイルを削除します。');
+      expect(admin['deleteSkill']).toHaveBeenCalledWith('faq');
+      expect(r.c.open()).toBeNull();
+      expect(r.c.message()).toBe('SKILL「faq」を削除しました');
+    });
+  });
+
+  describe('履歴・差分・戻す', () => {
+    it('版を押すと変わったファイルと戻すボタンが出て、もう一度押すと閉じる。続きを読み込める', async () => {
+      admin['agentHistory'].mockResolvedValueOnce({
+        items: [
+          v(5, { latest: true, action: 'skill_deleted', detail: { name: 'old' }, changes: [{ path: '.agents/skills/old/SKILL.md', kind: 'deleted' }] }),
+          v(4, { changes: [] }),
+        ],
+        total: 3,
+      });
+      const { q, qa, settle, c } = await create(AgentConfigComponent);
+      const open = (i: number) => qa('[data-testid=history-open]')[i];
+      expect(open(0).textContent).toContain('SKILL「old」を削除');
+      expect(open(0).textContent).toContain('管理者 ・ 1 ファイル');
+      open(0).click();
+      await settle();
+      expect(open(0).getAttribute('aria-expanded')).toBe('true');
+      expect(q('[data-testid=history-kind]').textContent).toBe('削除');
+      expect(q('[data-testid=history-restore]')).toBeNull();
+      expect(q('[data-testid=history-restore-skill]')).not.toBeNull();
+      open(1).click();
+      await settle();
+      expect(qa('[data-testid=history-detail]').length).toBe(1);
+      expect(q('[data-testid=history-detail]').textContent).toContain('変わったファイルはありません');
+      expect(q('[data-testid=history-restore]')).not.toBeNull();
+      open(1).click();
+      await settle();
+      expect(q('[data-testid=history-detail]')).toBeNull();
+      admin['agentHistory'].mockResolvedValueOnce({ items: [v(4), v(3)], total: 3 });
+      q<HTMLButtonElement>('[data-testid=history-more]').click();
+      await settle();
+      expect(admin['agentHistory']).toHaveBeenLastCalledWith(50, 2);
+      expect(qa('[data-testid=history-row]').length).toBe(3);
+      expect(q('[data-testid=history-more]')).toBeNull();
+      admin['agentHistory'].mockRejectedValueOnce(new HttpErrorResponse({ status: 500, error: { error: { message: '続きの失敗' } } }));
+      await c.more();
+      expect(c.error()).toBe('続きの失敗');
+    });
+
+    it('ファイルを押すと編集エリアに差分を出し、編集欄の内容を保つ。差分を閉じると戻る', async () => {
+      const { q, qa, settle, c } = await create(AgentConfigComponent);
+      await c.openFile('.agents/skills/faq/references/a.md');
+      c.content.set('編集中');
+      await settle();
+      qa('[data-testid=history-open]')[1].click();
+      await settle();
+      q<HTMLButtonElement>('[data-testid=history-file]').click();
+      await settle();
+      expect(admin['agentHistoryFile']).toHaveBeenCalledWith(2, '.agents/skills/faq/references/a.md');
+      expect(q('[data-testid=diff-title]').textContent).toBe('版 2 の .agents/skills/faq/references/a.md');
+      expect(q('[data-testid=config-diff]').textContent).toContain('SKILL「faq」の references/a.md を保存');
+      expect(q('[data-testid=diff-restore]').textContent).toBe('このファイルをこの版に戻す');
+      expect(q('[data-testid=history-file]').getAttribute('aria-current')).toBe('true');
+      expect(q('.config-edit').hidden).toBe(true);
+      expect(q('app-diff-view')).not.toBeNull();
+      q<HTMLButtonElement>('[data-testid=diff-close]').click();
+      await settle();
+      expect(q('[data-testid=config-diff]')).toBeNull();
+      expect(q<HTMLTextAreaElement>('[data-testid=config-content]').value).toBe('編集中');
+      // 差分を出している間に開いているファイルを押すと、編集欄に戻る
+      await c.openDiff(v(2), v(2).changes[0]);
+      await c.openFile('.agents/skills/faq/references/a.md');
+      expect(c.diff()).toBeNull();
+      expect(c.content()).toBe('内容 .agents/skills/faq/references/a.md');
+    });
+
+    it('差分: 最新の版は戻すボタンを出さず、削除のファイルは削除前に戻す。読み込み中・古い応答・失敗', async () => {
+      let release!: (x: unknown) => void;
+      admin['agentHistoryFile'].mockImplementationOnce(() => new Promise((r) => (release = r)));
+      const { q, settle, c } = await create(AgentConfigComponent);
+      const p = c.openDiff(v(3, { latest: true }), { path: 'AGENTS.md', kind: 'modified' });
+      await settle();
+      expect(q('[data-testid=config-diff]').textContent).toContain('読み込み中');
+      expect(q('[data-testid=diff-restore]')).toBeNull();
+      await c.openDiff(v(2), { path: 'AGENTS.md', kind: 'deleted' });
+      release({ before: 'old', after: 'old' });
+      await p;
+      await settle();
+      expect(c.diff()?.version.id).toBe(2);
+      expect(q('[data-testid=diff-restore]').textContent).toBe('このファイルを削除前に戻す');
+      await c.openDiff(v(1, { previous: null }), { path: 'AGENTS.md', kind: 'deleted' });
+      await settle();
+      expect(q('[data-testid=diff-restore]')).toBeNull();
+      admin['agentHistoryFile'].mockRejectedValueOnce(new HttpErrorResponse({ status: 400, error: { error: { message: '差分の失敗' } } }));
+      await c.openDiff(v(2), v(2).changes[0]);
+      expect(c.error()).toBe('差分の失敗');
+      let late!: (x: unknown) => void;
+      admin['agentHistoryFile'].mockImplementationOnce(() => new Promise((_r, j) => (late = j)));
+      const q2 = c.openDiff(v(2), v(2).changes[0]);
+      c.closeDiff();
+      c.error.set('');
+      late(new Error('遅れた失敗'));
+      await q2;
+      expect(c.error()).toBe('');
+    });
+
+    it('ファイルを戻す: 確認(保存していない内容の注意)・最新の版を base に送り、開いているファイルを読み直す', async () => {
+      const { c } = await create(AgentConfigComponent);
+      await c.openFile('.agents/skills/faq/references/a.md');
+      c.content.set('編集中');
+      await c.openDiff(v(2), v(2).changes[0]);
+      confirmSpy.mockReturnValueOnce(false);
+      await c.restoreDiffFile();
+      expect(admin['restoreAgentVersion']).not.toHaveBeenCalled();
+      expect(confirmSpy).toHaveBeenLastCalledWith(
+        '.agents/skills/faq/references/a.md を版 2 の内容に戻します。保存していない編集欄の内容は失われます。今の内容は履歴に残ります。',
+      );
+      admin['agentHistory'].mockClear();
+      await c.restoreDiffFile();
+      expect(admin['agentHistory']).toHaveBeenCalledWith(1, 0);
+      expect(admin['restoreAgentVersion']).toHaveBeenCalledWith(2, 3, { path: '.agents/skills/faq/references/a.md' });
+      expect(c.message()).toBe('.agents/skills/faq/references/a.md を版 2 の内容に戻しました');
+      expect(c.diff()).toBeNull();
+      expect(c.content()).toBe('内容 .agents/skills/faq/references/a.md');
+    });
+
+    it('削除前に戻す: previous の版を送る。開いていないファイルなら注意を出さない', async () => {
+      const { c } = await create(AgentConfigComponent);
+      await c.openDiff(v(5, { previous: 4 }), { path: '.agents/skills/faq/gone.md', kind: 'deleted' });
+      await c.restoreDiffFile();
+      expect(confirmSpy).toHaveBeenLastCalledWith('.agents/skills/faq/gone.md を、削除する前(版 4)の内容に戻します。今の内容は履歴に残ります。');
+      expect(admin['restoreAgentVersion']).toHaveBeenCalledWith(4, 3, { path: '.agents/skills/faq/gone.md' });
+    });
+
+    it('全体を戻す: 開いていたファイルがなくなったら閉じる。変わらなければその旨を出す', async () => {
+      const { c, q, qa, settle } = await create(AgentConfigComponent);
+      await c.openFile('.agents/skills/faq/z.md');
+      c.content.set('編集中');
+      admin['agentConfigTree'].mockResolvedValue(tree({ files: tree().files.filter((f) => !f.path.endsWith('z.md')) }));
+      qa('[data-testid=history-open]')[1].click();
+      await settle();
+      q<HTMLButtonElement>('[data-testid=history-restore]').click();
+      await settle();
+      await settle();
+      expect(confirmSpy).toHaveBeenLastCalledWith(
+        '指示ファイルとすべての SKILL を版 2 の状態に戻します。この版より後のすべてのファイルの変更が取り消されます。保存していない編集欄の内容は失われます。今の内容は履歴に残ります。',
+      );
+      expect(admin['restoreAgentVersion']).toHaveBeenCalledWith(2, 3, {});
+      expect(c.open()).toBeNull();
+      admin['restoreAgentVersion'].mockResolvedValueOnce(null);
+      await c.restoreAll(v(2));
+      expect(c.message()).toBe('今の内容と同じため、変更はありません');
+      confirmSpy.mockReturnValueOnce(false);
+      admin['restoreAgentVersion'].mockClear();
+      await c.restoreAll(v(2));
+      expect(admin['restoreAgentVersion']).not.toHaveBeenCalled();
+    });
+
+    it('SKILL を削除前に戻す: previous の版を skill で送る', async () => {
+      const { c } = await create(AgentConfigComponent);
+      await c.openFile('.agents/skills/faq/SKILL.md');
+      c.content.set('編集中');
+      const del = v(6, { action: 'skill_deleted', detail: { name: 'faq' }, previous: 5 });
+      confirmSpy.mockReturnValueOnce(false);
+      await c.restoreSkill(del);
+      expect(admin['restoreAgentVersion']).not.toHaveBeenCalled();
+      expect(confirmSpy).toHaveBeenLastCalledWith(
+        'SKILL「faq」を、削除する前(版 5)の内容に戻します。保存していない編集欄の内容は失われます。今の内容は履歴に残ります。',
+      );
+      await c.restoreSkill({ ...del, detail: { name: 'other' } });
+      expect(confirmSpy).toHaveBeenLastCalledWith('SKILL「other」を、削除する前(版 5)の内容に戻します。今の内容は履歴に残ります。');
+      expect(admin['restoreAgentVersion']).toHaveBeenCalledWith(5, 3, { skill: 'other' });
+      expect(c.message()).toBe('SKILL「other」を版 5 の内容に戻しました');
+    });
+
+    it('戻す前にほかの変更があれば(409)履歴を読み直して促し、400 はそのエラーを出す', async () => {
+      const { c } = await create(AgentConfigComponent);
+      admin['restoreAgentVersion'].mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: { error: { message: 'conflict' } } }));
+      admin['agentHistory'].mockClear();
+      await c.restoreAll(v(2));
+      expect(c.error()).toBe('ほかの変更が先に保存されました。履歴を読み直したので、もう一度戻してください');
+      expect(admin['agentHistory']).toHaveBeenLastCalledWith(50, 0);
+      admin['restoreAgentVersion'].mockRejectedValueOnce(
+        new HttpErrorResponse({ status: 400, error: { error: { message: '設定されていない環境変数のプレースホルダがあるため戻せません: AGENTS.md' } } }),
+      );
+      await c.restoreAll(v(2));
+      expect(c.error()).toContain('戻せません: AGENTS.md');
+      expect(c.busy()).toBe(false);
+    });
+  });
+});

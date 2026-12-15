@@ -2395,90 +2395,11 @@ app-html-view {
   min-height: 60vh;
   background: var(--panel);
 }
-/* 編集欄と、その横のファイルの履歴(狭い画面では下) */
 .editor-with-history {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: var(--space-4);
   align-items: start;
-}
-.file-history {
-  padding: var(--space-4);
-  font-size: var(--text-sm);
-  max-height: 80vh;
-  overflow: auto;
-}
-.file-history h3 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-ui);
-}
-.file-history-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 var(--space-3);
-  border-top: 1px solid var(--border);
-}
-.file-history-list li {
-  border-bottom: 1px solid var(--border);
-}
-.file-history-list li.open {
-  background: var(--surface-sunken);
-}
-.file-history-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  min-height: 0;
-  padding: var(--space-2);
-  border: none;
-  border-radius: 0;
-  background: none;
-  font-weight: 400;
-  text-align: left;
-}
-.file-history-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-.file-history-diff {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-.file-history-diff app-diff-view {
-  align-self: stretch;
-}
-.skills-layout {
-  display: grid;
-  grid-template-columns: 320px 1fr;
-  gap: var(--space-4);
-}
-.skill-list {
-  list-style: none;
-  padding: 0;
-  margin: var(--space-4) 0 0;
-}
-.skill-list > li {
-  border-top: 1px solid var(--border);
-  padding: var(--space-3) 0;
-}
-.skill-list ul {
-  list-style: none;
-  padding-left: var(--space-3);
-  margin: var(--space-2) 0;
-}
-.skill-list ul button.link {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-.skill-name {
-  font-weight: 600;
-  font-family: var(--font-mono);
 }
 .skill-knowledge {
   margin-top: var(--space-1);
@@ -2638,14 +2559,6 @@ app-html-view {
   }
   .message.user .bubble {
     max-width: 90%;
-  }
-  .skills-layout {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 1099px) {
-  .editor-with-history {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -3013,34 +2926,252 @@ app-html-view {
   cursor: pointer;
   margin-top: var(--space-1);
 }
-/* 変更履歴タブ */
 .history-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-items: start;
 }
-.history-table tr.open td {
+/* AGENT 設定の画面: 左上にファイルツリー、左下に履歴、右に編集エリア(狭い画面ではツリー・編集エリア・履歴の順に縦) */
+.config-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    'tree editor'
+    'history editor';
+  gap: var(--space-4);
+  height: calc(100vh - 290px);
+  min-height: 560px;
+}
+.config-layout > .card {
+  margin: 0;
+  padding: var(--space-3);
+  min-height: 0;
+  overflow: auto;
+}
+.config-tree {
+  grid-area: tree;
+}
+.config-history {
+  grid-area: history;
+}
+.config-editor {
+  grid-area: editor;
+  display: flex;
+  flex-direction: column;
+}
+.config-pane-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-ui);
+}
+.config-tree-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.config-tree-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+  padding-right: var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.config-tree-item:hover {
+  background: var(--surface-hover);
+}
+.config-tree-item.active {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+  font-weight: 600;
+}
+.config-tree-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.config-tree-spacer {
+  display: inline-block;
+  width: 14px;
+}
+.config-tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.config-tree-warn {
+  display: inline-flex;
+  color: var(--warning);
+}
+.context-menu,
+.context-popup {
+  position: fixed;
+  z-index: 20;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-3);
+}
+.context-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: var(--space-1);
+}
+.context-menu button {
+  justify-content: flex-start;
+  min-height: 32px;
+  border: none;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+.context-menu button:hover,
+.context-menu button:focus-visible {
+  background: var(--surface-hover);
+}
+.context-popup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 320px;
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+}
+.config-versions {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.config-versions > li {
+  border-bottom: 1px solid var(--border);
+}
+.config-versions > li.open {
   background: var(--surface-sunken);
 }
-.history-table th {
-  white-space: nowrap;
+.config-version {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 0;
+  padding: var(--space-2);
+  border: none;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
 }
-.history-table td {
+.config-version-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.config-version-action {
   overflow-wrap: anywhere;
 }
-.history-table .num {
-  text-align: right;
+.config-version-detail {
+  padding: 0 var(--space-2) var(--space-2);
 }
-.history-table .nowrap {
-  white-space: nowrap;
+.config-version-detail .history-files {
+  margin: 0 0 var(--space-2);
 }
-.history-table .chip {
-  margin-left: var(--space-1);
+app-config-editor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
-.history-detail h3 {
-  margin-bottom: var(--space-1);
+.config-edit {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space-2);
+}
+.config-edit[hidden] {
+  display: none;
+}
+.config-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.config-editor-head .row {
+  margin: 0;
+}
+.config-editor-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   overflow-wrap: anywhere;
+}
+.config-editor-path {
+  font-family: var(--font-mono);
+}
+.config-help summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--link);
+}
+.config-textarea {
+  flex: 1;
+  min-height: 320px;
+  resize: none;
+}
+.config-diff {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space-2);
+}
+.config-diff-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.config-diff-body app-diff-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.config-diff-body .diff-view {
+  flex: 1;
+  max-height: none;
+}
+.config-empty {
+  margin: auto;
+}
+@media (max-width: 899px) {
+  .config-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      'tree'
+      'editor'
+      'history';
+    height: auto;
+  }
+  .config-tree,
+  .config-history {
+    max-height: 50vh;
+  }
+  .config-editor {
+    min-height: 70vh;
+  }
 }
 .history-files {
   list-style: none;
@@ -3059,8 +3190,4 @@ app-html-view {
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-.history-diff {
-  border-top: 1px solid var(--border);
-  padding-top: var(--space-3);
 }
