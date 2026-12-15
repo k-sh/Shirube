@@ -17,7 +17,7 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
     try {
       await page.getByTestId('nav-chat').click();
       await page.reload();
-      await expect(page.locator('header')).toContainText('チーム Shirube');
+      await expect(page.locator('header.topbar')).toContainText('チーム Shirube');
     } finally {
       await updateSettings({ app: { title: 'Shirube' } });
     }

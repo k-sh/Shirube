@@ -29,7 +29,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | `testing-templates.spec.ts` | テンプレート操作 | 入力・送信・ボタンのイベントがメソッドに結び付くこと、zoneless で非同期読込後に再描画されること(回帰テスト) | 2, 13 | 5 |
 | `pages/chat/chat.page.spec.ts` | チャット画面 | セッション一覧・選択・改名・削除、送信と SSE 反映、生成中の重複送信禁止・進捗、遮断/エラー表示、添付、根拠・原本リンク(対応シート)、期限切れ表示、モデル選択と回答モデル表示、回答のコピーと結果表示、経路イベントと読み上げ、確認の選択肢の送信、ウェルカムの案内できるシステム、質問履歴の検索中の一覧の切替・質問を開いてスクロールと強調 | 3.1〜3.5, 2.7, 7, 8, 4.2〜4.4, 6.2, 8.6, 9, 10.3, 11, 16, chat-view 13 | 47 |
 | `pages/chat/chat-parts.spec.ts` | 経路・確認の部品 | 経路の行と区切り・選んだ理由・見極め中の表示、確認カードの選択肢(無効化・回答済み・選択通知)、質問履歴の検索(待ち・Enter・古い応答の破棄・強調・ほか N 件・0 件・打ち切り・クリアと Esc・失敗・生成中・HTML として解釈しない) | chat-view 7, 8, 13 | 17 |
-| `pages/admin/admin.spec.ts` | 管理画面 | タブ、アカウント管理(自分は操作不可)、設定の保存・検証エラー・接続テスト・選択可能モデル・接続先種別による Wire API / ベース URL 自動入力、表示形式の規則(追加・削除・並べ替え・100 件の上限・行ごとのエラー)、AGENTS.md、SKILL、監査ログ・クリーンアップ、プレースホルダの説明と表(単一構成では名前の列なし・システム情報が読めなければ出さない)、AGENTS.md の未設定の番号の警告と保存の拒否、スキルの参照するナレッジ・未設定の番号の警告・保存の拒否で内容を残す、システム情報のナレッジごとの番号と環境変数の名前・値(単一構成では名前の列なし) | 2, 10.4, 13, admin-view 2.11, admin-view 3.1, 3.3〜3.5, 4.8〜4.11, 5.1 | 40 |
+| `pages/admin/admin.spec.ts` | 管理画面 | タブ、アカウント管理(自分は操作不可)、設定の保存・検証エラー・接続テスト・選択可能モデル・接続先種別による Wire API / ベース URL 自動入力、表示形式の規則(追加・削除・並べ替え・100 件の上限・行ごとのエラー)、ハーネス設計のサブタブ、AGENTS.md、SKILL(編集欄の横の履歴・保存後の読み直し・戻した後の読み直し)、監査ログ・クリーンアップ、プレースホルダの説明と表(単一構成では名前の列なし・システム情報が読めなければ出さない)、AGENTS.md の未設定の番号の警告と保存の拒否、スキルの参照するナレッジ・未設定の番号の警告・保存の拒否で内容を残す、システム情報のナレッジごとの番号と環境変数の名前・値(単一構成では名前の列なし) | 2, 10.4, 13, admin-view 2.11, admin-view 3.1, 3.3〜3.5, 4.8〜4.11, 5.1, 10.1〜10.5 | 43 |
 | `shared/shared.spec.ts` | 共通部品 | Markdown 描画とサニタイズ、言語名付きコードブロックの色分け(言語名なし・対応外・mermaid は対象外)、HighlightService(別名の解決、対応 10 言語の実際の色分け、対応外・512KB 超・読み込み失敗)、knowledge:// リンク・相対画像の変換、mermaid の描画・失敗時表示、見出しの章の目印と章付きリンク・同じファイル内の章の通知・描画完了の通知、Excel 表示(初期シートの番号/名前指定、列幅・行の高さ・結合・書式・画像の重ね表示・表示できない画像・省略表示)、mermaid の遅延ロードと配色、線のアイコン(DESIGN.md)、相対リンク・相対画像の `..` を `rootDir` の中に止める | 8.1〜8.5, 9.6, 9.8, 9.9, 11.1, 11.3, 12.2, 12.5, knowledge-view 3, knowledge-view 9.7 | 28 |
 | `shared/excel-grid.spec.ts` | Excel の格子 | 列名、非表示の行・列の除外と寸法の合計、結合(非表示をまたぐ・起点が非表示・すべて非表示)、書式の CSS 変換と不正な色の無視 | knowledge-view 3.2〜3.5 | 5 |
 | `pages/knowledge/knowledge.page.spec.ts` | ナレッジ画面 | ツリーの遅延展開・URL 指定時の展開、種別ごとの表示(表示形式ごとのテキスト・CSV / TSV 表示、HTML・Word・PowerPoint、表示形式名・種類名)、原本リンク・ダウンロード、エラー表示、「ファイルが見つかりません」、章の指定でのスクロール(章だけの変化では開き直さない・章が無いときは先頭)、同じファイル内の章リンク、検索結果の表示中にツリーを隠す・URL の行への移動・同じ行の選び直しで移動し直す(URL に残る章より行を優先)、続けて開いたときの古い読み込みの破棄、中身が読めない Excel の案内、複数構成の選択欄(単一構成では出さない)・選択中のナレッジの決め方(path の先頭・kb・最初の名前)・切替の移動先・名前とナレッジ内の相対パスの表示・未登録のナレッジ・後から届いた設定でのツリーの読み直し・切替前のツリーの結果の破棄・`rootDir` | 11.2, 11.3, 12.1〜12.6, knowledge-view 5.6, 7.6, 8.6, 8.7, knowledge-view 9.1〜9.9 | 43 |
@@ -42,16 +42,18 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | `core/guards-interceptor.spec.ts` | ガード・インターセプタ | 未ログイン時のログイン画面誘導(returnUrl)、一般ユーザの管理画面拒否、API の 401 で状態をクリア | 1.3, 2.7 | 4 |
 | `core/sse.spec.ts` | SSE 読取 | チャンク境界をまたぐイベントの復元、末尾の空白 | 4.2, 4.3 | 2 |
 | `core/auth.service.spec.ts` | 認証サービス | 公開設定の読込(失敗時は既定値)、ログイン状態の読込(401 は未ログイン)、ログイン/ログアウト(失敗してもクリア)、ログイン後の画面設定の再読込とログアウト時の案内できるシステムの消去、パスワード変更、ログアウト時のナレッジの一覧の破棄 | 1.1, 1.3, 1.4, 1.6, 22.5 | 3 |
-| `core/knowledge-admin.service.spec.ts` | ナレッジ / 管理サービス | 各 API の URL・パラメータ・応答の取り出し、パスの `+` などをすべてエンコードする送信(`STRICT_CODEC`)、バイト列での取得、検索の `kb`、スキルの参照するナレッジの設定 | 12, 13, 2, 22.5, 22.8 | 10 |
+| `core/knowledge-admin.service.spec.ts` | ナレッジ / 管理サービス | 各 API の URL・パラメータ・応答の取り出し、パスの `+` などをすべてエンコードする送信(`STRICT_CODEC`)、バイト列での取得、検索の `kb`、スキルの参照するナレッジの設定、AGENT 設定の版の一覧(ファイルで絞る)・差分・戻す | 12, 13, 2, 22.5, 22.8, 30.4〜30.8 | 11 |
 | `core/util.spec.ts` | 共通関数 | エラーメッセージ整形(検証エラー詳細を含む)、Cookie 読取、バイト表記、ナレッジ遷移パラメータ、クリップボードへのコピー(Clipboard API / HTTP 環境の代替 / 失敗)、ナレッジパスの分割(`splitKnowledgePath`) | 8, 8.6, 12, 22.5 | 11 |
 | `pages/admin/admin-stats.spec.ts` | 統計タブ | 既定の期間と時差での読み込み、期間の選び直しと古い応答・古い失敗の破棄、主な数値(時間・率・「—」)、SKILL の表(並び・比例の棒・削除済み・0 回・経路なし)、システム・モデルの表と記録なし、空の期間、失敗と回復(前の表示を残す)、グラフへの日ごとの値の受け渡し | admin-view 8.1, 8.2, 8.5〜8.8 | 10 |
 | `pages/admin/stats-chart.spec.ts` | 統計のグラフ | 目盛り(切りのよい間隔・件数は整数)・日付の間引き・縦棒の形、縦棒・折れ線(記録のない日で切る・点)・上下の縦棒(0 を中心・凡例)、表で見る、ポインタでの補助線と吹き出し(右端で左に出す)・読み上げ、←/→・Home/End・フォーカスが外れたら消す | admin-view 8.3, 8.4 | 9 |
+| `pages/admin/admin-history.spec.ts` | 変更履歴 | 操作と対象の表示、一覧(版・日時・管理者・操作・ファイル数・現在の印・続き)、版の詳細と差分(1 ファイルなら自動で開く・遅れた応答の破棄)、全体・ファイルを戻す(確認・送る base・結果の表示・変更なし・409・400) | admin-view 9.1〜9.6 | 10 |
+| `pages/admin/file-history.spec.ts` | 編集欄の横のファイルの履歴 | そのファイルを変えた版の一覧(現在・削除の印・続き・空)、差分と戻すボタンの出し分け、遅れた応答の破棄、読み直しでの選択の維持、戻す(確認・保存していない変更の注意・全体の最新の版を base に送る・親への通知・変更なし・409・400) | admin-view 10.2〜10.4 | 8 |
 
 ## 5. 実施結果
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 299 件中 299 件合格 |
+| テストケース | 321 件中 321 件合格 |
 | Statements | 99.81%(2655 / 2660) |
 | Branches | 99.81%(1090 / 1092) |
 | Functions | 98.91%(454 / 459) |
@@ -154,45 +156,48 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | No | テストケース | 結果 |
 |---|---|---|
 | 1 | 管理画面 > AdminPage: タブ切替 | 合格 |
-| 2 | 管理画面 > AdminUsersComponent > 一覧(自分は操作不可)・追加・更新・失敗 | 合格 |
-| 3 | 管理画面 > AdminUsersComponent > パスワード再設定・削除(キャンセル含む) | 合格 |
-| 4 | 管理画面 > AdminUsersComponent > 一覧取得失敗 | 合格 |
-| 5 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 入力欄はなく、保存済みの既定・選択可能モデルの行を未確認で出す(取得は押したときだけ) | 合格 |
-| 6 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得した行を加え、接続先にある行に印を付ける | 合格 |
-| 7 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 表で選ぶと設定に反映し、保存で設定に入る(既定は選択可能に重ねない) | 合格 |
-| 8 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 押したあとはチェックの表示を一覧の状態にそろえる | 合格 |
-| 9 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得した一覧にない既定・選択可能モデルを見つからない印と警告で示す | 合格 |
-| 10 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > モデル名を入力して行を追加でき、選択可能になる。削除するまで行は残る | 合格 |
-| 11 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 追加した行も、取得すると接続先での状態が付く。接続先にある行は削除の操作が効かない | 合格 |
-| 12 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 選択可能モデルは上限まで。件数と上限を示し、上限ではそれ以上選べない | 合格 |
-| 13 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 追加すると絞り込みを消して追加した行を見せる。IME の確定の Enter では追加しない | 合格 |
-| 14 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 既定のモデルの前後の空白は無視して比べる | 合格 |
-| 15 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 絞り込み欄の Enter で設定を保存しない | 合格 |
-| 16 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 一覧が一部だけ(上限・長すぎる名前)なら知らせ、一覧にない行は未確認にする | 合格 |
-| 17 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 名前の部分一致(大文字・小文字を区別しない)で絞り込む | 合格 |
-| 18 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得に失敗したら理由を出し、行は未確認に戻る。行の追加で設定を続けられる | 合格 |
-| 19 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得中はボタンを無効にする | 合格 |
-| 20 | 管理画面 > AdminSettingsComponent > toLines / fromLines | 合格 |
-| 21 | 管理画面 > AdminSettingsComponent > 読込・保存(リストは行単位)・mock 選択肢 | 合格 |
-| 22 | 管理画面 > AdminSettingsComponent > 保存失敗・読込失敗・mock 非許可 | 合格 |
-| 23 | 管理画面 > AdminSettingsComponent > 表示形式の規則: 追加・削除・並べ替え・保存・行ごとのエラー | 合格 |
-| 24 | 管理画面 > AdminSettingsComponent > 表示形式の規則は 100 件まで追加でき、ruleErrors は最初のメッセージを使う | 合格 |
-| 25 | 管理画面 > AdminSettingsComponent > 接続先種別の変更で API 形式とベース URL(空・既定値のとき)を自動入力する | 合格 |
-| 26 | 管理画面 > AdminSettingsComponent > 接続テスト(成功・失敗応答・例外) | 合格 |
-| 27 | 管理画面 > AdminAgentsComponent > プレースホルダの説明と、ナレッジのプレースホルダの表を出す | 合格 |
-| 28 | 管理画面 > AdminAgentsComponent > 単一構成の表は名前の列を出さず、システム情報が読めなければ表を出さない | 合格 |
-| 29 | 管理画面 > AdminAgentsComponent > 保存済みの AGENTS.md に設定されていない番号があれば警告し、保存できたら消す | 合格 |
-| 30 | 管理画面 > AdminAgentsComponent > 読込・保存・失敗 | 合格 |
-| 31 | 管理画面 > AdminAgentsComponent > 設定から自動生成: 確認して編集欄に入れ、保存はしない。取り消し・失敗では編集欄を変えない | 合格 |
-| 32 | 管理画面 > AdminAgentsComponent > 自動生成は読み込み前・取得中には動かない | 合格 |
-| 33 | 管理画面 > AdminAgentsComponent > 読み込みに失敗したら、空の内容で上書きできない(再読み込みで回復する) | 合格 |
-| 34 | 管理画面 > AdminSkillsComponent > 作成→SKILL.md を開く・編集保存・ファイル追加/削除・スキル削除 | 合格 |
-| 35 | 管理画面 > AdminSkillsComponent > 続けて開いたとき、遅れて返った前のファイルの内容は使わない | 合格 |
-| 36 | 管理画面 > AdminSkillsComponent > 参照するナレッジ・設定されていない番号の警告・プレースホルダの表を出す | 合格 |
-| 37 | 管理画面 > AdminSkillsComponent > 設定されていない番号で保存できないときはエラーを出し、内容を残す。システム情報が読めなければ表を出さない | 合格 |
-| 38 | 管理画面 > AdminSkillsComponent > 作成失敗・一覧失敗 | 合格 |
-| 39 | 管理画面 > AdminAuditComponent > 単一構成ではナレッジの名前の列を出さず、変数名は番号なし | 合格 |
-| 40 | 管理画面 > AdminAuditComponent > 監査ログ・システム情報・クリーンアップ | 合格 |
+| 2 | 管理画面 > AdminHarnessComponent: サブタブで AGENTS.md・SKILL・変更履歴・フィードバックを切り替える | 合格 |
+| 3 | 管理画面 > AdminUsersComponent > 一覧(自分は操作不可)・追加・更新・失敗 | 合格 |
+| 4 | 管理画面 > AdminUsersComponent > パスワード再設定・削除(キャンセル含む) | 合格 |
+| 5 | 管理画面 > AdminUsersComponent > 一覧取得失敗 | 合格 |
+| 6 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 入力欄はなく、保存済みの既定・選択可能モデルの行を未確認で出す(取得は押したときだけ) | 合格 |
+| 7 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得した行を加え、接続先にある行に印を付ける | 合格 |
+| 8 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 表で選ぶと設定に反映し、保存で設定に入る(既定は選択可能に重ねない) | 合格 |
+| 9 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 押したあとはチェックの表示を一覧の状態にそろえる | 合格 |
+| 10 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得した一覧にない既定・選択可能モデルを見つからない印と警告で示す | 合格 |
+| 11 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > モデル名を入力して行を追加でき、選択可能になる。削除するまで行は残る | 合格 |
+| 12 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 追加した行も、取得すると接続先での状態が付く。接続先にある行は削除の操作が効かない | 合格 |
+| 13 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 選択可能モデルは上限まで。件数と上限を示し、上限ではそれ以上選べない | 合格 |
+| 14 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 追加すると絞り込みを消して追加した行を見せる。IME の確定の Enter では追加しない | 合格 |
+| 15 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 既定のモデルの前後の空白は無視して比べる | 合格 |
+| 16 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 絞り込み欄の Enter で設定を保存しない | 合格 |
+| 17 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 一覧が一部だけ(上限・長すぎる名前)なら知らせ、一覧にない行は未確認にする | 合格 |
+| 18 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 名前の部分一致(大文字・小文字を区別しない)で絞り込む | 合格 |
+| 19 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得に失敗したら理由を出し、行は未確認に戻る。行の追加で設定を続けられる | 合格 |
+| 20 | 管理画面 > ProviderModelsComponent(設定タブの AI 接続先のモデルの表) > 取得中はボタンを無効にする | 合格 |
+| 21 | 管理画面 > AdminSettingsComponent > toLines / fromLines | 合格 |
+| 22 | 管理画面 > AdminSettingsComponent > 読込・保存(リストは行単位)・mock 選択肢 | 合格 |
+| 23 | 管理画面 > AdminSettingsComponent > 保存失敗・読込失敗・mock 非許可 | 合格 |
+| 24 | 管理画面 > AdminSettingsComponent > 表示形式の規則: 追加・削除・並べ替え・保存・行ごとのエラー | 合格 |
+| 25 | 管理画面 > AdminSettingsComponent > 表示形式の規則は 100 件まで追加でき、ruleErrors は最初のメッセージを使う | 合格 |
+| 26 | 管理画面 > AdminSettingsComponent > 接続先種別の変更で API 形式とベース URL(空・既定値のとき)を自動入力する | 合格 |
+| 27 | 管理画面 > AdminSettingsComponent > 接続テスト(成功・失敗応答・例外) | 合格 |
+| 28 | 管理画面 > AdminAgentsComponent > プレースホルダの説明と、ナレッジのプレースホルダの表を出す | 合格 |
+| 29 | 管理画面 > AdminAgentsComponent > 単一構成の表は名前の列を出さず、システム情報が読めなければ表を出さない | 合格 |
+| 30 | 管理画面 > AdminAgentsComponent > 保存済みの AGENTS.md に設定されていない番号があれば警告し、保存できたら消す | 合格 |
+| 31 | 管理画面 > AdminAgentsComponent > 読込・保存・失敗 | 合格 |
+| 32 | 管理画面 > AdminAgentsComponent > 編集欄の横にファイルの履歴を出し、保存したら読み直し、戻したら編集欄を読み直す | 合格 |
+| 33 | 管理画面 > AdminAgentsComponent > 設定から自動生成: 確認して編集欄に入れ、保存はしない。取り消し・失敗では編集欄を変えない | 合格 |
+| 34 | 管理画面 > AdminAgentsComponent > 自動生成は読み込み前・取得中には動かない | 合格 |
+| 35 | 管理画面 > AdminAgentsComponent > 読み込みに失敗したら、空の内容で上書きできない(再読み込みで回復する) | 合格 |
+| 36 | 管理画面 > AdminSkillsComponent > 作成→SKILL.md を開く・編集保存・ファイル追加/削除・スキル削除 | 合格 |
+| 37 | 管理画面 > AdminSkillsComponent > 開いたファイルの横に履歴を出し、保存したら読み直し、戻したらファイルを読み直す | 合格 |
+| 38 | 管理画面 > AdminSkillsComponent > 続けて開いたとき、遅れて返った前のファイルの内容は使わない | 合格 |
+| 39 | 管理画面 > AdminSkillsComponent > 参照するナレッジ・設定されていない番号の警告・プレースホルダの表を出す | 合格 |
+| 40 | 管理画面 > AdminSkillsComponent > 設定されていない番号で保存できないときはエラーを出し、内容を残す。システム情報が読めなければ表を出さない | 合格 |
+| 41 | 管理画面 > AdminSkillsComponent > 作成失敗・一覧失敗 | 合格 |
+| 42 | 管理画面 > AdminAuditComponent > 単一構成ではナレッジの名前の列を出さず、変数名は番号なし | 合格 |
+| 43 | 管理画面 > AdminAuditComponent > 監査ログ・システム情報・クリーンアップ | 合格 |
 
 ### shared/shared.spec.ts
 
@@ -342,8 +347,9 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 6 | AdminService > 設定・接続テスト・AGENTS.md | 合格 |
 | 7 | AdminService > SKILL | 合格 |
 | 8 | AdminService > フィードバック | 合格 |
-| 9 | AdminService > 統計は期間と時差を送る | 合格 |
-| 10 | AdminService > 監査ログ・システム・クリーンアップ | 合格 |
+| 9 | AdminService > AGENT 設定の版の一覧・ファイル・戻す | 合格 |
+| 10 | AdminService > 統計は期間と時差を送る | 合格 |
+| 11 | AdminService > 監査ログ・システム・クリーンアップ | 合格 |
 
 ### core/util.spec.ts
 
@@ -490,3 +496,31 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 7 | StatsChartComponent > ポインタを重ねると補助線と吹き出し、外れると消す | 合格 |
 | 8 | StatsChartComponent > キーボード: ←/→・Home/End で日を移り、ほかのキーとフォーカスが外れたら | 合格 |
 | 9 | StatsChartComponent > 日がなければキーは何もしない | 合格 |
+
+### pages/admin/admin-history.spec.ts
+
+| No | テストケース | 結果 |
+|---|---|---|
+| 1 | AdminHistoryComponent > 操作と対象の表示 | 合格 |
+| 2 | AdminHistoryComponent > 一覧: 説明・版・日時・管理者・操作・ファイル数・現在の印 | 合格 |
+| 3 | AdminHistoryComponent > 削除されたアカウントの表示 | 合格 |
+| 4 | AdminHistoryComponent > 続きを読み込み、重なった版は二重に出さない。失敗はエラー | 合格 |
+| 5 | AdminHistoryComponent > 一覧の読み込みの失敗はエラー | 合格 |
+| 6 | AdminHistoryComponent > 版を選ぶと変わったファイルと印、1 つなら差分を開く。最新の版には戻すボタンがない | 合格 |
+| 7 | AdminHistoryComponent > ファイルの差分: 削除されたファイルは戻せない。遅れて返った前のファイルは捨てる。失敗はエラー | 合格 |
+| 8 | AdminHistoryComponent > 全体を戻す: 確認(後の版の数)・送る base・完了の表示・読み直して新しい版を選ぶ。取り消しなら何もしない | 合格 |
+| 9 | AdminHistoryComponent > ファイルを戻す・同じ内容なら変更なしの表示 | 合格 |
+| 10 | AdminHistoryComponent > 409 は読み直しを促して一覧を読み直す。400 はファイルを示すエラー。読み直して選んでいた版がなくなれば選択を外す | 合格 |
+
+### pages/admin/file-history.spec.ts
+
+| No | テストケース | 結果 |
+|---|---|---|
+| 1 | FileHistoryComponent > そのファイルを変えた版を、版・現在・削除の印・日時・管理者・操作とともに並べる | 合格 |
+| 2 | FileHistoryComponent > このファイルを変えた最新の版を「現在」とし、全体の最新の版でなくても戻すボタンを出さない | 合格 |
+| 3 | FileHistoryComponent > 版がなければその旨を出し、続きがあれば読み込める(重なりは除く) | 合格 |
+| 4 | FileHistoryComponent > 版を選ぶと差分を出し、最新の版と、その版で削除されたファイルは戻せない | 合格 |
+| 5 | FileHistoryComponent > 遅れて返った前の版の差分・前のファイルの一覧は使わない | 合格 |
+| 6 | FileHistoryComponent > 読み直しても選んだ版を選んだままにし、なくなっていれば選択を外す。一覧の失敗は表示する | 合格 |
+| 7 | FileHistoryComponent > 戻す: 確認し、全体の最新の版を前提に送り、戻したら親に知らせて読み直す | 合格 |
+| 8 | FileHistoryComponent > 戻す: ほかの変更が先にあれば 409 を示して読み直し、そのほかの失敗はそのまま示す | 合格 |
