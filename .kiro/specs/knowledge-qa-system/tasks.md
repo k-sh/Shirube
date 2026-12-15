@@ -431,7 +431,7 @@
   - _Depends: 27.1_
   - _Boundary: AgentHistoryService, admin.routes, core/models, core/admin.service_
   - _Requirements: 30.4, 30.5, 30.6, 30.7_
-- [ ] 27.4 ファイルで絞った版の一覧を提供する
+- [x] 27.4 ファイルで絞った版の一覧を提供する
   - `GET /api/admin/agent-history?path=` が、そのファイルを追加・変更・削除した版だけを新しい順に返し、`total` も絞った数になる。フロントエンドのサービスが `path` を送れる。100% で通る
   - _Depends: 27.2_
   - _Boundary: AgentHistoryService, admin.routes, core/admin.service_

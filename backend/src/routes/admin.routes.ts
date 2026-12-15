@@ -48,6 +48,7 @@ const statsQuery = z.object({
 const historyQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
+  path: z.string().min(1).max(600).optional(),
 });
 const historyFileQuery = z.object({ path: z.string().min(1).max(600) });
 const restoreSchema = z.object({ base: z.number().int().positive(), path: z.string().min(1).max(600).optional() }).strict();
@@ -197,7 +198,7 @@ export function adminRoutes(c: Container): Router {
   // ---- AGENT 設定の版(AGENTS.md と SKILL のファイル)
   r.get('/agent-history', (req, res) => {
     const q = parse(historyQuery, req.query);
-    res.json(c.agentHistory.list(q.limit, q.offset));
+    res.json(c.agentHistory.list(q.limit, q.offset, q.path));
   });
   r.get('/agent-history/:id/file', (req, res) => {
     const id = parse(idParam, req.params.id);

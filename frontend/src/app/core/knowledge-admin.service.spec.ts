@@ -176,7 +176,13 @@ describe('AdminService', () => {
       await call(svc.agentHistory(50, 100), 'GET', '/api/admin/agent-history', page, (_b, p) => {
         expect(p.get('limit')).toBe('50');
         expect(p.get('offset')).toBe('100');
+        expect(p.has('path')).toBe(false);
       }),
+    ).toEqual(page);
+    expect(
+      await call(svc.agentHistory(50, 0, 'skills/a/b+c.md'), 'GET', '/api/admin/agent-history', page, (_b, p) =>
+        expect(p.toString()).toBe('limit=50&offset=0&path=skills%2Fa%2Fb%2Bc.md'),
+      ),
     ).toEqual(page);
     expect(
       await call(svc.agentHistoryFile(3, 'skills/a/b+c.md'), 'GET', '/api/admin/agent-history/3/file', { path: 'x', before: null, after: 'A' }, (_b, p) =>

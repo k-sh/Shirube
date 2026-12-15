@@ -1,6 +1,6 @@
 import { nowIso } from '../db/database';
 import { AppError, notFound } from '../errors';
-import { contentHash, type AgentHistoryRepository, type AgentVersionRow } from '../repositories/agent-history.repository';
+import { contentHash, type AgentHistoryRepository, type AgentVersionListRow, type AgentVersionRow } from '../repositories/agent-history.repository';
 import type { AgentWorkspace } from './agent/agent-workspace';
 
 /** 残す版の数 */
@@ -107,12 +107,12 @@ export class AgentHistoryService {
    *
    * @param limit - 件数
    * @param offset - 飛ばす件数
-   * @returns 版(直前の版との違いを添える)と版の総数
+   * @param path - 指定すると、このファイルを追加・変更・削除した版だけにする
+   * @returns 版(直前の版との違いを添える)と版の総数(絞ったときは絞った数)
    */
-  list(limit: number, offset: number): { items: AgentVersionSummary[]; total: number } {
-    const { rows, total } = this.repo.list(limit, offset);
+  list(limit: number, offset: number, path?: string): { items: AgentVersionSummary[]; total: number } {
     const latestId = this.repo.latest()?.id;
-    const items = rows.map((r) => ({
+    const summarize = (r: AgentVersionListRow): AgentVersionSummary => ({
       id: r.id,
       createdAt: r.created_at,
       userName: r.user_name,
@@ -121,8 +121,17 @@ export class AgentHistoryService {
       detail: r.detail ? (JSON.parse(r.detail) as AgentChangeDetail) : null,
       changes: diffManifests(manifest(this.repo.previous(r.id)), manifest(r)),
       latest: r.id === latestId,
-    }));
-    return { items, total };
+    });
+    if (path === undefined) {
+      const { rows, total } = this.repo.list(limit, offset);
+      return { items: rows.map(summarize), total };
+    }
+    // 版は最大 AGENT_HISTORY_MAX 個のため、すべて読んで絞ってからページを切る
+    const all = this.repo
+      .list(-1, 0)
+      .rows.map(summarize)
+      .filter((v) => v.changes.some((ch) => ch.path === path));
+    return { items: all.slice(offset, offset + limit), total: all.length };
   }
 
   /**

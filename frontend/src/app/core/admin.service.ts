@@ -132,10 +132,12 @@ export class AdminService {
    *
    * @param limit - 件数
    * @param offset - 飛ばす件数
-   * @returns 版と版の総数
+   * @param path - 指定すると、このファイルを変えた版だけにする
+   * @returns 版と版の総数(絞ったときは絞った数)
    */
-  async agentHistory(limit: number, offset: number): Promise<{ items: AgentVersionSummary[]; total: number }> {
-    const params = new HttpParams().set('limit', limit).set('offset', offset);
+  async agentHistory(limit: number, offset: number, path?: string): Promise<{ items: AgentVersionSummary[]; total: number }> {
+    let params = new HttpParams({ encoder: STRICT_CODEC }).set('limit', limit).set('offset', offset);
+    if (path !== undefined) params = params.set('path', path);
     return firstValueFrom(this.http.get<{ items: AgentVersionSummary[]; total: number }>('/api/admin/agent-history', { params }));
   }
   /**

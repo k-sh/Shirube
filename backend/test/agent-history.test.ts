@@ -122,6 +122,27 @@ describe('AGENT 設定の版の API', () => {
     expect((await a.agent.get('/api/admin/agent-history?limit=0')).status).toBe(400);
   });
 
+  it('ファイルで絞った一覧: そのファイルを追加・変更・削除した版だけを新しい順に返し、総数も絞った数', async () => {
+    const x = a.xsrf;
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', x).send({ content: '# one' }).expect(200);
+    await a.agent.post('/api/admin/skills').set('x-xsrf-token', x).send({ name: 'hist-x' }).expect(201);
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', x).send({ content: '# two' }).expect(200);
+    await a.agent.delete('/api/admin/skills/hist-x').set('x-xsrf-token', x).expect(200);
+    const all = (await a.agent.get('/api/admin/agent-history?path=AGENTS.md').expect(200)).body;
+    expect(all.total).toBe(3);
+    expect(all.items.map((v: { action: string }) => v.action)).toEqual(['agents_md_saved', 'agents_md_saved', 'initial']);
+    expect(all.items[0].latest).toBe(false);
+    const page = (await a.agent.get('/api/admin/agent-history?path=AGENTS.md&limit=1&offset=1').expect(200)).body;
+    expect(page).toMatchObject({ total: 3, items: [{ id: all.items[1].id }] });
+    const skill = (await a.agent.get('/api/admin/agent-history?path=skills/hist-x/SKILL.md').expect(200)).body;
+    expect(skill.items.map((v: { action: string; latest: boolean }) => [v.action, v.latest])).toEqual([
+      ['skill_deleted', true],
+      ['skill_created', false],
+    ]);
+    expect((await a.agent.get('/api/admin/agent-history?path=nothing').expect(200)).body).toEqual({ items: [], total: 0 });
+    expect((await a.agent.get('/api/admin/agent-history?path=')).status).toBe(400);
+  });
+
   it('ファイルの差分(直前の版の内容とこの版の内容。ないほうは null)と 404・400', async () => {
     const before = t.c.workspace.getAgentsMd();
     await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# new' }).expect(200);
