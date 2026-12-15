@@ -431,9 +431,14 @@
   - _Depends: 27.1_
   - _Boundary: AgentHistoryService, admin.routes, core/models, core/admin.service_
   - _Requirements: 30.4, 30.5, 30.6, 30.7_
+- [ ] 27.4 ファイルで絞った版の一覧を提供する
+  - `GET /api/admin/agent-history?path=` が、そのファイルを追加・変更・削除した版だけを新しい順に返し、`total` も絞った数になる。フロントエンドのサービスが `path` を送れる。100% で通る
+  - _Depends: 27.2_
+  - _Boundary: AgentHistoryService, admin.routes, core/admin.service_
+  - _Requirements: 30.8_
 - [ ] 27.3 ドキュメントとテスト仕様書を追随させる
   - `docs/admin-guide.md`(変更履歴と戻し方。改善案の適用の「以前の内容は残らない」の記述を直す)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
-  - _Depends: 27.2_
+  - _Depends: 27.4_
   - _Requirements: 30.1, 30.5_
 
 ## Implementation Notes

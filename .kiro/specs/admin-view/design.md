@@ -73,6 +73,8 @@ frontend/src/app/pages/admin/
 ├── admin-stats.component.ts       # 新規: 統計タブ(8.x)
 ├── stats-chart.component.ts       # 新規: 日ごとの推移のグラフ(SVG。縦棒・折れ線・上下の縦棒)
 ├── admin-history.component.ts     # 新規: AGENT 設定の変更履歴タブ(9.x)
+├── admin-harness.component.ts     # 新規: ハーネス設計タブ(サブタブ。10.1)
+├── file-history.component.ts      # 新規: 編集欄の横のファイルの履歴(10.2〜10.5)
 ├── diff-view.component.ts         # 新規: 改善案の差分(行単位。追加・削除・同じ行を色と記号で示す)
 └── admin.spec.ts
 ```
@@ -99,6 +101,7 @@ frontend/src/app/pages/admin/
 | 6.1〜6.5 | フィードバックタブ | AdminFeedbackComponent(load, open, setStatus, remove)、AdminService(`feedback*`) |
 | 8.1〜8.8 | 統計タブ | AdminStatsComponent(期間・主な数値・表・注記)、StatsChartComponent(グラフ・吹き出し・表で見る)、AdminService.stats() |
 | 7.1〜7.7 | フィードバックからの改善案 | AdminFeedbackComponent(propose, apply, markDone)、DiffViewComponent |
+| 10.1〜10.5 | ハーネス設計タブとファイルの履歴 | AdminPage(タブ)、AdminHarnessComponent(サブタブ)、FileHistoryComponent(AdminAgentsComponent・AdminSkillsComponent に置く)、AdminService.agentHistory(path) |
 | 9.1〜9.6 | AGENT 設定の変更履歴 | AdminHistoryComponent(load, more, select, openFile, restore, restoreFile)、DiffViewComponent、AdminService(`agentHistory*`) |
 | 3.6〜3.8 | AGENTS.md の自動生成 | AdminAgentsComponent(generate)、AdminService.generatedAgentsMd() |
 
@@ -168,7 +171,7 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - 空・失敗(8.8): 質問の数が 0 なら、主な数値の下に「この期間の記録はありません」(グラフと表は出さない)。失敗はエラーを出す
 
 ### AGENT 設定の変更履歴タブ(要件 9)
-- タブ: 「SKILL」の後に「変更履歴」(9.1)。説明に「AGENTS.md と SKILL を保存・作成・削除するたびに、全体を版として残します(最新の 100 個まで)。改善案の適用も残ります。版を選ぶと変わったファイルと差分を確かめられ、その版の状態に戻せます」
+- タブ: ハーネス設計タブのサブタブ「変更履歴」(9.1。要件 10)。説明に「AGENTS.md と SKILL を保存・作成・削除するたびに、全体を版として残します(最新の 100 個まで)。改善案の適用も残ります。版を選ぶと変わったファイルと差分を確かめられ、その版の状態に戻せます」
 - 一覧(9.1): 上に版の表(幅いっぱい。選んだ版の詳細はその下のカード。日時 `yyyy-MM-dd HH:mm`・管理者(削除済みは「削除されたアカウント」、起動時の版は「—」)・操作・ファイル数)。最新の行に「現在」のチップ。下に「さらに読み込む」(`total` に達したら出さない)
   - 操作の文言: `initial` 最初の版 / `external` 画面の外での変更 / `agents_md_saved` AGENTS.md を保存 / `skill_created` SKILL「<名前>」を作成 / `skill_deleted` SKILL「<名前>」を削除 / `skill_file_saved` SKILL「<名前>」の <パス> を保存 / `skill_file_deleted` SKILL「<名前>」の <パス> を削除 / `restored` 版 <n> に戻す / `file_restored` 版 <n> の <ファイル> に戻す
 - 詳細(9.2): 選んだ版の変わったファイルを並べ、印は「追加」「変更」「削除」のチップ(色だけに頼らない)。ファイルを押すと `GET …/:id/file` で取得し、`DiffViewComponent` で直前の版 → この版の差分。取得は連番で、遅れて返った前のファイルを表示しない
@@ -176,10 +179,18 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - エラー(9.5): 409 は「ほかの変更が先に保存されました。一覧を読み直してから、もう一度戻してください」(一覧を読み直す)。400 は `errorMessage` で、未設定の番号のファイルを示す
 - AGENTS.md・SKILL タブは表示のたびに読み込むため、戻した内容はタブを開き直すと反映される
 
+### ハーネス設計タブ(要件 10)
+- タブ(10.1): `AdminTab` は `users | settings | harness | stats | audit`。`harness` の中に `AdminHarnessComponent`(サブタブ `agents | skills | history | feedback`。既定は `agents`)。サブタブは下線タブより小さい切り替え(`role="tablist"` のボタン。`data-testid` は今までのタブと同じ `tab-agents` / `tab-skills` / `tab-history` / `tab-feedback`。上のタブは `tab-harness`)。各サブタブは既存のコンポーネントをそのまま置く
+- 履歴(10.2〜10.5): `FileHistoryComponent`(入力 `path`(`AGENTS.md` か `skills/<名前>/<相対パス>`)、`dirty`(保存していない変更があるか)、出力 `restored`)。`GET /api/admin/agent-history?path=&limit=50`。版を選ぶと `GET …/:id/file` で差分(`DiffViewComponent`)。「このファイルをこの版に戻す」は `restoreAgentVersion(id, <全体の最新の版の ID>, path)`(全体の最新の版の ID は `agentHistory(1, 0)` で取り直す)。確認文に、`dirty` なら「保存していない編集欄の内容は失われます。」を加える。成功したら `restored` を出し、親が編集欄を読み直す。409・400 は変更履歴タブと同じ文言
+  - AGENTS.md: 編集欄の右に幅 320px 程度の欄(幅 1100px 未満は下)。SKILL: ファイルを開いているときだけ、編集欄の右(同じ)
+  - 読み直し(10.5): 親が保存したら `reload` を呼ぶ(`viewChild`)。改善案の適用は別のサブタブのため、サブタブを開き直したときに読み込む
+- 変更履歴タブ(要件 9)の表示は、サブタブの「変更履歴」に移す(内容は同じ)
+
 ## Testing Strategy
 - Unit(`admin-stats.spec.ts`): 期間の選択と読み直し・古い応答の破棄、主な数値(時間・率・「—」)、SKILL の表の並び・棒・削除済み・経路なし・0 回、システム・モデルの表、注記、空と失敗(8.1、8.2、8.5〜8.8)。StatsChartComponent の目盛り・縦棒・折れ線の切れ目・上下の縦棒・凡例・吹き出し(ポインタとキーボード)・表で見る(8.3、8.4)
 - Unit(`admin-history.spec.ts`): 一覧の文言・現在の印・続きの読み込み、版の選択と変わったファイルの印、差分の取得と古い応答の破棄、全体・ファイルを戻す(確認・取り消し・送る `base`・成功後の読み直し)、最新の版・削除されたファイルでの戻すボタンの非表示、409・400・失敗の表示(9.1〜9.6)
-- E2E: `admin-history.spec.ts`(AGENTS.md を 2 回保存し SKILL を削除すると版が並び、差分を確かめて、ファイルを戻すと AGENTS.md タブに前の内容が出て、全体を戻すと削除した SKILL が戻ること)
+- Unit(`file-history.spec.ts`・`admin.spec.ts`): タブとサブタブ、ファイルの版の一覧・差分・戻す(確認・保存していない変更・送る base・読み直し・409・400)、保存後の読み直し(10.1〜10.5)
+- E2E: `admin-history.spec.ts`(ハーネス設計タブのサブタブ、AGENTS.md の編集欄の横の履歴から戻すこと、AGENTS.md を 2 回保存し SKILL を削除すると版が並び、差分を確かめて、ファイルを戻すと AGENTS.md タブに前の内容が出て、全体を戻すと削除した SKILL が戻ること)
 - E2E: `admin-stats.spec.ts`(チャットで質問しフィードバックを付けると、統計タブの質問の数・SKILL の利用回数・評価に反映され、会話を削除しても数が変わらないこと)
 - Unit(`admin.spec.ts`、`testing-templates.spec.ts`): タブ、アカウント操作と自分の行の無効化、設定の保存・検証エラー・一覧の変換・自動入力・接続テスト、
   AGENTS.md、SKILL の操作、監査ログ・クリーンアップ、案内できるシステムの 1 行 1 件の変換(1.1〜5.3、2.10)、
