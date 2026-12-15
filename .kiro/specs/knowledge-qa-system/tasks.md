@@ -421,7 +421,7 @@
   - _Depends: 26.2_
   - _Requirements: 29.2, 29.3_
 
-- [ ] 27. AGENT 設定の版の管理
+- [x] 27. AGENT 設定の版の管理
 - [x] 27.1 AGENT 設定の変更を版として残す
   - マイグレーション v11 で `agent_versions`・`agent_blobs` が加わる。AGENTS.md の保存・SKILL の作成・削除・ファイルの作成・保存・削除で版が残り、同じ内容なら残らない。起動時に最初の版と画面の外での変更の版が残る。100 個を超えた古い版と使われない内容が消える。100% で通る
   - _Boundary: database, AgentHistoryRepository, AgentHistoryService, AgentWorkspace, admin.routes, index.ts_
@@ -436,15 +436,22 @@
   - _Depends: 27.2_
   - _Boundary: AgentHistoryService, admin.routes, core/admin.service_
   - _Requirements: 30.8_
-- [ ] 27.5 削除した SKILL の一覧と、SKILL を戻すことを提供する
-  - `GET /api/admin/agent-history/deleted-skills` が、残っている版の中で削除され今はない SKILL を名前・削除した日時・直前の版とともに返す。`POST …/:id/restore` に `skill` を指定すると、その SKILL のファイルだけがその版の内容になり、新しい版(`skill_restored`)と監査ログが残る。`path` との同時指定・その版にない SKILL は 400。フロントエンドの型とサービスが追随する。100% で通る
-  - _Depends: 27.4_
-  - _Boundary: AgentHistoryService, admin.routes, core/models, core/admin.service_
-  - _Requirements: 30.9_
 - [x] 27.3 ドキュメントとテスト仕様書を追随させる
   - `docs/admin-guide.md`(変更履歴と戻し方。改善案の適用の「以前の内容は残らない」の記述を直す)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
   - _Depends: 27.4_
   - _Requirements: 30.1, 30.5_
+
+- [ ] 28. AGENT 設定のファイルの構成と操作
+  > admin-view のタスク 12(AGENT 設定の画面)が依存する。
+- [ ] 28.1 ディレクトリ構成の設定とパスの変換を加え、版の API を構成のパスにする
+  - 設定 `agent.configLayout`(既定 codex)が保存でき、版の一覧・差分・戻すが構成のパスで受け付け・返す。版の一覧に直前の版の ID が付き、`skill` を指定して SKILL を戻せる。構成を変えても内容と版はそのまま。実行ディレクトリに構成の配置でも置かれる。100% で通る
+  - _Boundary: settings.service, agent-layout, AgentHistoryService, AgentWorkspace.prepareRun, admin.routes_
+  - _Requirements: 30.9, 31.1, 31.2, 31.4, 31.6_
+- [ ] 28.2 AGENT 設定のファイルのツリー・読み書き・名前の変更の API を加える
+  - `/api/admin/agent-config/tree`・`/file`・`/rename` が構成のパスで動き、保存・作成・削除・名前の変更が版と監査ログに残る。規則違反・先がある・SKILL.md・指示ファイルの削除は拒否される。フロントエンドの型とサービスが追随する。100% で通る
+  - _Depends: 28.1_
+  - _Boundary: AgentWorkspace, admin.routes, core/models, core/admin.service_
+  - _Requirements: 30.10, 31.3, 31.5_
 
 ## Implementation Notes
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
