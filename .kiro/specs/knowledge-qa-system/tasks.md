@@ -406,7 +406,7 @@
   - _Depends: 25.1_
   - _Requirements: 28.1_
 
-- [ ] 26. 利用状況の統計
+- [x] 26. 利用状況の統計
 - [x] 26.1 回答ごとの統計用の記録を残す
   - マイグレーション v10 で `answer_stats` が加わり、既存の回答から記録が作られる。回答(正常・確認・遮断・エラー)を保存すると記録が加わり、本文を含まず、会話・アカウントを削除しても残る。100% で通る
   - _Boundary: database, AnswerStatsRepository, ChatService_
@@ -421,7 +421,7 @@
   - _Depends: 26.2_
   - _Requirements: 29.2, 29.3_
 
-- [ ] 27. AGENT 設定の版の管理
+- [x] 27. AGENT 設定の版の管理
 - [x] 27.1 AGENT 設定の変更を版として残す
   - マイグレーション v11 で `agent_versions`・`agent_blobs` が加わる。AGENTS.md の保存・SKILL の作成・削除・ファイルの作成・保存・削除で版が残り、同じ内容なら残らない。起動時に最初の版と画面の外での変更の版が残る。100 個を超えた古い版と使われない内容が消える。100% で通る
   - _Boundary: database, AgentHistoryRepository, AgentHistoryService, AgentWorkspace, admin.routes, index.ts_
