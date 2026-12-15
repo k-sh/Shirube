@@ -100,6 +100,7 @@ describe('管理画面', () => {
       cleanup: vi.fn().mockResolvedValue({ files: 2, runs: 1 }),
       feedback: vi.fn().mockResolvedValue({ items: [], total: 0 }),
       stats: vi.fn().mockResolvedValue(null),
+      agentHistory: vi.fn().mockResolvedValue({ items: [], total: 0 }),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -121,7 +122,7 @@ describe('管理画面', () => {
   it('AdminPage: タブ切替', async () => {
     const { c, f, el } = await create(AdminPage);
     expect(el.querySelector('app-admin-users')).not.toBeNull();
-    for (const t of ['settings', 'agents', 'skills', 'feedback', 'stats', 'audit'] as const) {
+    for (const t of ['settings', 'agents', 'skills', 'history', 'feedback', 'stats', 'audit'] as const) {
       c.tab.set(t);
       await f.whenStable();
       expect(el.querySelector(`app-admin-${t}`)).not.toBeNull();

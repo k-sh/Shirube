@@ -2,12 +2,13 @@ import { Component, signal } from '@angular/core';
 import { AdminAgentsComponent } from './admin-agents.component';
 import { AdminAuditComponent } from './admin-audit.component';
 import { AdminFeedbackComponent } from './admin-feedback.component';
+import { AdminHistoryComponent } from './admin-history.component';
 import { AdminSettingsComponent } from './admin-settings.component';
 import { AdminSkillsComponent } from './admin-skills.component';
 import { AdminStatsComponent } from './admin-stats.component';
 import { AdminUsersComponent } from './admin-users.component';
 
-export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'feedback' | 'stats' | 'audit';
+export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'history' | 'feedback' | 'stats' | 'audit';
 
 @Component({
   selector: 'app-admin-page',
@@ -16,6 +17,7 @@ export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'feedback' |
     AdminSettingsComponent,
     AdminAgentsComponent,
     AdminSkillsComponent,
+    AdminHistoryComponent,
     AdminFeedbackComponent,
     AdminStatsComponent,
     AdminAuditComponent,
@@ -43,6 +45,9 @@ export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'feedback' |
         @case ('skills') {
           <app-admin-skills />
         }
+        @case ('history') {
+          <app-admin-history />
+        }
         @case ('feedback') {
           <app-admin-feedback />
         }
@@ -63,6 +68,7 @@ export class AdminPage {
     { id: 'settings', label: '設定' },
     { id: 'agents', label: 'AGENTS.md' },
     { id: 'skills', label: 'SKILL' },
+    { id: 'history', label: '変更履歴' },
     { id: 'feedback', label: 'フィードバック' },
     { id: 'stats', label: '統計' },
     { id: 'audit', label: '監査ログ / システム' },
