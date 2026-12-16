@@ -204,6 +204,7 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - これまでの AGENTS.md・SKILL・変更履歴のコンポーネント(`AdminAgentsComponent`・`AdminSkillsComponent`・`AdminHistoryComponent`・`FileHistoryComponent`)は除く
 
 ### 任意の 2 つの版の比較(要件 16)
+- 画面イメージ案: [`mockups/version-compare.html`](mockups/version-compare.html)(画面 1〜4: 直前の版・別の版を選んだ一覧・比べた差分・違いなし)
 - 選択欄(16.1): `ConfigHistoryComponent` の開いた版の詳細の先頭に、ラベル「比べる版」の `<select>`(`data-testid="history-compare"`)。選択肢は「直前の版」(値 `null`。既定)と、読み込んである版のうち開いた版以外(「版 <n>(MM-dd HH:mm)」、最新は「版 <n>(現在)」)。版を開き直す・閉じると「直前の版」に戻す
 - 一覧(16.2): 比べる版を選ぶと、出力 `compare`(`{ version, other }`)で親が `AdminService.agentHistoryCompare(a, b)`(`GET /api/admin/agent-history/compare`)を呼び、結果を入力 `comparison`(`{ version, other, from, to, changes } | null`、読み込み中は `changes: null`)で渡す。開いた版の詳細は、比べている間は「版 <from> → 版 <to> で変わったファイル」(`history-compare-title`)と `changes` の一覧(既存と同じチップとボタン)にし、空なら「違いはありません」(`history-compare-empty`)。読み込み中は「読み込み中…」。連番で古い応答を捨てる
 - 差分(16.3): 比べている一覧のファイルを押すと、親は `ConfigDiff` に `compare: { from, to }` を加えて `AdminService.agentHistoryCompareFile(a, b, path)`(`GET …/compare/file`)を出す。編集エリアの見出しは「版 <from> → 版 <to> の <パス>」と、補足に「版 <開いた版> を開いて比べています」
