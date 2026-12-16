@@ -553,6 +553,275 @@ class StatsService { compute(days: StatsDays, tzOffsetMinutes: number, now?: Dat
 - システム・モデル(29.7): 経路の `system`(1 回答で重複を除く)、`model`(null は除く)ごとに数え、回数の降順 → 名前
 - 量: 期間の記録をまとめて読み、集計は JS で行う(90 日で数万件程度を想定)。索引 `idx_answer_stats_created(created_at)`
 
+### AGENT 設定の版ごとの評価(要件 35)
+```typescript
+// マイグレーション v12
+//   ALTER TABLE answer_stats ADD COLUMN agent_version INTEGER;   -- 版の ID(外部キーにしない。古い版は消えるため)
+//   ALTER TABLE feedback ADD COLUMN agent_version INTEGER;
+interface VersionStat {
+  id: number | null;                     // null は記録なし(この機能より前)
+  createdAt: string | null;              // 版の日時(削除済み・記録なしは null)
+  action: AgentChangeAction | null;
+  detail: AgentChangeDetail | null;      // パスは構成のパス(版の一覧と同じ変換)
+  deleted: boolean;                      // 古い版を消したために残っていない
+  answers: number;                       // 正常・確認・エラー(遮断は含まない)
+  clarify: number;
+  error: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+// UsageStats に versions: VersionStat[] を加える(新しい版から。記録なしは最後)
+```
+- 版の記録(35.1): `ChatService` は、AI の実行の前(ガードレールを通った後、会話の整理の前)に `repos.agentHistory.latest()?.id ?? null` を 1 回読む。`AnswerStatsRepository.addFromMessage(msg, userId, system, agentVersion)` で残す。遮断は `null`。実行中に設定が保存されても、始めたときの版のまま
+- フィードバック(35.2): `FeedbackService` の保存で、新しく作るときだけ `answerStats.findByMessage(messageId)?.agent_version ?? null` を `feedback.agent_version` に入れる(付け直し・メモの更新では変えない)
+- 集計(35.3〜35.5): `StatsService.compute` で、`answer_stats` の期間の行(遮断を除く)を `agent_version` ごとに、`feedback.listSince` の行(`agent_version` を返すようにする)を `agent_version` ごとに数える。どちらかが 1 件以上ある版だけを出す。版の情報は依存の `versionInfo: (ids: number[]) => Map<number, { createdAt; action; detail }>`(`AgentHistoryService` の行から。ないものは削除済み)で引く。パスの変換は `GET /api/admin/stats` のルートで、版の一覧と同じ規則(`shownDetail`)で行い、操作の文言に使う今の構成の指示ファイルのパスを `instructions` として添える
+- 試し実行(要件 32)は統計に残らないため、版の記録もない
+
+### AGENT 設定の版の管理(要件 30)
+```typescript
+// マイグレーション v11
+interface AgentBlobRow { hash: string; content: string }       // agent_blobs: hash は内容の SHA-256(16 進)。同じ内容は 1 行
+interface AgentVersionRow {                                     // agent_versions
+  id: number; created_at: string;
+  user_id: number | null;                                       // users(id) ON DELETE SET NULL。起動時の版は null
+  action: AgentChangeAction; detail: string | null;             // detail は対象(スキル名・パス・戻した版)の JSON
+  files: string;                                                // { [path]: hash } の JSON。path は `AGENTS.md` か `skills/<スキル名>/<相対パス>`
+}
+type AgentChangeAction = 'initial' | 'external' | 'agents_md_saved' | 'skill_created' | 'skill_deleted'
+  | 'skill_file_saved' | 'skill_file_deleted' | 'restored' | 'file_restored';
+interface AgentVersionSummary {
+  id: number; createdAt: string; userName: string | null; userDeleted: boolean;
+  action: AgentChangeAction; detail: { name?: string; path?: string; from?: number } | null;
+  changes: Array<{ path: string; kind: 'added' | 'modified' | 'deleted' }>;   // 直前の版との違い(最も古い版はすべて added)
+  latest: boolean;
+}
+class AgentHistoryService {
+  record(userId: number | null, action: AgentChangeAction, detail?: object): AgentVersionSummary | null;  // 直前と同じなら null
+  recordStartup(): void;                                        // 30.2
+  list(limit: number, offset: number): { items: AgentVersionSummary[]; total: number };
+  fileDiff(id: number, path: string): { before: string | null; after: string | null };
+  restore(id: number, base: number, userId: number, path?: string): AgentVersionSummary | null;
+}
+```
+- 記録(30.1): `admin.routes` の AGENTS.md の保存・SKILL の作成・削除・ファイルの作成・保存・削除の後で `history.record(<管理者>, <操作>, <対象>)`。改善案の適用は画面からこれらの API を使うため、同じく記録される。`record` はディスクの AGENTS.md と `listSkills()` の各ファイルを読み、直前の版の `files` と同じなら何もしない
+- 起動(30.2): 起動処理(`index.ts`。テストは `setup`)の `seedDefaults()` の後で `recordStartup()`。版がなければ `initial`、最新の版と違えば `external`
+- 保存(30.3): 内容は `INSERT OR IGNORE INTO agent_blobs`。版が 100 を超えたら古い版を消し、どの版からも参照されない `agent_blobs` を消す(同じトランザクション)
+- 一覧・差分(30.4、30.8): `GET /api/admin/agent-history?limit=50&offset=0[&path=<ファイル>]`(新しい順。`changes` は直前の版の `files` と比べる。古い版を消したため直前の版がない版(`initial` を除く)は、変わったものが分からないため変更なしとし、差分もその版自身と比べる。`path` を指定すると、そのファイルが `changes` にある版だけに絞り、`total` も絞った数。版は最大 100 個のため、すべて読んで絞ってからページを切る)、`GET /api/admin/agent-history/:id/file?path=`(その版と直前の版の内容。ないほうは null。版・パスが無ければ 404)
+- 直前の版(30.9): `AgentVersionSummary.previous`(直前の版の ID。ないときは null)。画面は削除されたファイル・SKILL を「削除前に戻す」とき、`previous` の版を指定して戻す
+- SKILL を戻す(30.9): `POST …/:id/restore` の本文 `{ base, skill: <名前> }`(`path` と同時には指定できない)。その版の `skills/<名前>/` のファイルを書き、今あるその SKILL のファイルでその版にないものを消す。その版にその SKILL がなければ 400。操作 `skill_restored`(`{ from, name }`)、監査ログ `agent_config_restored`(`{ from, skill, version }`)
+- 名前の変更(30.10): 操作 `renamed`(`{ from, to }`。構成によらない内部のパス)
+- 戻す(30.5〜30.7): `POST /api/admin/agent-history/:id/restore`、本文 `{ base: <画面が見ている最新の版の ID>, path?: <ファイル>, skill?: <SKILL の名前> }`
+  - `base` が最新の版の ID でなければ 409(`CONFLICT`)
+  - 書く内容のプレースホルダを `assertPlaceholders` で確かめ、未設定の番号があれば 400(`VALIDATION`。`details` にファイルのパス)
+  - 全体: AGENTS.md を書き、`skills/` の下をその版のファイルの集合にする(版にないスキルのディレクトリ・ファイルは消す。パスは `resolveWithin` で確かめる)
+  - ファイル: その版にあるパスだけ。書いた後 `record(<管理者>, 'restored' | 'file_restored', { from: id, path })`、作業ディレクトリへの反映(`resync`)、監査ログ `agent_config_restored`
+- 量: ファイルは 1 つ 1MB まで(既存の制限)。同じ内容は 1 行のため、1 つのファイルの保存で増えるのは 1 行と版の 1 行
+
+### AGENT 設定のファイルの構成と操作(要件 31)
+```typescript
+type AgentConfigLayout = 'codex' | 'claude-code' | 'copilot';      // settings.agent.configLayout(既定 'codex')
+const LAYOUTS: Record<AgentConfigLayout, { instructions: string; skillsDir: string }> = {
+  codex: { instructions: 'AGENTS.md', skillsDir: '.agents/skills' },
+  'claude-code': { instructions: 'CLAUDE.md', skillsDir: '.claude/skills' },
+  copilot: { instructions: '.github/copilot-instructions.md', skillsDir: '.github/skills' },
+};
+function toLayoutPath(layout, internal: string): string;    // 'AGENTS.md' → instructions、'skills/<名前>/<rel>' → `${skillsDir}/<名前>/<rel>`
+function fromLayoutPath(layout, shown: string): string;      // 逆。どちらでもないパスは BAD_PATH(400)
+interface AgentConfigTree {
+  layout: AgentConfigLayout; instructions: string; skillsDir: string;
+  files: Array<{ path: string; skill: string | null }>;      // 構成のパス。指示ファイルと各 SKILL のファイル(名前の順)
+  skills: SkillSummary[];                                     // 参照するナレッジ・未設定の番号(既存)
+  instructionsMissingVars: string[];
+}
+```
+- 保存(31.1、31.4): ディスク上の保存先は今のまま(`<作業>/AGENTS.md` と `<作業>/skills/<名前>/`)。版の `files` のパスも内部のパス(`AGENTS.md`・`skills/…`)のままにし、API の境界で構成のパスに変える。構成を変えてもファイルと版は動かさない
+- API(31.3。管理者のみ。パスは構成のパス):
+  - `GET /api/admin/agent-config/tree` → `AgentConfigTree`
+  - `GET /api/admin/agent-config/file?path=` → `{ content }`、`PUT …/file?path=` 本文 `{ content }`(保存。既存の AGENTS.md・SKILL のファイルの保存と同じ検証と版)、`POST …/file?path=`(空で作成。既にあれば 409。SKILL の中だけ)、`DELETE …/file?path=`(SKILL の中のファイルだけ。SKILL.md と指示ファイルは 400)
+  - `POST /api/admin/agent-config/rename` 本文 `{ from, to }`(31.5): SKILL のフォルダ(`<skillsDir>/<名前>`)は SKILL の名前の変更(`SKILL_NAME_RE`。先があれば 409)。SKILL の中のファイル・フォルダは同じ SKILL の中で移す(`resolveWithin` で確かめ、先があれば 409。SKILL.md・指示ファイル・SKILL をまたぐ移動は 400)。版 `renamed`、`resync`、監査ログ `agent_config_renamed`
+  - SKILL の作成・削除は既存の `POST /api/admin/skills`・`DELETE /api/admin/skills/:name`。既存の `/agents-md`・`/skills/...` の API は内部のパスのまま残す(改善案の適用・E2E が使う)
+  - 版の API(`/agent-history`)の `changes[].path`・`?path=`・`/file?path=`・restore の `path` は構成のパス
+- 改善案(要件 27)は内部のパスのまま作り、画面では構成のパスに変えて表示する(`toLayoutPath` をフロントエンドにも置く)
+- 実行ディレクトリ(31.6): `prepareRun` は今の `AGENTS.md`・`.agents/skills`・`.github/skills` に加え、構成の指示ファイル(`CLAUDE.md`・`.github/copilot-instructions.md`。置換後の内容)と `skillsDir`(`.claude/skills`)を置く。同じ場所は 1 回だけ書く
+
+### AGENT 設定の試し実行(要件 32)
+```typescript
+interface AgentTrialRequest {
+  question: string;                                   // 1〜10,000 文字
+  model?: string;                                     // 選択可能なモデル(SettingsService.validateModel)。省略時は既定
+  system?: string | null;                             // 案内できるシステム(resolveSystem)。省略時は指定なし
+  file?: { path: string; content: string } | null;    // 構成のパス。指示ファイルか SKILL の中のファイル
+}
+type AgentTrialEvent =
+  | { type: 'progress'; text: string }
+  | { type: 'route'; agent: string }                  // SKILL.md を読んだとき(チャットと同じ)
+  | { type: 'thought'; step: ThoughtStep }
+  | { type: 'trial_result'; content: string; routes: RouteStep[]; clarify: Clarify | null;
+      durationMs: number; model: string; outputs: string[]; file: string | null }
+  | { type: 'error'; message: string };
+class AgentTrialService {
+  prepare(userId: number, req: AgentTrialRequest): PreparedTrial;   // 検証(400・404・409。SSE の前)
+  run(t: PreparedTrial, emit: (e: AgentTrialEvent) => void, signal: AbortSignal): Promise<void>;
+}
+```
+- API(32.1〜32.3): `POST /api/admin/agent-config/trial`(管理者のみ。CSRF は既存のミドルウェア)。本文を zod で検証(質問の長さ・`file.content` は 1MB まで)し、検証の誤り・`fromLayoutPath` の `BAD_PATH`・未設定の番号(`details` に構成のパスと番号)は SSE を始める前に 400 で返す。受け付けたら `text/event-stream` で `AgentTrialEvent` を送る。チャットの SSE と同じく、接続が切れたら `AbortController` で止める(32.6)
+- 実行ディレクトリ(32.1): `fileStore.runsDir` の下に `trial-<uuid>`。`AgentWorkspace.prepareTrialRun(runDir, layout, override)` は `readConfigFiles()` の写し(内部のパス → 内容)に、`fromLayoutPath` で内部のパスにした `override` を重ね、その写しから `prepareRun` と同じ配置(`AGENTS.md`・`.agents/skills`・`.github/skills`・構成の指示ファイルと `skillsDir`・`knowledge` のリンク)を作る。`prepareRun` と書き出しの処理を共有し、保存済みの設定はディスクから読むだけにする。SKILL の中の新しいファイルのパス(保存済みにないもの)も重ねられるが、SKILL 自体を作ることはしない(SKILL の外は `BAD_PATH`)
+  - 置換と検証(32.5): 重ねた後の写しで `missingVars` を確かめ、`override` のファイルに未設定の番号があれば 400。ほかの保存済みの SKILL の扱いはチャットと同じ(未設定の番号のある SKILL は渡さない)
+- Codex の共通の SKILL(32.1): Codex は `CODEX_HOME/skills` の SKILL も読むため、試し実行では `runsDir` の下に `trial-<uuid>-home` を作り、`config.toml`(`buildConfigToml`)と重ねた写しの SKILL を置く。`AgentRunInput.codexHome?` で `CodexRunner.buildEnv` の `CODEX_HOME` を差し替える(省略時は今の `workspace.codexHome`)。`HOME` は共通のまま。終わったら実行ディレクトリと一緒に消す。`pathMasks` には試し実行の `CODEX_HOME` も `$CODEX_HOME` として加える
+- 流れ(32.2〜32.4): `ChatService.execute` の 4〜9(プロンプト・モデル・枠・実行・出力の回収・経路の取り出し・リンク)と同じ部品を使う。プロンプトは `renderPrompt({ summary: null, recent: [], compressed: false }, question, [], system)`。ガードレール・`contextBuilder`・メッセージ・`answerStats` は使わない。`collectOutputs` は名前だけを返し、ファイルは登録しない。`citation.linkify` で根拠のリンクを付ける。エラー(`AgentError`・時間切れ・中止)は `error` イベント(中止は送らない)
+- 枠と重複(32.6): `Semaphore` はチャットと共有(順番待ちの進捗も同じ文言)。管理者ごとの実行中の印(`Set<userId>`)があれば `CONFLICT`(409。SSE の前)。終わり・エラー・中止で印を外す
+- 監査ログ(32.7): `agent_trial`(`{ length, file, model, system, result: 'ok' | 'clarify' | 'error' | 'aborted', durationMs }`)
+- モック(`MockRunner`): 今のまま実行ディレクトリの `AGENTS.md` の先頭と `.github/skills` を進捗に出すため、編集中の内容が使われたことを E2E で確かめられる
+
+### AI に渡る内容のプレビュー(要件 33)
+```typescript
+interface AgentPreviewRequest { path: string; content: string }   // 構成のパス。content は 1MB まで
+interface AgentPreview {
+  content: string;            // 置き換え後の内容
+  missingVars: string[];      // 設定されていない番号の環境変数の名前(置き換えずに残した部分)
+  skills?: { passed: string[]; skipped: string[] };   // 指示ファイルのときだけ。保存済みの SKILL のうち AI に渡すもの・渡さないもの(名前の順)
+}
+```
+- API(33.1〜33.4): `POST /api/admin/agent-config/preview`(管理者のみ。読み取りだけなので版・監査ログには残さない)。`fromLayoutPath` で内部のパスにし、`AGENTS.md` か `skills/<名前>/<相対パス>` でなければ `BAD_PATH`(SKILL のフォルダ自身も)。SKILL がなくてもよい(作る前の名前でも置き換えの結果は同じため)
+- 置き換え(33.1〜33.3): `AgentWorkspace.preview(internalPath, content)`。SKILL のファイルは `renderPlaceholders(content, 'outputs/')`(`copySkills` と同じ)。指示ファイルは `renderPlaceholders(content, 'outputs/')` の後に `{{KNOWLEDGE_LIST}}` を `knowledgeList(listSkills())` で置き換える(`renderAgentsMd` と同じ。保存済みの AGENTS.md を読む部分と未設定の番号のエラーを除いた処理を共有する)。設定されていない番号は `renderPlaceholders` がそのまま残すので、`missingVars(content)` を添える
+- 試し実行(要件 32)とは独立で、AI は呼ばない
+
+### AGENT 設定の点検(要件 34)
+```typescript
+type LintLevel = 'error' | 'warning' | 'info';
+interface LintFinding {
+  level: LintLevel;
+  rule: string;        // 規則の名前(下の表)
+  message: string;     // 画面に出す説明(日本語)
+  line: number | null; // 1 から数える行。ファイル全体の指摘は null
+}
+interface AgentLintRequest { path: string; content: string }   // 構成のパス。content は 1MB まで
+interface AgentLint { findings: LintFinding[] }                 // エラー → 警告 → 情報、同じ重さは行の順
+```
+- API(34.1、34.6): `POST /api/admin/agent-config/lint`(管理者のみ。読み取りだけなので版・監査ログには残さない)。パスの扱いは preview と同じ(`fromLayoutPath`、`AGENTS.md` か `skills/<名前>/<相対パス>` でなければ `BAD_PATH`。SKILL がなくてもよい)
+- 点検の部品: 新しい `services/agent/agent-lint.ts` の純粋な関数 `lintConfigFile(input)`。入力は `{ kind: 'instructions' | 'skill-md' | 'skill-file'; skill?: string; rel?: string; content: string; knownIndexes: (digits: string) => boolean; skillFiles: string[]; otherDescriptions: string[] }`。ファイルシステムは読まない。`AgentWorkspace.lint(internal, content)` が SKILL のファイルの一覧(`listSkillFiles`。SKILL がなければ空)・ほかの SKILL の description(`listSkills()` から自分を除く)・番号の判定(`placeholderBase`)を集めて渡す
+- 規則(34.3〜34.5):
+
+| rule | 重さ | 対象 | 条件 | 行 |
+|---|---|---|---|---|
+| `frontmatter-missing` | error | SKILL.md | 先頭が `---` の行で始まり、次の `---` の行で閉じるフロントマターがない | 1 |
+| `name-missing` | error | SKILL.md | フロントマターに `name:` がない・空 | 1 |
+| `name-mismatch` | error | SKILL.md | `name` が SKILL のフォルダの名前と違う | `name:` の行 |
+| `description-missing` | error | SKILL.md | `description:` がない・空 | 1 |
+| `description-too-long` | warning | SKILL.md | `description` が 1024 文字を超える | `description:` の行 |
+| `description-default` | warning | SKILL.md | `description` が `<名前> スキル`(作ったときの既定) | 同上 |
+| `description-duplicate` | warning | SKILL.md | ほかの保存済みの SKILL と `description` が同じ(前後の空白を除いて) | 同上 |
+| `body-empty` | warning | SKILL.md | フロントマターの後に空白以外がない | null |
+| `body-template` | info | SKILL.md | 本文に「手順を記述してください。」がある | その行 |
+| `too-long` | info | SKILL.md | 500 行を超える | null |
+| `unreferenced-file` | info | SKILL.md | SKILL の中の SKILL.md 以外の保存済みのファイルの相対パスが本文に現れない(ファイルごとに 1 件) | null |
+| `missing-var` | error | すべて | 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}`(出現ごと) | その行 |
+| `unknown-placeholder` | warning | すべて | `{{` 英大文字・数字・`_` `}}` の形で、知られていないもの(出現ごと)。知られているもの: `KNOWLEDGE_DIR<番号>`(番号なし含む)・`KNOWLEDGE_ROOT`・`OUTPUT_DIR`・`SYSTEMS`、指示ファイルでは加えて `KNOWLEDGE_LIST` | その行 |
+| `broken-link` | warning | SKILL の `.md` | `[文字](先)` の先が相対パスで(スキームのある URL(`https:`・`mailto:`・`knowledge:` など)でない、`#`・`/` で始まらない、`{{` を含まない。`knowledge/`・`outputs/` で始まらない(作業ディレクトリの場所。回答の根拠の書き方の例など)。`<先>` と後ろの題は除く。コードブロック・インラインコードの中は対象外)、`#` 以降を除いてファイルの場所から解決した SKILL の中のパスが保存済みのファイルにない(SKILL の外に出るものも含む) | その行 |
+
+- フロントマターの読み取りは今の `frontMatterField` と同じ規則(1 行の `key: value`、前後の引用符を除く)。行番号は `\n` で数える(`\r\n` も可)
+- 設定されていない番号は今の `missingVars` と同じ判定。preview・試し実行・保存の検証は変えない(点検は保存を止めない)
+
+### 確認用の質問集(要件 36)
+```typescript
+// マイグレーション v13
+//   eval_cases(id, question, system, skills, phrases, memo, created_at, updated_at)   -- skills・phrases は string[] の JSON
+//   eval_runs(id, created_at, finished_at, user_id → users ON DELETE SET NULL, agent_version, model,
+//             status CHECK IN ('running','done','aborted','interrupted'), total, passed)
+//   eval_results(id, run_id → eval_runs ON DELETE CASCADE, case_id(外部キーにしない。質問を消しても結果は残す), position,
+//                question, system, skills, phrases,               -- 実行したときの写し
+//                passed, missing_skills, missing_phrases,           -- JSON
+//                content, routes, clarify, duration_ms, error)
+interface EvalCase { id: number; question: string; system: string | null; skills: string[]; phrases: string[]; memo: string; createdAt: string; updatedAt: string }
+interface EvalCaseInput { question: string; system?: string | null; skills?: string[]; phrases?: string[]; memo?: string }
+interface EvalResult {
+  caseId: number; question: string; system: string | null; skills: string[]; phrases: string[];
+  passed: boolean; missingSkills: string[]; missingPhrases: string[];
+  content: string; routes: RouteStep[]; clarify: Clarify | null; durationMs: number; error: string | null;
+}
+interface EvalRunSummary {
+  id: number; createdAt: string; finishedAt: string | null; userName: string | null;
+  agentVersion: number | null; model: string; status: 'running' | 'done' | 'aborted' | 'interrupted';
+  total: number; passed: number; done: number;      // done は結果のある質問の数
+}
+interface EvalRun extends EvalRunSummary { current: { index: number; question: string } | null; results: EvalResult[] }
+```
+- API(管理者のみ):
+  - `GET /api/admin/eval/cases`(登録順)、`POST /api/admin/eval/cases`、`PUT /api/admin/eval/cases/:id`、`DELETE /api/admin/eval/cases/:id`
+  - 入力の検証(36.1): 質問 1〜10000 文字(前後の空白を除く)、`system` は案内できるシステム(省略・null は指定なし)、`skills` は SKILL の名前の規則(`SKILL_NAME_RE`)で 10 個まで(登録されていなくてもよい。消した SKILL を期待するのも誤りとして見つけられるため)、`phrases` は 1〜200 文字で 10 個まで(空と重複は除く)、`memo` は 1000 文字まで。101 件目は 400
+  - `GET /api/admin/eval/runs`(新しい順。`EvalRunSummary[]`)、`GET /api/admin/eval/runs/:id`(`EvalRun`)、`POST /api/admin/eval/runs`(`{ model?: string | null }` → `{ run: EvalRunSummary }`。実行は応答の後も続く)、`POST /api/admin/eval/runs/:id/stop`
+- 実行(36.2、36.5、36.6): `EvalService`。実行中は 1 つだけ(なければ `CONFLICT`。質問がなければ `VALIDATION`)。始めるときに版(`agentHistory.latest()`)・モデル(`resolveModel(validateModel)`)を決め、`eval_runs` を `running` で作る。質問の一覧を写してから、1 件ずつ `AgentTrialService.execute`(下記)を呼び、終わるたびに `eval_results` に書く。`AbortController` を実行ごとに持ち、stop で `abort()`。中止で止まった質問の結果は残さず、状態を `aborted` にする。起動時に `running` の実行を `interrupted` にする
+- 試し実行の共有: `AgentTrialService.run` の中身(写しの作成・プロンプト・枠・実行・経路・リンク・後片付け)を `execute(question, model, system, override, emit, signal): Promise<TrialOutcome>` に切り出し、`run` は検証済みの要求・重複の印・監査ログ・`trial_result` / `error` の送信を担う。確認用の質問は `override: null` で呼ぶ(保存済みの設定のまま)
+- 合否(36.3): `judgeEval(caseRow, outcome)`。エラーなら不合格。`missingSkills` は期待する SKILL のうち経路の `agent` にないもの。`missingPhrases` は期待する語句のうち、本文(確認なら本文の後に問いと選択肢を改行でつないだもの)を `toLowerCase()` した中に、語句の `trim().toLowerCase()` がないもの。両方が空なら合格
+- 残す数(36.4): 実行を作るとき、新しいものから 20 回を残して古い実行を消す(結果も消える。実行中のものは消さない)
+- 監査ログ(36.7): `eval_case_created` / `eval_case_updated` / `eval_case_deleted`(`{ id }`。本文は残さない)、`eval_run_started`(`{ id, model, total, agentVersion }`)、`eval_run_finished`(`{ id, status, passed, total }`)
+
+### 任意の 2 つの版の比較(要件 37)
+```typescript
+class AgentHistoryService {
+  compare(a: number, b: number): { from: number; to: number; changes: AgentFileChange[] };   // from < to(同じなら from = to、changes は空)
+  compareFile(a: number, b: number, path: string): { from: number; to: number; before: string | null; after: string | null };
+}
+```
+- 一覧(37.1): `GET /api/admin/agent-history/compare?a=<版>&b=<版>` → `{ from, to, changes }`。`from = min(a, b)`・`to = max(a, b)`。`changes` は `diffManifests(manifest(from), manifest(to))`(既存の直前の版との比較と同じ関数。パスの順)で、パスは構成のパス
+- 差分(37.2): `GET /api/admin/agent-history/compare/file?a=&b=&path=<構成のパス>` → `{ path, from, to, before, after }`。`before` は古い版、`after` は新しい版の内容(ない方は null)
+- エラー(37.3): 版がなければ `NOT_FOUND`(「版が見つかりません」)、どちらの版にもファイルがなければ `NOT_FOUND`(「ファイルが見つかりません」)。`a`・`b` は正の整数(`idParam`)、`path` は既存の `pathSchema`
+- ルートの順: `/agent-history/compare/file` は `/agent-history/:id/file` と同じ形のため、`:id` のルートより先に登録する
+- 読むだけ(37.4): 版・ファイル・監査ログを書かない
+
+### AGENT 設定の変更のまとめての保存と版へのメモ(要件 38)
+```typescript
+// マイグレーション v14
+// ALTER TABLE agent_versions ADD COLUMN note TEXT;            -- NULL はメモなし
+type AgentChangeAction = /* 既存 */ | 'files_changed';         // 既存の操作に当てはまらないまとめての保存(detail は { count })
+interface AgentVersionSummary { /* 既存 */ note: string | null }
+interface VersionStat { /* 既存 */ note: string | null }      // 版ごとの評価(削除済み・記録なしは null)
+// 保存後の状態に向けた変更。path・from は構成のパス
+type ConfigChange =
+  | { path: string; content: string }                         // 書き込み(新しいファイル・新しい SKILL を含む)
+  | { path: string; from: string }                            // 保存済みの from の内容を path に写す(名前の変更。from の削除は別に送る)
+  | { path: string; deleted: true };                          // 削除
+class AgentHistoryRepository {
+  add(v: { /* 既存 */ note: string | null }, max: number): number;
+  setNote(id: number, note: string | null): boolean;          // 版がなければ false
+}
+class AgentHistoryService {
+  record(userId, action, detail?, note?: string | null): number | null;   // 既存に note を加える(既定 null)
+  setNote(id: number, note: string | null): string | null;    // 版がなければ NOT_FOUND
+}
+class AgentWorkspace {
+  // 内部のパスの変更を検証し、書くファイル(写しは保存済みの内容に解く)と消すファイルにする。書かない
+  planConfigChanges(changes: InternalChange[]): { writes: Map<string, string>; removes: string[] };
+}
+function commitAction(changes: InternalChange[]): { action: AgentChangeAction; detail: AgentChangeDetail };   // 38.2
+```
+- まとめての保存(38.1): `POST /api/admin/agent-config/commit`、本文 `{ base: number, note?: string, changes: ConfigChange[] }`(1〜2,000 件) → `{ version: number | null }`。`base` は画面が基準にした最新の版。サーバは (1) 競合と検証(`planConfigChanges`)、(2) 今の内容を `readConfigFiles` で控える、(3) `writeConfigFiles(writes, removes)` で反映(中身のなくなった SKILL のディレクトリは消える)、(4) `resync`、(5) `record(…, note)` の順に行う。(3) の途中で失敗したら控えを書き戻してからエラーにする。反映の結果が同じで `record` が `null` を返したら `{ version: null }`
+- 写し(38.1): `{ path, from }` は、反映の前の保存済みの `from` の内容を `path` に書く(画面が中身を読み込んでいない名前の変更を、内容を送らずに表す)。名前の変更は「写し + 元の削除」の 2 つで送る
+- 版の操作(38.2): `commitAction` が変更の中身から決める。(a) 書き込み 1 件 → `agents_md_saved` / `skill_file_saved`(書き先の SKILL が保存前になく、その SKILL の SKILL.md だけなら `skill_created`)、(b) 削除 1 件 → `skill_file_deleted`、(c) すべてが 1 つの SKILL の下の書き込みで、その SKILL が保存前にない → `skill_created`、(d) すべてが 1 つの SKILL の下のファイルの削除で、保存後にその SKILL が残らない → `skill_deleted`、(e) すべてが写しと削除で、写し元の集合 = 削除の集合、かつ 1 つの元のパス(写し元の共通のフォルダ、1 件ならそのファイル)を 1 つの新しいパスに置き換えた対応になっている → `renamed`(`{ from, to }`)、(f) それ以外 → `files_changed`(`{ count }`。変わったパスの数。画面の表示は「<N> 個のファイルを変更」)。版の `detail` の SKILL の名前・パスは既存の操作と同じ形(内部のパス)
+- 検証(38.3): すべての変更を書く前に確かめる。パスは `pathSchema` と `fromLayoutPath`(不正は `BAD_PATH`)、同じ `path` の重複・指示ファイルの削除と写し先・写し元にすること・フォルダの指定は `VALIDATION`、ない写し元・ないファイルの削除は `NOT_FOUND`。保存後の状態で、SKILL のディレクトリにファイルがあれば SKILL.md があり、新しい SKILL の名前は規則(`SKILL_NAME_RE`)に合うこと(違反は `VALIDATION`、`details` に該当の `changes.<i>.path`)。書き込みの内容は既存の `contentSchema` の上限と、設定されていない番号のプレースホルダ(`missingVars`。`VALIDATION`、`details` に `changes.<i>.content`)。写しの内容は保存済みのため確かめない。SKILL のファイルの形(フロントマターなど)は保存を止めず、点検(要件 34)で示す
+- 競合(38.4): `base` が最新の版の ID と違えば、何も書かずに `CONFLICT`(「ほかの管理者の変更が先に保存されています。履歴を読み直してから保存してください」)
+- あとからのメモ(38.5): `PUT /api/admin/agent-history/:id/note`、本文 `{ note: string }` → `{ note: string | null }`。版・AGENT 設定のファイルは変えない(`agent_versions.note` だけを更新)。`:id` は既存の `idParam`。版がなければ `NOT_FOUND`(「版が見つかりません」)
+- メモの形(38.6): 共通の zod スキーマ `noteSchema` で、前後の空白を除いた後に 200 文字以下・`\r` / `\n` を含まないとする(`VALIDATION`)。空は `null` として保存する。`GET /api/admin/agent-history` の各版と `GET /api/admin/stats` の `versions` の各行(`versionInfo` が `note` も返す)に `note` を含める。まとめての保存以外(既存のファイルごとの API・SKILL の作成と削除・名前の変更の API・改善案の適用・戻す・起動時の記録)が作る版の `note` は NULL
+- 監査ログ(38.7): まとめての保存は `agent_config_committed`(`{ version, count, paths }`。内容とメモの本文は残さない)、あとからのメモの変更は `agent_version_note_updated`(`{ version }`)。版の削除(上限 100)は行ごと消えるため、メモも消える
+- 試し実行(38.8): 試し実行の本文の `file`(1 つのファイル)を `changes: ConfigChange[]`(0〜2,000 件)に替える。`prepareTrialRun` は `planConfigChanges` の後、写しに `writeConfigFiles(writes, removes)` で重ねる。`trial_result` の `file` は `changes`(重ねた件数。保存済みのままなら 0)に替える
+- 既存のファイルごとの API(`PUT/POST/DELETE /api/admin/agent-config/file`、`/agent-config/rename`、`/skills`)は残す(画面は 38.1 のまとめての保存を使う)
+
+### SKILL の zip での取り込みと書き出し(要件 39)
+```typescript
+// backend/src/services/agent/skill-archive.ts(新規)
+interface ArchiveSkill { name: string; files: { path: string; content: string }[] }   // path は SKILL のフォルダからの相対パス
+interface ArchiveSkipped { path: string; reason: string }                             // path は zip の中のパス
+function exportSkills(files: Map<string, string>, skill?: string): Promise<Buffer>;    // readConfigFiles の結果から、内部のパス skills/<名前>/… を <名前>/… に置いた zip
+function readSkillArchive(zip: Buffer, fileName: string): Promise<{ skills: ArchiveSkill[]; skipped: ArchiveSkipped[] }>;
+```
+- 書き出し(39.1): `GET /api/admin/agent-config/export?skill=<名前>`(省略ですべて)。`readConfigFiles()` の SKILL のファイル(1MB 以下で NUL を含まないもの。画面で編集できるファイルと同じ)を JSZip(DEFLATE)で `<名前>/<相対パス>` に置き、`Content-Type: application/zip`・`Content-Disposition: attachment; filename="<名前>.zip"`(すべては `skills.zip`)で返す。名前は `SKILL_NAME_RE` に合わなければ `VALIDATION`、SKILL がなければ `NOT_FOUND`(「SKILL が見つかりません」)。すべてで SKILL が 1 つもなければ空の zip。監査ログ `agent_config_exported`(`{ skill }`。すべては `{}`)
+- 読み込み(39.2): `POST /api/admin/agent-config/import`(multipart、`file` 1 つ、`multer` のメモリ保存・5MB まで) → `{ skills: ArchiveSkill[], skipped: ArchiveSkipped[] }`。ファイルに書かず、版・監査ログも作らない。`skills` は名前の順、`files` はパスの順
+- SKILL の見つけ方(39.3): 中央ディレクトリのエントリのうち、名前の最後が `SKILL.md` のものを浅い順に見て、そのフォルダを SKILL の根とする(既に根の下にある SKILL.md は外側の SKILL のファイル)。名前はフォルダ名。根が zip の一番上なら、SKILL.md のフロントマターの `name`(なければ `fileName` から `.zip` を除いたもの)
+- 取り込まないもの(39.4): 理由の文言は「不要なファイルです」(`__MACOSX/` の下・`.DS_Store`・`Thumbs.db`)、「SKILL のフォルダの外です」、「不正なパスです」(`\`・絶対パス・空の区切り・NUL。`..` は JSZip が取り除いて読むため取り除いた後のパスで扱う。根からの相対パスの区切りが「.」で始まるものは「隠しファイルです」)、「リンクです」(`unixPermissions` が S_IFLNK)、「テキストではありません」(NUL を含む・`TextDecoder('utf-8', { fatal: true })` で読めない。先頭の BOM は除く)、「1MB を超えています」。SKILL ごと除くときは `path` を `<根>/` とし、「SKILL の名前が規則に合いません」「同じ名前の SKILL が既にあります」「SKILL.md を読めません」(SKILL.md が上の理由で除かれたとき)「ファイルが 100 個を超えています」。フォルダのエントリは数えない
+- 上限(39.5): `file` がない・zip として読めない → `VALIDATION`(400、「zip ファイルを指定してください」「zip ファイルとして読めません」)。エントリが 2,000 を超える・展開した内容の合計が 1.5MB を超える → `TOO_LARGE`(413、「zip が大きすぎます(5MB まで、展開後の合計 1.5MB まで)」)。本文が 5MB を超えるときは `multer` の上限で `TOO_LARGE`(413)。SKILL が 1 つも残らない → `VALIDATION`(400、「取り込める SKILL がありません(SKILL.md が見つかりません)」)。展開はエントリごとにストリームで読み、読んだ大きさが 1MB(エントリ)・1.5MB(合計)を超えたら止める(中央ディレクトリの宣言の大きさは信用しない)。合計 1.5MB は、取り込んだ内容をまとめての保存(JSON 本文 2MB まで)で送れるようにするため
+- 管理者のみ・CSRF は既存の `/api/admin` と同じ
+
 ### 回答へのフィードバック(要件 26)
 ```typescript
 type FeedbackRating = 'good' | 'bad';
@@ -617,6 +886,8 @@ class ImprovementService {
 | 27.1〜27.8 | フィードバックからの改善案 | ImprovementService, ProposalGenerator(LLM / Mock), admin.routes(`/feedback/proposals`) |
 | 25.1〜25.4 | セッションのピン留め | sessions.routes(`pinned`), SessionRepository(`pinned_at`・`setPinned`・一覧の順) |
 | 29.1〜29.8 | 利用状況の統計 | AnswerStatsRepository(`answer_stats`), ChatService(記録), StatsService, admin.routes(`/stats`) |
+| 31.1〜31.6 | AGENT 設定のファイルの構成と操作 | settings(`agent.configLayout`)、agent-layout(`toLayoutPath` / `fromLayoutPath`)、AgentWorkspace(renameSkill / renameSkillPath / prepareRun)、admin.routes(`/agent-config`)、AgentHistoryService(構成のパス) |
+| 30.1〜30.10 | AGENT 設定の版の管理 | AgentHistoryService(`agent_versions` / `agent_blobs`), AgentHistoryRepository, AgentWorkspace(readConfigFiles / writeConfigFiles), admin.routes(`/agent-history`), index.ts(起動時の記録) |
 | 28.1〜28.7 | 質問履歴の検索 | sessions.routes(`/search`), searchHistory(services/history-search), MessageRepository.searchQuestions, SessionRepository.searchTitles |
 | 24.1〜24.6 | 対象システムの指定 | sessions.routes(`system`), validateSystem / resolveSystem, SessionRepository(`system`), ChatService(質問の `system`), renderPrompt(指定の節), ContextBuilder(履歴に添える), MessageRepository(`system`) |
 | 23.1〜23.5 | 思考の過程 | CodexRunner / MockRunner(onThought), ThoughtCollector, ChatService(SSE `thought`、保存), MessageRepository(`thoughts`), ContextBuilder / Summarizer(含めない) |
@@ -669,6 +940,14 @@ class ImprovementService {
 | 22.8〜22.10 | プレースホルダと未設定の番号 | AgentWorkspace(renderPlaceholders, missingVars, setAgentsMd, writeSkillFile, copySkills, prepareRun, listSkills), ChatService(skills) |
 | 22.11 | ナレッジの一覧 | AgentWorkspace(knowledgeList, 既定 AGENTS.md) |
 | 22.12 | 画面への提供 | admin.routes(system, agents-md), app.ts(/api/config) |
+| 33.1〜33.4 | AI に渡る内容のプレビュー | AgentWorkspace.preview, admin.routes(agent-config/preview) |
+| 34.1〜34.6 | AGENT 設定の点検 | agent-lint(lintConfigFile), AgentWorkspace.lint, admin.routes(agent-config/lint) |
+| 35.1〜35.5 | AGENT 設定の版ごとの評価 | AnswerStatsRepository(`agent_version`), FeedbackRepository(`agent_version`), ChatService(記録), FeedbackService, AgentHistoryService.latestId, StatsService(versions), admin.routes(`/stats`) |
+| 36.1〜36.7 | 確認用の質問集 | EvalService, EvalRepository(`eval_cases`・`eval_runs`・`eval_results`), judgeEval, AgentTrialService.execute, admin.routes(`/eval/*`) |
+| 37.1〜37.4 | 任意の 2 つの版の比較 | AgentHistoryService.compare / compareFile, agent-config.routes(`/agent-history/compare*`) |
+| 38.1〜38.8 | AGENT 設定の変更のまとめての保存と版へのメモ | AgentWorkspace(planConfigChanges・writeConfigFiles), commitAction, AgentHistoryRepository(add の note・setNote), AgentHistoryService.record / setNote / list, StatsService(versions の note), AgentTrialService(changes), agent-config.routes(`/agent-config/commit`・`/agent-history/:id/note`・`/agent-config/trial`) |
+| 39.1〜39.6 | SKILL の zip での取り込みと書き出し | skill-archive(exportSkills・readSkillArchive), AgentWorkspace.readConfigFiles, agent-config.routes(`/agent-config/export`・`/agent-config/import`) |
+| 32.1〜32.7 | AGENT 設定の試し実行 | AgentTrialService, AgentWorkspace.prepareTrialRun, CodexRunner(`codexHome`), admin.routes(agent-config/trial) |
 | 14.11、14.12 | AGENTS.md の自動生成 | AgentWorkspace.generateAgentsMd, buildAgentsMd, admin.routes(agents-md/generated) |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
 
@@ -888,7 +1167,27 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | POST | /api/auth/password | パスワード変更 | user |
 | GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` と `knowledge: { names, nested }` も) | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
-| GET | /api/admin/stats | 利用状況の統計(`?days=<7・30・90>&tz=<分>`) | admin |
+| GET | /api/admin/stats | 利用状況の統計(`?days=<7・30・90>&tz=<分>`。版ごとの統計 `versions` を含む) | admin |
+| GET | /api/admin/agent-history | AGENT 設定の版の一覧(`?limit=&offset=&path=`) | admin |
+| GET | /api/admin/agent-config/tree | AGENT 設定のファイルの一覧(構成のパス) | admin |
+| GET/PUT/POST/DELETE | /api/admin/agent-config/file | AGENT 設定のファイルの読み込み・保存・作成・削除(`?path=`) | admin |
+| POST | /api/admin/agent-config/commit | 複数のファイルの書き込み・写し(名前の変更)・削除をまとめて 1 つの版として保存(`{ base, note?, changes }`) | admin |
+| GET | /api/admin/agent-config/export | SKILL の保存済みの内容を zip で返す(`?skill=` で 1 つ、省略ですべて) | admin |
+| POST | /api/admin/agent-config/import | zip(multipart `file`)の SKILL を読んで返す(保存しない) | admin |
+| POST | /api/admin/agent-config/preview | AI に渡る内容のプレビュー(`{ path, content }` → `AgentPreview`。保存しない) | admin |
+| GET | /api/admin/agent-history/compare | 2 つの版の間に変わったファイル(`?a=&b=`) | admin |
+| GET | /api/admin/agent-history/compare/file | 2 つの版のファイルの内容(`?a=&b=&path=`) | admin |
+| PUT | /api/admin/agent-history/:id/note | 版のメモの保存(`{ note }`。空で消す) | admin |
+| GET/POST | /api/admin/eval/cases | 確認用の質問の一覧・登録 | admin |
+| PUT/DELETE | /api/admin/eval/cases/:id | 確認用の質問の変更・削除 | admin |
+| GET/POST | /api/admin/eval/runs | 実行の一覧・開始(`{ model? }`。応答の後もサーバで続く) | admin |
+| GET | /api/admin/eval/runs/:id | 実行の経過と結果 | admin |
+| POST | /api/admin/eval/runs/:id/stop | 実行を止める | admin |
+| POST | /api/admin/agent-config/lint | AGENT 設定の点検(`{ path, content }` → `AgentLint`。保存しない) | admin |
+| POST | /api/admin/agent-config/trial | 試し実行(`AgentTrialRequest`。SSE: progress / route / thought / trial_result / error) | admin |
+| POST | /api/admin/agent-config/rename | SKILL・フォルダ・ファイルの名前の変更(`{ from, to }`) | admin |
+| GET | /api/admin/agent-history/:id/file | 版のファイルと直前の版の内容(`?path=`) | admin |
+| POST | /api/admin/agent-history/:id/restore | 版(またはそのファイル・SKILL)に戻す(`{ base, path?, skill? }`) | admin |
 | GET | /api/sessions/search | 自分の質問履歴とセッション名の検索(`?q=`) | user |
 | PATCH/DELETE | /api/sessions/:id | 名称・モデル・対象システム・ピン留めの変更(`{title?, model?, system?, pinned?}`)/ 削除 | owner |
 | GET | /api/models | 選択可能モデルとデフォルトモデル | user |
@@ -1017,6 +1316,16 @@ erDiagram
   - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
   - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)
   - 統計: 回答の 4 種の記録・本文を含まない・会話とアカウントの削除後も残る、マイグレーションでの既存の回答からの作成、期間と日の区切り(時差)・0 件の日、時間の平均・中央値・90 パーセンタイル、状態の内訳、フィードバックの日ごとの件数、SKILL ごとの回数・評価(写しの経路)・登録済みで 0 回・削除済み・重複の除去、経路なし、システム・モデル、400、管理者以外は 403(29.1〜29.8)
+  - AGENT 設定の版: 保存・作成・削除ごとの版と同じ内容での省略、起動時の最初の版と画面の外での変更、100 個の上限と使われない内容の削除、一覧の違い(追加・変更・削除)と削除されたアカウント、ファイルの差分と 404、全体・ファイルを戻す(版にないスキル・ファイルの削除)、最新でない版を前提にした 409、未設定の番号の 400、監査ログ、管理者以外は 403(30.1〜30.7)、直前の版の ID と SKILL を戻すこと・名前の変更の版(30.9、30.10)
+  - AGENT 設定のファイルの構成: 3 つの構成のパスの変換と不正なパス、ツリー、ファイルの読み込み・保存・作成・削除、名前の変更(SKILL・フォルダ・ファイル。規則違反・先がある・SKILL.md)、版の API が構成のパスを返すこと、構成を変えても内容と版が保たれること、実行ディレクトリの配置(31.1〜31.6)
+  - プレビュー: 指示ファイル・SKILL のファイルの置き換え(単一・複数構成、`{{KNOWLEDGE_LIST}}`、`{{SYSTEMS}}`、`{{OUTPUT_DIR}}`)、渡す・渡さない SKILL、未設定の番号を残して添える、保存しない、構成のパス(Claude Code)、不正なパスの 400、管理者以外は 403(33.1〜33.4)
+  - 点検: 規則ごとの指摘と行・重さの順(`agent-lint.test.ts`)、知られたプレースホルダ(指示ファイルの `{{KNOWLEDGE_LIST}}`)、リンクの対象外(URL・ページ内・プレースホルダ)と SKILL の外、ほかの SKILL との description の重複、ない SKILL、保存しない、構成のパス、不正なパスの 400、管理者以外は 403(34.1〜34.6)
+  - 確認用の質問集: 登録・変更・削除と検証(文字数・システム・SKILL の名前・語句の空と重複・100 件)、合否(エラー・足りない SKILL・語句の大文字小文字と空白・確認の問いと選択肢)、実行(登録順・保存済みの設定・版とモデル・記録を残さない・結果の写し・質問を消しても結果が残る)、実行中の重複と質問なしの拒否、止める(それまでの結果)、起動時の中断、20 回の上限、監査ログ、管理者以外は 403(36.1〜36.7)
+  - 任意の 2 つの版の比較: 指定の順によらない古い版・新しい版、追加・変更・削除、同じ版は空、ファイルの内容(ない方は null)、版・ファイルがないときの 404、構成のパス、何も書かないこと、管理者以外は 403(37.1〜37.4)
+  - まとめての保存と版へのメモ: 書き込み・写し・削除・新しい SKILL・SKILL ごとの削除が 1 つの版になること、操作の決め方(1 ファイルの保存と削除・SKILL の作成と削除・ファイル / フォルダ / SKILL の名前の変更・それ以外の `files_changed`)、メモが付くこと、同じ結果なら版なし、検証(パス・重複・指示ファイルの削除と写し・ない写し元とファイル・SKILL.md のない SKILL・SKILL の名前・未設定の番号)で何も書かないこと、`base` の競合の 409、書き込みの途中の失敗で元に戻すこと、あとからのメモ(置き換え・空白を除く・空で消す・版と AGENT 設定を変えない・404)、メモの形の 400、一覧と版ごとの評価の `note`、戻した版が引き継がないこと、監査ログ、マイグレーション(既存は null)、版の削除でメモも消える、試し実行に未保存の変更(写し・削除・新しい SKILL を含む)を重ねること、管理者以外は 403(38.1〜38.8)
+  - SKILL の zip: 書き出し(1 つ・すべて・ない SKILL の 404・名前の 400・編集できないファイルを含めない・監査ログ)、読み込み(フォルダの SKILL・一番上の SKILL.md の名前(フロントマター・ファイル名)・内側の SKILL.md・ほかの構成のパス・取り込まない理由ごと・SKILL ごと除く理由・名前とパスの順・BOM)、上限(zip でない・ファイルなし・SKILL なし・エントリ数・展開の合計・エントリの大きさ・5MB)、保存しないこと、管理者以外は 403・未ログインは 401(39.1〜39.6)
+  - 版ごとの評価: 回答の記録の版(正常・確認・エラー。遮断は null。実行中の保存で変わらない)、フィードバックへの写しと付け直しで変えない、マイグレーション(既存は null)、版ごとの数・時間・評価(付けた日で数える)・遮断を数えない・期間外の除外・並び・記録なし・削除済み・構成のパス(35.1〜35.5)
+  - 試し実行: 編集中の指示ファイル・SKILL のファイル(既存・新しいパス)が実行ディレクトリの各配置に重なり、保存済みの設定・版・共通の `CODEX_HOME` が変わらないこと、試し実行の `CODEX_HOME` の内容と後片付け、プロンプトに履歴・添付がないこと、ガードレールを呼ばないこと、セッション・メッセージ・統計に残らないこと、イベントの順序と `trial_result`(リンク・経路・確認・出力の名前)、モデル・システムの指定と 400、不正なパス・SKILL の外・未設定の番号の 400、同じ管理者の重複の 409、切断での中止、エラーの `error` イベント、監査ログ、管理者以外は 403(32.1〜32.7)
   - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)
   - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
   - 対象システム: セッションの作成・変更での保存と 400(案内できるシステムにない名前)、外されたシステムを指定なしとして扱う、質問のメッセージへの記録、プロンプトの指定の節(指定なしでは出さない)、履歴と要約の入力に添える(24.1〜24.6)

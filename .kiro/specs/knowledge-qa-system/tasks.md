@@ -406,7 +406,7 @@
   - _Depends: 25.1_
   - _Requirements: 28.1_
 
-- [ ] 26. 利用状況の統計
+- [x] 26. 利用状況の統計
 - [x] 26.1 回答ごとの統計用の記録を残す
   - マイグレーション v10 で `answer_stats` が加わり、既存の回答から記録が作られる。回答(正常・確認・遮断・エラー)を保存すると記録が加わり、本文を含まず、会話・アカウントを削除しても残る。100% で通る
   - _Boundary: database, AnswerStatsRepository, ChatService_
@@ -421,6 +421,120 @@
   - _Depends: 26.2_
   - _Requirements: 29.2, 29.3_
 
+- [x] 27. AGENT 設定の版の管理
+- [x] 27.1 AGENT 設定の変更を版として残す
+  - マイグレーション v11 で `agent_versions`・`agent_blobs` が加わる。AGENTS.md の保存・SKILL の作成・削除・ファイルの作成・保存・削除で版が残り、同じ内容なら残らない。起動時に最初の版と画面の外での変更の版が残る。100 個を超えた古い版と使われない内容が消える。100% で通る
+  - _Boundary: database, AgentHistoryRepository, AgentHistoryService, AgentWorkspace, admin.routes, index.ts_
+  - _Requirements: 30.1, 30.2, 30.3_
+- [x] 27.2 版の一覧・差分・戻すを提供する
+  - `GET /api/admin/agent-history` が版の一覧と直前の版との違いを、`GET …/:id/file` がファイルの内容を返す。`POST …/:id/restore` で全体・ファイルを戻せ、新しい版と監査ログが残る。最新でない版を前提にすると 409、未設定の番号は 400、管理者以外は 403。フロントエンドの型が API と一致する。100% で通る
+  - _Depends: 27.1_
+  - _Boundary: AgentHistoryService, admin.routes, core/models, core/admin.service_
+  - _Requirements: 30.4, 30.5, 30.6, 30.7_
+- [x] 27.4 ファイルで絞った版の一覧を提供する
+  - `GET /api/admin/agent-history?path=` が、そのファイルを追加・変更・削除した版だけを新しい順に返し、`total` も絞った数になる。フロントエンドのサービスが `path` を送れる。100% で通る
+  - _Depends: 27.2_
+  - _Boundary: AgentHistoryService, admin.routes, core/admin.service_
+  - _Requirements: 30.8_
+- [x] 27.3 ドキュメントとテスト仕様書を追随させる
+  - `docs/admin-guide.md`(変更履歴と戻し方。改善案の適用の「以前の内容は残らない」の記述を直す)、`CHANGELOG.md`、テスト仕様書が追随し、バックエンド 100%・既存の E2E・ライセンスの確認が通る
+  - _Depends: 27.4_
+  - _Requirements: 30.1, 30.5_
+
+- [x] 28. AGENT 設定のファイルの構成と操作
+  > admin-view のタスク 12(AGENT 設定の画面)が依存する。
+- [x] 28.1 ディレクトリ構成の設定とパスの変換を加え、版の API を構成のパスにする
+  - 設定 `agent.configLayout`(既定 codex)が保存でき、版の一覧・差分・戻すが構成のパスで受け付け・返す。版の一覧に直前の版の ID が付き、`skill` を指定して SKILL を戻せる。構成を変えても内容と版はそのまま。実行ディレクトリに構成の配置でも置かれる。100% で通る
+  - _Boundary: settings.service, agent-layout, AgentHistoryService, AgentWorkspace.prepareRun, admin.routes_
+  - _Requirements: 30.9, 31.1, 31.2, 31.4, 31.6_
+- [x] 28.2 AGENT 設定のファイルのツリー・読み書き・名前の変更の API を加える
+  - `/api/admin/agent-config/tree`・`/file`・`/rename` が構成のパスで動き、保存・作成・削除・名前の変更が版と監査ログに残る。規則違反・先がある・SKILL.md・指示ファイルの削除は拒否される。フロントエンドの型とサービスが追随する。100% で通る
+  - _Depends: 28.1_
+  - _Boundary: AgentWorkspace, admin.routes, core/models, core/admin.service_
+  - _Requirements: 30.10, 31.3, 31.5_
+
+- [x] 29. AGENT 設定の試し実行
+  > admin-view のタスク 13(試し実行の欄)が依存する。
+- [x] 29.1 編集中のファイルを重ねた実行ディレクトリと、試し実行用の CODEX_HOME を作れるようにする
+  - `prepareTrialRun` が保存済みの設定の写しに編集中のファイルを重ね、チャットと同じ配置を作る。試し実行用の `CODEX_HOME` に `config.toml` と重ねた SKILL が置かれ、`AgentRunInput.codexHome` で Codex に渡る。保存済みの設定・版・共通の `CODEX_HOME` は変わらない。不正なパス・SKILL の外・未設定の番号はエラー。100% で通る
+  - _Boundary: AgentWorkspace, agent-runner, CodexRunner_
+  - _Requirements: 32.1, 32.5_
+- [x] 29.2 試し実行のサービスと SSE の API を加える
+  - `POST /api/admin/agent-config/trial` が経過と `trial_result` を SSE で返し、履歴・添付・ガードレールを使わず、セッション・メッセージ・統計に残さない。モデル・システムの指定、400・409・403、切断での中止、枠の共有、監査ログが動く。フロントエンドの型とサービスが追随する。100% で通る
+  - _Depends: 29.1_
+  - _Boundary: AgentTrialService, container, admin.routes, core/models, core/admin.service_
+  - _Requirements: 32.1, 32.2, 32.3, 32.4, 32.6, 32.7_
+
+- [x] 30. AI に渡る内容のプレビュー
+  > admin-view のタスク 14(プレビューの表示)が依存する。
+- [x] 30.1 プレースホルダを置き換えた内容を返す API を加える
+  - `POST /api/admin/agent-config/preview` が指示ファイル・SKILL のファイルの置き換え後の内容と、未設定の番号・渡す / 渡さない SKILL を返し、何も保存しない。不正なパスは 400、管理者以外は 403。フロントエンドの型とサービスが追随する。100% で通る
+  - _Boundary: AgentWorkspace, agent-config.routes, core/models, core/admin.service_
+  - _Requirements: 33.1, 33.2, 33.3, 33.4_
+
+- [x] 31. AGENT 設定の点検
+  > admin-view のタスク 15(点検の表示)が依存する。
+- [x] 31.1 指示ファイル・SKILL のファイルを規則で点検する API を加える
+  - `POST /api/admin/agent-config/lint` が設計の表の規則で指摘(重さ・規則・説明・行)を重さと行の順に返し、何も保存しない。不正なパスは 400、管理者以外は 403。フロントエンドの型とサービスが追随する。100% で通る
+  - _Boundary: agent-lint, AgentWorkspace, agent-config.routes, core/models, core/admin.service_
+  - _Requirements: 34.1, 34.2, 34.3, 34.4, 34.5, 34.6_
+
+- [x] 32. AGENT 設定の版ごとの評価
+  > admin-view のタスク 16(版ごとの表)が依存する。
+- [x] 32.1 回答とフィードバックに AGENT 設定の版を記録する
+  - マイグレーション v12 で `answer_stats`・`feedback` に `agent_version` が加わり、回答(遮断を除く)には実行を始めたときの最新の版、フィードバックには回答の版が残る。付け直しで変わらない。100% で通る
+  - _Boundary: database, AnswerStatsRepository, FeedbackRepository, ChatService, FeedbackService, AgentHistoryService, container_
+  - _Requirements: 35.1, 35.2_
+- [x] 32.2 統計に版ごとの集計を加える
+  - `GET /api/admin/stats` の `versions` に、期間中に回答かフィードバックのある版の数・時間・評価と、版の日時・操作・対象(構成のパス)・削除済み、記録なしの行が新しい版から並ぶ。フロントエンドの型が追随する。100% で通る
+  - _Depends: 32.1_
+  - _Boundary: StatsService, admin.routes, container, core/models_
+  - _Requirements: 35.3, 35.4, 35.5_
+
+- [x] 33. 確認用の質問集
+  > admin-view のタスク 17(質問集の画面)が依存する。
+- [x] 33.1 確認用の質問を登録・変更・削除する API を加える
+  - マイグレーション v13 で `eval_cases`・`eval_runs`・`eval_results` ができ、質問の一覧・登録・変更・削除が検証つきで使え、監査ログに残る。フロントエンドの型とサービスが追随する。100% で通る
+  - _Boundary: database, EvalRepository, EvalService, admin.routes, container, core/models, core/admin.service_
+  - _Requirements: 36.1, 36.7_
+- [x] 33.2 確認用の質問をまとめて実行し、合否と結果を残す
+  - 試し実行の実行部分を `execute` に切り出し、実行の開始・経過・結果・止める・一覧が API で使え、合否の規則・20 回の上限・重複の拒否・起動時の中断・監査ログが働く。既存の試し実行のテストが通り、100% で通る
+  - _Depends: 33.1_
+  - _Boundary: AgentTrialService, EvalService, EvalRepository, admin.routes, index.ts, core/models, core/admin.service_
+  - _Requirements: 36.2, 36.3, 36.4, 36.5, 36.6, 36.7_
+
+- [x] 34. 任意の 2 つの版の比較
+  > admin-view のタスク 18(比べる画面)が依存する。
+- [x] 34.1 2 つの版の間に変わったファイルと、ファイルの内容を返す API を加える
+  - `GET /api/admin/agent-history/compare` と `…/compare/file` で、指定の順によらない古い版から新しい版への違いと、そのファイルの内容が構成のパスで返り、版・ファイルがなければ 404 になる。フロントエンドの型とサービスが追随する。100% で通る
+  - _Boundary: AgentHistoryService, agent-config.routes, core/models, core/admin.service_
+  - _Requirements: 37.1, 37.2, 37.3, 37.4_
+
+- [x] 35. AGENT 設定の変更のまとめての保存と版へのメモ
+  > admin-view のタスク 19(画面)が依存する。
+- [x] 35.1 版のメモを加え、あとから保存できるようにする
+  - マイグレーション v14 で `agent_versions.note` を加え、`record` がメモを付けられ、`PUT /api/admin/agent-history/:id/note` で前後の空白を除いたメモ(空なら消す)を保存すると、版の一覧と統計の `versions` に `note` が出る。200 文字超・改行は 400、版がなければ 404、監査ログが残り、版と AGENT 設定は変わらない。100% で通る
+  - _Boundary: database(v14), AgentHistoryRepository, AgentHistoryService, StatsService, container(versionInfo), agent-config.routes_
+  - _Requirements: 38.5, 38.6, 38.7_
+- [x] 35.2 複数のファイルの変更をまとめて 1 つの版として保存する API を加える
+  - `POST /api/admin/agent-config/commit` で書き込み・写し(名前の変更)・削除・新しい SKILL・SKILL ごとの削除がまとめて反映されて 1 つの版(中身から決めた操作。当てはまらなければ `files_changed`)とメモになり、検証違反・`base` の競合では何も書かれず、書き込みの途中の失敗では元に戻る。監査ログが残る。100% で通る
+  - _Depends: 35.1_
+  - _Boundary: AgentWorkspace(planConfigChanges), commitAction, AgentHistoryService, agent-config.routes_
+  - _Requirements: 38.1, 38.2, 38.3, 38.4, 38.7_
+- [x] 35.3 試し実行に複数の変更を重ねられるようにし、フロントエンドの型とサービスを追随させる
+  - 試し実行の本文の `changes` で、書き込み・写し・削除・新しい SKILL を保存済みの設定に重ねて実行でき、結果に重ねた件数が出る。`AdminService` に `commitAgentConfig`・`setAgentVersionNote` が加わり、型に `note`・`files_changed` が加わる。100% で通る
+  - _Depends: 35.2_
+  - _Boundary: AgentTrialService, AgentWorkspace(prepareTrialRun), agent-config.routes, core/models, core/admin.service_
+  - _Requirements: 38.8_
+
+- [x] 36. SKILL の zip での取り込みと書き出し
+  > admin-view のタスク 21(画面)が依存する。
+- [x] 36.1 SKILL を zip で書き出す API と、zip の SKILL を読んで返す API を加える
+  - `GET /api/admin/agent-config/export` で 1 つ・すべての SKILL の保存済みの内容が zip で返り、`POST /api/admin/agent-config/import` で zip の SKILL(フォルダ・一番上の SKILL.md・ほかの構成のパス)と取り込まないファイルの理由が返り、AGENT 設定は変わらない。上限・zip でない・SKILL なしはエラーになり、書き出しは監査ログに残る。フロントエンドの型とサービスが追随する。100% で通る
+  - _Boundary: skill-archive, agent-config.routes, core/models, core/admin.service_
+  - _Requirements: 39.1, 39.2, 39.3, 39.4, 39.5, 39.6_
+
 ## Implementation Notes
+- 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
 - 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す

@@ -25,6 +25,7 @@ Reuse steering/spec context already available from conversation; load missing co
 Select skills for the current task even when steering/spec context is already available:
 - `.kiro/specs/{feature}/spec.json`, `requirements.md`, `design.md` (if exists)
 - `.kiro/specs/{feature}/research.md` (if exists, contains gap analysis from `/kiro-validate-gap`)
+- Mockups under `.kiro/specs/*/mockups/` for this feature (if exist). Reference the mockup path from the UI section of design.md, and update the mockup when the design changes the screen (`.kiro/steering/mockups.md`)
 - Core steering context: `product.md`, `tech.md`, `structure.md`
 - Additional steering files only when directly relevant to requirement coverage, architecture boundaries, integrations, runtime prerequisites, security/performance constraints, or team conventions that affect implementation readiness
 - Use explicitly requested skills and task-relevant local skills/playbooks, including design, accessibility, and UX. Select by description and read only needed guidance, even for small tasks; preserve required checks and host/project rules.

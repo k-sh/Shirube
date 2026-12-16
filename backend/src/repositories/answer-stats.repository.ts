@@ -17,6 +17,8 @@ export interface AnswerStatRow {
   /** 経路(RouteStep[] の JSON) */
   routes: string | null;
   duration_ms: number | null;
+  /** 回答のための実行を始めたときの AGENT 設定の版の ID(遮断・この機能より前は null) */
+  agent_version: number | null;
   /** 回答のメッセージの日時 */
   created_at: string;
 }
@@ -30,13 +32,24 @@ export class AnswerStatsRepository {
    * @param msg - 保存した回答のメッセージ
    * @param userId - 質問した利用者の ID
    * @param system - 質問の対象システムの指定(null は指定なし)
+   * @param agentVersion - 実行を始めたときの AGENT 設定の版の ID(AI を使わなかった回答は null)
    */
-  addFromMessage(msg: MessageRow, userId: number, system: string | null): void {
+  addFromMessage(msg: MessageRow, userId: number, system: string | null, agentVersion: number | null): void {
     this.db
       .prepare(
-        'INSERT INTO answer_stats (message_id, user_id, status, clarify, model, system, routes, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO answer_stats (message_id, user_id, status, clarify, model, system, routes, duration_ms, agent_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(msg.id, userId, msg.status, msg.clarify ? 1 : 0, msg.model, system, msg.routes, msg.duration_ms, msg.created_at);
+      .run(msg.id, userId, msg.status, msg.clarify ? 1 : 0, msg.model, system, msg.routes, msg.duration_ms, agentVersion, msg.created_at);
+  }
+
+  /**
+   * 回答のメッセージの統計用の記録を返す。
+   *
+   * @param messageId - 回答のメッセージの ID
+   * @returns 記録(なければ undefined)
+   */
+  findByMessage(messageId: number): AnswerStatRow | undefined {
+    return this.db.prepare('SELECT * FROM answer_stats WHERE message_id = ?').get(messageId) as AnswerStatRow | undefined;
   }
 
   /**

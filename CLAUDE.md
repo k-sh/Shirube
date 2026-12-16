@@ -23,6 +23,7 @@ Kiro-style Spec-Driven Development on an agentic SDLC
 ## Minimal Workflow
 - Phase 0 (optional): `/kiro-steering`, `/kiro-steering-custom`
 - Discovery: `/kiro-discovery "idea"` — determines action path, writes brief.md + roadmap.md for multi-spec projects
+- UI mockup (when screens are added or changed): after discovery, create `.kiro/specs/<screen-spec>/mockups/<feature>.html` and show screenshots to the user before asking for requirements/design approval. Follow `.kiro/steering/mockups.md`
 - Phase 1 (Specification):
   - Single spec: `/kiro-spec-quick {feature} [--auto]` or step by step:
     - `/kiro-spec-init "description"`
@@ -54,6 +55,7 @@ Skills are located in `.claude/skills/kiro-*/SKILL.md`
 
 ## Development Rules
 - 3-phase approval workflow: Requirements → Design → Tasks → Implementation
+- **UI mockups**: for features that add or change screens, make a mockup after discovery and keep it in sync with the design (`.kiro/steering/mockups.md`). Text-only specs are hard to review for screen changes
 - Human review required each phase; use `-y` only for intentional fast-track
 - Keep steering current and verify alignment with `/kiro-spec-status`
 - **Post-implementation review (mandatory)**: after source changes (backend / frontend / e2e / scripts), run `/code-review` and `/security-review` as the closing step of the work — as an extension of `/kiro-impl` after all tasks and final validation, or at the end of a series of changes outside it. Follow `.kiro/steering/review.md` for timing, scope, manual fallback and how to handle findings.
@@ -63,5 +65,5 @@ Skills are located in `.claude/skills/kiro-*/SKILL.md`
 ## Steering Configuration
 - For spec and implementation work, load the core steering files below from `.kiro/steering/`. Reuse current context rather than rereading unchanged files.
 - Load additional steering only when required by project rules or relevant to the task.
-- Default files: `product.md`, `tech.md`, `structure.md`, `review.md`
+- Default files: `product.md`, `tech.md`, `structure.md`, `review.md`, `mockups.md`
 - Custom files are supported (managed via `/kiro-steering-custom`)

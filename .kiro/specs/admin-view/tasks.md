@@ -114,7 +114,7 @@
   - _Depends: 8.2_
   - _Requirements: 6.1, 6.4, 7.3, 7.4, 7.6_
 
-- [ ] 9. 統計タブ
+- [x] 9. 統計タブ
   > 前提: `knowledge-qa-system` のタスク 26.2(`GET /api/admin/stats`)。
 - [x] 9.1 統計タブに主な数値と表を加える
   - 「統計」タブで期間を選べ、主な数値(質問・利用者・応答時間・役に立った率・遮断とエラー)、SKILL の表(棒・削除済み・経路なし・0 回)、システム・モデルの表、数え方の注記が出る。空と失敗の表示が出る。単体テストが通る
@@ -129,3 +129,184 @@
   - チャットで質問してフィードバックを付けると、統計タブの質問の数・SKILL の利用回数・評価に反映され、会話を削除しても数が変わらないことを確認できる。既存の E2E がすべて通る
   - _Depends: 9.2_
   - _Requirements: 8.1, 8.2, 8.5_
+
+- [x] 10. AGENT 設定の変更履歴タブ
+  > 前提: `knowledge-qa-system` のタスク 27.2(`/api/admin/agent-history`)。
+- [x] 10.1 変更履歴タブに版の一覧と差分を加える
+  - 「変更履歴」タブで版の一覧(日時・管理者・操作・ファイル数・現在の印・続きの読み込み)が出て、版を選ぶと変わったファイルと直前の版との差分が見られる。説明に 100 個までと出る。単体テストが通る
+  - _Boundary: AdminPage, AdminHistoryComponent, AdminService_
+  - _Requirements: 9.1, 9.2, 9.6_
+- [x] 10.2 版・ファイルを戻せるようにする
+  - 確認の後で全体・ファイルを戻せ、完了の表示と一覧の読み直しがある。最新の版・削除されたファイルには戻すボタンが出ない。409・400・失敗のエラーが出る。単体テストが通る
+  - _Depends: 10.1_
+  - _Boundary: AdminHistoryComponent, AdminService_
+  - _Requirements: 9.3, 9.4, 9.5_
+- [x] 10.3 E2E を追加する
+  - AGENTS.md の保存と SKILL の削除が版として並び、差分を確かめ、ファイルを戻すと AGENTS.md タブに前の内容が出て、全体を戻すと削除した SKILL が戻ることを確認できる。既存の E2E がすべて通る
+  - _Depends: 10.2_
+  - _Requirements: 9.1, 9.2, 9.3, 9.4_
+
+- [x] 11. ハーネス設計タブ
+  > 前提: `knowledge-qa-system` のタスク 27.4(`?path=` で絞った版の一覧)。
+- [x] 11.1 AGENTS.md・SKILL・変更履歴・フィードバックをハーネス設計タブにまとめる
+  - 上のタブが「アカウント」「設定」「ハーネス設計」「統計」「監査ログ / システム」になり、ハーネス設計タブの中で「AGENTS.md」「SKILL」「変更履歴」「フィードバック・改善案」を切り替えられる。既存の E2E がサブタブの操作に追随して通る。単体テストが通る
+  - _Boundary: AdminPage, AdminHarnessComponent, e2e_
+  - _Requirements: 10.1_
+- [x] 11.2 AGENTS.md・SKILL の編集欄の横にファイルの履歴を加える
+  - 開いているファイルを変えた版が編集欄の横(狭い画面では下)に並び、選ぶと差分が出て、確認(保存していない変更の注意を含む)の後でそのファイルを戻せ、編集欄と履歴が読み直される。保存すると履歴が読み直される。409・400 のエラーが出る。単体テストが通る
+  - _Depends: 11.1_
+  - _Boundary: FileHistoryComponent, AdminAgentsComponent, AdminSkillsComponent, AdminService_
+  - _Requirements: 10.2, 10.3, 10.4, 10.5_
+- [x] 11.3 E2E を追加する
+  - ハーネス設計タブで AGENTS.md を保存すると編集欄の横の履歴に版が出て、差分を確かめ、前の版に戻すと編集欄に前の内容が出ることを確認できる。既存の E2E がすべて通る
+  - _Depends: 11.2_
+  - _Requirements: 10.1, 10.2, 10.3, 10.4_
+
+- [x] 12. AGENT 設定の画面(ツリー・履歴・編集エリア)
+  > 前提: `knowledge-qa-system` のタスク 28。タスク 10・11 の画面(AGENTS.md・SKILL・変更履歴のサブタブ)を置き換える。
+- [x] 12.1 構成の選択と、AGENT 設定の画面の配置・ファイルツリー・編集エリアを作る
+  - 設定タブで構成を選べる。ハーネス設計タブが「AGENT 設定」「フィードバック・改善案」になり、AGENT 設定に左上のツリー・左下の履歴の場所・右の編集エリアが出る。ツリーのファイルを左クリックすると編集エリアで開き、保存・自動生成・プレースホルダの欄・警告が今までどおり動く。保存していない変更の確認がある。単体テストが通る
+  - _Boundary: AdminSettingsComponent, AdminHarnessComponent, AgentConfigComponent, ConfigTreeComponent, ConfigEditorComponent, styles.css_
+  - _Requirements: 2.17, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 4.1, 4.3, 4.8, 4.9, 4.10, 4.11, 9.1, 9.2, 9.3, 10.1, 10.2_
+- [x] 12.2 右クリックのメニューで SKILL・ファイルの追加・削除・名前の変更をできるようにする
+  - 右クリック(メニューキー・Shift+F10)で場所に応じたメニューが出て、新しい SKILL・新しいファイル・名前の変更・削除ができ、ツリーと履歴が読み直される。SKILL.md・指示ファイルにはその操作が出ない。単体テストが通る
+  - _Depends: 12.1_
+  - _Boundary: ConfigTreeComponent, AgentConfigComponent_
+  - _Requirements: 4.2, 4.4, 4.5, 4.6, 4.7, 4.12, 9.4, 9.10_
+- [x] 12.3 履歴に版と変わったファイルを出し、編集エリアに差分を出して戻せるようにする
+  - 履歴の版を押すと変わったファイルが出て、ファイルを押すと編集エリアに差分が出る(編集欄の内容は保たれる)。ファイル・削除前・全体・SKILL を戻せ、ツリー・編集エリア・履歴が読み直される。409・400 のエラーが出る。改善案のパスが構成のパスで出る。単体テストが通る
+  - _Depends: 12.1_
+  - _Boundary: ConfigHistoryComponent, ConfigEditorComponent, AgentConfigComponent, AdminFeedbackComponent_
+  - _Requirements: 9.5, 9.6, 9.7, 9.8, 9.9, 10.3_
+- [x] 12.4 前の画面を除き、E2E とドキュメントを追随させる
+  - AGENTS.md・SKILL・変更履歴のコンポーネントが除かれ、E2E で AGENT 設定の画面の操作(開く・保存・右クリックの操作・版の差分・戻す・構成の切り替え)が確かめられ、既存の E2E がすべて通る。管理者ガイド・README・CHANGELOG・DESIGN.md・テスト仕様書が追随する
+  - _Depends: 12.2, 12.3_
+  - _Boundary: e2e, docs_
+  - _Requirements: 9.1, 10.1_
+
+- [x] 13. 試し実行の欄
+  > 前提: `knowledge-qa-system` のタスク 29。
+- [x] 13.1 AGENT 設定の編集エリアに試し実行の欄を加える
+  - 「試し実行」のボタンで欄が開閉し、質問・モデル・システム・「編集中の内容で試す」を選んで実行すると、進捗・経路・思考の過程・回答・使った内容が出る。止める・エラーの表示・別のファイルを開いても結果が残ることが動く。単体テストが通る
+  - _Boundary: AgentConfigComponent, ConfigTrialComponent, core/admin.service, styles.css_
+  - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7_
+- [x] 13.2 E2E とドキュメントを追随させる
+  - E2E で編集中の AGENTS.md で試し実行し、保存済みの設定・版・セッションが変わらないことを確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 13.1_
+  - _Boundary: e2e, docs_
+  - _Requirements: 11.3, 11.4, 11.5_
+
+- [x] 14. AI に渡る内容のプレビュー
+  > 前提: `knowledge-qa-system` のタスク 30。
+- [x] 14.1 編集エリアに「編集」/「AI に渡る内容」の切り替えとプレビューを加える
+  - 切り替えでプレースホルダを置き換えた姿が読み取り専用で出て、指示ファイルでは渡す / 渡さない SKILL、未設定の番号の警告が出る。編集に戻すと内容が残り、ファイルを開く・差分で編集に戻る。単体テストが通る
+  - _Boundary: AgentConfigComponent, ConfigEditorComponent, core/admin.service, styles.css_
+  - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5_
+- [x] 14.2 E2E とドキュメントを追随させる
+  - E2E で保存していない AGENTS.md のプレビューが確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 14.1_
+  - _Boundary: e2e, docs_
+  - _Requirements: 12.2, 12.3, 12.4_
+
+- [x] 15. AGENT 設定の点検
+  > 前提: `knowledge-qa-system` のタスク 31。
+- [x] 15.1 編集エリアの下に点検の欄を加える
+  - 開いているファイルの編集中の内容が 400ms 後に点検され、件数・重さの印・行・説明が出る。指摘を押すとその行が選ばれ、プレビューからは編集に戻る。別のファイルで前の指摘が消え、失敗しても保存できる。単体テストが通る
+  - _Boundary: AgentConfigComponent, ConfigEditorComponent, core/admin.service, styles.css_
+  - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5_
+- [x] 15.2 E2E とドキュメントを追随させる
+  - E2E で保存していない SKILL.md の点検と行への移動が確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 15.1_
+  - _Boundary: e2e, docs_
+  - _Requirements: 13.1, 13.2, 13.3_
+
+- [x] 16. AGENT 設定の版ごとの評価
+  > 前提: `knowledge-qa-system` のタスク 32。
+- [x] 16.1 統計タブに版ごとの表を加える
+  - 版ごとの回答・確認・エラー・時間・評価・役に立った率と前の版との差、削除済み・記録なしの行、注記、空の表示が出る。単体テストが通る
+  - _Boundary: AdminStatsComponent, styles.css_
+  - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5_
+- [x] 16.2 E2E とドキュメントを追随させる
+  - E2E で質問・評価・保存による版ごとの表の変化が確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 16.1_
+  - _Boundary: e2e, docs_
+  - _Requirements: 14.1, 14.2_
+
+- [x] 17. 確認用の質問集
+  > 前提: `knowledge-qa-system` のタスク 33。
+- [x] 17.1 ハーネス設計タブに確認用の質問集の切り替えと、質問の一覧・入力欄を加える
+  - 3 つ目の切り替えで質問の一覧が出て、追加・編集・削除ができる(SKILL の選択・語句の行分け・400 の表示・空の案内)。単体テストが通る
+  - _Boundary: AdminHarnessComponent, AdminEvalComponent, core/admin.service, styles.css_
+  - _Requirements: 15.1, 15.2, 15.6_
+- [x] 17.2 まとめて実行し、経過・結果・過去の実行を表示する
+  - 「すべて実行」で経過が更新され、止められ、合否・足りない SKILL・語句・経路・時間・エラー・回答が出る。過去の実行を選べる。単体テストが通る
+  - _Depends: 17.1_
+  - _Boundary: AdminEvalComponent, styles.css_
+  - _Requirements: 15.3, 15.4, 15.5, 15.6_
+- [x] 17.3 E2E とドキュメントを追随させる
+  - E2E で登録・実行・合否・編集・削除が確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 17.2_
+  - _Boundary: e2e, docs_
+  - _Requirements: 15.2, 15.3, 15.4_
+
+- [x] 18. 任意の 2 つの版の比較
+  > 前提: `knowledge-qa-system` のタスク 34。
+- [x] 18.1 履歴で開いた版と別の版を比べ、変わったファイルと差分を表示する
+  - 開いた版の「比べる版」で別の版を選ぶと、変わったファイルの一覧と見出しが切り替わり、ファイルを押すと比べた差分が出て、条件を満たせば開いた版に戻せる。「直前の版」に戻せる。単体テストが通る
+  - _Boundary: ConfigHistoryComponent, AgentConfigComponent, ConfigEditorComponent, styles.css_
+  - _Requirements: 16.1, 16.2, 16.3, 16.4, 16.5_
+- [x] 18.2 E2E とドキュメントを追随させる
+  - E2E で 2 回保存した AGENTS.md を最初の版と「現在」で比べ、戻せることが確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 18.1_
+  - _Boundary: e2e, docs_
+  - _Requirements: 16.1, 16.2, 16.3, 16.4_
+
+- [x] 19. 変更のまとめての保存と版へのメモ
+  > 前提: `knowledge-qa-system` のタスク 35。
+- [x] 19.1 編集・作成・名前の変更・削除を未保存の変更として溜め、帯からメモを添えてまとめて保存する
+  - 編集・新しいファイル・新しい SKILL・名前の変更・削除(SKILL ごとを含む)が API を呼ばずに溜まり、ツリーの印と帯の一覧に出て、差分・元に戻す・削除の取り消し・すべて破棄ができ、「変更を保存」でメモとともに 1 つの版になる。失敗・競合で変更が保たれ、戻すと破棄される。試し実行が未保存の変更を重ねる。単体テストが通る
+  - _Boundary: AgentConfigDraftService, ConfigDraftBarComponent, ConfigTreeComponent, AgentConfigComponent, ConfigEditorComponent, ConfigTrialComponent, styles.css_
+  - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6_
+- [x] 19.2 履歴で版のメモを表示・編集し、統計の版ごとの表に出す
+  - 版の項目にメモと `files_changed` の文言が出て、「メモを書く」/「メモを直す」で保存・取り消し・空で消す・失敗の表示ができ、統計の版ごとの表の操作の列にメモが出る。単体テストが通る
+  - _Boundary: ConfigHistoryComponent, AgentConfigComponent, AdminStatsComponent, agent-labels, styles.css_
+  - _Requirements: 17.7, 17.8, 17.9_
+- [x] 19.3 E2E とドキュメントを追随させる
+  - 既存の AGENT 設定の E2E が「変更を保存」で通り、新しい E2E で編集・作成・名前の変更・削除がメモ付きの 1 つの版になること・SKILL の名前の変更だけなら「名前を変更」の版になること・メモを直せること・統計にメモが出ることが確かめられる。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 19.1, 19.2_
+  - _Boundary: e2e, docs_
+  - _Requirements: 17.1, 17.3, 17.4, 17.5, 17.7, 17.8, 17.9_
+
+- [x] 20. 改善案の仮適用
+- [x] 20.1 改善案を AGENT 設定の未保存の変更として仮適用し、保存したらフィードバックを対応済みにする
+  - 改善案の結果に「修整を仮適用」と「修整を取り入れず対応完了」が並び、カードには差分だけが出る。仮適用すると変更が未保存の変更に加わり、AGENT 設定に切り替わって最初のファイルと一覧が開き、メモが空なら「改善案: <要約>」が入る。保存が成功するとフィードバックが対応済みになり、破棄したらならない。改善案の後に保存済みの内容が変わっていれば仮適用せず、未保存の変更と重なれば確かめる。単体テストが通る
+  - _Boundary: AdminFeedbackComponent, AdminHarnessComponent, AgentConfigDraftService, AgentConfigComponent, ConfigDraftBarComponent, styles.css_
+  - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6_
+- [x] 20.2 E2E とドキュメントを追随させる
+  - E2E で改善案を仮適用して手直しし、メモ付きの 1 つの版として保存するとフィードバックが対応済みになることと、取り入れずに対応完了できることが確かめられ、既存の E2E(改善案の適用を含む)が新しい流れで通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 20.1_
+  - _Boundary: e2e, docs_
+  - _Requirements: 18.1, 18.2, 18.3, 18.4_
+
+- [x] 21. SKILL の zip での取り込みと書き出し
+  > 前提: `knowledge-qa-system` のタスク 36。
+- [x] 21.1 ファイルツリーのメニューから SKILL を zip で書き出し、zip の SKILL を確かめて未保存の変更に加える
+  - 置き場所のメニューに「zip から取り込む」「すべての SKILL を zip で書き出す」、保存済みの SKILL のメニューに「zip で書き出す」が出て、書き出しは未保存の変更を確かめてからダウンロードする。取り込みは SKILL ごとの新規 / 置き換え・ファイル数・取り込まないファイルを確かめてから未保存の変更に加わり(置き換えは編集・削除・追加)、最初の SKILL.md と一覧が開き、メモが空なら「取り込み: …」が入る。失敗はエラーを出し何も加えない。単体テストが通る
+  - _Boundary: ConfigTreeComponent, ConfigImportComponent, AgentConfigComponent, AdminService, styles.css_
+  - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5, 19.6_
+- [x] 21.2 E2E とドキュメントを追随させる
+  - E2E で SKILL を書き出した zip を別の名前で取り込んで保存すると 1 つの版になり、既にある SKILL の取り込みが置き換えになり、SKILL.md のない zip がエラーになることが確かめられる。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 21.1_
+  - _Boundary: e2e, docs_
+  - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5_
+
+- [x] 22. 同時編集の警告
+- [x] 22.1 ほかの画面の保存を確かめ、重ならなければ取り込み、重なれば警告する
+  - 作業の元の版を保ち、保存はその版を base に送る。30 秒ごとと画面に戻ったときに最新の版を確かめ、未保存の変更がなければ読み直し、重ならなければ取り込み(ほかの画面で追加・削除されたファイルを含む)、重なれば帯に版・人・日時・重なるファイルと「上書きを承知で続ける」を出して保存を止める。ファイルを押すと差分が出る。保存の 409 も同じに確かめる。単体テストが通る
+  - _Boundary: AgentConfigDraftService, AgentConfigComponent, ConfigDraftBarComponent, styles.css_
+  - _Requirements: 20.1, 20.2, 20.3, 20.4, 20.5, 20.6, 20.7_
+- [x] 22.2 E2E とドキュメントを追随させる
+  - E2E で、編集中に同じファイルが API で保存されると警告が出て、承知すると保存でき、別のファイルなら取り込まれて未保存の変更が残ることが確かめられる。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 22.1_
+  - _Boundary: e2e, docs_
+  - _Requirements: 20.2, 20.3, 20.4, 20.5_

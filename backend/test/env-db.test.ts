@@ -73,9 +73,9 @@ describe('database', () => {
     const file = path.join(tmpDir(), 'sub', 'a.db');
     const db = openDatabase(file);
     expect(fs.existsSync(file)).toBe(true);
-    expect(db.pragma('user_version', { simple: true })).toBe(10);
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(10);
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
     db.close();
   });
   it('v5〜v8: 既存の行の回答にかかった時間・思考の過程・対象システム・ピン留めは null になる', () => {
@@ -87,14 +87,19 @@ describe('database', () => {
     db.exec('ALTER TABLE messages DROP COLUMN thoughts');
     db.exec('ALTER TABLE messages DROP COLUMN system');
     db.exec('ALTER TABLE chat_sessions DROP COLUMN system');
+    db.exec('DROP TABLE agent_versions');
+    db.exec('DROP TABLE agent_blobs');
     db.exec('DROP TABLE answer_stats');
+    db.exec('DROP TABLE eval_results');
+    db.exec('DROP TABLE eval_runs');
+    db.exec('DROP TABLE eval_cases');
     db.exec('DROP TABLE feedback');
     db.exec('DROP INDEX idx_sessions_user_pinned');
     db.exec('ALTER TABLE chat_sessions DROP COLUMN pinned_at');
     db.pragma('user_version = 4');
     db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(10);
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
     expect(db.prepare('SELECT duration_ms, thoughts, system FROM messages').get()).toEqual({ duration_ms: null, thoughts: null, system: null });
     expect(db.prepare('SELECT system, pinned_at FROM chat_sessions').get()).toEqual({ system: null, pinned_at: null });
   });
@@ -103,6 +108,12 @@ describe('database', () => {
     db.exec("INSERT INTO users (username, display_name, password_hash, role, is_active, created_at) VALUES ('u', 'u', 'x', 'user', 1, 't')");
     db.exec("INSERT INTO chat_sessions (id, user_id, title, created_at, updated_at) VALUES ('s', 1, 't', 't', 't')");
     db.exec('DROP TABLE answer_stats');
+    db.exec('DROP TABLE agent_versions');
+    db.exec('DROP TABLE agent_blobs');
+    db.exec('DROP TABLE eval_results');
+    db.exec('DROP TABLE eval_runs');
+    db.exec('DROP TABLE eval_cases');
+    db.exec('ALTER TABLE feedback DROP COLUMN agent_version');
     db.pragma('user_version = 9');
     const add = db.prepare(
       'INSERT INTO messages (session_id, role, content, status, model, routes, clarify, duration_ms, system, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -113,9 +124,11 @@ describe('database', () => {
     add.run('s', 'assistant', 'a2', 'ok', 'm', null, '{"question":"どれ","options":["a","b"]}', null, null, '2026-01-01T00:00:03.000Z');
     add.run('s', 'assistant', 'a3', 'error', null, null, null, 5, null, '2026-01-01T00:00:04.000Z');
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(10);
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
     expect(
-      db.prepare('SELECT message_id, user_id, status, clarify, model, system, routes, duration_ms, created_at FROM answer_stats ORDER BY id').all(),
+      db
+        .prepare('SELECT message_id, user_id, status, clarify, model, system, routes, duration_ms, agent_version, created_at FROM answer_stats ORDER BY id')
+        .all(),
     ).toEqual([
       {
         message_id: 2,
@@ -126,6 +139,7 @@ describe('database', () => {
         system: 'system1',
         routes: '[{"system":"system1","agent":"k"}]',
         duration_ms: 1200,
+        agent_version: null,
         created_at: '2026-01-01T00:00:01.000Z',
       },
       {
@@ -137,6 +151,7 @@ describe('database', () => {
         system: null,
         routes: null,
         duration_ms: null,
+        agent_version: null,
         created_at: '2026-01-01T00:00:03.000Z',
       },
       {
@@ -148,6 +163,7 @@ describe('database', () => {
         system: null,
         routes: null,
         duration_ms: 5,
+        agent_version: null,
         created_at: '2026-01-01T00:00:04.000Z',
       },
     ]);

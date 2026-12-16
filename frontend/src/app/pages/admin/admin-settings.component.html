@@ -53,6 +53,14 @@
           }
         </select>
       </label>
+      <label>AGENT 設定のディレクトリ構成
+        <select name="configLayout" [(ngModel)]="f.agent.configLayout" data-testid="agent-config-layout">
+          @for (l of layouts; track l) {
+            <option [value]="l">{{ layoutInfo[l].label }}({{ layoutInfo[l].instructions }}・{{ layoutInfo[l].skillsDir }})</option>
+          }
+        </select>
+      </label>
+      <p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p>
       <label>Codex 実行ファイル <input name="codexPath" [(ngModel)]="f.agent.codexPath" /></label>
       <label>サンドボックス
         <select name="sandbox" [(ngModel)]="f.agent.sandbox">

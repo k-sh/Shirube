@@ -1,25 +1,15 @@
 import { Component, signal } from '@angular/core';
-import { AdminAgentsComponent } from './admin-agents.component';
 import { AdminAuditComponent } from './admin-audit.component';
-import { AdminFeedbackComponent } from './admin-feedback.component';
+import { AdminHarnessComponent } from './admin-harness.component';
 import { AdminSettingsComponent } from './admin-settings.component';
-import { AdminSkillsComponent } from './admin-skills.component';
 import { AdminStatsComponent } from './admin-stats.component';
 import { AdminUsersComponent } from './admin-users.component';
 
-export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'feedback' | 'stats' | 'audit';
+export type AdminTab = 'users' | 'settings' | 'harness' | 'stats' | 'audit';
 
 @Component({
   selector: 'app-admin-page',
-  imports: [
-    AdminUsersComponent,
-    AdminSettingsComponent,
-    AdminAgentsComponent,
-    AdminSkillsComponent,
-    AdminFeedbackComponent,
-    AdminStatsComponent,
-    AdminAuditComponent,
-  ],
+  imports: [AdminUsersComponent, AdminSettingsComponent, AdminHarnessComponent, AdminStatsComponent, AdminAuditComponent],
   template: `
     <div class="page admin">
       <h2 class="page-title">管理</h2>
@@ -37,14 +27,8 @@ export type AdminTab = 'users' | 'settings' | 'agents' | 'skills' | 'feedback' |
         @case ('settings') {
           <app-admin-settings />
         }
-        @case ('agents') {
-          <app-admin-agents />
-        }
-        @case ('skills') {
-          <app-admin-skills />
-        }
-        @case ('feedback') {
-          <app-admin-feedback />
+        @case ('harness') {
+          <app-admin-harness />
         }
         @case ('stats') {
           <app-admin-stats />
@@ -61,9 +45,7 @@ export class AdminPage {
   readonly tabs: Array<{ id: AdminTab; label: string }> = [
     { id: 'users', label: 'アカウント' },
     { id: 'settings', label: '設定' },
-    { id: 'agents', label: 'AGENTS.md' },
-    { id: 'skills', label: 'SKILL' },
-    { id: 'feedback', label: 'フィードバック' },
+    { id: 'harness', label: 'ハーネス設計' },
     { id: 'stats', label: '統計' },
     { id: 'audit', label: '監査ログ / システム' },
   ];

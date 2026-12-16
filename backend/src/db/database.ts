@@ -135,6 +135,73 @@ const MIGRATIONS: string[] = [
   WHERE m.role = 'assistant'
   ORDER BY m.id;
   `,
+  // v11: AGENT 設定(AGENTS.md と SKILL のファイル)の版。内容は同じものを 1 行にまとめて持つ
+  `
+  CREATE TABLE agent_blobs (
+    hash TEXT PRIMARY KEY,
+    content TEXT NOT NULL
+  );
+  CREATE TABLE agent_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    action TEXT NOT NULL,
+    detail TEXT,
+    files TEXT NOT NULL
+  );
+  `,
+  // v12: 回答・フィードバックを作ったときの AGENT 設定の版の ID(NULL は記録なし。古い版は消えるため外部キーにしない)
+  `
+  ALTER TABLE answer_stats ADD COLUMN agent_version INTEGER;
+  ALTER TABLE feedback ADD COLUMN agent_version INTEGER;
+  `,
+  // v13: 確認用の質問集(質問と、まとめて実行した結果。結果は質問の写しを持ち、質問を消しても残す)
+  `
+  CREATE TABLE eval_cases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    question TEXT NOT NULL,
+    system TEXT,
+    skills TEXT NOT NULL DEFAULT '[]',
+    phrases TEXT NOT NULL DEFAULT '[]',
+    memo TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE TABLE eval_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    finished_at TEXT,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    agent_version INTEGER,
+    model TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('running', 'done', 'aborted', 'interrupted')),
+    total INTEGER NOT NULL,
+    passed INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE eval_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL REFERENCES eval_runs(id) ON DELETE CASCADE,
+    case_id INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    question TEXT NOT NULL,
+    system TEXT,
+    skills TEXT NOT NULL,
+    phrases TEXT NOT NULL,
+    passed INTEGER NOT NULL,
+    missing_skills TEXT NOT NULL,
+    missing_phrases TEXT NOT NULL,
+    content TEXT NOT NULL,
+    routes TEXT NOT NULL,
+    clarify TEXT,
+    duration_ms INTEGER NOT NULL,
+    error TEXT
+  );
+  CREATE INDEX idx_eval_results_run ON eval_results(run_id, position);
+  `,
+  // v14: AGENT 設定の版のメモ(コミットメッセージのような一言。NULL はメモなし)
+  `
+  ALTER TABLE agent_versions ADD COLUMN note TEXT;
+  `,
 ];
 
 /**

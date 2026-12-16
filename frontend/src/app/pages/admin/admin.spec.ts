@@ -4,14 +4,13 @@ import { AdminService } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
 import type { AppConfig, AppSettings, KnowledgeBaseInfo, Skill, User } from '../../core/models';
-import { AdminAgentsComponent } from './admin-agents.component';
 import { AdminAuditComponent } from './admin-audit.component';
 import { AdminSettingsComponent, fromLines, PROVIDER_DEFAULTS, toLines } from './admin-settings.component';
-import { AdminSkillsComponent } from './admin-skills.component';
 import { AdminUsersComponent } from './admin-users.component';
 import { FormatRulesComponent, ruleErrors } from './format-rules.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AdminPage } from './admin.page';
+import { AdminHarnessComponent } from './admin-harness.component';
 import { By } from '@angular/platform-browser';
 import { MAX_SELECTABLE_MODELS, MODEL_NAME_MAX_LENGTH, ProviderModelsComponent } from './provider-models.component';
 
@@ -28,7 +27,7 @@ const user = (id: number, username: string, extra: Partial<User> = {}): User => 
 const settings = (): AppSettings => ({
   llm: { provider: 'ollama', baseUrl: 'http://x/v1', apiKey: '', model: 'm', models: ['m2'], wireApi: 'responses', maxConcurrent: 2, timeoutSec: 300 },
   lightModel: { baseUrl: 'http://x/v1', apiKey: '', embeddingModel: 'e', summaryModel: '' },
-  agent: { runner: 'codex', codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '' },
+  agent: { runner: 'codex', configLayout: 'codex', codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '' },
   history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
   guardrail: {
     enabled: true,
@@ -100,6 +99,17 @@ describe('管理画面', () => {
       cleanup: vi.fn().mockResolvedValue({ files: 2, runs: 1 }),
       feedback: vi.fn().mockResolvedValue({ items: [], total: 0 }),
       stats: vi.fn().mockResolvedValue(null),
+      agentHistory: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+      evalCases: vi.fn().mockResolvedValue([]),
+      evalRuns: vi.fn().mockResolvedValue([]),
+      agentConfigTree: vi.fn().mockResolvedValue({
+        layout: 'codex',
+        instructions: 'AGENTS.md',
+        skillsDir: '.agents/skills',
+        files: [],
+        skills: [],
+        instructionsMissingVars: [],
+      }),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -121,14 +131,42 @@ describe('管理画面', () => {
   it('AdminPage: タブ切替', async () => {
     const { c, f, el } = await create(AdminPage);
     expect(el.querySelector('app-admin-users')).not.toBeNull();
-    for (const t of ['settings', 'agents', 'skills', 'feedback', 'stats', 'audit'] as const) {
+    for (const t of ['settings', 'harness', 'stats', 'audit'] as const) {
       c.tab.set(t);
       await f.whenStable();
       expect(el.querySelector(`app-admin-${t}`)).not.toBeNull();
     }
+    expect([...el.querySelectorAll('.tabs [role=tab]')].map((b) => b.textContent?.trim())).toEqual([
+      'アカウント',
+      '設定',
+      'ハーネス設計',
+      '統計',
+      '監査ログ / システム',
+    ]);
     (el.querySelector('[data-testid=tab-users]') as HTMLButtonElement).click();
     await f.whenStable();
     expect(c.tab()).toBe('users');
+  });
+
+  it('AdminHarnessComponent: サブタブで AGENT 設定・フィードバック・確認用の質問集を切り替える', async () => {
+    const { c, f, el } = await create(AdminHarnessComponent);
+    expect([...el.querySelectorAll('.subtabs [role=tab]')].map((b) => b.textContent?.trim())).toEqual([
+      'AGENT 設定',
+      'フィードバック・改善案',
+      '確認用の質問集',
+    ]);
+    expect(el.querySelector('app-agent-config')).not.toBeNull();
+    (el.querySelector('[data-testid=tab-feedback]') as HTMLButtonElement).click();
+    await f.whenStable();
+    expect(el.querySelector('app-admin-feedback')).not.toBeNull();
+    expect(el.querySelector('[data-testid=tab-feedback]')?.getAttribute('aria-selected')).toBe('true');
+    (el.querySelector('[data-testid=tab-eval]') as HTMLButtonElement).click();
+    await f.whenStable();
+    expect(el.querySelector('app-admin-eval')).not.toBeNull();
+    expect(el.querySelector('[data-testid=tab-eval]')?.getAttribute('aria-selected')).toBe('true');
+    c.tab.set('config');
+    await f.whenStable();
+    expect(el.querySelector('app-agent-config')).not.toBeNull();
   });
 
   describe('AdminUsersComponent', () => {
@@ -558,6 +596,21 @@ describe('管理画面', () => {
       expect(el.querySelector('[data-testid=settings-saved]')).not.toBeNull();
     });
 
+    it('AGENT 設定のディレクトリ構成を、指示ファイルと SKILL のディレクトリの場所とともに選べる', async () => {
+      const { c, f, el } = await create(AdminSettingsComponent);
+      const sel = el.querySelector('[data-testid=agent-config-layout]') as HTMLSelectElement;
+      expect([...sel.options].map((o) => o.textContent?.trim())).toEqual([
+        'Codex(AGENTS.md・.agents/skills)',
+        'Claude Code(CLAUDE.md・.claude/skills)',
+        'GitHub Copilot(.github/copilot-instructions.md・.github/skills)',
+      ]);
+      sel.value = sel.options[1].value;
+      sel.dispatchEvent(new Event('change'));
+      await f.whenStable();
+      await c.save();
+      expect((admin['saveSettings'].mock.calls[0][0] as AppSettings).agent.configLayout).toBe('claude-code');
+    });
+
     it('保存失敗・読込失敗・mock 非許可', async () => {
       admin['settings'].mockResolvedValue({ settings: settings(), allowMockAgent: false });
       const { c, f, el } = await create(AdminSettingsComponent);
@@ -693,282 +746,6 @@ describe('管理画面', () => {
       admin['testConnection'].mockRejectedValue(new Error('500'));
       await c.test('summary');
       expect(c.testResult()['summary']).toBe('❌ 500');
-    });
-  });
-
-  describe('AdminAgentsComponent', () => {
-    it('プレースホルダの説明と、ナレッジのプレースホルダの表を出す', async () => {
-      const { el } = await create(AdminAgentsComponent);
-      expect(el.textContent).toContain('{{KNOWLEDGE_LIST}}');
-      expect(el.textContent).toContain('{{KNOWLEDGE_DIR<番号>}}');
-      expect(el.textContent).toContain('{{KNOWLEDGE_ROOT}} はすべてのナレッジ');
-      expect(el.textContent).toContain('ナレッジの一覧と、それぞれを参照するスキル');
-      const rows = [...el.querySelectorAll('[data-testid=knowledge-vars] tbody tr')].map((tr) =>
-        [...tr.querySelectorAll('td')].map((td) => td.textContent?.trim()),
-      );
-      expect(rows).toEqual([
-        ['{{KNOWLEDGE_DIR1}}({{KNOWLEDGE_DIR}} も同じ)', 'KNOWLEDGE_DIR1', 'sys1', 'knowledge/sys1/'],
-        ['{{KNOWLEDGE_DIR3}}', 'KNOWLEDGE_DIR3', 'sys2', 'knowledge/sys2/'],
-        ['{{KNOWLEDGE_ROOT}}', '—', 'すべてのナレッジ', 'knowledge/'],
-      ]);
-      expect([...el.querySelectorAll('[data-testid=knowledge-vars] th')].map((th) => th.textContent)).toEqual([
-        'プレースホルダ',
-        '環境変数',
-        'ナレッジの名前',
-        '置き換え後',
-      ]);
-      expect(el.querySelector('[data-testid=agents-md-missing]')).toBeNull();
-    });
-
-    it('単一構成の表は名前の列を出さず、システム情報が読めなければ表を出さない', async () => {
-      admin['system'].mockResolvedValueOnce(systemInfo([kbInfo(1, null, null)]));
-      const { el } = await create(AdminAgentsComponent);
-      expect([...el.querySelectorAll('[data-testid=knowledge-vars] th')].map((th) => th.textContent)).toEqual(['プレースホルダ', '環境変数', '置き換え後']);
-      expect([...el.querySelectorAll('[data-testid=knowledge-vars] td')].map((td) => td.textContent?.trim())).toEqual([
-        '{{KNOWLEDGE_DIR1}}({{KNOWLEDGE_DIR}} も同じ)',
-        'KNOWLEDGE_DIR',
-        'knowledge/',
-        '{{KNOWLEDGE_ROOT}}',
-        '—',
-        'knowledge/',
-      ]);
-      admin['system'].mockRejectedValueOnce(new Error('x'));
-      const other = await create(AdminAgentsComponent);
-      expect(other.el.querySelector('[data-testid=knowledge-vars]')).toBeNull();
-      expect(other.c.error()).toBe('');
-    });
-
-    it('保存済みの AGENTS.md に設定されていない番号があれば警告し、保存できたら消す', async () => {
-      admin['agentsMd'].mockResolvedValueOnce({ content: '{{KNOWLEDGE_DIR2}}', missingVars: ['KNOWLEDGE_DIR2'] });
-      const { c, f, el } = await create(AdminAgentsComponent);
-      expect(el.querySelector('[data-testid=agents-md-missing]')?.textContent).toContain(
-        '環境変数 KNOWLEDGE_DIR2 が設定されていないため、このままでは質問に回答できません',
-      );
-      // 設定されていない番号のままの保存はサーバが拒む(内容は残す)
-      admin['saveAgentsMd'].mockRejectedValueOnce(new Error('設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR2'));
-      await c.save();
-      expect(c.error()).toContain('KNOWLEDGE_DIR2');
-      expect(c.content()).toBe('{{KNOWLEDGE_DIR2}}');
-      expect(c.missingVars()).toEqual(['KNOWLEDGE_DIR2']);
-      c.content.set('{{KNOWLEDGE_DIR1}}');
-      await c.save();
-      await f.whenStable();
-      expect(el.querySelector('[data-testid=agents-md-missing]')).toBeNull();
-    });
-
-    it('読込・保存・失敗', async () => {
-      const { c } = await create(AdminAgentsComponent);
-      expect(c.content()).toBe('# AGENTS');
-      c.content.set('# new');
-      await c.save();
-      expect(admin['saveAgentsMd']).toHaveBeenCalledWith('# new');
-      expect(c.message()).toBe('保存しました');
-      admin['saveAgentsMd'].mockRejectedValue(new Error('大きすぎ'));
-      await c.save();
-      expect(c.error()).toBe('大きすぎ');
-      admin['agentsMd'].mockRejectedValue(new Error('x'));
-      await c.load();
-      expect(c.error()).toBe('x');
-    });
-
-    it('設定から自動生成: 確認して編集欄に入れ、保存はしない。取り消し・失敗では編集欄を変えない', async () => {
-      const { c, f, el } = await create(AdminAgentsComponent);
-      const button = el.querySelector('[data-testid=agents-md-generate]') as HTMLButtonElement;
-      expect(button.textContent).toContain('設定から自動生成');
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
-      button.click();
-      await f.whenStable();
-      expect(confirmSpy).toHaveBeenCalledWith('編集欄の内容を、設定から自動生成した内容に置き換えますか?保存するまで反映されません。');
-      expect(admin['generatedAgentsMd']).not.toHaveBeenCalled();
-      expect(c.content()).toBe('# AGENTS');
-      confirmSpy.mockReturnValue(true);
-      button.click();
-      await vi.waitFor(() => expect(c.content()).toBe('# 生成'));
-      await f.whenStable();
-      expect((el.querySelector('[data-testid=agents-md]') as HTMLTextAreaElement).value).toBe('# 生成');
-      expect(el.textContent).toContain('自動生成した内容を編集欄に入れました。確認して保存してください');
-      expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
-      expect(c.generating()).toBe(false);
-      // 失敗: エラーを出し、編集欄は変えない
-      admin['generatedAgentsMd'].mockRejectedValueOnce(new Error('生成できません'));
-      c.content.set('# 手で直した');
-      await c.generate();
-      expect(c.error()).toBe('生成できません');
-      expect(c.content()).toBe('# 手で直した');
-      // 空の編集欄は確認しない
-      confirmSpy.mockClear();
-      c.content.set('  ');
-      await c.generate();
-      expect(confirmSpy).not.toHaveBeenCalled();
-      expect(c.content()).toBe('# 生成');
-      expect(c.error()).toBe('');
-      confirmSpy.mockRestore();
-    });
-
-    it('自動生成は読み込み前・取得中には動かない', async () => {
-      admin['agentsMd'].mockRejectedValueOnce(new Error('通信エラー'));
-      const { c, f, el } = await create(AdminAgentsComponent);
-      expect((el.querySelector('[data-testid=agents-md-generate]') as HTMLButtonElement).disabled).toBe(true);
-      await c.generate();
-      expect(admin['generatedAgentsMd']).not.toHaveBeenCalled();
-      c.loaded.set(true);
-      c.content.set('');
-      c.generating.set(true);
-      await c.generate();
-      expect(admin['generatedAgentsMd']).not.toHaveBeenCalled();
-      // 取得中は編集・保存を受け付けない(生成した内容で置き換わるため)
-      await f.whenStable();
-      expect((el.querySelector('[data-testid=agents-md]') as HTMLTextAreaElement).disabled).toBe(true);
-      expect((el.querySelector('[data-testid=save-agents-md]') as HTMLButtonElement).disabled).toBe(true);
-      await c.save();
-      expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
-    });
-
-    it('読み込みに失敗したら、空の内容で上書きできない(再読み込みで回復する)', async () => {
-      admin['agentsMd'].mockRejectedValueOnce(new Error('通信エラー'));
-      const { c, f, el } = await create(AdminAgentsComponent);
-      expect(c.loaded()).toBe(false);
-      expect((el.querySelector('[data-testid=save-agents-md]') as HTMLButtonElement).disabled).toBe(true);
-      await c.save();
-      expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
-      (el.querySelector('[data-testid=reload-agents-md]') as HTMLButtonElement).click();
-      await vi.waitFor(() => expect(c.loaded()).toBe(true));
-      await f.whenStable();
-      expect(c.content()).toBe('# AGENTS');
-      expect(c.error()).toBe('');
-      expect(el.querySelector('[data-testid=reload-agents-md]')).toBeNull();
-    });
-  });
-
-  describe('AdminSkillsComponent', () => {
-    it('作成→SKILL.md を開く・編集保存・ファイル追加/削除・スキル削除', async () => {
-      const { c, f, el } = await create(AdminSkillsComponent);
-      expect(el.querySelectorAll('[data-testid=skill-file]').length).toBe(2);
-      c.newName = ' faq ';
-      c.newDesc = 'FAQ';
-      await c.create();
-      expect(admin['createSkill']).toHaveBeenCalledWith('faq', 'FAQ');
-      expect(admin['skillFile']).toHaveBeenCalledWith('faq', 'SKILL.md');
-      expect(c.selected()).toEqual({ skill: 'faq', path: 'SKILL.md' });
-      expect(c.newName).toBe('');
-      await f.whenStable();
-      expect(el.querySelector('[data-testid=delete-skill-file]')).toBeNull();
-
-      await c.open('ks', 'ref.md');
-      await f.whenStable();
-      expect(el.querySelector('[data-testid=delete-skill-file]')).not.toBeNull();
-      c.content.set('edited');
-      await c.save();
-      expect(admin['saveSkillFile']).toHaveBeenCalledWith('ks', 'ref.md', 'edited');
-
-      const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue(null);
-      await c.newFile(c.skills()[0]);
-      promptSpy.mockReturnValue('scripts/a.sh');
-      await c.newFile(c.skills()[0]);
-      // 新しいファイルは作成 API(既存のパスは上書きしない)で作る
-      expect(admin['createSkillFile']).toHaveBeenCalledWith('ks', 'scripts/a.sh');
-      expect(admin['saveSkillFile']).not.toHaveBeenCalledWith('ks', 'scripts/a.sh', '');
-      expect(c.selected()).toEqual({ skill: 'ks', path: 'scripts/a.sh' });
-      admin['createSkillFile'].mockRejectedValueOnce(new Error('同じパスのファイルが既にあります'));
-      await c.newFile(c.skills()[0]);
-      expect(c.error()).toBe('同じパスのファイルが既にあります');
-      expect(c.selected()).toEqual({ skill: 'ks', path: 'scripts/a.sh' });
-
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
-      await c.removeFile();
-      expect(admin['deleteSkillFile']).not.toHaveBeenCalled();
-      confirmSpy.mockReturnValue(true);
-      await c.removeFile();
-      expect(admin['deleteSkillFile']).toHaveBeenCalledWith('ks', 'scripts/a.sh');
-      expect(c.selected()).toBeNull();
-
-      confirmSpy.mockReturnValue(false);
-      await c.removeSkill(c.skills()[0]);
-      expect(admin['deleteSkill']).not.toHaveBeenCalled();
-      confirmSpy.mockReturnValue(true);
-      await c.open('ks', 'SKILL.md');
-      await c.removeSkill(c.skills()[0]);
-      expect(admin['deleteSkill']).toHaveBeenCalledWith('ks');
-      expect(c.selected()).toBeNull();
-      // 別スキル選択中の削除は選択を維持
-      await c.open('other', 'SKILL.md');
-      await c.removeSkill(c.skills()[0]);
-      expect(c.selected()).toEqual({ skill: 'other', path: 'SKILL.md' });
-      // 削除失敗
-      admin['deleteSkill'].mockRejectedValueOnce(new Error('x'));
-      await c.removeSkill(c.skills()[0]);
-      expect(c.error()).toBe('x');
-      admin['deleteSkillFile'].mockRejectedValueOnce(new Error('y'));
-      await c.removeFile();
-      expect(c.error()).toBe('y');
-      expect(c.selected()).not.toBeNull();
-      promptSpy.mockRestore();
-      confirmSpy.mockRestore();
-    });
-
-    it('続けて開いたとき、遅れて返った前のファイルの内容は使わない', async () => {
-      const { c } = await create(AdminSkillsComponent);
-      let resolveFirst!: (v: string) => void;
-      admin['skillFile'].mockImplementationOnce(() => new Promise<string>((r) => (resolveFirst = r))).mockResolvedValueOnce('B の内容');
-      const first = c.open('ks', 'SKILL.md');
-      await c.open('ks', 'ref.md');
-      resolveFirst('A の内容');
-      await first;
-      expect(c.selected()).toEqual({ skill: 'ks', path: 'ref.md' });
-      expect(c.content()).toBe('B の内容');
-    });
-
-    it('参照するナレッジ・設定されていない番号の警告・プレースホルダの表を出す', async () => {
-      admin['skills'].mockResolvedValue([
-        skill('ks', {
-          knowledge: [
-            { variable: 'KNOWLEDGE_DIR1', name: 'sys1' },
-            { variable: 'KNOWLEDGE_DIR3', name: 'sys2' },
-          ],
-        }),
-        skill('none'),
-        skill('old', { missingVars: ['KNOWLEDGE_DIR2', 'KNOWLEDGE_DIR4'] }),
-        skill('single', { knowledge: [{ variable: 'KNOWLEDGE_DIR1', name: null }] }),
-      ]);
-      const { el } = await create(AdminSkillsComponent);
-      expect([...el.querySelectorAll('[data-testid=skill-knowledge]')].map((d) => d.textContent?.trim())).toEqual([
-        '参照するナレッジ: sys1(KNOWLEDGE_DIR1)、sys2(KNOWLEDGE_DIR3)',
-        '参照するナレッジ: なし',
-        '参照するナレッジ: なし',
-        '参照するナレッジ: KNOWLEDGE_DIR1',
-      ]);
-      const warnings = el.querySelectorAll('[data-testid=skill-knowledge-missing]');
-      expect(warnings.length).toBe(1);
-      expect(warnings[0].textContent).toContain('環境変数 KNOWLEDGE_DIR2、KNOWLEDGE_DIR4 が設定されていないため、このスキルは AI に渡されません');
-      expect(el.querySelectorAll('[data-testid=knowledge-vars] tbody tr').length).toBe(3);
-      expect(el.querySelector('select')).toBeNull();
-    });
-
-    it('設定されていない番号で保存できないときはエラーを出し、内容を残す。システム情報が読めなければ表を出さない', async () => {
-      admin['system'].mockRejectedValueOnce(new Error('x'));
-      const { c, el } = await create(AdminSkillsComponent);
-      expect(el.querySelector('[data-testid=knowledge-vars]')).toBeNull();
-      await c.open('ks', 'SKILL.md');
-      c.content.set('{{KNOWLEDGE_DIR9}}');
-      admin['saveSkillFile'].mockRejectedValueOnce(new Error('設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR9'));
-      await c.save();
-      expect(c.error()).toContain('KNOWLEDGE_DIR9');
-      expect(c.content()).toBe('{{KNOWLEDGE_DIR9}}');
-      expect(c.selected()).toEqual({ skill: 'ks', path: 'SKILL.md' });
-    });
-
-    it('作成失敗・一覧失敗', async () => {
-      const { c, f, el } = await create(AdminSkillsComponent);
-      admin['createSkill'].mockRejectedValue(new Error('スキル名は英小文字'));
-      c.newName = 'Bad';
-      await c.create();
-      expect(c.error()).toBe('スキル名は英小文字');
-      expect(c.newName).toBe('Bad');
-      await f.whenStable();
-      expect(el.querySelector('[data-testid=skills-error]')).not.toBeNull();
-      admin['skills'].mockRejectedValue(new Error('z'));
-      await c.load();
-      expect(c.error()).toBe('z');
     });
   });
 

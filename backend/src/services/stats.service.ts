@@ -1,5 +1,6 @@
 import type { AnswerStatRow, AnswerStatsRepository } from '../repositories/answer-stats.repository';
 import type { FeedbackRepository } from '../repositories/feedback.repository';
+import type { AgentChangeAction, AgentChangeDetail } from './agent-history.service';
 import type { RouteStep } from './route.service';
 
 /** 統計の期間(直近の日数) */
@@ -37,6 +38,27 @@ export interface SkillStat {
   bad: number;
 }
 
+/** AGENT 設定の版ごとの統計(id が null の行は版の記録がないもの) */
+export interface VersionStat {
+  id: number | null;
+  /** 版の日時(削除済み・記録なしは null) */
+  createdAt: string | null;
+  action: AgentChangeAction | null;
+  /** 対象(内部のパス。画面へ返す前に構成のパスにする) */
+  detail: AgentChangeDetail | null;
+  /** 版のメモ(なければ・版が残っていなければ null) */
+  note: string | null;
+  /** 古い版を消したために残っていない */
+  deleted: boolean;
+  /** 回答の数(正常・確認・エラー。遮断は含まない) */
+  answers: number;
+  clarify: number;
+  error: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+
 export interface UsageStats {
   period: { days: StatsDays; from: string; to: string; tzOffsetMinutes: number };
   summary: {
@@ -52,6 +74,8 @@ export interface UsageStats {
   noRoute: { uses: number; good: number; bad: number };
   systems: Array<{ name: string; uses: number }>;
   models: Array<{ name: string; uses: number; avgDurationMs: number | null }>;
+  /** AGENT 設定の版ごと(新しい版から。記録なしは最後) */
+  versions: VersionStat[];
 }
 
 export interface StatsDeps {
@@ -59,6 +83,8 @@ export interface StatsDeps {
   feedback: FeedbackRepository;
   /** 登録済みのスキルの名前 */
   skillNames: () => string[];
+  /** 版の ID から、残っている版の日時・操作・対象を引く(消えた版は含まれない) */
+  versionInfo: (ids: number[]) => Map<number, { createdAt: string; action: AgentChangeAction; detail: AgentChangeDetail | null; note: string | null }>;
   /** 現在時刻 */
   now: () => Date;
 }
@@ -169,17 +195,59 @@ export class StatsService {
     const models = new Map<string, number[]>();
     const modelUses = new Map<string, number>();
 
-    for (const r of rows) this.addAnswer(r, { users, status, durations, dayOf, skill, noRoute, systems, models, modelUses });
+    const byVersion = new Map<number | null, { answers: number; clarify: number; error: number; durations: number[]; good: number; bad: number }>();
+    const version = (id: number | null) => {
+      let v = byVersion.get(id);
+      if (!v) {
+        v = { answers: 0, clarify: 0, error: 0, durations: [], good: 0, bad: 0 };
+        byVersion.set(id, v);
+      }
+      return v;
+    };
+    for (const r of rows) {
+      this.addAnswer(r, { users, status, durations, dayOf, skill, noRoute, systems, models, modelUses });
+      if (r.status === 'blocked') continue;
+      const v = version(r.agent_version);
+      v.answers++;
+      if (r.status === 'error') v.error++;
+      else if (r.clarify) v.clarify++;
+      if (r.duration_ms !== null) v.durations.push(r.duration_ms);
+    }
 
     const feedback = { good: 0, bad: 0 };
     for (const f of this.d.feedback.listSince(from)) {
       feedback[f.rating]++;
+      version(f.agent_version)[f.rating]++;
       const day = dayOf(f.created_at);
       if (day) day[f.rating]++;
       const agents = unique(parseRoutes(f.routes), 'agent');
       if (!agents.length) noRoute[f.rating]++;
       for (const a of agents) skill(a)[f.rating]++;
     }
+
+    const ids = [...byVersion.keys()].filter((id): id is number => id !== null);
+    const info = this.d.versionInfo(ids);
+    const versions: VersionStat[] = [...byVersion.entries()]
+      // 記録なし(null)は最後
+      .map(([id, v]) => ({ key: id ?? 0, id, v }))
+      .sort((a, b) => b.key - a.key)
+      .map(({ id, v }) => {
+        const i = id === null ? undefined : info.get(id);
+        return {
+          id,
+          createdAt: i?.createdAt ?? null,
+          action: i?.action ?? null,
+          detail: i?.detail ?? null,
+          note: i?.note ?? null,
+          deleted: id !== null && !i,
+          answers: v.answers,
+          clarify: v.clarify,
+          error: v.error,
+          avgDurationMs: average(v.durations),
+          good: v.good,
+          bad: v.bad,
+        };
+      });
 
     const registered = new Set(this.d.skillNames());
     const byUsesThenName = <T extends { name: string; uses: number }>(a: T, b: T): number => b.uses - a.uses || a.name.localeCompare(b.name);
@@ -193,6 +261,7 @@ export class StatsService {
       noRoute,
       systems: [...systems.entries()].map(([name, uses]) => ({ name, uses })).sort(byUsesThenName),
       models: [...modelUses.entries()].map(([name, uses]) => ({ name, uses, avgDurationMs: average(models.get(name)!) })).sort(byUsesThenName),
+      versions,
     };
   }
 

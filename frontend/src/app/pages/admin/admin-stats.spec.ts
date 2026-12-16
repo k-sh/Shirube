@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
-import type { UsageStats } from '../../core/models';
-import { AdminStatsComponent, durationText, rateText } from './admin-stats.component';
+import type { UsageStats, VersionStat } from '../../core/models';
+import { AdminStatsComponent, durationText, rateText, versionRows } from './admin-stats.component';
 
 const stats = (extra: Partial<UsageStats> = {}): UsageStats => ({
   period: { days: 30, from: '2026-02-09T00:00:00.000Z', to: '2026-03-10T12:00:00.000Z', tzOffsetMinutes: -540 },
@@ -22,6 +22,8 @@ const stats = (extra: Partial<UsageStats> = {}): UsageStats => ({
   noRoute: { uses: 1, good: 0, bad: 2 },
   systems: [{ name: 'system1', uses: 9 }],
   models: [{ name: 'm1', uses: 12, avgDurationMs: 4200 }],
+  versions: [],
+  instructions: 'AGENTS.md',
   ...extra,
 });
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -77,6 +79,60 @@ describe('AdminStatsComponent', () => {
     expect([...noRoute.cells].map((c) => c.textContent?.trim())).toEqual(['(経路なし)', '1', '0', '2', '0%', '—']);
     expect(text(el, 'stats-systems')).toBe('システム 回答 system1 9');
     expect(text(el, 'stats-models')).toBe('モデル 回答 平均応答時間 m1 12 4.2 秒');
+  });
+
+  const ver = (over: Partial<VersionStat>): VersionStat => ({
+    id: 1,
+    // 表示は端末の時刻なので、現地の 3/9 10:02 にする
+    createdAt: new Date(2026, 2, 9, 10, 2).toISOString(),
+    action: 'agents_md_saved',
+    detail: null,
+    note: null,
+    deleted: false,
+    answers: 0,
+    clarify: 0,
+    error: 0,
+    avgDurationMs: null,
+    good: 0,
+    bad: 0,
+    ...over,
+  });
+
+  it('版ごとの表: 新しい版から。版・操作・件数・時間・評価・率と、次に古い評価のある版との差。削除済み・記録なし・注記', async () => {
+    admin.stats.mockResolvedValue(
+      stats({
+        instructions: 'CLAUDE.md',
+        versions: [
+          ver({ id: 5, answers: 4, clarify: 1, error: 1, avgDurationMs: 3000, good: 3, bad: 1 }),
+          ver({ id: 4, action: 'skill_created', detail: { name: 'faq' }, note: '参照を整理', answers: 2, good: 0, bad: 0 }),
+          ver({ id: 3, deleted: true, createdAt: null, action: null, answers: 1, good: 1, bad: 1 }),
+          ver({ id: null, createdAt: null, action: null, answers: 7, good: 1, bad: 3 }),
+        ],
+      }),
+    );
+    const { el } = await create();
+    const rows = [...el.querySelectorAll<HTMLTableRowElement>('[data-testid=stats-version-row]')];
+    const cells = (r: HTMLTableRowElement) => [...r.cells].map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
+    expect(cells(rows[0])).toEqual(['版 5', '03-09 10:02', 'CLAUDE.md を保存', '4', '1', '1', '3.0 秒', '3', '1', '75% +25 pt']);
+    expect(cells(rows[1])).toEqual(['版 4', '03-09 10:02', 'SKILL「faq」を作成 参照を整理', '2', '0', '0', '—', '0', '0', '—']);
+    expect(cells(rows[2])).toEqual(['版 3(削除済み)', '—', '—', '1', '0', '0', '—', '1', '1', '50% +25 pt']);
+    expect(cells(rows[3])).toEqual(['記録なし(この機能より前)', '—', '—', '7', '0', '0', '—', '1', '3', '25%']);
+    expect([...el.querySelectorAll('[data-testid=stats-version-diff]')].map((d) => d.className.match(/diff-\w+/)?.[0])).toEqual(['diff-up', 'diff-up']);
+    expect([...el.querySelectorAll('[data-testid=stats-version-note]')].map((n) => n.getAttribute('title'))).toEqual(['参照を整理']);
+    expect(el.querySelector('[data-testid=stats-versions-empty]')).toBeNull();
+    expect(el.textContent).toContain('回答は質問の処理を始めたときの版で、評価はその回答の版で数えます(遮断した回答は数えません)');
+  });
+
+  it('版ごとの差の計算: 下がる・同じ・評価のない版を飛ばす・比べる版がない', () => {
+    const rows = versionRows([ver({ id: 4, good: 1, bad: 3 }), ver({ id: 3 }), ver({ id: 2, good: 1, bad: 1 }), ver({ id: 1, good: 2, bad: 2 })], 'AGENTS.md');
+    expect(rows.map((r) => r.diff)).toEqual([{ text: '−25 pt', sign: 'down' }, null, { text: '±0 pt', sign: 'same' }, null]);
+    expect(rows.map((r) => r.title)).toEqual(['版 4', '版 3', '版 2', '版 1']);
+  });
+
+  it('版ごとの記録がなければ表の代わりに「この期間の記録はありません」を出す', async () => {
+    const { el } = await create();
+    expect(el.querySelector('[data-testid=stats-versions]')).toBeNull();
+    expect(text(el, 'stats-versions-empty')).toBe('この期間の記録はありません');
   });
 
   it('システム・モデル・SKILL の記録がなければその旨を出す', async () => {

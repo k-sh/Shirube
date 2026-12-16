@@ -170,6 +170,124 @@ describe('AdminService', () => {
     ).toEqual(proposal);
   });
 
+  it('SKILL の zip: ダウンロードのリンクと、zip の読み込み(multipart で file を送る)', async () => {
+    expect(svc.agentConfigExportUrl()).toBe('/api/admin/agent-config/export');
+    expect(svc.agentConfigExportUrl('a b')).toBe('/api/admin/agent-config/export?skill=a%20b');
+    const file = new File(['zip'], 'skills.zip');
+    const r = { skills: [{ name: 'a', files: [] }], skipped: [] };
+    expect(
+      await call(svc.importSkills(file), 'POST', '/api/admin/agent-config/import', r, (b) => {
+        expect(b).toBeInstanceOf(FormData);
+        expect((b as FormData).get('file')).toBeInstanceOf(File);
+      }),
+    ).toEqual(r);
+  });
+
+  it('溜めた変更をまとめて保存する(メモは空なら送らない)・版のメモを保存する', async () => {
+    const changes = [
+      { path: 'AGENTS.md', content: 'x' },
+      { path: 'a/b.md', from: 'a/c.md' },
+      { path: 'a/c.md', deleted: true as const },
+    ];
+    expect(
+      await call(svc.commitAgentConfig(9, changes, '  メモ '), 'POST', '/api/admin/agent-config/commit', { version: 10 }, (b) =>
+        expect(b).toEqual({ base: 9, changes, note: '  メモ ' }),
+      ),
+    ).toBe(10);
+    expect(
+      await call(svc.commitAgentConfig(9, changes, '   '), 'POST', '/api/admin/agent-config/commit', { version: null }, (b) =>
+        expect(b).toEqual({ base: 9, changes }),
+      ),
+    ).toBeNull();
+    expect(
+      await call(svc.setAgentVersionNote(3, '直した'), 'PUT', '/api/admin/agent-history/3/note', { note: '直した' }, (b) =>
+        expect(b).toEqual({ note: '直した' }),
+      ),
+    ).toBe('直した');
+    expect(await call(svc.setAgentVersionNote(3, ''), 'PUT', '/api/admin/agent-history/3/note', { note: null })).toBeNull();
+  });
+  it('AGENT 設定の版の一覧・ファイル・戻す', async () => {
+    const page = { items: [], total: 0 };
+    expect(
+      await call(svc.agentHistory(50, 100), 'GET', '/api/admin/agent-history', page, (_b, p) => {
+        expect(p.get('limit')).toBe('50');
+        expect(p.get('offset')).toBe('100');
+        expect(p.has('path')).toBe(false);
+      }),
+    ).toEqual(page);
+    expect(
+      await call(svc.agentHistory(50, 0, 'skills/a/b+c.md'), 'GET', '/api/admin/agent-history', page, (_b, p) =>
+        expect(p.toString()).toBe('limit=50&offset=0&path=skills%2Fa%2Fb%2Bc.md'),
+      ),
+    ).toEqual(page);
+    const cmp = { from: 2, to: 4, changes: [{ path: 'AGENTS.md', kind: 'modified' }] };
+    expect(await call(svc.agentHistoryCompare(4, 2), 'GET', '/api/admin/agent-history/compare', cmp, (_b, p) => expect(p.toString()).toBe('a=4&b=2'))).toEqual(
+      cmp,
+    );
+    const cmpFile = { path: 'x', from: 2, to: 4, before: 'A', after: null };
+    expect(
+      await call(svc.agentHistoryCompareFile(4, 2, 'skills/a/b+c.md'), 'GET', '/api/admin/agent-history/compare/file', cmpFile, (_b, p) =>
+        expect(p.toString()).toBe('a=4&b=2&path=skills%2Fa%2Fb%2Bc.md'),
+      ),
+    ).toEqual(cmpFile);
+    expect(
+      await call(svc.agentHistoryFile(3, 'skills/a/b+c.md'), 'GET', '/api/admin/agent-history/3/file', { path: 'x', before: null, after: 'A' }, (_b, p) =>
+        expect(p.toString()).toBe('path=skills%2Fa%2Fb%2Bc.md'),
+      ),
+    ).toEqual({ path: 'x', before: null, after: 'A' });
+    expect(
+      await call(svc.restoreAgentVersion(3, 9), 'POST', '/api/admin/agent-history/3/restore', { version: 10 }, (b) => expect(b).toEqual({ base: 9 })),
+    ).toBe(10);
+    expect(
+      await call(svc.restoreAgentVersion(3, 9, { path: 'AGENTS.md' }), 'POST', '/api/admin/agent-history/3/restore', { version: null }, (b) =>
+        expect(b).toEqual({ base: 9, path: 'AGENTS.md' }),
+      ),
+    ).toBeNull();
+    await call(svc.restoreAgentVersion(3, 9, { skill: 'a' }), 'POST', '/api/admin/agent-history/3/restore', { version: 11 }, (b) =>
+      expect(b).toEqual({ base: 9, skill: 'a' }),
+    );
+  });
+
+  it('確認用の質問の一覧・登録・変更・削除と、実行', async () => {
+    const c = { id: 3, question: 'q', system: null, skills: [], phrases: ['p'], memo: '', createdAt: 't', updatedAt: 't' };
+    const input = { question: 'q', system: null, skills: [], phrases: ['p'], memo: '' };
+    expect(await call(svc.evalCases(), 'GET', '/api/admin/eval/cases', { cases: [c] })).toEqual([c]);
+    expect(await call(svc.createEvalCase(input), 'POST', '/api/admin/eval/cases', { case: c }, (b) => expect(b).toEqual(input))).toEqual(c);
+    expect(await call(svc.updateEvalCase(3, input), 'PUT', '/api/admin/eval/cases/3', { case: c }, (b) => expect(b).toEqual(input))).toEqual(c);
+    await call(svc.deleteEvalCase(3), 'DELETE', '/api/admin/eval/cases/3', {});
+    const run = { id: 5, status: 'running' };
+    expect(await call(svc.evalRuns(), 'GET', '/api/admin/eval/runs', { runs: [run] })).toEqual([run]);
+    expect(await call(svc.evalRun(5), 'GET', '/api/admin/eval/runs/5', { run })).toEqual(run);
+    expect(await call(svc.startEvalRun('fast'), 'POST', '/api/admin/eval/runs', { run }, (b) => expect(b).toEqual({ model: 'fast' }))).toEqual(run);
+    expect(await call(svc.stopEvalRun(5), 'POST', '/api/admin/eval/runs/5/stop', { run })).toEqual(run);
+  });
+
+  it('AGENT 設定のファイルの一覧・読み書き・名前の変更', async () => {
+    const tree = { layout: 'codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills', files: [], skills: [], instructionsMissingVars: [] };
+    expect(await call(svc.agentConfigTree(), 'GET', '/api/admin/agent-config/tree', tree)).toEqual(tree);
+    const pv = { content: 'C', missingVars: [] };
+    expect(
+      await call(svc.agentPreview('AGENTS.md', '{{X}}'), 'POST', '/api/admin/agent-config/preview', pv, (b) =>
+        expect(b).toEqual({ path: 'AGENTS.md', content: '{{X}}' }),
+      ),
+    ).toEqual(pv);
+    const lint = { findings: [{ level: 'error', rule: 'missing-var', message: 'M', line: 1 }] };
+    expect(
+      await call(svc.agentLint('AGENTS.md', '{{X}}'), 'POST', '/api/admin/agent-config/lint', lint, (b) =>
+        expect(b).toEqual({ path: 'AGENTS.md', content: '{{X}}' }),
+      ),
+    ).toEqual(lint);
+    const q = (_b: unknown, p: URLSearchParams) => expect(p.toString()).toBe('path=.agents%2Fskills%2Fa%2Bb.md');
+    expect(await call(svc.agentConfigFile('.agents/skills/a+b.md'), 'GET', '/api/admin/agent-config/file', { content: 'X' }, q)).toEqual({ content: 'X' });
+    await call(svc.saveAgentConfigFile('.agents/skills/a+b.md', 'Y'), 'PUT', '/api/admin/agent-config/file', {}, (b, p) => {
+      expect(b).toEqual({ content: 'Y' });
+      q(b, p);
+    });
+    await call(svc.createAgentConfigFile('.agents/skills/a+b.md'), 'POST', '/api/admin/agent-config/file', {}, q);
+    await call(svc.deleteAgentConfigFile('.agents/skills/a+b.md'), 'DELETE', '/api/admin/agent-config/file', {}, q);
+    await call(svc.renameAgentConfig('a', 'b'), 'POST', '/api/admin/agent-config/rename', {}, (b) => expect(b).toEqual({ from: 'a', to: 'b' }));
+  });
+
   it('統計は期間と時差を送る', async () => {
     const stats = { daily: [] };
     expect(
@@ -184,5 +302,49 @@ describe('AdminService', () => {
     expect(await call(svc.auditLogs(), 'GET', '/api/admin/audit-logs', { logs: [1] }, (_b, p) => expect(p.get('limit')).toBe('200'))).toEqual([1]);
     expect(await call(svc.system(), 'GET', '/api/admin/system', { knowledgeBases: [] })).toEqual({ knowledgeBases: [] });
     expect(await call(svc.cleanup(), 'POST', '/api/admin/cleanup', { files: 1, runs: 0 })).toEqual({ files: 1, runs: 0 });
+  });
+});
+
+describe('AdminService.agentTrial', () => {
+  let svc: AdminService;
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    svc = TestBed.inject(AdminService);
+  });
+  const req = { question: 'q', model: null, system: 'sys1', changes: [{ path: 'AGENTS.md', content: 'draft' }] };
+
+  it('CSRF ヘッダ付きで送り、done 以外のイベントを渡す', async () => {
+    document.cookie = 'XSRF-TOKEN=abc';
+    const text =
+      'event: progress\ndata: {"type":"progress","text":"p"}\n\n' +
+      'event: trial_result\ndata: {"type":"trial_result","content":"A"}\n\nevent: done\ndata: {}\n\n';
+    const fetchFn = vi.fn().mockImplementation(async () => new Response(text, { status: 200 }));
+    svc.fetchFn = fetchFn;
+    const events: unknown[] = [];
+    const ac = new AbortController();
+    await svc.agentTrial(req, (e) => events.push(e), ac.signal);
+    expect(events).toEqual([
+      { type: 'progress', text: 'p' },
+      { type: 'trial_result', content: 'A' },
+    ]);
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe('/api/admin/agent-config/trial');
+    expect(init.method).toBe('POST');
+    expect(init.signal).toBe(ac.signal);
+    expect(init.headers['X-XSRF-TOKEN']).toBe('abc');
+    expect(JSON.parse(init.body)).toEqual(req);
+    document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+    await svc.agentTrial(req, () => undefined, ac.signal);
+    expect(fetchFn.mock.calls[1][1].headers['X-XSRF-TOKEN']).toBe('');
+  });
+
+  it('実行前の拒否はサーバの文言で例外にする', async () => {
+    const signal = new AbortController().signal;
+    svc.fetchFn = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: '試し実行の実行中です' } }), { status: 409 }));
+    await expect(svc.agentTrial(req, () => undefined, signal)).rejects.toThrow('試し実行の実行中です');
+    svc.fetchFn = vi.fn().mockResolvedValue(new Response('x', { status: 500 }));
+    await expect(svc.agentTrial(req, () => undefined, signal)).rejects.toThrow('試し実行に失敗しました (500)');
+    svc.fetchFn = vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 400 }));
+    await expect(svc.agentTrial(req, () => undefined, signal)).rejects.toThrow('試し実行に失敗しました (400)');
   });
 });

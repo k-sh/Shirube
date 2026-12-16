@@ -1,16 +1,18 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
+import { AgentConfigDraftService } from '../../core/agent-config-draft.service';
 import { ChatService } from '../../core/chat.service';
-import type { FeedbackDetail, FeedbackRating, FeedbackStatus, FeedbackSummary, ProposalChange, ProposalResult } from '../../core/models';
-import { copyText, errorMessage } from '../../core/util';
+import type { AgentConfigLayout, FeedbackDetail, FeedbackRating, FeedbackStatus, FeedbackSummary, ProposalResult } from '../../core/models';
+import { errorMessage } from '../../core/util';
 import { IconComponent } from '../../shared/icon.component';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { RouteTrailComponent } from '../chat/route-trail.component';
 import { ThoughtListComponent } from '../chat/thought-list.component';
 import { DiffViewComponent } from './diff-view.component';
+import { toLayoutPath } from './agent-labels';
 
 /** 一覧の 1 回に読み込む件数 */
 export const FEEDBACK_PAGE = 50;
@@ -25,12 +27,6 @@ export const PROPOSAL_MAX = 20;
  */
 function notFound(e: unknown): boolean {
   return e instanceof HttpErrorResponse && e.status === 404;
-}
-
-/** 改善案の変更の適用の状態 */
-interface ApplyState {
-  state: 'applying' | 'applied' | 'error';
-  message?: string;
 }
 
 /**
@@ -93,8 +89,15 @@ interface ApplyState {
     @if (proposal(); as p) {
       <section class="card proposal" data-testid="proposal">
         <h3>改善案</h3>
-        <p class="warning banner" role="note"><app-icon name="warning" />AI による提案です。適用する前に差分を確かめてください。フィードバックの内容は利用者の入力です</p>
+        <p class="warning banner" role="note"><app-icon name="warning" />AI による提案です。仮適用して確かめてから保存してください。フィードバックの内容は利用者の入力です</p>
         <p class="proposal-summary" data-testid="proposal-summary">{{ p.summary }}</p>
+        @if (stageError()) {
+          <p class="error" role="alert" data-testid="proposal-error">{{ stageError() }}</p>
+        }
+        <div class="row">
+          <button type="button" class="primary" (click)="stage()" [disabled]="!p.changes.length || staging()" data-testid="proposal-stage">修整を仮適用</button>
+          <button type="button" (click)="markDone()" [disabled]="!proposalIds().length" data-testid="mark-done">修整を取り入れず対応完了</button>
+        </div>
         @if (p.ignored) {
           <p class="muted small" data-testid="proposal-ignored">除外した変更: {{ p.ignored }} 件(対象外のファイル・空・重複・変更なし)</p>
         }
@@ -104,28 +107,15 @@ interface ApplyState {
         @for (c of p.changes; track c.path) {
           <article class="proposal-change" data-testid="proposal-change">
             <div class="row">
-              <code class="proposal-path">{{ c.path }}</code>
+              <code class="proposal-path" data-testid="proposal-path">{{ shown(c.path) }}</code>
               <span class="chip" data-testid="change-action">{{ c.action === 'create' ? '新規' : '更新' }}</span>
-              @if (applyState()[c.path]?.state === 'applied') {
-                <span class="success small" role="status" data-testid="change-applied"><app-icon name="check" [size]="14" />適用済み</span>
-              }
             </div>
             @if (c.reason) {
               <p class="small">{{ c.reason }}</p>
             }
             <app-diff-view [before]="c.before" [after]="c.after" />
-            @if (applyState()[c.path]?.state === 'error') {
-              <p class="error small" role="alert" data-testid="change-error">{{ applyState()[c.path]?.message }}</p>
-            }
-            <div class="row">
-              <button type="button" class="primary" [disabled]="applyState()[c.path]?.state === 'applying' || applyState()[c.path]?.state === 'applied'" (click)="apply(c)" data-testid="apply-change">適用</button>
-              <button type="button" (click)="copy(c)" data-testid="copy-change">{{ copiedPath() === c.path ? 'コピーしました' : '内容をコピー' }}</button>
-            </div>
           </article>
         }
-        <div class="row">
-          <button type="button" (click)="markDone()" [disabled]="!proposalIds().length" data-testid="mark-done">改善案に使ったフィードバックを対応済みにする</button>
-        </div>
       </section>
     }
 
@@ -196,6 +186,9 @@ interface ApplyState {
 export class AdminFeedbackComponent {
   private readonly admin = inject(AdminService);
   private readonly chat = inject(ChatService);
+  private readonly draft = inject(AgentConfigDraftService);
+  /** 改善案を AGENT 設定の未保存の変更に加えた(画面を AGENT 設定へ切り替える) */
+  readonly openInConfig = output<void>();
   readonly max = PROPOSAL_MAX;
 
   readonly rating = signal<FeedbackRating | 'all'>('all');
@@ -217,15 +210,38 @@ export class AdminFeedbackComponent {
   readonly proposal = signal<ProposalResult | null>(null);
   /** 改善案に使ったフィードバックの ID */
   readonly proposalIds = signal<number[]>([]);
-  readonly applyState = signal<Record<string, ApplyState>>({});
-  readonly copiedPath = signal<string | null>(null);
+  /** 仮適用の失敗の説明 */
+  readonly stageError = signal('');
+  readonly staging = signal(false);
   readonly ratingLabel = (r: FeedbackRating): string => (r === 'good' ? '役に立った' : '役に立たなかった');
   /** 読み込みの連番(絞り込みを変えたとき、前の応答を捨てる) */
   private seq = 0;
 
+  /** 改善案のパスを見せる構成(読めなければ Codex) */
+  readonly layout = signal<AgentConfigLayout>('codex');
+
   constructor() {
     void this.load(true);
     void this.loadModels();
+    void this.loadLayout();
+  }
+
+  private async loadLayout(): Promise<void> {
+    try {
+      this.layout.set((await this.admin.agentConfigTree()).layout);
+    } catch {
+      // パスの見せ方だけなので、読めなければ保存の場所のパスのまま見せる
+    }
+  }
+
+  /**
+   * 改善案のパス(保存の場所のパス)を、選んだ構成のパスにする。
+   *
+   * @param path - 保存の場所のパス
+   * @returns 構成のパス
+   */
+  shown(path: string): string {
+    return toLayoutPath(this.layout(), path);
   }
 
   /**
@@ -346,7 +362,7 @@ export class AdminFeedbackComponent {
       const p = await this.admin.proposals(ids, this.model() || null);
       this.proposal.set(p);
       this.proposalIds.set(ids);
-      this.applyState.set({});
+      this.stageError.set('');
     } catch (e) {
       this.proposalError.set(errorMessage(e));
     } finally {
@@ -355,44 +371,50 @@ export class AdminFeedbackComponent {
   }
 
   /**
-   * 確認のうえ、変更を保存する(AGENTS.md、またはスキルのファイル)。
-   *
-   * @param c - 適用する変更
+   * 改善案を AGENT 設定の未保存の変更に加える(仮適用)。保存済みの内容が改善案の後に変わっていたら何も加えない。
+   * 未保存の変更があるファイルは、確認してから置き換える。
    */
-  async apply(c: ProposalChange): Promise<void> {
-    if (!confirm(`${c.path} を${c.action === 'create' ? '新規作成' : '上書き'}します。よろしいですか?`)) return;
-    this.setApply(c.path, { state: 'applying' });
-    const isAgents = c.path === 'AGENTS.md';
-    const [, name, ...rest] = c.path.split('/');
-    const rel = rest.join('/');
+  async stage(): Promise<void> {
+    const p = this.proposal();
+    if (!p || !p.changes.length || this.staging()) return;
+    this.staging.set(true);
+    this.stageError.set('');
     try {
-      // 改善案を作った後に編集された内容を、黙って上書きしない
-      const current = isAgents
-        ? (await this.admin.agentsMd()).content
-        : await this.admin.skillFile(name, rel).catch((e: unknown) => (notFound(e) ? null : Promise.reject(e)));
-      if (current !== c.before) {
-        this.setApply(c.path, {
-          state: 'error',
-          message: '改善案を作った後に、このファイルが変更されています。改善案を作り直すか、内容をコピーして手で反映してください',
-        });
+      const items = [];
+      const changed: string[] = [];
+      for (const c of p.changes) {
+        const path = this.shown(c.path);
+        const current = await this.admin.agentConfigFile(path).then(
+          (f) => f.content,
+          (e: unknown) => (notFound(e) ? null : Promise.reject(e)),
+        );
+        if (current !== c.before) changed.push(path);
+        items.push({ path, c });
+      }
+      if (changed.length) {
+        this.stageError.set(`改善案を作った後に、次のファイルが変更されています: ${changed.join('、')}。改善案を作り直してください`);
         return;
       }
-      if (isAgents) await this.admin.saveAgentsMd(c.after);
-      else await this.admin.saveSkillFile(name, rel, c.after);
-      this.setApply(c.path, { state: 'applied' });
-      this.proposal.update((p) => p && { ...p, changes: p.changes.map((x) => (x.path === c.path ? { ...x, before: c.after } : x)) });
+      const marks = this.draft.marks();
+      const touched = items.filter((x) => marks.has(x.path)).map((x) => x.path);
+      if (touched.length && !confirm(`次のファイルには未保存の変更があります。改善案の内容で置き換えますか?\n${touched.map((x) => `・${x}`).join('\n')}`))
+        return;
+      for (const { path, c } of items) {
+        if (this.draft.entry(path)) this.draft.edit(path, c.after, c.before);
+        else this.draft.add(path, c.after);
+      }
+      if (!this.draft.note()) this.draft.note.set(`改善案: ${p.summary.replace(/\s+/g, ' ').trim()}`.slice(0, 200));
+      this.draft.feedbackIds.update((ids) => [...new Set([...ids, ...this.proposalIds()])]);
+      this.draft.focus.set({
+        path: items[0].path,
+        message: `改善案の ${items.length} 件を仮適用しました。確かめて「変更を保存」を押すと、フィードバックも対応済みになります`,
+      });
+      this.openInConfig.emit();
     } catch (e) {
-      this.setApply(c.path, { state: 'error', message: errorMessage(e) });
+      this.stageError.set(errorMessage(e));
+    } finally {
+      this.staging.set(false);
     }
-  }
-
-  /**
-   * 変更後の内容をコピーする。
-   *
-   * @param c - コピーする変更
-   */
-  async copy(c: ProposalChange): Promise<void> {
-    if (await copyText(c.after)) this.copiedPath.set(c.path);
   }
 
   /** 改善案に使ったフィードバックを対応済みにする */
@@ -402,9 +424,5 @@ export class AdminFeedbackComponent {
       this.selected.set(new Set());
       this.proposalIds.set([]);
     }
-  }
-
-  private setApply(path: string, s: ApplyState): void {
-    this.applyState.update((m) => ({ ...m, [path]: s }));
   }
 }

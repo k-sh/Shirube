@@ -273,6 +273,30 @@ describe('AgentWorkspace(複数構成)', () => {
     expect(fs.existsSync(path.join(run, 'knowledge/gone'))).toBe(false);
   });
 
+  it('プレビュー: 複数構成の置き換えと渡す・渡さない SKILL、未設定の番号は残して添える', async () => {
+    const base = tmpDir();
+    const ws = new AgentWorkspace(path.join(base, 'data'), await makeMulti(base), () => ['sys1']);
+    ws.createSkill('s1', 's1');
+    ws.writeSkillFile('s1', 'SKILL.md', 'K={{KNOWLEDGE_DIR2}}');
+    ws.createSkill('s2', 's2');
+    fs.writeFileSync(path.join(ws.skillsDir, 's2', 'SKILL.md'), '{{KNOWLEDGE_DIR9}}');
+    const before = [...ws.readConfigFiles()].join('|');
+    expect(ws.preview('AGENTS.md', 'A={{KNOWLEDGE_DIR1}} S={{SYSTEMS}} X={{KNOWLEDGE_DIR7}}\n{{KNOWLEDGE_LIST}}')).toEqual({
+      content:
+        'A=knowledge/a/ S=sys1 X={{KNOWLEDGE_DIR7}}\n- `knowledge/a/`(a、KNOWLEDGE_DIR1): 参照するスキルなし\n- `knowledge/b/`(b、KNOWLEDGE_DIR2): スキル s1 が参照する',
+      missingVars: ['KNOWLEDGE_DIR7'],
+      skills: { passed: ['s1'], skipped: ['s2'] },
+    });
+    expect(ws.preview('skills/new/refs/a.md', '{{KNOWLEDGE_ROOT}} {{OUTPUT_DIR}} {{KNOWLEDGE_LIST}}')).toEqual({
+      content: 'knowledge/ outputs/ {{KNOWLEDGE_LIST}}',
+      missingVars: [],
+    });
+    for (const bad of ['README.md', 'skills/s1', 'skills/s1/', 'skills/Bad/SKILL.md', 'x/s1/SKILL.md']) {
+      expect(() => ws.preview(bad, '')).toThrow(expect.objectContaining({ code: 'BAD_PATH' }));
+    }
+    expect([...ws.readConfigFiles()].join('|')).toBe(before);
+  });
+
   it('AGENTS.md とスキルの {{KNOWLEDGE_DIR<番号>}} を同じ値に置き換え、参照するナレッジを返す', async () => {
     const base = tmpDir();
     const ws = new AgentWorkspace(path.join(base, 'data'), await makeMulti(base));

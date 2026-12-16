@@ -69,6 +69,8 @@ const lightModelSchema = z.object({
 
 const agentSchema = z.object({
   runner: z.enum(['codex', 'direct', 'mock']),
+  /** AGENT 設定のディレクトリ構成(画面のパスと、実行ディレクトリに置く配置) */
+  configLayout: z.enum(['codex', 'claude-code', 'copilot']),
   codexPath: z.string().min(1).max(500),
   sandbox: z.enum(['read-only', 'workspace-write']),
   extraConfigToml: z.string().max(20000),
@@ -187,7 +189,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       timeoutSec: 300,
     },
     lightModel: { baseUrl: 'http://127.0.0.1:11434/v1', apiKey: '', embeddingModel: 'nomic-embed-text', summaryModel: '' },
-    agent: { runner: defaultRunner, codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '' },
+    agent: { runner: defaultRunner, configLayout: 'codex', codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '' },
     history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
     guardrail: {
       enabled: true,

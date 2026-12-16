@@ -3,7 +3,7 @@
 ## Overview
 **Purpose**: 管理画面(`/admin`)で、管理者がアカウント・設定・AGENTS.md・SKILL を管理し、監査ログとシステム情報を確認できるようにする。
 **Users**: 管理者。
-**Impact**: 既存実装(`AdminPage` と各タブのコンポーネント)を本 spec の設計として記録する。設定タブの「画面」に「案内できるシステム」(2.10)と「表示形式の規則」(2.11)を加える。見た目の DESIGN.md への変更(カード・2 列の並び・下端の保存の帯)は実装済み。複数のナレッジ(`knowledge-qa-system` 22)に合わせ、SKILL タブにスキルごとの参照するナレッジ(4.8〜4.10)を、システム情報にナレッジごとのディレクトリ(5.1)を加える。AI 接続先の既定のモデルと選択可能モデルの入力を、接続先から取得した一覧と手で追加した行からなる 1 つのモデルの表(2.12〜2.16)にする。AGENTS.md タブに設定からの自動生成(3.6〜3.8)を加える。
+**Impact**: 既存実装(`AdminPage` と各タブのコンポーネント)を本 spec の設計として記録する。設定タブの「画面」に「案内できるシステム」(2.10)と「表示形式の規則」(2.11)を加える。見た目の DESIGN.md への変更(カード・2 列の並び・下端の保存の帯)は実装済み。複数のナレッジ(`knowledge-qa-system` 22)に合わせ、SKILL タブにスキルごとの参照するナレッジ(4.8〜4.10)を、システム情報にナレッジごとのディレクトリ(5.1)を加える。AI 接続先の既定のモデルと選択可能モデルの入力を、接続先から取得した一覧と手で追加した行からなる 1 つのモデルの表(2.12〜2.16)にする。AGENTS.md タブに設定からの自動生成(3.6〜3.8)を加える。AGENTS.md タブ・SKILL タブは、ハーネス設計タブの「AGENT 設定」の画面(要件 9。ファイルツリー・履歴・編集エリア)にまとめる。以下で「AGENTS.md タブ」「SKILL タブ」と書いた振る舞い(読み込みに成功するまで保存できない、プレースホルダの表など)は、その画面の編集エリアに引き継ぐ。
 
 ### Goals
 - タブごとの表示と操作を要件 1〜5 に対応付け、`knowledge-qa-system` の管理 API との境界を明確にする
@@ -66,12 +66,16 @@ frontend/src/app/pages/admin/
 ├── admin-settings.component.html
 ├── format-rules.component.ts      # 表示形式の規則の編集(2.11)
 ├── provider-models.component.ts   # 新規: モデルの表(2.12〜2.16)
-├── admin-agents.component.ts      # AGENTS.md タブ
-├── admin-skills.component.ts      # SKILL タブ
 ├── admin-audit.component.ts       # 監査ログ・システム情報タブ
 ├── admin-feedback.component.ts    # 新規: フィードバックタブと改善案(6.x、7.x)
 ├── admin-stats.component.ts       # 新規: 統計タブ(8.x)
 ├── stats-chart.component.ts       # 新規: 日ごとの推移のグラフ(SVG。縦棒・折れ線・上下の縦棒)
+├── admin-harness.component.ts     # 新規: ハーネス設計タブ(サブタブ。10.1)
+├── agent-config.component.ts      # 新規: AGENT 設定の画面(ツリー・履歴・編集エリアの配置と連携。9.x)
+├── config-tree.component.ts       # 新規: ファイルツリーと右クリックメニュー(9.2〜9.4、4.x)
+├── config-history.component.ts    # 新規: 版の履歴と版の中のファイル(9.5、9.6)
+├── config-editor.component.ts     # 新規: 編集エリア(指示ファイル・SKILL のファイルの編集と差分。3.x、4.x、9.7)
+├── agent-labels.ts                # 新規: 操作の文言・構成のパスの変換
 ├── diff-view.component.ts         # 新規: 改善案の差分(行単位。追加・削除・同じ行を色と記号で示す)
 └── admin.spec.ts
 ```
@@ -90,15 +94,28 @@ frontend/src/app/pages/admin/
 | 2.11 | 表示形式の規則 | FormatRulesComponent(行の追加・削除・上下移動、条件の種類・値・表示形式の選択。表示形式の選択肢は knowledge-qa-system 19 の一覧(XML・HTML を含む))⇔ `app.formatRules` |
 | 2.12〜2.16 | モデルの表 | ProviderModelsComponent(保存済みの行・取得した行・手で追加した行、既定の選択・選択可能の切り替え・行の追加と削除・接続先での状態のアイコン・絞り込み)⇔ AdminSettingsComponent(`f.llm.model`、`f.llm.models`)。取得は `AdminService.providerModels()`(`GET /api/admin/llm/models`)。既定のモデルの入力欄と選択可能モデルの 1 行 1 件の欄は置かない |
 | 2.10 | 案内できるシステム | AdminSettingsComponent(「画面」の `lists.systems` ⇔ `app.systems`、fromLines) |
-| 3.1〜3.5 | AGENTS.md タブ | AdminAgentsComponent |
-| 4.1〜4.7 | SKILL タブ | AdminSkillsComponent(create, open, save, newFile, removeFile, removeSkill) |
+| 3.1〜3.5 | 指示ファイルの編集 | ConfigEditorComponent |
+| 4.1〜4.7、4.12 | SKILL の管理 | ConfigTreeComponent(メニュー)、AgentConfigComponent(createSkill, createFile, rename, remove)、ConfigEditorComponent |
 | 5.1〜5.3 | 監査ログ・システム情報 | AdminAuditComponent(system, cleanup, load。5.1 は knowledgeBases の表) |
-| 4.8〜4.11 | スキルの参照するナレッジ・未設定の番号 | AdminSkillsComponent、KnowledgeVarsComponent |
-| 3.1、3.4、3.5 | プレースホルダの説明と表・未設定の警告 | AdminAgentsComponent、KnowledgeVarsComponent |
+| 4.8〜4.11 | スキルの参照するナレッジ・未設定の番号 | ConfigTreeComponent(警告の印)、ConfigEditorComponent、KnowledgeVarsComponent |
+| 3.1、3.4、3.5 | プレースホルダの説明と表・未設定の警告 | ConfigEditorComponent、KnowledgeVarsComponent |
 | 6.1〜6.5 | フィードバックタブ | AdminFeedbackComponent(load, open, setStatus, remove)、AdminService(`feedback*`) |
 | 8.1〜8.8 | 統計タブ | AdminStatsComponent(期間・主な数値・表・注記)、StatsChartComponent(グラフ・吹き出し・表で見る)、AdminService.stats() |
 | 7.1〜7.7 | フィードバックからの改善案 | AdminFeedbackComponent(propose, apply, markDone)、DiffViewComponent |
-| 3.6〜3.8 | AGENTS.md の自動生成 | AdminAgentsComponent(generate)、AdminService.generatedAgentsMd() |
+| 9.1〜9.10 | AGENT 設定の画面 | AgentConfigComponent、ConfigTreeComponent、ConfigHistoryComponent、ConfigEditorComponent、DiffViewComponent、AdminService(`agentConfig*`・`agentHistory*`) |
+| 10.1〜10.3 | ハーネス設計タブ | AdminPage(タブ)、AdminHarnessComponent(サブタブ)、AdminFeedbackComponent(構成のパスの表示) |
+| 12.1〜12.5 | AI に渡る内容のプレビュー | ConfigEditorComponent(切り替え・プレビューの表示)、AgentConfigComponent(`view`・preview の読み込み)、AdminService.agentPreview |
+| 13.1〜13.5 | AGENT 設定の点検 | ConfigEditorComponent(点検の欄・行へ移る)、AgentConfigComponent(`lint`・点検の読み込み)、AdminService.agentLint |
+| 14.1〜14.5 | AGENT 設定の版ごとの評価 | AdminStatsComponent(版ごとの表・差・注記)、actionLabel |
+| 15.1〜15.6 | 確認用の質問集 | AdminHarnessComponent(`eval`)、AdminEvalComponent(一覧・入力欄・実行・結果・過去の実行)、AdminService(`eval*`) |
+| 16.1〜16.5 | 任意の 2 つの版の比較 | ConfigHistoryComponent(比べる版・一覧)、AgentConfigComponent(比べる一覧と差分の読み込み・戻す)、ConfigEditorComponent(比べた差分の見出し・戻す)、AdminService(`agentHistoryCompare*`) |
+| 17.1〜17.9 | 変更のまとめての保存と版へのメモ | AgentConfigDraftService(作業中のファイル群と変更)、ConfigDraftBarComponent(帯・一覧・メモ・保存)、ConfigTreeComponent(印・削除の取り消し)、AgentConfigComponent(操作を溜める・保存・戻すとの関係)、ConfigTrialComponent(未保存の変更を重ねる)、ConfigHistoryComponent(メモの表示・入力欄)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`commitAgentConfig`・`setAgentVersionNote`) |
+| 18.1〜18.6 | 改善案の仮適用 | AdminFeedbackComponent(ボタン・仮適用)、AdminHarnessComponent(切り替え)、AgentConfigDraftService(`focus`・`feedbackIds`)、AgentConfigComponent(開くファイル・保存後の対応済み)、ConfigDraftBarComponent(一覧を開く) |
+| 19.1〜19.6 | SKILL の zip での取り込みと書き出し | ConfigTreeComponent(メニュー)、ConfigImportComponent(確かめ)、AgentConfigComponent(書き出しの確認・取り込み・未保存の変更に加える)、AdminService(`agentConfigExportUrl`・`importSkills`) |
+| 20.1〜20.7 | 同時編集の警告 | AgentConfigDraftService(`base`・保存済みの一覧の取り込み)、AgentConfigComponent(確かめる時機・重なり・取り込み・差分・保存)、ConfigDraftBarComponent(警告) |
+| 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
+| 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
+| 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
 
 ## Components and Interfaces
 ```typescript
@@ -139,7 +156,7 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 ```
 
 ### フィードバックタブと改善案(要件 6、7)
-- タブ: 「SKILL」の後に「フィードバック」(6.1)。一覧は表(日時・評価・質問・メモ・利用者・状態)。評価はアイコンと文言(「役に立った」「役に立たなかった」)。行を押すと、その下に詳細を開く(6.4。思考の過程は chat-view の `ThoughtListComponent`、回答は `MarkdownComponent`、メモ・質問は補間)
+- タブ: ハーネス設計タブのサブタブ「フィードバック・改善案」(6.1。要件 10)。一覧は表(日時・評価・質問・メモ・利用者・状態)。評価はアイコンと文言(「役に立った」「役に立たなかった」)。行を押すと、その下に詳細を開く(6.4。思考の過程は chat-view の `ThoughtListComponent`、回答は `MarkdownComponent`、メモ・質問は補間)
 - 絞り込み(6.2): 評価・状態の `<select>` と「メモありのみ」のチェック。変えたら 1 ページ目から読み直す。「さらに読み込む」は `offset` を進めて足す
 - 状態・削除(6.5): 行の「対応済みにする」/「未対応に戻す」、「削除」(確認)
 - 改善案(7.x):
@@ -152,7 +169,7 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
   - 失敗(7.7): エラーメッセージ(サーバのメッセージ)を出す
 
 ### 統計タブ(要件 8)
-- タブ: 「フィードバック」の後に「統計」(8.1)。期間は `<select>`(直近 7 日 / 30 日 / 90 日)。`GET /api/admin/stats?days=<n>&tz=<new Date().getTimezoneOffset()>`。読み込み中は前の表示を残し、連番で古い応答を捨てる
+- タブ: 「ハーネス設計」の後に「統計」(8.1)。期間は `<select>`(直近 7 日 / 30 日 / 90 日)。`GET /api/admin/stats?days=<n>&tz=<new Date().getTimezoneOffset()>`。読み込み中は前の表示を残し、連番で古い応答を捨てる
 - 主な数値(8.2): 5 つの数値の枠を 1 行に並べる(狭いときは折り返す)。数値は `--text-2xl`、説明は `--text-xs`・`--muted`。時間は `formatDuration`、率は整数の %。値のないものは「—」
 - グラフ(8.3、8.4): `StatsChartComponent`(入力 `kind: 'bar' | 'line' | 'diverging'`、`points: { date, value, value2? }[]`、`label`、`format`)。外部のライブラリは使わず SVG で描く
   - 縦軸は 0 から(上下の縦棒は 0 を中心)、目盛りは切りのよい値で 3〜5 本、薄い格子線。横軸は日付(`M/D`)を間引いて出す(7 日はすべて、30 日は 5 日ごと、90 日は 15 日ごと)
@@ -165,8 +182,182 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - 注記(8.7): タブの説明に「統計は回答ごとの記録から数えます。記録は会話やアカウントを削除しても残ります(この機能を入れる前に削除された会話は含まれません)。評価はフィードバックを付けた日で数えます」
 - 空・失敗(8.8): 質問の数が 0 なら、主な数値の下に「この期間の記録はありません」(グラフと表は出さない)。失敗はエラーを出す
 
+### ハーネス設計タブ(要件 10)
+- タブ(10.1): `AdminTab` は `users | settings | harness | stats | audit`。`harness` の中に `AdminHarnessComponent`(サブタブ `config | feedback`、ラベル「AGENT 設定」「フィードバック・改善案」。既定は `config`)。サブタブは下線タブより小さい切り替え(`role="tablist"`。`data-testid` は `tab-config` / `tab-feedback`。上のタブは `tab-harness`)。開くたびにコンポーネントを作り直すため、ツリーと履歴はそのときに読み込む(10.2)
+- 改善案のパス(10.3): `AdminFeedbackComponent` は `AuthService` ではなく `agentConfigTree()` の `layout` を読み、`toLayoutPath` で表示する(適用は内部のパスのまま)
+
+### AGENT 設定の画面(要件 9、3、4)
+- 配置(9.1): `.config-layout` の grid(`grid-template-columns: 300px minmax(0, 1fr)`、`grid-template-rows: auto 1fr`。左上 `.config-tree`、左下 `.config-history`、右は 2 行にまたがる `.config-editor`)。高さは画面に合わせ(`calc(100vh - <上の部分>)`、最小 560px)、ツリー・履歴・編集エリアはそれぞれ中でスクロールする。幅 900px 未満は 1 列(ツリー・編集エリア・履歴の順)
+- 状態(`AgentConfigComponent`): `tree`(`GET /api/admin/agent-config/tree`)、`open`(開いているファイルのパス)、`content`・`saved`(編集欄と最後に読んだ内容。`dirty` は違うとき)、`diff`(`{ version, path, kind }` か null)。子は入力と出力だけを持ち、API の呼び出しと読み直しは親が行う
+- ツリー(9.2〜9.4、`ConfigTreeComponent`): `files` のパスを `/` で分けて木にする(フォルダが先、名前の順)。根は指示ファイルと構成の SKILL のディレクトリ(`.agents/skills` などは 1 つの節として表示)。`role="tree"`・`treeitem`・`aria-expanded`、↑↓で移動・→←で開閉・Enter で開く。SKILL のフォルダには `title` で説明、未設定の番号は警告のアイコン(色だけに頼らず `aria-label` に「警告」)
+  - 右クリック(`contextmenu`、キーボードはメニューキー・Shift+F10)で、項目の位置に `role="menu"` のメニュー。項目: SKILL のディレクトリ「新しい SKILL」/ SKILL のフォルダ「新しいファイル」「名前の変更」「削除」/ SKILL の中のフォルダ「新しいファイル」「名前の変更」「削除」/ ファイル「名前の変更」「削除」(SKILL.md・指示ファイルは出さない。指示ファイルではメニューを出さない)。Esc・外のクリック・選んだ後で閉じ、フォーカスを項目に戻す
+  - 名前の入力は `prompt` ではなく、メニューの位置に出す小さな入力のポップアップ(新しい SKILL は名前と説明。新しいファイルはフォルダからの相対パス)。Enter で確定、Esc で取り消し。削除は `confirm`(「SKILL「<名前>」と、そのすべてのファイルを削除します。」・「<パス> を削除します。」。フォルダは中のファイルの数を示す)
+  - SKILL の中のフォルダの削除は、中のファイルを順に削除する(1 つずつ版が残る)
+- 編集エリア(3.x、4.x、9.7、`ConfigEditorComponent`): 上にパスと状態(「未保存」)、ボタン(保存。指示ファイルでは「設定から自動生成」)。下に編集欄。プレースホルダの説明と表は、編集欄の上の折りたためる欄(`<details>`「プレースホルダの説明」。既定は閉じる)に出す。SKILL の参照するナレッジ(4.8)と警告(3.5、4.9)は、いつも見えるよう編集欄の上に出す
+  - 差分(9.7): `diff` があるとき、編集欄を `hidden` で隠して(内容は保つ)差分の表示を出す。上に「版 <n> の <パス>(版 <n> の直前 → 版 <n>)」・操作の文言、ボタン「このファイルをこの版に戻す」/「このファイルを削除前に戻す」(`previous` の版を指定)・「差分を閉じる」。下に `DiffViewComponent`(`GET …/:id/file`。連番で古い応答を捨てる)
+  - 何も開いていないときは「左のファイルを選んでください」
+- 履歴(9.5、9.6、`ConfigHistoryComponent`): 版の項目(版・`MM-dd HH:mm`・管理者・操作・ファイル数・「現在」)。押すと項目の下に変わったファイル(「追加」「変更」「削除」のチップと構成のパス)と、「全体をこの版の状態に戻す」(最新以外)・「この SKILL を削除前に戻す」(`skill_deleted`。`previous` の版を `skill` で戻す)。もう一度押すと閉じる。50 件ずつ「さらに読み込む」
+- 戻す(9.8、9.9): `base` は `agentHistory(1, 0)` で取り直した全体の最新の版の ID。確認文:
+  - ファイル「<パス> を版 <n> の内容に戻します。[保存していない編集欄の内容は失われます。]今の内容は履歴に残ります。」
+  - 削除前「<パス> を、削除する前(版 <m>)の内容に戻します。…」
+  - 全体「指示ファイルとすべての SKILL を版 <n> の状態に戻します。この版より後のすべてのファイルの変更が取り消されます。…」
+  - SKILL「SKILL「<名前>」を、削除する前(版 <m>)の内容に戻します。…」
+  - 成功で完了を表示し、ツリー・履歴を読み直し、開いているファイルを読み直す(なくなったら閉じる)。差分を閉じる。409 は「ほかの変更が先に保存されました。履歴を読み直したので、もう一度戻してください」、400 は `errorMessage`
+- 読み直し(9.10): 保存・作成・削除・名前の変更・戻すの後でツリーと履歴。名前の変更で開いているファイルのパスが変わったら、新しいパスで開いたままにする(同じフォルダの下なら前置きを置き換える)
+- 操作の文言(`agent-labels.ts`): `initial` 最初の版 / `external` 画面の外での変更 / `agents_md_saved` <指示ファイル> を保存 / `skill_created` SKILL「<名前>」を作成 / `skill_deleted` SKILL「<名前>」を削除 / `skill_file_saved` <パス> を保存 / `skill_file_deleted` <パス> を削除 / `renamed` <前> を <後> に名前を変更 / `restored` 版 <n> に戻す / `file_restored` 版 <n> の <パス> に戻す / `skill_restored` 版 <n> の SKILL「<名前>」に戻す。パスは構成のパス
+- これまでの AGENTS.md・SKILL・変更履歴のコンポーネント(`AdminAgentsComponent`・`AdminSkillsComponent`・`AdminHistoryComponent`・`FileHistoryComponent`)は除く
+
+### 任意の 2 つの版の比較(要件 16)
+- 画面イメージ案: [`mockups/version-compare.html`](mockups/version-compare.html)(画面 1〜4: 直前の版・別の版を選んだ一覧・比べた差分・違いなし)
+- 選択欄(16.1): `ConfigHistoryComponent` の開いた版の詳細の先頭に、ラベル「比べる版」の `<select>`(`data-testid="history-compare"`)。選択肢は「直前の版」(値 `null`。既定)と、読み込んである版のうち開いた版以外(「版 <n>(MM-dd HH:mm)」、最新は「版 <n>(現在)」)。版を開き直す・閉じると「直前の版」に戻す
+- 一覧(16.2): 比べる版を選ぶと、出力 `compare`(`{ version, other }`)で親が `AdminService.agentHistoryCompare(a, b)`(`GET /api/admin/agent-history/compare`)を呼び、結果を入力 `comparison`(`{ version, other, from, to, changes } | null`、読み込み中は `changes: null`)で渡す。開いた版の詳細は、比べている間は「版 <from> → 版 <to> で変わったファイル」(`history-compare-title`)と `changes` の一覧(既存と同じチップとボタン)にし、空なら「違いはありません」(`history-compare-empty`)。読み込み中は「読み込み中…」。連番で古い応答を捨てる
+- 差分(16.3): 比べている一覧のファイルを押すと、親は `ConfigDiff` に `compare: { from, to }` を加えて `AdminService.agentHistoryCompareFile(a, b, path)`(`GET …/compare/file`)を出す。編集エリアの見出しは「版 <from> → 版 <to> の <パス>」と、補足に「版 <開いた版> を開いて比べています」
+- 戻す(16.4): 比べた差分では、開いた版が最新でなく、開いた版にそのファイルがある(開いた版が `to` なら `after`、`from` なら `before` がある)ときだけ「このファイルを版 <開いた版> に戻す」(`diff-restore`)。押したときの確認と処理は既存のファイルを戻す操作(版 = 開いた版)と同じ。「削除前に戻す」は出さない
+- 戻る(16.5): 「直前の版」を選び直すと、これまでの直前の版との違いの表示に戻す(比べた差分を出していれば閉じる)。失敗は親の `error` に `errorMessage` を出し、選択を「直前の版」に戻す
+- `AdminService`: `agentHistoryCompare(a, b)` / `agentHistoryCompareFile(a, b, path)`(`path` は `STRICT_CODEC` で送る)
+
+### 変更のまとめての保存と版へのメモ(要件 17)
+- 画面イメージ案: [`mockups/version-note.html`](mockups/version-note.html)(画面 1〜7: 未保存の変更の帯とツリーの印・名前の変更と SKILL の削除・変更の一覧と差分・保存の後の履歴・メモを直す・競合・統計の版ごとの表)
+```typescript
+// core: ルートに置き、AGENT 設定の画面を離れても保つ。エディタの作業中のファイル群(VSCode の作業ツリーのように)を表す
+interface DraftFile { from: string | null; content: string | null }   // from: 中身の元の保存済みのパス(新しいファイルは null)。content: 編集した内容(null は from の保存済みの内容のまま)
+interface DraftChange {                                              // 一覧に出す変更(保存済みとの違いから求める)
+  kind: 'added' | 'modified' | 'renamed' | 'deleted';
+  path: string; from: string | null;                                 // renamed は元のパス
+  edited: boolean;                                                   // renamed のうち、内容も変えたもの
+}
+@Injectable({ providedIn: 'root' })
+class AgentConfigDraftService {
+  readonly changes: Signal<DraftChange[]>;                           // パスの順
+  readonly note: WritableSignal<string>;
+  start(saved: string[], base: number): void;                        // 保存済みのファイルの一覧で作業中のファイル群を作り直す(未保存の変更がなければ)
+  files(): string[];                                                 // 作業中のパス(ツリーに出す)
+  edit(path: string, content: string, saved: string | null): void;   // 元と同じ内容に戻れば content を null に
+  add(path: string, content: string): void;
+  rename(from: string, to: string): void;                            // ファイル・フォルダ・SKILL(前方一致で移す)
+  remove(path: string): void;                                        // ファイル・フォルダ・SKILL
+  revert(change: DraftChange): void;                                 // そのパスを保存済みの状態に戻す
+  toChanges(): ConfigChange[];                                       // まとめての保存・試し実行に送る形
+  clear(): void;
+}
+```
+- 作業中のファイル群(17.1): `AgentConfigDraftService` は、保存済みのパスの一覧(ツリーの API)を初めの状態とし、操作をすべてこの中で行う(API は呼ばない)。編集欄の内容の変更は `edit`、新しいファイル(右クリック)は空の内容で `add`、新しい SKILL は SKILL.md(既存の `createSkill` と同じ雛形 `---\nname: <名前>\ndescription: <説明>\n---\n\n# <名前>\n\n手順を記述してください。\n`)で `add`、名前の変更(ファイル・フォルダ・SKILL)は `rename`、削除(ファイル・フォルダ・SKILL)は `remove`。ファイルを開くと、編集した内容があればそれを、なければ `from` の保存済みの内容をサーバから読む(`GET /agent-config/file?path=<from>`)。別のファイルを開くときの破棄の確認(9.3)はなくす。「未保存」の印は開いているファイルの変更の有無で出す
+- 変更の求め方(17.3): 作業中のファイルごとに、`from === null` は追加、`from !== path` は名前の変更(`content !== null` なら内容も変更)、`content !== null` は変更。どの作業中のファイルの `from` にもならない保存済みのパスは削除。`toChanges()` は、追加・変更は `{ path, content }`、内容を変えない名前の変更は `{ path, from }`、削除と名前の変更の元は `{ path, deleted: true }`
+- 名前と場所の検証(17.5): 名前の変更・作成の先は、作業中のファイル群に対して既存の規則(SKILL の名前・ファイル名・既にある・SKILL.md と指示ファイルの名前は変えない)で確かめ、違反はポップアップの中にエラーを出して加えない。保存時の最終的な検証はサーバ(knowledge-qa-system 38.3)
+- ツリー(17.2): `AgentConfigComponent` は、作業中のパス(`draft.files()`)と削除したパスでツリーを組み立てる(SKILL の説明・警告・参照するナレッジは、保存済みの同じ名前の SKILL の情報。新しい SKILL・名前を変えた SKILL はなし)。`ConfigTreeComponent` の入力 `draft`(パス → `DraftChange`)で、ファイルの行に印(`tree-change`。「変更」M・「追加」A・「名前の変更」R・「削除」D の文字。`title` と読み上げは「変更」・「<元のパス> から名前を変更」など)。削除の行は取り消し線(`.config-tree-item.deleted`)で、左クリックしても開かず、右クリックのメニューは「削除を取り消す」だけ。フォルダは中に変更があれば印の色の点
+- 帯(17.3): 新しい `ConfigDraftBarComponent` を `config-layout` の上に置く(`config-draft`)。「▸ 未保存の変更 <N> 件」のボタン(一覧の開閉。0 件は「未保存の変更はありません」)、メモの `<input maxlength="200">`(`draft-note`、`aria-label`「変更のメモ」、placeholder「変更のメモ(任意)」)、「変更を保存」(`draft-save`、primary)、「すべて破棄」(`draft-discard`、確認「未保存の変更 <N> 件と、メモを破棄します。」)。一覧(`draft-row`)は種類のチップ・パス(名前の変更は「元 → 新」。押すと開く。削除は開かない)・「差分」(`draft-diff`)・「元に戻す」(`draft-revert`)。0 件・保存中は保存と破棄を無効にする。「差分」は編集エリアに `ConfigDiff`(`draft: true`、見出し「<パス> の未保存の変更」、`before` = 元の保存済みの内容、`after` = 作業中の内容。追加は `before: null`、削除は `after: null`)を出す
+- 保存(17.4): `AdminService.commitAgentConfig(base, draft.toChanges(), note)`(`POST /api/admin/agent-config/commit`)。`base` は読み込んだ履歴の最新の版の ID。成功したら `draft.clear()`、完了のメッセージ(「<N> 件の変更を保存しました」、版ができなければ「今の内容と同じため、変更はありません」)、ツリー・開いているファイル(なくなったら閉じる。名前を変えたファイルは新しいパスで開いたまま)・履歴を読み直す。失敗したら帯の下に `errorMessage`(`draft-error`。`details` のパスがあれば添える)を出し、変更とメモを保つ。409 は履歴を読み直し、「ほかの管理者の変更が先に保存されています。履歴で確かめてから、もう一度保存してください」と出す(次の保存は新しい最新の版を `base` にする)。メモの入力欄の Enter で保存(IME の変換中を除く)
+- 戻す・離れる(17.5): 戻す操作の確認文に「未保存の変更 <N> 件は破棄されます。」を加え、戻したら `draft.clear()`。`window:beforeunload` で未保存の変更があれば `preventDefault()`。ほかの管理者・改善案の適用で保存済みの状態が変わっても、作業中のファイル群はそのまま(保存時に 409 で気付く)
+- 試し実行(17.6): `ConfigTrialComponent` の入力を `changes`(件数と `toChanges()`)に替え、「編集中の内容で試す」は未保存の変更があるときに選べて既定で選ぶ。結果は「未保存の変更(<N> 件)で実行」/「保存済みの設定で実行」。プレビュー・点検は開いているファイルの編集欄の内容のまま(他の未保存の変更は含めない)
+- 履歴のメモ(17.7): `ConfigHistoryComponent` の版の項目(`history-open` のボタンの中)で、操作の下にメモ(`history-note-text`、`.config-version-note`。2 行で切り詰め)。ボタンの `title` にメモの全文。版の項目のボタンは `white-space: normal` にして中で折り返す(長い操作名が枠からはみ出ていたのも併せて直す)。`files_changed` の操作は「<N> 個のファイルを変更」
+- メモを書く・直す(17.8): 開いた版の詳細の「比べる版」の下に「メモを書く」/「メモを直す」(`history-note-edit`)。押すと `<input maxlength="200">`(`history-note-input`、ラベル「版 <n> のメモ」、今のメモを入れて選択した状態)と「保存」(`history-note-save`)「取り消し」(`history-note-cancel`)。Enter で保存、Esc で取り消し(IME の変換中を除く)。出力 `saveNote`(`{ version, note }`)で親が `AdminService.setAgentVersionNote(id, note)` を呼び、返った `note` で `history` の該当の版を置き換える(読み直さない)。成功したら閉じ、失敗したら入力欄の下に `errorMessage`(`history-note-error`)を出して入力を保つ。保存中は「保存」を無効にする。版を閉じる・別の版を開くと入力欄も閉じる
+- 統計(17.9): `AdminStatsComponent` の版ごとの表の「操作」のセルで、操作の文言の下にメモ(`stats-version-note`、`muted small`)
+- `AdminService`: `commitAgentConfig(base, changes, note)`、`setAgentVersionNote(id, note)`、`agentTrial` の本文を `changes` に。`AgentVersionSummary` と `VersionStat` に `note: string | null`、`AgentChangeAction` に `'files_changed'`
+- 既存の E2E は、ファイルの保存・作成・削除・名前の変更の後に「変更を保存」を押すように直す(ヘルパーに `saveDraft(page, note?)` を加える)
+
+### 改善案の仮適用(要件 18)
+- 画面イメージ案: [`mockups/proposal-edit.html`](mockups/proposal-edit.html)(画面 1〜3: 改善案の結果・仮適用した後の AGENT 設定・保存した後)
+- フロントエンドだけの変更(API は既存の `GET /agent-config/file`・`POST /agent-config/commit`・`PATCH /feedback` を使う)
+```typescript
+// AgentConfigDraftService に加える
+interface DraftFocus { path: string; message: string }
+focus: WritableSignal<DraftFocus | null>;   // AGENT 設定の画面が次に開くファイルとメッセージ(開いたら null に戻す)
+feedbackIds: WritableSignal<number[]>;      // 仮適用した改善案に使ったフィードバック。保存が成功したら対応済みにする。clear() で空に戻す
+// AdminHarnessComponent: AdminFeedbackComponent の出力 openInConfig で tab を 'config' にする
+```
+- 改善案の結果(18.1): 結果の上の注意を「AI による提案です。仮適用して確かめてから保存してください。フィードバックの内容は利用者の入力です」に変える。要約の下の行に「修整を仮適用」(`proposal-stage`、primary)と「修整を取り入れず対応完了」(`mark-done`)。変更がなければ「修整を仮適用」は無効。カードから「適用」「内容をコピー」を除き、`applyState` と `apply`・`copy` はなくす
+- 仮適用(18.2・18.5・18.6): 変更ごとに、パスを構成のパスにし(`shown`)、保存済みの内容を `GET /agent-config/file?path=` で読む(404 は `null`)。1 つでも `before` と違えば何も加えず、結果の上に「改善案を作った後に、次のファイルが変更されています: <パス>。改善案を作り直してください」(`proposal-error`)。`draft.marks()` にあるパスがあれば、並べて `confirm`(「次のファイルには未保存の変更があります。改善案の内容で置き換えますか?」)。加えるときは、作業中にそのパスがあれば `draft.edit(path, after, before)`、なければ `draft.add(path, after)`。メモが空なら `改善案: <要約>`(改行は空白、200 文字で切る)。`draft.feedbackIds` に改善案のフィードバックを足し、`draft.focus` に最初のパスと「改善案の <N> 件を仮適用しました。確かめて「変更を保存」を押すと、フィードバックも対応済みになります」を置いて、`openInConfig` を出す
+- AGENT 設定の画面: `loadTree` の後に `draft.focus` があれば、そのファイルを開き、帯の一覧を開き(`ConfigDraftBarComponent` の `listOpen` を開く入力を加える)、メッセージを出して `focus` を null に戻す
+- 保存の後(18.3): `commit()` が成功したら、`draft.feedbackIds` が空でなければ `PATCH /api/admin/feedback`(`status: 'done'`)を呼び、完了のメッセージに「フィードバック <N> 件を対応済みにしました」を足す。失敗したら(版は保存済み)エラーを出す。`clear()`(保存の成功・すべて破棄・版を戻す)で `feedbackIds` を空にする
+- 対応完了(18.4): 既存の `markDone()`(名前だけ変える)
+
+### SKILL の zip での取り込みと書き出し(要件 19)
+- 画面イメージ案: [`mockups/skill-archive.html`](mockups/skill-archive.html)(画面 1〜5: 置き場所のメニュー・SKILL のメニュー・取り込む SKILL の確かめ・未保存の変更に加えた後・エラー)
+- API は `knowledge-qa-system` 39(`GET /api/admin/agent-config/export`・`POST /api/admin/agent-config/import`)
+```typescript
+// AdminService に加える
+agentConfigExportUrl(skill?: string): string;                         // ダウンロードのリンク(GET。Cookie で認証)
+importSkills(file: File): Promise<{ skills: ArchiveSkill[]; skipped: ArchiveSkipped[] }>;
+// ConfigTreeComponent の MenuItem に 'import' | 'export-all'(置き場所)・'export'(SKILL)を加え、出力 archive: { type: 'import' | 'export'; skill?: string } で知らせる
+// ConfigImportComponent(新規): 取り込む SKILL の確かめ(入力 preview・出力 confirm / cancel)
+```
+- メニュー(19.1): 置き場所(`root`)は「新しい SKILL」「zip から取り込む」「すべての SKILL を zip で書き出す」。SKILL のフォルダは既存の 3 つの後に「zip で書き出す」(作業中にあって保存済みにない SKILL、削除した SKILL には出さない)
+- 書き出し(19.2): `AgentConfigComponent` が受け、書き出す SKILL(すべてなら全体)の下に `draft.marks()` があれば `confirm`(「未保存の変更は書き出しに含まれません。保存済みの内容を書き出しますか?」)。`agentConfigExportUrl` の `<a href download>` を作って押し、ダウンロードはブラウザに任せる(メニューは保存済みの SKILL にだけ出すため、ない SKILL の 404 にはならない)
+- 取り込み(19.3): `AgentConfigComponent` の隠した `<input type="file" accept=".zip,application/zip">` を開き、選んだら `importSkills`。成功したら、SKILL ごとに `${skillsDir}/<名前>` が作業中にあれば「置き換え」、なければ「新規」とし、`ConfigImportComponent` をファイルツリーの上(`context-popup`。メニューを開いた場所)に出す: 見出し「<ファイル名> から取り込む SKILL」、SKILL ごとに名前・chip(「新規」/「置き換え」は `warn`)・「<N> ファイル」、`skipped` があれば `<details>`「取り込まないファイル <N> 件」(パスと理由)、「未保存の変更に加える」(primary)・「取り消し」。Esc・外のクリックで閉じる
+- 加える(19.4・19.6): 「置き換え」の SKILL の下に `draft.marks()` があれば、名前を並べて `confirm`(「次の SKILL には未保存の変更があります。取り込む内容で置き換えますか?」)。取り消したら何もしない。SKILL ごとに、作業中のその SKILL の下のパスのうち zip にないものは `draft.remove`、あるものは保存済みの内容を `GET /agent-config/file` で読んで `draft.edit(path, content, saved)`(作業中で追加したファイルは `saved` を null)、ないパスは `draft.add`。メモが空なら「取り込み: <名前>, …」(200 文字で切る)。`draft.focus` に最初の SKILL の SKILL.md と「<N> 個の SKILL を取り込みました。確かめて「変更を保存」を押してください」を置き、改善案の仮適用と同じ `applyFocus` で開く。読み込みに失敗したら(途中まで加えない。先にすべて読んでから加える)エラー
+- エラー(19.5): `importSkills` の失敗は「<ファイル名> を取り込めません: <API のメッセージ>」を画面の上のエラーに出す
+- スタイル: `.archive-popup`(幅 380px)・`.archive-skills`・`.archive-skill`・`.archive-skipped` を `styles.css` に加える(モックの「提案するスタイル」)
+
+### 同時編集の警告(要件 20)
+- 画面イメージ案: [`mockups/edit-conflict.html`](mockups/edit-conflict.html)(画面 1・2: 重なるときの警告・重ならないときの取り込み)
+- API の変更はない。最新の版は `GET /api/admin/agent-history?limit=1`、ほかの画面の変更は `GET /api/admin/agent-history/compare?a&b`、差分は `/compare/file`
+```typescript
+// AgentConfigDraftService に加える
+readonly base = signal<number | null>(null);   // 作業の元にした版(保存の base に送る)
+// start(saved) は、未保存の変更があっても保存済みの一覧の変化を取り込む:
+//   新しく保存済みになったパスで作業中にないもの(ほかの画面で追加)は、変更なしのファイルとして加える
+//   保存済みでなくなったパス(ほかの画面で削除)を元にする作業中のファイルは、内容を変えていなければ除き、変えていれば新しいファイル(from: null)にする
+// ConfigDraftBarComponent に加える
+readonly conflict = input<{ version: number; userName: string | null; createdAt: string; paths: string[] } | null>(null);
+readonly conflictFile = output<string>(); readonly conflictContinue = output<void>();
+```
+- 作業の元(20.1): `reload()` で最新の版を読み、未保存の変更がないか `draft.base()` が null なら `draft.base` をその版にする。保存(`commit`)は `draft.base()` を送る(履歴を読み直しても黙って変わらない)。保存・戻すが成功したら新しい版にする
+- 確かめる時機(20.1): `AgentConfigComponent` が 30 秒ごとの `setInterval` と `window` の `focus`・`document` の `visibilitychange`(表示に戻ったとき)で `checkLatest()` を呼ぶ。保存中・確かめ中は重ねない。破棄で止める
+- `checkLatest()`: 最新の版が `base` 以下なら何もしない。未保存の変更がなければ読み直し(ツリー・履歴・開いているファイル)、`base` を最新にして「ほかの画面で保存された版 <N> を読み込みました」(20.2)。あれば `agentHistoryCompare(base, 最新)` の `changes` のパスと、未保存の変更のパスと元のパス(`DraftChange.path`・`from`)の重なりを求める。比べられない(404)ならすべて重なるとする(20.7)
+  - 重ならない(20.3): ツリーと履歴を読み直し(`draft.start` で取り込む)、開いているファイルが作業中で変更なしなら読み直す。`base` を最新にして「ほかの画面で保存された版 <N> を取り込みました」
+  - 重なる(20.4): ツリーと履歴を読み直し、`conflict` に版・保存した人・日時・重なるパスを置く。帯に警告(`draft-conflict`、`role="alert"`)を出し、「変更を保存」を無効にする。パス(`conflict-file`)を押すと、比べた差分(`ConfigDiff` の `compare: { from: base, to: 最新 }`)を編集エリアに出す。「上書きを承知で続ける」(`conflict-continue`)で `base` を最新にして `conflict` を消す(20.5)
+  - 確かめた後にさらに新しい版ができたら、もう一度確かめ直す(警告は最新の版で置き換える)
+- 保存の 409(20.6): 汎用の文言の代わりに `checkLatest()` を行う。重ならなければ取り込んだうえで「ほかの画面で保存された版 <N> を取り込みました。もう一度「変更を保存」を押してください」
+- 未保存の変更をすべて破棄したら `conflict` を消し、読み直して `base` を最新にする
+- スタイル: `.draft-conflict` を `styles.css` に加える(モックの「提案するスタイル」。`--warning` の色)
+
+### 確認用の質問集(要件 15)
+- 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
+- 質問の一覧(15.2、15.6): 表(`eval-cases`、行 `eval-case-row`)。列は 質問(2 行で切り詰め、`title` に全文)・システム(なしは「—」)・SKILL(`<code>`)・語句(「」で囲んで並べる)・メモ・最新の結果(合格 / 不合格 / 未実行。最新の実行にその質問の結果があれば)・操作(編集・削除)。空なら「確認用の質問はまだありません。「質問を追加」から、AGENT 設定を変えても答えられるべき質問を登録してください。」
+- 入力欄(15.2): 「質問を追加」・「編集」で一覧の上にフォーム(`eval-form`)。質問(`<textarea>`)、対象システム(`<select>`。案内できるシステムがなければ出さない)、選ばれるはずの SKILL(登録済みの SKILL のチェックボックス。登録されていない名前が既にあれば「(削除済み)」を付けて残す)、含まれるはずの語句(`<textarea>`。1 行に 1 つ)、メモ。保存・取り消し。400 は `errorMessage` をフォームに
+- 実行(15.3): モデルの `<select>`(`ChatService.models()`)と「すべて実行」(`eval-run`)。開始したら `GET /api/admin/eval/runs/:id` を 2 秒ごとに読み直し、`status !== 'running'` になったら止める(コンポーネントの破棄でも止める)。経過「n / m 件目: <質問>」(`eval-progress`)と「止める」(`eval-stop`)。開いたときに実行中の実行があれば、その経過から表示する
+- 結果(15.4): 見出しに「<日時>・版 <n>・<モデル>・<状態>」と「合格 n / m」(`eval-summary`)。状態は 実行中 / 完了 / 中止 / 中断。質問ごとの行(`eval-result-row`)に 合否の印(✓ / ✗ のアイコンと文言。色だけに頼らない)・質問・足りない SKILL・含まれない語句・経路(`RouteTrailComponent` 相当の名前の並び)・時間・エラー。`<details>`「回答を見る」で本文を `MarkdownComponent`、確認なら問いと選択肢
+- 過去の実行(15.5): 結果の上に `<select>`(`eval-runs`)で「<日時>・版 <n>・合格 n / m(<状態>)」を新しい順に。選ぶと `GET /api/admin/eval/runs/:id`。開いたときは最新の実行
+- `AdminService`: `evalCases()` / `createEvalCase` / `updateEvalCase` / `deleteEvalCase` / `evalRuns()` / `evalRun(id)` / `startEvalRun(model)` / `stopEvalRun(id)`
+
+### AGENT 設定の版ごとの評価(要件 14)
+- 置き場所(14.1): `AdminStatsComponent` の「SKILL ごと」の表の後に、見出し「AGENT 設定の版ごと」と表(`data-testid="stats-versions"`、行は `stats-version-row`)。列は 版・日時・操作・回答・確認・エラー・平均応答時間・役に立った・役に立たなかった・役に立った率。日時は `MM-dd HH:mm`(履歴と同じ書式)、操作は `agent-labels.ts` の `actionLabel`、時間は `formatDuration`、率は整数の %(評価がなければ「—」)
+- 差(14.2): 行の役に立った率の後に、表の下の方(古い方)へ見て最初の、評価のある行(記録なしの行も含む)との差を「+5 pt」「−3 pt」「±0 pt」で小さく添える(`stats-version-diff`)。上がったら `--chart-good`、下がったら `--chart-bad` の色に加えて符号で示す
+- 削除済み・記録なし(14.3): `deleted` は「版 <番号>(削除済み)」で日時・操作は「—」。`id: null` は「記録なし(この機能より前)」で日時・操作は「—」
+- 注記(14.4): タブの説明の末尾に「AGENT 設定の版ごとの表は、回答は質問の処理を始めたときの版で、評価はその回答の版で数えます(遮断した回答は数えません)。」
+- 空(14.5): `versions` が空なら表の代わりに「この期間の記録はありません」(`stats-versions-empty`)
+
+### AI に渡る内容のプレビュー(要件 12)
+- 切り替え(12.1、12.5): `ConfigEditorComponent` の見出しの行(パスと「未保存」の右、保存ボタンの左)に、`role="radiogroup"` の小さな切り替え「編集」/「AI に渡る内容」(`data-testid="view-edit"` / `"view-preview"`)。状態は親の `AgentConfigComponent.view`(`'edit' | 'preview'`)。ファイルを開く・差分を出す・ファイルを閉じるときに `'edit'` に戻す
+- 表示(12.2〜12.4): `'preview'` を選ぶたびに `AdminService.agentPreview(path, content)`(`POST /api/admin/agent-config/preview`)を呼ぶ(連番で古い応答を捨てる)。編集欄を `hidden` で隠し(内容は保つ)、`<pre class="config-preview">`(`data-testid="config-preview"`。テキストとして表示し、Markdown として解釈しない)を出す。上に「編集中の内容のプレースホルダを置き換えた姿です(保存していない変更を含みます)」。
+  - 指示ファイルでは「AI に渡す SKILL: a、b」「設定されていない番号のため渡さない SKILL: c」(`data-testid="preview-skills"`。なければ「なし」)
+  - `missingVars` があれば「環境変数 X が設定されていないため、置き換えずに残っています」(`role="alert"`、`data-testid="preview-missing"`)
+  - 読み込み中は「読み込み中…」、失敗は `errorMessage` を欄の中に
+- 保存・自動生成のボタンはプレビュー中も使える(保存するのは編集欄の内容)
+
+### AGENT 設定の点検(要件 13)
+- 置き場所(13.2): `ConfigEditorComponent` の編集欄(またはプレビュー)の下に `.config-lint`(`data-testid="config-lint"`)。見出し「点検」と件数「エラー n・警告 n・情報 n」(0 の重さは出さない。`lint-counts`)。一覧は `<ul>` で、各行に重さの印(`app-icon`。エラーは `circle-x`、警告は `warning`、情報は `info`。`circle-x`・`info` は lucide の `CircleX`・`Info` を `IconComponent` に加える。色だけに頼らず `aria-label` で「エラー」などを読む)、「<行> 行」(行がなければ出さない)、説明。指摘がなければ「指摘はありません」。高さは最大で 6 行ほどにしてスクロールする
+- 実行(13.1、13.5): 状態は親の `AgentConfigComponent.lint`(`{ data: AgentLint | null; error: string }`)。開いているファイルの `content` が変わってから 400ms 後に `AdminService.agentLint(path, content)`(`POST /api/admin/agent-config/lint`)を呼ぶ(連番で古い応答を捨てる)。ファイルを開いた直後はすぐ呼ぶ。ファイルを開く・閉じるときに前の結果を消す。読み込み中は前の結果を出したままにする(初回だけ「点検中…」)
+- 行へ移る(13.3): 行のある指摘はボタン(`lint-item`)。押すと `view` を `'edit'` にし、編集欄の `selectionStart` / `selectionEnd` をその行の先頭と末尾にして `focus()` し、その行が見えるようにスクロールする(行の高さ × (行 − 1))。出力 `goToLine` ではなく `ConfigEditorComponent` の中で完結させる
+- 失敗(13.4): `errorMessage` を欄の中に(`role="alert"`、`lint-error`)。保存ボタンの有効・無効は点検と関係しない
+
+### 試し実行(要件 11)
+- 置き場所(11.1、11.7): `AgentConfigComponent` に `trialOpen` の状態と、左の列の履歴の下のカード `.config-trial-card`(grid の領域 `trial`。`grid-template-areas` は `tree editor` / `history editor` / `trial editor`)を置く。見出し「試し実行」と開閉のボタン(「開く」/「閉じる」、`aria-expanded`・`aria-controls`、`data-testid="trial-toggle"`)。閉じている間は見出しだけ(行の高さは `auto`)。開いている間は `.config-layout.trial-open` で左の列を 380px に広げ、行の高さを 1fr・1fr・2fr にして、それぞれの中でスクロールする。幅 900px 未満では tree・editor・history・trial の順に縦に並べる。`ConfigTrialComponent` は開いている間だけ作り、閉じると実行中なら止める。別のファイルを開く・差分を出すときもコンポーネントは作り直さない(11.7)
+- 入力(`ConfigTrialComponent`。入力: `file`(開いているファイルの構成のパスか null)・`content`・`dirty`。出力: なし。API は `AdminService.agentTrial` を自分で呼ぶ):
+  - 質問の `<textarea>`(`trial-question`)、モデルの `<select>`(`trial-model`。`ChatService.models()` の `models`、既定は `default`)、対象システムの `<select>`(`trial-system`。「指定なし」と `AuthService.config().systems`。空なら出さない)、チェック「編集中の内容で試す」(`trial-use-draft`。`file && dirty` のときだけ有効。`dirty` が false から true になったら選ぶ)、「実行」(`trial-run`)・「止める」(`trial-stop`)
+  - 説明: 「保存済みの AGENT 設定に、編集中のファイルを重ねて 1 回だけ質問します。会話の履歴・添付は使わず、結果は会話・統計・フィードバックに残りません。」
+- 実行(11.4): `AdminService.agentTrial(req, onEvent, signal)` は `fetch`(`credentials: 'same-origin'`、`X-XSRF-TOKEN`、`Content-Type: application/json`)で `POST /api/admin/agent-config/trial` を送り、`core/sse.ts` の `readSse` でイベントを渡す。SSE の前の 400・409 は本文の `error` を `AppHttpError` 相当で投げる。`req.file` は「編集中の内容で試す」が選ばれていて有効なときだけ `{ path: file, content }`。実行の開始時の `file`・`content` を写して送るため、実行中に編集欄を変えても送った内容は変わらない
+- 表示(11.4〜11.6): 実行中は `progress` の最新の文言、`RouteTrailComponent`(`routes`)、`ThoughtListComponent`(`steps`、`follow`)。`trial_result` で `MarkdownComponent` の回答、経路、確認(問いと選択肢を一覧で。選んでも送らない)、「<秒> 秒・<モデル>」、出力ファイルの名前の一覧(ダウンロードはしない)、「<パス> の編集中の内容で実行」/「保存済みの設定で実行」(`trial-used`)。`error` イベントと例外は `errorMessage` で欄の中に(`role="alert"`)。止めたら「止めました」
+- 「止める」は `AbortController.abort()`。コンポーネントの破棄でも止める
+
 ## Testing Strategy
 - Unit(`admin-stats.spec.ts`): 期間の選択と読み直し・古い応答の破棄、主な数値(時間・率・「—」)、SKILL の表の並び・棒・削除済み・経路なし・0 回、システム・モデルの表、注記、空と失敗(8.1、8.2、8.5〜8.8)。StatsChartComponent の目盛り・縦棒・折れ線の切れ目・上下の縦棒・凡例・吹き出し(ポインタとキーボード)・表で見る(8.3、8.4)
+- Unit(`agent-config.spec.ts`・`config-tree.spec.ts`・`config-history.spec.ts`・`config-editor.spec.ts`): ツリーの組み立てと開閉・キーボード、左クリックで開く(保存していない変更の確認)、右クリックのメニューの項目の出し分け・Esc・外のクリック・入力のポップアップ・削除の確認、名前の変更後に開いたままにすること、編集エリアの保存・自動生成・警告・プレースホルダの欄、版の項目と変わったファイル・戻すボタンの出し分け、差分の表示と閉じる(編集欄の内容が保たれる)、戻す(確認・送る base・読み直し・開いていたファイルがなくなる・409・400)(3.x、4.x、9.x)
+- E2E: `agent-config.spec.ts`(ツリーのファイルを開いて保存すると履歴に版が出る、右クリックで SKILL・ファイルを作り、名前を変え、削除する、版を開いて変わったファイルの差分を確かめ、ファイル・全体を戻す、SKILL を削除前に戻す、構成を Claude Code に変えるとツリーのパスが `.claude/skills` と `CLAUDE.md` になる)
+- Unit(`agent-config.spec.ts`): プレビューの切り替え(ファイルを開いているときだけ)、送る内容(保存していない変更)、表示(テキスト・渡す / 渡さない SKILL・未設定の警告・読み込み中・失敗)、編集に戻すと内容が保たれる、ファイルを開く・差分で編集に戻る、古い応答の破棄(12.1〜12.5)
+- E2E: `agent-config.spec.ts` のプレビュー(AGENTS.md に `{{SYSTEMS}}` と `{{KNOWLEDGE_LIST}}` を保存せずに書いて「AI に渡る内容」を選ぶと置き換えた姿と渡す SKILL が出て、編集に戻ると書いた内容が残る。`{{KNOWLEDGE_DIR9}}` で警告が出る)
+- Unit(`config-trial.spec.ts`): 欄の開閉と閉じたときの中止、モデル・システムの選択肢、「編集中の内容で試す」の有効・既定・送る `file`、実行中のボタンと Ctrl+Enter、イベントの表示(進捗・経路・思考・結果・確認・出力・使った内容)、止める、400・409・`error` イベントの表示、別のファイルを開いても結果が残ること(11.1〜11.7)。`AdminService.agentTrial` の送る内容・SSE の読み取り・SSE の前のエラー
+- E2E: `agent-config.spec.ts` の試し実行(AGENTS.md の先頭を保存せずに変えて試すと、モックの進捗に変えた先頭が出て、回答と「AGENTS.md の編集中の内容で実行」が出る。`GET /api/admin/agent-config/file` の内容と履歴の版は変わらず、セッションの一覧も増えない。チェックを外すと保存済みの先頭が出る)
 - E2E: `admin-stats.spec.ts`(チャットで質問しフィードバックを付けると、統計タブの質問の数・SKILL の利用回数・評価に反映され、会話を削除しても数が変わらないこと)
 - Unit(`admin.spec.ts`、`testing-templates.spec.ts`): タブ、アカウント操作と自分の行の無効化、設定の保存・検証エラー・一覧の変換・自動入力・接続テスト、
   AGENTS.md、SKILL の操作、監査ログ・クリーンアップ、案内できるシステムの 1 行 1 件の変換(1.1〜5.3、2.10)、
@@ -174,5 +365,19 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
   プレースホルダの表(単一・複数)、スキルの参照するナレッジの表示・未設定の警告、AGENTS.md の未設定の警告、保存の拒否のエラー(3.4、3.5、4.8〜4.11)、ナレッジごとの環境変数の表(5.1)、
   モデルの表の保存済みの行・取得・絞り込み・既定の選択・選択可能の切り替え(既定のモデルは選択可能の一覧に入れない)・行の追加と削除・状態のアイコン・取得失敗の表示(2.12〜2.16)、AGENTS.md の自動生成の反映・確認の取り消し・失敗の表示(3.6〜3.8)
 - Unit(`admin-feedback.spec.ts`): 一覧と絞り込み・さらに読み込む・詳細・状態・削除(6.1〜6.5)、選択の上限・作成中・結果の表示・差分・適用(新規・更新・失敗)・対応済み・失敗の表示(7.1〜7.7)。DiffViewComponent の追加・削除・畳み込み
-- E2E: `feedback.spec.ts`(chat-view 12 で付けたフィードバックが一覧に出て、詳細に質問・思考の過程・回答・メモが出る。モックの改善案を作って AGENTS.md と references を適用し、AGENTS.md タブ・SKILL タブに反映される。対応済みにすると未対応の一覧から消える)
+- E2E: `feedback.spec.ts`(chat-view 12 で付けたフィードバックが一覧に出て、詳細に質問・思考の過程・回答・メモが出る。モックの改善案を作って AGENTS.md と references を適用し、AGENT 設定の画面で開くと反映されている。対応済みにすると未対応の一覧から消える)
 - E2E: `admin-users.spec.ts`(1.x)、`admin-settings.spec.ts`(2.x〜5.x。2.10 は保存後に `/api/config` の `systems` を確認。2.11 は規則を保存し、ナレッジ画面の表示形式が変わることを確認)、`models.spec.ts`(2.4、2.5、2.12〜2.16。テスト用の OpenAI 互換のモデル一覧を返す口に向け、表で選んで保存した結果が利用者のモデルの選択肢に反映されること、取得できないときに行を追加して保存できることを確認)、`admin-settings.spec.ts` の AGENTS.md の自動生成(3.6、3.7。生成した内容が編集欄に入り、保存するまで `GET /api/admin/agents-md` が変わらず、保存後に反映されること)。4.8〜4.11・3.4 は複数構成のプロジェクト `multi` で、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表を確認する
+- Unit(`agent-config.spec.ts`): 点検の呼び出し(開いた直後・編集から 400ms 後・古い応答の破棄・送る内容)、欄の表示(件数・重さの印と読み上げ・行・指摘なし・失敗)、行へ移る(選択範囲・プレビューから編集に戻る)、別のファイルを開くと前の指摘が消える、保存が止まらない(13.1〜13.5)。`AdminService.agentLint` の送る内容
+- E2E: `agent-config.spec.ts` の点検(SKILL.md の `name` を書き換えると保存せずにエラーが出て、指摘を押すとその行が選ばれる。`{{SYSTEM}}` で警告、直すと指摘が消える)
+- Unit(`admin-stats.spec.ts`): 版ごとの表の列と並び・操作の文言・時間・率と「—」、次に古い評価のある版との差(上がる・下がる・同じ・比べる版なし・評価のない版を飛ばす)、削除済み・記録なしの行、注記、空(14.1〜14.5)
+- E2E: `admin-stats.spec.ts` の版ごとの表(質問して評価を付けると最新の版の行に回答と評価が数えられ、AGENT 設定を保存してから質問すると新しい版の行ができる)
+- Unit(`admin-eval.spec.ts`): 質問の一覧(列・最新の結果・空)、追加・編集・削除(確認・送る内容・SKILL の選択と削除済みの名前・語句の行分け・400)、実行(モデル・開始・2 秒ごとの読み直しと終わり・止める・開いたときの実行中・破棄で止める・409)、結果(合否の印・足りない SKILL・語句・経路・時間・エラー・回答・確認)、過去の実行の選択(15.1〜15.6)
+- Unit(`agent-config.spec.ts`): 比べる版の選択肢(直前の版・現在・開いた版を除く)、選ぶと比べた一覧と見出し・違いなし・読み込み中、ファイルを押すと比べた差分と見出し、戻すの表示の条件と確認、直前の版に戻す・版を開き直すと戻る、失敗の表示、古い応答を捨てる(16.1〜16.5)
+- E2E: `agent-config.spec.ts`(AGENTS.md を 2 回保存して、最初の版を開いて「現在」と比べると 2 回分の違いが 1 つの差分に出て、このファイルを最初の版に戻せる)
+- Unit(`agent-config-draft.spec.ts`): 編集・元の内容に戻すと変更なし・追加・名前の変更(ファイル・フォルダ・SKILL、編集した後の名前の変更、追加したファイルの名前の変更、名前を変えて元に戻す)・削除(ファイル・フォルダ・SKILL、追加したファイルの削除)・変更の求め方と種類・元に戻す・`toChanges` の形(書き込み・写し・削除)・パスの順・空にする(17.1、17.3)。`agent-config.spec.ts`: 操作が溜まり API を呼ばない・別のファイルを開いても保つ・確認が出ない、作業中の内容と元の保存済みの内容の読み込み、ツリーの印と取り消し線と削除の取り消し、名前の変更・作成の先の検証、帯の件数・一覧・開く・差分・元に戻す・すべて破棄の確認、保存(送る base・changes・note・空にする・読み直し・名前を変えた開いているファイル・同じ内容・失敗で保つ・409 の案内と読み直し・Enter)、戻すの確認文と破棄、beforeunload、試し実行の changes と表示、版の項目のメモと `title`・`files_changed` の文言、メモを書く・直す(Enter・Esc・IME・保存と置き換え・空で消す・保存中・失敗・閉じる)(17.1〜17.8)。`admin-stats.spec.ts`: 版ごとの表のメモ(17.9)
+- E2E: `agent-config.spec.ts`(AGENTS.md の編集・新しいファイル・ファイルの名前の変更・削除を溜め、ツリーの印と帯の一覧を確かめてから、メモを添えて「変更を保存」すると 1 つの版になり、履歴にメモが出る。履歴で直す・消すができる。SKILL の名前の変更だけを保存すると「名前を変更」の版になる。すべて破棄で元に戻る)、`admin-stats.spec.ts`(メモを付けた版で質問すると、統計の版ごとの表にメモが出る)。既存の AGENT 設定の E2E は「変更を保存」で保存するように直す
+- E2E: `admin-eval.spec.ts`(質問を 2 件登録し、1 件は満たせない語句にしてすべて実行すると「合格 1 / 2」になり、不合格の行に含まれない語句が出る。編集・削除ができる)
+- Unit(`agent-config.spec.ts`・`config-import.spec.ts`): メニューの項目(置き場所・保存済みの SKILL・新しい SKILL と削除した SKILL には出さない)、書き出しのリンクと未保存の変更の確認、取り込み(ファイルの選択・新規 / 置き換え・取り込まないファイル・取り消し・未保存の変更の確認・新規は追加・置き換えは編集と削除と追加・メモ・開くファイルと一覧・失敗)(19.1〜19.6)。`AdminService` の送る内容
+- E2E: `agent-config.spec.ts`(SKILL を zip で書き出し、名前を変えた zip を取り込むと新しい SKILL として未保存の変更に加わり、保存すると 1 つの版になる。既にある SKILL の zip を取り込むと置き換えになり、zip にないファイルが削除になる。SKILL.md のない zip はエラー)
+- Unit(`agent-config-draft.spec.ts`・`agent-config.spec.ts`・`config-draft-bar.spec.ts`): 保存済みの一覧の取り込み(追加・削除・変えたファイル)、作業の元と保存の base、確かめる時機(30 秒・フォーカス・表示・破棄で止める・重ねない)、未保存の変更がないときの読み直し、重ならないときの取り込み、重なるときの警告・差分・保存の無効・上書きを承知で続ける、409 の確かめ、比べられないとき(20.1〜20.7)
+- E2E: `agent-config.spec.ts`(画面で AGENTS.md を編集中に API で同じファイルを保存すると、画面に戻ったときに警告が出て保存できず、「上書きを承知で続ける」で保存できる。別のファイルを API で保存すると取り込まれ、未保存の変更が残る)

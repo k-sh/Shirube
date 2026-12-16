@@ -1,8 +1,22 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { readSse } from './sse';
+import { readCookie } from './util';
+import type { FetchFn } from './chat.service';
 import { STRICT_CODEC } from './knowledge.service';
 import type {
+  AgentVersionComparison,
+  AgentVersionFileComparison,
+  AgentConfigTree,
+  AgentPreview,
+  AgentLint,
+  AgentTrialEvent,
+  AgentTrialRequest,
+  ArchiveSkill,
+  ArchiveSkipped,
+  ConfigChange,
+  AgentVersionSummary,
   AgentsMd,
   AppSettings,
   AuditLog,
@@ -18,11 +32,17 @@ import type {
   SystemInfo,
   UsageStats,
   User,
+  EvalCase,
+  EvalCaseInput,
+  EvalRun,
+  EvalRunSummary,
 } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
   private readonly http = inject(HttpClient);
+  // 試し実行の SSE を読むための fetch(テストで差し替える)
+  fetchFn: FetchFn = (...args) => fetch(...args);
 
   async users(): Promise<User[]> {
     return (await firstValueFrom(this.http.get<{ users: User[] }>('/api/admin/users'))).users;
@@ -125,6 +145,237 @@ export class AdminService {
   }
   async setFeedbackStatus(ids: number[], status: FeedbackStatus): Promise<number> {
     return (await firstValueFrom(this.http.patch<{ updated: number }>('/api/admin/feedback', { ids, status }))).updated;
+  }
+  /**
+   * AGENT 設定の版を新しい順に取得する。
+   *
+   * @param limit - 件数
+   * @param offset - 飛ばす件数
+   * @param path - 指定すると、このファイルを変えた版だけにする
+   * @returns 版と版の総数(絞ったときは絞った数)
+   */
+  async agentHistory(limit: number, offset: number, path?: string): Promise<{ items: AgentVersionSummary[]; total: number }> {
+    let params = new HttpParams({ encoder: STRICT_CODEC }).set('limit', limit).set('offset', offset);
+    if (path !== undefined) params = params.set('path', path);
+    return firstValueFrom(this.http.get<{ items: AgentVersionSummary[]; total: number }>('/api/admin/agent-history', { params }));
+  }
+  /**
+   * 版のファイルと、直前の版の同じファイルの内容を取得する。
+   *
+   * @param id - 版の ID
+   * @param path - ファイルのパス
+   * @returns 直前の版の内容とこの版の内容(ないほうは null)
+   */
+  async agentHistoryFile(id: number, path: string): Promise<{ before: string | null; after: string | null }> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    return firstValueFrom(this.http.get<{ path: string; before: string | null; after: string | null }>(`/api/admin/agent-history/${id}/file`, { params }));
+  }
+  /**
+   * 2 つの版の間に変わったファイルを取得する(ID の小さい版から大きい版への違い)。
+   *
+   * @param a - 版の ID
+   * @param b - もう 1 つの版の ID
+   * @returns 古い版・新しい版の ID と、追加・変更・削除されたファイル
+   */
+  async agentHistoryCompare(a: number, b: number): Promise<AgentVersionComparison> {
+    const params = new HttpParams().set('a', a).set('b', b);
+    return firstValueFrom(this.http.get<AgentVersionComparison>('/api/admin/agent-history/compare', { params }));
+  }
+  /**
+   * 2 つの版のファイルの内容を取得する。
+   *
+   * @param a - 版の ID
+   * @param b - もう 1 つの版の ID
+   * @param path - ファイルのパス
+   * @returns 古い版・新しい版の ID と、それぞれの内容(ないほうは null)
+   */
+  async agentHistoryCompareFile(a: number, b: number, path: string): Promise<AgentVersionFileComparison> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('a', a).set('b', b).set('path', path);
+    return firstValueFrom(this.http.get<AgentVersionFileComparison>('/api/admin/agent-history/compare/file', { params }));
+  }
+  /**
+   * AGENT 設定の全体、1 つのファイル、または 1 つの SKILL を版の内容に戻す。
+   *
+   * @param id - 戻す版の ID
+   * @param base - 前提にしている最新の版の ID
+   * @param scope - 戻す範囲(省略時は全体)
+   * @param scope.path - 戻すファイル(構成のパス)
+   * @param scope.skill - 戻す SKILL の名前
+   * @returns 戻したことを残した版の ID(何も変わらなければ null)
+   */
+  async restoreAgentVersion(id: number, base: number, scope: { path?: string; skill?: string } = {}): Promise<number | null> {
+    const body = { base, ...scope };
+    return (await firstValueFrom(this.http.post<{ version: number | null }>(`/api/admin/agent-history/${id}/restore`, body))).version;
+  }
+  /**
+   * 溜めた変更(編集・新しいファイル・名前の変更・削除)をまとめて 1 つの版として保存する。
+   *
+   * @param base - 前提にしている最新の版の ID
+   * @param changes - 変更(構成のパス)
+   * @param note - 版のメモ(空なら付けない)
+   * @returns 残した版の ID(何も変わらなければ null)
+   */
+  async commitAgentConfig(base: number, changes: ConfigChange[], note: string): Promise<number | null> {
+    const body = { base, changes, ...(note.trim() ? { note } : {}) };
+    return (await firstValueFrom(this.http.post<{ version: number | null }>('/api/admin/agent-config/commit', body))).version;
+  }
+  /**
+   * SKILL の zip をダウンロードするリンク(保存済みの内容)。
+   *
+   * @param skill - SKILL の名前(省略ですべて)
+   * @returns リンク
+   */
+  agentConfigExportUrl(skill?: string): string {
+    return skill ? `/api/admin/agent-config/export?skill=${encodeURIComponent(skill)}` : '/api/admin/agent-config/export';
+  }
+  /**
+   * zip の SKILL を読む(何も保存しない)。
+   *
+   * @param file - zip のファイル
+   * @returns 取り込む SKILL と、取り込まないもの
+   */
+  async importSkills(file: File): Promise<{ skills: ArchiveSkill[]; skipped: ArchiveSkipped[] }> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return firstValueFrom(this.http.post<{ skills: ArchiveSkill[]; skipped: ArchiveSkipped[] }>('/api/admin/agent-config/import', form));
+  }
+  /**
+   * 版のメモを保存する(空なら消す)。
+   *
+   * @param id - 版の ID
+   * @param note - メモ
+   * @returns 保存したメモ(消したら null)
+   */
+  async setAgentVersionNote(id: number, note: string): Promise<string | null> {
+    return (await firstValueFrom(this.http.put<{ note: string | null }>(`/api/admin/agent-history/${id}/note`, { note }))).note;
+  }
+  /**
+   * AGENT 設定の試し実行を送り、経過と結果の SSE イベントを受け取る。
+   *
+   * @param req - 質問・モデル・対象システム・重ねる編集中の変更
+   * @param onEvent - イベントを受け取るたびに呼ばれる関数
+   * @param signal - 中止の合図
+   * @throws Error 実行を始める前に拒否されたとき(入力の誤り・実行中の重複など。サーバのエラーの文言)
+   */
+  async agentTrial(req: AgentTrialRequest, onEvent: (e: AgentTrialEvent) => void, signal: AbortSignal): Promise<void> {
+    const res = await this.fetchFn('/api/admin/agent-config/trial', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': readCookie('XSRF-TOKEN') ?? '' },
+      body: JSON.stringify(req),
+      signal,
+    });
+    if (!res.ok || !res.body) {
+      const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+      throw new Error(body?.error?.message ?? `試し実行に失敗しました (${res.status})`);
+    }
+    await readSse(res.body, (event, data) => {
+      if (event !== 'done') onEvent(data as AgentTrialEvent);
+    });
+  }
+
+  /**
+   * 編集中の AGENT 設定のファイルを、AI に渡るときの姿(プレースホルダを置き換えたもの)にする。保存はしない。
+   *
+   * @param path - 構成のパス
+   * @param content - 編集欄の内容
+   * @returns 置き換えた内容と、置き換えられなかった番号・渡す / 渡さない SKILL
+   */
+  async agentPreview(path: string, content: string): Promise<AgentPreview> {
+    return firstValueFrom(this.http.post<AgentPreview>('/api/admin/agent-config/preview', { path, content }));
+  }
+
+  async agentLint(path: string, content: string): Promise<AgentLint> {
+    return firstValueFrom(this.http.post<AgentLint>('/api/admin/agent-config/lint', { path, content }));
+  }
+
+  async agentConfigTree(): Promise<AgentConfigTree> {
+    return firstValueFrom(this.http.get<AgentConfigTree>('/api/admin/agent-config/tree'));
+  }
+  /**
+   * AGENT 設定のファイルを読む。
+   *
+   * @param path - 構成のパス
+   * @returns 内容と、指示ファイルなら設定されていない番号のプレースホルダの環境変数の名前
+   */
+  async agentConfigFile(path: string): Promise<{ content: string; missingVars?: string[] }> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    return firstValueFrom(this.http.get<{ content: string; missingVars?: string[] }>('/api/admin/agent-config/file', { params }));
+  }
+  /**
+   * AGENT 設定のファイルを保存する。
+   *
+   * @param path - 構成のパス
+   * @param content - 内容
+   */
+  async saveAgentConfigFile(path: string, content: string): Promise<void> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    await firstValueFrom(this.http.put('/api/admin/agent-config/file', { content }, { params }));
+  }
+  /**
+   * SKILL の中に新しいファイルを空で作る(既にあれば、サーバが 409 で拒否する)。
+   *
+   * @param path - 構成のパス
+   */
+  async createAgentConfigFile(path: string): Promise<void> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    await firstValueFrom(this.http.post('/api/admin/agent-config/file', {}, { params }));
+  }
+  /**
+   * SKILL の中のファイルを削除する。
+   *
+   * @param path - 構成のパス
+   */
+  async deleteAgentConfigFile(path: string): Promise<void> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
+    await firstValueFrom(this.http.delete('/api/admin/agent-config/file', { params }));
+  }
+  /**
+   * SKILL・SKILL の中のフォルダ・ファイルの名前を変える。
+   *
+   * @param from - 今の構成のパス
+   * @param to - 新しい構成のパス
+   */
+  async renameAgentConfig(from: string, to: string): Promise<void> {
+    await firstValueFrom(this.http.post('/api/admin/agent-config/rename', { from, to }));
+  }
+
+  async evalCases(): Promise<EvalCase[]> {
+    return (await firstValueFrom(this.http.get<{ cases: EvalCase[] }>('/api/admin/eval/cases'))).cases;
+  }
+
+  async createEvalCase(input: EvalCaseInput): Promise<EvalCase> {
+    return (await firstValueFrom(this.http.post<{ case: EvalCase }>('/api/admin/eval/cases', input))).case;
+  }
+
+  async updateEvalCase(id: number, input: EvalCaseInput): Promise<EvalCase> {
+    return (await firstValueFrom(this.http.put<{ case: EvalCase }>(`/api/admin/eval/cases/${id}`, input))).case;
+  }
+
+  async deleteEvalCase(id: number): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/admin/eval/cases/${id}`));
+  }
+
+  async evalRuns(): Promise<EvalRunSummary[]> {
+    return (await firstValueFrom(this.http.get<{ runs: EvalRunSummary[] }>('/api/admin/eval/runs'))).runs;
+  }
+
+  async evalRun(id: number): Promise<EvalRun> {
+    return (await firstValueFrom(this.http.get<{ run: EvalRun }>(`/api/admin/eval/runs/${id}`))).run;
+  }
+
+  /**
+   * 確認用の質問をまとめて実行し始める(実行は応答の後も続く)。
+   *
+   * @param model - 選択可能なモデル。null は既定
+   * @returns 作った実行の概要
+   */
+  async startEvalRun(model: string | null): Promise<EvalRunSummary> {
+    return (await firstValueFrom(this.http.post<{ run: EvalRunSummary }>('/api/admin/eval/runs', { model }))).run;
+  }
+
+  async stopEvalRun(id: number): Promise<EvalRunSummary> {
+    return (await firstValueFrom(this.http.post<{ run: EvalRunSummary }>(`/api/admin/eval/runs/${id}/stop`, {}))).run;
   }
   /**
    * 利用状況の統計を取得する。

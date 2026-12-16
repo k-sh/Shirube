@@ -8,7 +8,9 @@ import { CodexRunner } from './services/agent/codex-runner';
 import { DirectRunner } from './services/agent/direct-runner';
 import { MockRunner } from './services/agent/mock-runner';
 import { AuthService, UserAdminService } from './services/auth.service';
+import { AgentTrialService } from './services/agent-trial.service';
 import { ChatService } from './services/chat.service';
+import { EvalService } from './services/eval.service';
 import { FeedbackService } from './services/feedback.service';
 import { ImprovementService } from './services/improvement.service';
 import { absoluteMounts, CitationService } from './services/citation.service';
@@ -20,6 +22,7 @@ import { KnowledgeService } from './services/knowledge.service';
 import { SearchService } from './services/search/search.service';
 import { LlmClient } from './services/llm-client';
 import { SettingsService, type AppSettings } from './services/settings.service';
+import { AgentHistoryService, type AgentChangeAction, type AgentChangeDetail } from './services/agent-history.service';
 import { StatsService } from './services/stats.service';
 import { Summarizer } from './services/summarizer.service';
 
@@ -37,9 +40,12 @@ export interface Container {
   workspace: AgentWorkspace;
   semaphore: Semaphore;
   chat: ChatService;
+  agentTrial: AgentTrialService;
   feedback: FeedbackService;
   improvement: ImprovementService;
   stats: StatsService;
+  agentHistory: AgentHistoryService;
+  evals: EvalService;
 }
 
 export interface ContainerOverrides {
@@ -76,6 +82,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     ...(env.allowMockAgent ? { mock: new MockRunner(bases) } : {}),
     ...overrides.runners,
   };
+  const citation = new CitationService(knowledge, absoluteMounts(bases));
   const chat = new ChatService({
     repos,
     getSettings,
@@ -83,17 +90,59 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     contextBuilder: new ContextBuilder(getSettings, repos.sessions, repos.messages, summarizer),
     fileStore,
     workspace,
-    citation: new CitationService(knowledge, absoluteMounts(bases)),
+    citation,
     runners,
     semaphore,
   });
+  const agentTrial = new AgentTrialService({ getSettings, workspace, citation, runners, semaphore, runsDir: fileStore.runsDir, audit: repos.audit });
   const feedback = new FeedbackService(repos);
   const improvement = new ImprovementService({ getSettings, feedback: repos.feedback, workspace, llm, semaphore });
   const stats = new StatsService({
     answerStats: repos.answerStats,
     feedback: repos.feedback,
     skillNames: () => workspace.listSkills().map((s) => s.name),
+    versionInfo: (ids) => {
+      const out = new Map<number, { createdAt: string; action: AgentChangeAction; detail: AgentChangeDetail | null; note: string | null }>();
+      for (const id of ids) {
+        const row = repos.agentHistory.find(id);
+        if (row)
+          out.set(id, {
+            createdAt: row.created_at,
+            action: row.action as AgentChangeAction,
+            detail: row.detail ? (JSON.parse(row.detail) as AgentChangeDetail) : null,
+            note: row.note,
+          });
+      }
+      return out;
+    },
     now: overrides.now ?? (() => new Date()),
   });
-  return { env, db, repos, settings, auth, userAdmin, llm, fileStore, knowledge, search, workspace, semaphore, chat, feedback, improvement, stats };
+  const agentHistory = new AgentHistoryService(repos.agentHistory, workspace);
+  return {
+    env,
+    db,
+    repos,
+    settings,
+    auth,
+    userAdmin,
+    llm,
+    fileStore,
+    knowledge,
+    search,
+    workspace,
+    semaphore,
+    chat,
+    agentTrial,
+    feedback,
+    improvement,
+    stats,
+    agentHistory,
+    evals: new EvalService({
+      repo: repos.evals,
+      audit: repos.audit,
+      getSettings,
+      trial: agentTrial,
+      latestVersion: () => repos.agentHistory.latest()?.id ?? null,
+    }),
+  };
 }

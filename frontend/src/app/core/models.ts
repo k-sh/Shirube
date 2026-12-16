@@ -310,6 +310,7 @@ export interface AppSettings {
   lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
   agent: {
     runner: 'codex' | 'direct' | 'mock';
+    configLayout: AgentConfigLayout;
     codexPath: string;
     sandbox: 'read-only' | 'workspace-write';
     extraConfigToml: string;
@@ -498,4 +499,258 @@ export interface UsageStats {
   noRoute: { uses: number; good: number; bad: number };
   systems: Array<{ name: string; uses: number }>;
   models: Array<{ name: string; uses: number; avgDurationMs: number | null }>;
+  /** AGENT 設定の版ごと(新しい版から。記録なしは最後) */
+  versions: VersionStat[];
+  /** 今の構成での指示ファイルのパス(版の操作の文言に使う) */
+  instructions: string;
+}
+
+/** AGENT 設定の版ごとの統計(id が null の行は版の記録がないもの) */
+export interface VersionStat {
+  id: number | null;
+  /** 版の日時(削除済み・記録なしは null) */
+  createdAt: string | null;
+  action: AgentChangeAction | null;
+  /** 対象(構成のパス) */
+  detail: AgentChangeDetail | null;
+  /** 古い版を消したために残っていない */
+  deleted: boolean;
+  /** 回答の数(正常・確認・エラー。遮断は含まない) */
+  answers: number;
+  clarify: number;
+  error: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+  /** 版のメモ(なし・削除済み・記録なしは null) */
+  note: string | null;
+}
+
+/** AGENT 設定の版の対象(スキル名・パス・戻した版・名前の変更の前後) */
+export interface AgentChangeDetail {
+  name?: string;
+  path?: string;
+  from?: number | string;
+  to?: string;
+  /** 変わったファイルの数(files_changed) */
+  count?: number;
+}
+
+/** AGENT 設定の版を作った操作 */
+export type AgentChangeAction =
+  | 'initial'
+  | 'external'
+  | 'agents_md_saved'
+  | 'skill_created'
+  | 'skill_deleted'
+  | 'skill_file_saved'
+  | 'skill_file_deleted'
+  | 'renamed'
+  | 'restored'
+  | 'file_restored'
+  | 'skill_restored'
+  | 'files_changed';
+
+/** 直前の版との違い */
+export interface AgentFileChange {
+  /** 構成のパス(例 `AGENTS.md`・`.agents/skills/<スキル名>/<相対パス>`) */
+  path: string;
+  kind: 'added' | 'modified' | 'deleted';
+}
+
+/** AGENT 設定の版(`GET /api/admin/agent-history`) */
+export interface AgentVersionSummary {
+  id: number;
+  createdAt: string;
+  /** 操作した管理者の表示名(起動時の版・削除されたアカウントは null) */
+  userName: string | null;
+  userDeleted: boolean;
+  action: AgentChangeAction;
+  /** 対象。`path` は skill_file_* では SKILL の中の相対パス、file_restored では構成のパス。`from`・`to` は renamed では構成のパス、戻した版では版の ID */
+  detail: AgentChangeDetail | null;
+  changes: AgentFileChange[];
+  latest: boolean;
+  /** 直前の版の ID(なければ null) */
+  previous: number | null;
+  /** 版のメモ(なければ null) */
+  note: string | null;
+}
+
+/** まとめての保存・試し実行の変更(構成のパス)。書き込み・保存済みの `from` の内容の写し(名前の変更)・削除 */
+export type ConfigChange = { path: string; content: string } | { path: string; from: string } | { path: string; deleted: true };
+
+/** zip から読んだ SKILL(`POST /api/admin/agent-config/import`) */
+export interface ArchiveSkill {
+  /** SKILL の名前 */
+  name: string;
+  /** SKILL のフォルダからの相対パスと内容 */
+  files: { path: string; content: string }[];
+}
+
+/** zip から取り込まないもの */
+export interface ArchiveSkipped {
+  /** zip の中のパス(SKILL ごと除くときは SKILL のフォルダ) */
+  path: string;
+  /** 取り込まない理由 */
+  reason: string;
+}
+
+/** AGENT 設定のディレクトリ構成 */
+export type AgentConfigLayout = 'codex' | 'claude-code' | 'copilot';
+
+/** AGENT 設定のファイルの一覧(`GET /api/admin/agent-config/tree`。パスは構成のパス) */
+export interface AgentConfigTree {
+  layout: AgentConfigLayout;
+  /** 指示ファイルのパス(例 `AGENTS.md`・`CLAUDE.md`) */
+  instructions: string;
+  /** SKILL のディレクトリ(例 `.agents/skills`) */
+  skillsDir: string;
+  files: Array<{ path: string; skill: string | null }>;
+  skills: Skill[];
+  /** 保存済みの指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
+  instructionsMissingVars: string[];
+}
+
+/** AGENT 設定の試し実行の要求(`POST /api/admin/agent-config/trial`) */
+export interface AgentTrialRequest {
+  question: string;
+  /** 選択可能なモデル。null なら既定 */
+  model: string | null;
+  /** 対象システム。null なら指定なし */
+  system: string | null;
+  /** 保存済みの設定に重ねる編集中の変更(構成のパス)。空なら保存済みのまま */
+  changes: ConfigChange[];
+}
+
+/** 試し実行の結果 */
+export interface AgentTrialResult {
+  content: string;
+  routes: RouteStep[];
+  clarify: Clarify | null;
+  durationMs: number;
+  model: string;
+  /** AI が書き出したファイルの名前(保存はしない) */
+  outputs: string[];
+  /** 重ねた変更の件数。保存済みのままなら 0 */
+  changes: number;
+}
+
+/** 試し実行の SSE のイベント */
+export type AgentTrialEvent =
+  | { type: 'progress'; text: string }
+  | { type: 'route'; agent: string }
+  | { type: 'thought'; step: ThoughtStep }
+  | ({ type: 'trial_result' } & AgentTrialResult)
+  | { type: 'error'; message: string };
+
+/** AI に渡る内容のプレビュー(`POST /api/admin/agent-config/preview`) */
+export interface AgentPreview {
+  /** プレースホルダを置き換えた内容 */
+  content: string;
+  /** 設定されていない番号の環境変数の名前(置き換えずに残した部分) */
+  missingVars: string[];
+  /** 指示ファイルのときだけ。AI に渡す SKILL と、設定されていない番号のため渡さない SKILL */
+  skills?: { passed: string[]; skipped: string[] };
+}
+
+/** AGENT 設定の点検の指摘の重さ */
+export type LintLevel = 'error' | 'warning' | 'info';
+
+/** AGENT 設定の点検の指摘 */
+export interface LintFinding {
+  level: LintLevel;
+  /** 規則の名前 */
+  rule: string;
+  /** 説明 */
+  message: string;
+  /** 1 から数える行。ファイル全体の指摘は null */
+  line: number | null;
+}
+
+/** AGENT 設定の点検の結果(エラー → 警告 → 情報、同じ重さは行の順) */
+export interface AgentLint {
+  findings: LintFinding[];
+}
+
+/** 確認用の質問(AGENT 設定を変えたあとに回答を確かめる質問) */
+export interface EvalCase {
+  id: number;
+  question: string;
+  /** 対象システム。null は指定なし */
+  system: string | null;
+  /** 回答で使われるはずの SKILL */
+  skills: string[];
+  /** 回答に含まれるはずの語句 */
+  phrases: string[];
+  memo: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 確認用の質問の入力 */
+export interface EvalCaseInput {
+  question: string;
+  system: string | null;
+  skills: string[];
+  phrases: string[];
+  memo: string;
+}
+
+/** 確認用の質問の結果(質問は実行したときの写し) */
+export interface EvalResult {
+  caseId: number;
+  question: string;
+  system: string | null;
+  skills: string[];
+  phrases: string[];
+  passed: boolean;
+  /** 期待したのに経路にない SKILL */
+  missingSkills: string[];
+  /** 期待したのに回答にない語句 */
+  missingPhrases: string[];
+  content: string;
+  routes: RouteStep[];
+  clarify: Clarify | null;
+  durationMs: number;
+  /** 実行のエラー(なければ null) */
+  error: string | null;
+}
+
+export type EvalRunStatus = 'running' | 'done' | 'aborted' | 'interrupted';
+
+/** 確認用の質問集の実行の概要 */
+export interface EvalRunSummary {
+  id: number;
+  createdAt: string;
+  finishedAt: string | null;
+  userName: string | null;
+  /** 実行を始めたときの AGENT 設定の版(記録がなければ null) */
+  agentVersion: number | null;
+  model: string;
+  status: EvalRunStatus;
+  total: number;
+  passed: number;
+  /** 結果のある質問の数 */
+  done: number;
+}
+
+/** 確認用の質問集の実行(実行中なら今の質問を添える) */
+export interface EvalRun extends EvalRunSummary {
+  current: { index: number; question: string } | null;
+  results: EvalResult[];
+}
+
+/** 2 つの版の間に変わったファイル(`GET /api/admin/agent-history/compare`)。from は古い版、to は新しい版 */
+export interface AgentVersionComparison {
+  from: number;
+  to: number;
+  changes: AgentFileChange[];
+}
+
+/** 2 つの版のファイルの内容(`GET /api/admin/agent-history/compare/file`)。before は古い版、after は新しい版 */
+export interface AgentVersionFileComparison {
+  from: number;
+  to: number;
+  before: string | null;
+  after: string | null;
 }

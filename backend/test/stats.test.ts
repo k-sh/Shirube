@@ -15,9 +15,50 @@ const routed = (agent: string, system = 'system1') => `答え\n\n\`\`\`shirube\n
 
 describe('統計用の記録', () => {
   let t: TestCtx;
+  let a0: Agent;
   beforeEach(async () => {
     t = await setup();
     t.c.settings.update({ app: { systems: ['system1'] } });
+    a0 = await login(t.app);
+  });
+
+  it('AGENT 設定の版: 実行を始めたときの最新の版を残す(実行中の保存で変わらない)。遮断は残さない。フィードバックへ写し、付け直しで変えない', async () => {
+    const sid = await newSession(a0);
+    const v1 = t.c.repos.agentHistory.latest()!.id;
+    t.runner.impl = async () => {
+      // 実行中に設定が保存されても、始めたときの版のまま
+      t.c.workspace.setAgentsMd('# 途中で変更');
+      t.c.agentHistory.record(1, 'agents_md_saved', { path: 'AGENTS.md' });
+      return { text: routed('knowledge-search') };
+    };
+    const m1 = await ask(a0, sid, 'q1');
+    const v2 = t.c.repos.agentHistory.latest()!.id;
+    expect(v2).toBeGreaterThan(v1);
+    t.runner.impl = async () => {
+      throw new AgentError('失敗');
+    };
+    const m2 = await ask(a0, sid, 'q2');
+    await ask(a0, sid, 'sudo rm -rf /');
+    expect(t.c.repos.answerStats.listSince('').map((r) => r.agent_version)).toEqual([v1, v2, null]);
+
+    // 版が 1 つもなければ記録なし
+    t.c.db.prepare('DELETE FROM agent_versions').run();
+    t.runner.impl = async () => ({ text: routed('knowledge-search') });
+    await ask(a0, sid, 'q4');
+    expect(t.c.repos.answerStats.listSince('').map((r) => r.agent_version)).toEqual([v1, v2, null, null]);
+
+    const fb = (mid: number, rating: string) => a0.agent.put(`/api/sessions/${sid}/messages/${mid}/feedback`).set('x-xsrf-token', a0.xsrf).send({ rating });
+    await fb(m1, 'good').expect(200);
+    t.c.agentHistory.record(1, 'agents_md_saved', { path: 'AGENTS.md' });
+    await fb(m1, 'bad').expect(200);
+    expect(t.c.repos.feedback.findByMessage(m1)).toMatchObject({ rating: 'bad', agent_version: v1 });
+    // 遮断・エラーには付けられないが、版の記録のない回答(この機能より前)は null で写す
+    t.c.db.prepare('UPDATE answer_stats SET agent_version = NULL WHERE message_id = ?').run(m2);
+    expect(t.c.repos.answerStats.findByMessage(999)).toBeUndefined();
+    t.c.db.prepare('UPDATE answer_stats SET agent_version = NULL WHERE message_id = ?').run(m1);
+    t.c.db.prepare('DELETE FROM feedback').run();
+    await fb(m1, 'good').expect(200);
+    expect(t.c.repos.feedback.findByMessage(m1)!.agent_version).toBeNull();
   });
 
   it('正常・確認・エラー・遮断の回答で記録を残し、本文を含めず、会話とアカウントを削除しても残る', async () => {
@@ -47,7 +88,19 @@ describe('統計用の記録', () => {
     expect(rows[3].model).toBeNull();
     // 本文は持たない
     expect(JSON.stringify(rows)).not.toContain('秘密');
-    expect(Object.keys(rows[0]).sort()).toEqual(['clarify', 'created_at', 'duration_ms', 'id', 'message_id', 'model', 'routes', 'status', 'system', 'user_id']);
+    expect(Object.keys(rows[0]).sort()).toEqual([
+      'agent_version',
+      'clarify',
+      'created_at',
+      'duration_ms',
+      'id',
+      'message_id',
+      'model',
+      'routes',
+      'status',
+      'system',
+      'user_id',
+    ]);
 
     // 会話・アカウントを削除しても残る
     await b.agent.delete(`/api/sessions/${sid}`).set('x-xsrf-token', b.xsrf).expect(200);
@@ -193,6 +246,79 @@ describe('summarizeDurations', () => {
     expect(summarizeDurations([])).toEqual({ avg: null, median: null, p90: null, count: 0 });
     expect(summarizeDurations([5])).toEqual({ avg: 5, median: 5, p90: 5, count: 1 });
     expect(summarizeDurations([10, 1, 2, 3, 4, 5, 6, 7, 8, 9])).toEqual({ avg: 6, median: 5, p90: 9, count: 10 });
+  });
+});
+
+const db = (t: TestCtx) => (version: number | null, status: string, clarify: 0 | 1, ms: number | null, at: string) =>
+  t.c.db
+    .prepare('INSERT INTO answer_stats (user_id, status, clarify, duration_ms, agent_version, created_at) VALUES (1, ?, ?, ?, ?, ?)')
+    .run(status, clarify, ms, version, at);
+
+describe('AGENT 設定の版ごとの統計', () => {
+  it('版ごとの回答・確認・エラー・時間・評価を新しい版から並べ、遮断は数えない。削除済み・記録なし・構成のパス・期間外の除外', async () => {
+    const t = await setup({}, { now: () => new Date('2026-03-10T12:00:00.000Z') });
+    const hist = t.c.repos.agentHistory;
+    const add = (action: string, detail: object | null) =>
+      hist.add({ createdAt: `2026-03-0${hist.latest()!.id}T00:00:00.000Z`, userId: 1, action, detail, files: new Map() }, 100);
+    const v1 = hist.latest()!.id;
+    const v2 = add('agents_md_saved', { path: 'AGENTS.md' });
+    const v3 = add('renamed', { from: 'skills/a/x.md', to: 'skills/a/y.md' });
+    const ghost = v3 + 50;
+    const stat = db(t);
+    // [版, 状態, 確認, 時間]
+    stat(v1, 'ok', 0, 1000, '2026-03-09T01:00:00.000Z');
+    stat(v2, 'ok', 0, 2000, '2026-03-09T02:00:00.000Z');
+    stat(v2, 'ok', 1, 4000, '2026-03-09T03:00:00.000Z');
+    stat(v2, 'error', 0, null, '2026-03-09T04:00:00.000Z');
+    stat(v2, 'blocked', 0, 5, '2026-03-09T05:00:00.000Z');
+    stat(v3, 'ok', 0, 500, '2026-03-09T06:00:00.000Z');
+    stat(ghost, 'ok', 0, 700, '2026-03-09T07:00:00.000Z');
+    stat(null, 'ok', 0, 900, '2026-03-09T08:00:00.000Z');
+    stat(v1, 'ok', 0, 99999, '2026-01-01T00:00:00.000Z');
+    const fb = (version: number | null, rating: string, at: string) =>
+      t.c.db
+        .prepare(
+          "INSERT INTO feedback (message_id, user_id, rating, memo, question, answer, agent_version, status, created_at, updated_at) VALUES (NULL, NULL, ?, '', 'q', 'a', ?, 'open', ?, ?)",
+        )
+        .run(rating, version, at, at);
+    fb(v2, 'good', '2026-03-09T10:00:00.000Z');
+    fb(v2, 'bad', '2026-03-09T11:00:00.000Z');
+    fb(v1, 'good', '2026-03-09T12:00:00.000Z');
+    fb(v1, 'good', '2026-01-01T00:00:00.000Z');
+    fb(null, 'bad', '2026-03-09T13:00:00.000Z');
+    // 回答はなくフィードバックだけの版も出す
+    fb(ghost + 1, 'good', '2026-03-09T14:00:00.000Z');
+
+    const a = await login(t.app);
+    t.c.settings.update({ agent: { configLayout: 'claude-code' } });
+    const body = (await a.agent.get('/api/admin/stats?days=30&tz=0').expect(200)).body.stats;
+    expect(body.instructions).toBe('CLAUDE.md');
+    const { versions } = body;
+    expect(versions.map((v: { id: number | null }) => v.id)).toEqual([ghost + 1, ghost, v3, v2, v1, null]);
+    const by = (id: number | null) => versions.find((v: { id: number | null }) => v.id === id);
+    expect(by(v2)).toMatchObject({
+      createdAt: expect.any(String),
+      action: 'agents_md_saved',
+      deleted: false,
+      answers: 3,
+      clarify: 1,
+      error: 1,
+      avgDurationMs: 3000,
+      good: 1,
+      bad: 1,
+    });
+    t.c.agentHistory.setNote(v2, '統計に出すメモ');
+    expect(
+      ((await a.agent.get('/api/admin/stats?days=30&tz=0').expect(200)).body.stats.versions as Array<{ id: number; note: string | null }>).find(
+        (v) => v.id === v2,
+      )!.note,
+    ).toBe('統計に出すメモ');
+    expect(by(ghost)).toMatchObject({ note: null });
+    expect(by(v1)).toMatchObject({ action: expect.any(String), answers: 1, avgDurationMs: 1000, good: 1, bad: 0 });
+    expect(by(v3)).toMatchObject({ action: 'renamed', detail: { from: '.claude/skills/a/x.md', to: '.claude/skills/a/y.md' } });
+    expect(by(ghost)).toMatchObject({ createdAt: null, action: null, detail: null, deleted: true, answers: 1, avgDurationMs: 700 });
+    expect(by(ghost + 1)).toMatchObject({ deleted: true, answers: 0, avgDurationMs: null, good: 1 });
+    expect(by(null)).toMatchObject({ createdAt: null, action: null, deleted: false, answers: 1, avgDurationMs: 900, good: 0, bad: 1 });
   });
 });
 

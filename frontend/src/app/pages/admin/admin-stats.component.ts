@@ -1,8 +1,10 @@
+import { DatePipe } from '@angular/common';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
-import type { StatsDays, UsageStats } from '../../core/models';
+import type { StatsDays, UsageStats, VersionStat } from '../../core/models';
 import { errorMessage, formatDuration } from '../../core/util';
+import { actionLabel } from './agent-labels';
 import { ChartPoint, StatsChartComponent } from './stats-chart.component';
 
 /** 選べる期間(直近の日数) */
@@ -30,12 +32,48 @@ export function rateText(good: number, bad: number): string {
   return n ? `${Math.round((good / n) * 100)}%` : '—';
 }
 
+/** 版ごとの表の 1 行 */
+export interface VersionRow {
+  stat: VersionStat;
+  /** 「版 3」「版 2(削除済み)」「記録なし(この機能より前)」 */
+  title: string;
+  /** 操作の文言(削除済み・記録なしは「—」) */
+  action: string;
+  /** 次に古い、評価のある行との役に立った率の差(「+5 pt」。比べる行がなければ null) */
+  diff: { text: string; sign: 'up' | 'down' | 'same' } | null;
+}
+
+/**
+ * 版ごとの表の行を作る。
+ *
+ * @param versions - 版ごとの統計(新しい版から)
+ * @param instructions - 指示ファイルのパス
+ * @returns 表の行
+ */
+export function versionRows(versions: VersionStat[], instructions: string): VersionRow[] {
+  const percent = (v: VersionStat): number => Math.round((v.good / (v.good + v.bad)) * 100);
+  const rated = (v: VersionStat): boolean => v.good + v.bad > 0;
+  return versions.map((v, i) => {
+    const older = rated(v) ? versions.slice(i + 1).find(rated) : undefined;
+    const delta = older ? percent(v) - percent(older) : null;
+    return {
+      stat: v,
+      title: v.id === null ? '記録なし(この機能より前)' : v.deleted ? `版 ${v.id}(削除済み)` : `版 ${v.id}`,
+      action: v.action ? actionLabel({ action: v.action, detail: v.detail }, instructions) : '—',
+      diff:
+        delta === null
+          ? null
+          : { text: delta > 0 ? `+${delta} pt` : delta < 0 ? `−${-delta} pt` : '±0 pt', sign: delta > 0 ? 'up' : delta < 0 ? 'down' : 'same' },
+    };
+  });
+}
+
 /**
  * 統計タブ。期間ごとの主な数値と、SKILL・システム・モデルごとの表を表示する。
  */
 @Component({
   selector: 'app-admin-stats',
-  imports: [FormsModule, StatsChartComponent],
+  imports: [FormsModule, DatePipe, StatsChartComponent],
   template: `
     <p class="muted" data-testid="stats-note">
       統計は回答ごとの記録から数えます。記録は会話やアカウントを削除しても残ります(この機能を入れる前に削除された会話は含まれません)。評価はフィードバックを付けた日で数えます
@@ -142,6 +180,56 @@ export function rateText(good: number, bad: number): string {
           </table>
           <p class="muted small">1 つの回答で複数の SKILL を使ったときは、それぞれに数えます。評価は回答の経路に記録された SKILL に数えます</p>
         </section>
+        <section class="card">
+          <h3>AGENT 設定の版ごと</h3>
+          @if (s.versions.length) {
+            <table class="grid small stats-table" data-testid="stats-versions">
+              <thead>
+                <tr>
+                  <th>版</th>
+                  <th>日時</th>
+                  <th>操作</th>
+                  <th class="num">回答</th>
+                  <th class="num">確認</th>
+                  <th class="num">エラー</th>
+                  <th class="num">平均応答時間</th>
+                  <th class="num">役に立った</th>
+                  <th class="num">役に立たなかった</th>
+                  <th class="num">役に立った率</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of rowsOf(s.versions, s.instructions); track $index) {
+                  <tr data-testid="stats-version-row">
+                    <td>{{ r.title }}</td>
+                    <td>{{ r.stat.createdAt ? (r.stat.createdAt | date: 'MM-dd HH:mm') : '—' }}</td>
+                    <td>
+                      {{ r.action }}
+                      @if (r.stat.note) {
+                        <span class="stats-version-note" [attr.title]="r.stat.note" data-testid="stats-version-note">{{ r.stat.note }}</span>
+                      }
+                    </td>
+                    <td class="num">{{ r.stat.answers }}</td>
+                    <td class="num">{{ r.stat.clarify }}</td>
+                    <td class="num">{{ r.stat.error }}</td>
+                    <td class="num">{{ duration(r.stat.avgDurationMs) }}</td>
+                    <td class="num">{{ r.stat.good }}</td>
+                    <td class="num">{{ r.stat.bad }}</td>
+                    <td class="num">
+                      {{ rate(r.stat.good, r.stat.bad) }}
+                      @if (r.diff; as d) {
+                        <span class="stats-version-diff" [class]="'diff-' + d.sign" data-testid="stats-version-diff">{{ d.text }}</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="muted small" data-testid="stats-versions-empty">この期間の記録はありません</p>
+          }
+          <p class="muted small">回答は質問の処理を始めたときの版で、評価はその回答の版で数えます(遮断した回答は数えません)。「役に立った率」の横の差は、次に古い、評価のある版との差です</p>
+        </section>
         <div class="stats-pair">
           <section class="card">
             <h3>システムごと</h3>
@@ -192,6 +280,7 @@ export class AdminStatsComponent implements OnInit {
   readonly duration = durationText;
   readonly rate = rateText;
   readonly formatMs = formatDuration;
+  readonly rowsOf = versionRows;
   readonly questionPoints = computed<ChartPoint[]>(() => (this.stats()?.daily ?? []).map((d) => ({ date: d.date, value: d.questions })));
   readonly durationPoints = computed<ChartPoint[]>(() => (this.stats()?.daily ?? []).map((d) => ({ date: d.date, value: d.avgDurationMs })));
   readonly ratingPoints = computed<ChartPoint[]>(() => (this.stats()?.daily ?? []).map((d) => ({ date: d.date, value: d.good, value2: d.bad })));
