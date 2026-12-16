@@ -516,7 +516,7 @@
   - マイグレーション v14 で `agent_versions.note` を加え、`record` がメモを付けられ、`PUT /api/admin/agent-history/:id/note` で前後の空白を除いたメモ(空なら消す)を保存すると、版の一覧と統計の `versions` に `note` が出る。200 文字超・改行は 400、版がなければ 404、監査ログが残り、版と AGENT 設定は変わらない。100% で通る
   - _Boundary: database(v14), AgentHistoryRepository, AgentHistoryService, StatsService, container(versionInfo), agent-config.routes_
   - _Requirements: 38.5, 38.6, 38.7_
-- [ ] 35.2 複数のファイルの変更をまとめて 1 つの版として保存する API を加える
+- [x] 35.2 複数のファイルの変更をまとめて 1 つの版として保存する API を加える
   - `POST /api/admin/agent-config/commit` で書き込み・写し(名前の変更)・削除・新しい SKILL・SKILL ごとの削除がまとめて反映されて 1 つの版(中身から決めた操作。当てはまらなければ `files_changed`)とメモになり、検証違反・`base` の競合では何も書かれず、書き込みの途中の失敗では元に戻る。監査ログが残る。100% で通る
   - _Depends: 35.1_
   - _Boundary: AgentWorkspace(planConfigChanges), commitAction, AgentHistoryService, agent-config.routes_

@@ -6,7 +6,7 @@ import { parse } from '../middleware/validate';
 import { shownDetail, type AgentVersionSummary } from '../services/agent-history.service';
 import type { AgentTrialEvent } from '../services/agent-trial.service';
 import { fromLayoutPath, LAYOUTS, toLayoutPath, type AgentConfigLayout } from '../services/agent/agent-layout';
-import { AGENTS_MD_PATH, SKILLS_PREFIX } from '../services/agent/agent-workspace';
+import { AGENTS_MD_PATH, SKILLS_PREFIX, type InternalChange } from '../services/agent/agent-workspace';
 
 const idParam = z.coerce.number().int().positive();
 const pathSchema = z.string().min(1).max(600);
@@ -39,6 +39,18 @@ const trialSchema = z
       .object({ path: pathSchema, content: z.string().max(1024 * 1024) })
       .strict()
       .nullish(),
+  })
+  .strict();
+const changeSchema = z.union([
+  z.object({ path: pathSchema, content: z.string().max(1024 * 1024) }).strict(),
+  z.object({ path: pathSchema, from: pathSchema }).strict(),
+  z.object({ path: pathSchema, deleted: z.literal(true) }).strict(),
+]);
+const commitSchema = z
+  .object({
+    base: z.number().int().positive(),
+    note: noteSchema.optional(),
+    changes: z.array(changeSchema).min(1).max(2000),
   })
   .strict();
 const renameSchema = z.object({ from: pathSchema, to: pathSchema }).strict();
@@ -220,6 +232,18 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     const id = parse(idParam, req.params.id);
     const { path } = parse(pathQuery, req.query);
     res.json({ path, ...c.agentHistory.fileDiff(id, fromLayoutPath(layout(), path)) });
+  });
+  r.post('/agent-config/commit', (req, res) => {
+    const body = parse(commitSchema, req.body);
+    const l = layout();
+    const changes = body.changes.map((ch) => ({
+      ...ch,
+      path: fromLayoutPath(l, ch.path),
+      ...('from' in ch ? { from: fromLayoutPath(l, ch.from) } : {}),
+    })) as InternalChange[];
+    const { version, paths } = c.agentHistory.commit(actor(req), body.base, changes, body.note || null, resync);
+    c.repos.audit.log(actor(req), 'agent_config_committed', { version, count: changes.length, paths });
+    res.json({ version });
   });
   r.put('/agent-history/:id/note', (req, res) => {
     const id = parse(idParam, req.params.id);

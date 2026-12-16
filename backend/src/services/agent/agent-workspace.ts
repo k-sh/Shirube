@@ -23,6 +23,12 @@ const KNOWLEDGE_ROOT_PLACEHOLDER = '{{KNOWLEDGE_ROOT}}';
 /** プレースホルダの番号の規則(1〜99、先頭に 0 を付けない) */
 const PLACEHOLDER_INDEX_RE = /^[1-9][0-9]?$/;
 
+/** 保存後の状態に向けた変更(内部のパス) */
+export type InternalChange = { path: string; content: string } | { path: string; from: string } | { path: string; deleted: true };
+
+/** 1 つの SKILL の中のファイル数の上限 */
+export const MAX_FILES_PER_SKILL = MAX_SKILL_FILES;
+
 export const DEFAULT_AGENTS_MD = `# Shirube ナレッジ検索エージェント
 
 あなたはナレッジに基づいて質問に回答するアシスタントです。
@@ -380,6 +386,85 @@ export class AgentWorkspace {
       }
     }
     return out;
+  }
+
+  /**
+   * 内部のパスの変更を検証し、書くファイル(写しは保存済みの内容に解く)と消すファイルにする。何も書かない。
+   *
+   * @param changes - 変更(書き込み・写し・削除。保存済みの内容に対する)
+   * @param current - 今の AGENT 設定のファイル(`readConfigFiles` の結果)
+   * @returns 書くファイル(パス → 内容)と消すファイルのパス
+   * @throws AppError(BAD_PATH) AGENT 設定のパスでないとき
+   * @throws AppError(VALIDATION) パスの重複・指示ファイルの削除や写し・フォルダの指定・SKILL の名前の違反・SKILL.md のない SKILL・ファイル数の超過・設定されていない番号のプレースホルダがあるとき
+   * @throws AppError(NOT_FOUND) ない写し元・ないファイルの削除があるとき
+   */
+  planConfigChanges(changes: InternalChange[], current: Map<string, string>): { writes: Map<string, string>; removes: string[] } {
+    const problem = (i: number, field: 'path' | 'content' | 'from', message: string, code: 'VALIDATION' | 'NOT_FOUND' = 'VALIDATION'): AppError =>
+      new AppError(code, message, [{ path: `changes.${i}.${field}`, message }]);
+    // 形だけを見る(SKILL の名前の規則は後で VALIDATION として示す)
+    const shape = (p: string): void => {
+      if (p === AGENTS_MD_PATH) return;
+      const rest = p.startsWith(SKILLS_PREFIX) ? p.slice(SKILLS_PREFIX.length) : '';
+      const segs = rest.split('/');
+      if (segs.some((s, k) => s === '' || s === '.' || s === '..' || (k > 0 && s.startsWith('.')) || /[\\\0]/.test(s)))
+        throw new AppError('BAD_PATH', `不正なパスです: ${p}`);
+    };
+    const seen = new Set<string>();
+    const writes = new Map<string, string>();
+    const removes: string[] = [];
+    const skillOf = (p: string): string | null => (p.startsWith(SKILLS_PREFIX) ? p.slice(SKILLS_PREFIX.length).split('/')[0] : null);
+    changes.forEach((ch, i) => {
+      shape(ch.path);
+      if ('from' in ch) shape(ch.from);
+      if (seen.has(ch.path)) throw problem(i, 'path', '同じパスの変更が重複しています');
+      seen.add(ch.path);
+      const isFolder = (p: string): boolean => p.startsWith(SKILLS_PREFIX) && !p.slice(SKILLS_PREFIX.length).includes('/');
+      if (isFolder(ch.path) || [...current.keys()].some((k) => k.startsWith(`${ch.path}/`)))
+        throw problem(i, 'path', 'フォルダは指定できません。ファイルを指定してください');
+      if ('deleted' in ch) {
+        if (ch.path === AGENTS_MD_PATH) throw problem(i, 'path', '指示ファイルは削除できません');
+        if (!current.has(ch.path)) throw problem(i, 'path', '削除するファイルが見つかりません', 'NOT_FOUND');
+        removes.push(ch.path);
+      } else if ('from' in ch) {
+        if (ch.path === AGENTS_MD_PATH || ch.from === AGENTS_MD_PATH) throw problem(i, 'path', '指示ファイルの名前は変えられません・写せません');
+        const src = current.get(ch.from);
+        if (src === undefined) throw problem(i, 'from', '写し元のファイルが見つかりません', 'NOT_FOUND');
+        writes.set(ch.path, src);
+      } else {
+        const missing = this.missingVars(ch.content);
+        if (missing.length) throw problem(i, 'content', `設定されていない環境変数のプレースホルダがあります: ${missing.join('、')}`);
+        writes.set(ch.path, ch.content);
+      }
+    });
+    changes.forEach((ch, i) => {
+      const name = skillOf(ch.path);
+      if (name !== null && !SKILL_NAME_RE.test(name) && !('deleted' in ch))
+        throw problem(i, 'path', 'SKILL の名前は小文字の英数字とハイフンで、64 文字までです');
+    });
+    // 保存後の状態で、SKILL にはファイルと SKILL.md がそろい、ファイルが 1 つのファイルの下にないこと
+    const after = new Set([...current.keys()].filter((p) => !removes.includes(p)));
+    for (const p of writes.keys()) after.add(p);
+    const files = new Map<string, number>();
+    for (const p of after) {
+      const name = skillOf(p);
+      if (name !== null) files.set(name, (files.get(name) ?? 0) + 1);
+    }
+    for (const [name, n] of files) {
+      const own = changes.findIndex((ch) => ch.path === `${SKILLS_PREFIX}${name}/SKILL.md`);
+      const touched = own >= 0 ? own : changes.findIndex((ch) => skillOf(ch.path) === name);
+      if (touched < 0) continue;
+      if (!after.has(`${SKILLS_PREFIX}${name}/SKILL.md`)) throw problem(touched, 'path', `SKILL「${name}」に SKILL.md がありません`);
+      if (n > MAX_SKILL_FILES) throw problem(touched, 'path', 'スキル内のファイル数が上限に達しています');
+    }
+    for (const p of writes.keys()) {
+      for (const q of after) {
+        if (p.startsWith(`${q}/`) || q.startsWith(`${p}/`)) {
+          const at = (x: string): number => changes.findIndex((ch) => ch.path === x);
+          throw problem(Math.max(at(p), at(q)), 'path', 'ファイルとフォルダの名前が重なっています');
+        }
+      }
+    }
+    return { writes, removes };
   }
 
   /**

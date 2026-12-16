@@ -409,3 +409,260 @@ describe('版のメモ', () => {
     expect(versions(t).find((v) => v.id === r.body.version)!.note).toBeNull();
   });
 });
+
+describe('変更のまとめての保存', () => {
+  let t: TestCtx;
+  let a: Agent;
+  const KS = '.agents/skills/knowledge-search';
+  beforeEach(async () => {
+    t = await setup();
+    a = await login(t.app);
+  });
+  const commit = (body: object) => a.agent.post('/api/admin/agent-config/commit').set('x-xsrf-token', a.xsrf).send(body);
+  const base = () => latest(t).id;
+  const files = () => t.c.workspace.readConfigFiles();
+
+  it('書き込み・新しいファイル・削除がまとめて 1 つの版になり、メモが付く。監査ログが残る', async () => {
+    const before = versions(t).length;
+    const r = await commit({
+      base: base(),
+      note: '  まとめて直した  ',
+      changes: [
+        { path: 'AGENTS.md', content: '# 新しい指示' },
+        { path: `${KS}/references/a.md`, content: 'a' },
+        { path: `${KS}/references/b.md`, content: 'b' },
+      ],
+    }).expect(200);
+    expect(versions(t).length).toBe(before + 1);
+    expect(latest(t)).toMatchObject({ id: r.body.version, action: 'files_changed', detail: { count: 3 }, note: 'まとめて直した', userName: '管理者' });
+    expect(files().get('AGENTS.md')).toBe('# 新しい指示');
+    expect(files().get('skills/knowledge-search/references/a.md')).toBe('a');
+    const r2 = await commit({
+      base: base(),
+      changes: [
+        { path: `${KS}/references/b.md`, deleted: true },
+        { path: 'AGENTS.md', content: '# 2' },
+      ],
+    }).expect(200);
+    expect(latest(t)).toMatchObject({ id: r2.body.version, action: 'files_changed', detail: { count: 2 }, note: null });
+    expect(files().has('skills/knowledge-search/references/b.md')).toBe(false);
+    const logs = t.c.repos.audit.list(10).filter((l: { action: string }) => l.action === 'agent_config_committed');
+    expect(logs).toHaveLength(2);
+    expect(JSON.stringify(logs[0])).toContain('skills/knowledge-search/references/b.md');
+    expect(JSON.stringify(logs[0])).not.toContain('# 2');
+  });
+
+  it('操作は変更の中身から決める(書き込み 1 件・削除 1 件・新しい SKILL・SKILL の削除・名前の変更)', async () => {
+    const act = () => latest(t);
+    await commit({ base: base(), changes: [{ path: 'AGENTS.md', content: '# x' }] }).expect(200);
+    expect(act()).toMatchObject({ action: 'agents_md_saved', detail: null });
+    await commit({ base: base(), changes: [{ path: `${KS}/SKILL.md`, content: '---\nname: knowledge-search\ndescription: d\n---\n' }] }).expect(200);
+    expect(act()).toMatchObject({ action: 'skill_file_saved', detail: { name: 'knowledge-search', path: 'SKILL.md' } });
+    await commit({ base: base(), changes: [{ path: `${KS}/references/a.md`, content: 'a' }] }).expect(200);
+    expect(act()).toMatchObject({ action: 'skill_file_saved', detail: { name: 'knowledge-search', path: 'references/a.md' } });
+    await commit({ base: base(), changes: [{ path: `${KS}/references/a.md`, deleted: true }] }).expect(200);
+    expect(act()).toMatchObject({ action: 'skill_file_deleted', detail: { name: 'knowledge-search', path: 'references/a.md' } });
+    // 新しい SKILL(SKILL.md だけ・参照ファイル付き・SKILL.md 以外の 1 件はあり得ない)
+    await commit({ base: base(), changes: [{ path: '.agents/skills/faq/SKILL.md', content: 's' }] }).expect(200);
+    expect(act()).toMatchObject({ action: 'skill_created', detail: { name: 'faq' } });
+    await commit({ base: base(), changes: [{ path: '.agents/skills/faq/references/x.md', content: 'x' }] }).expect(200);
+    expect(act()).toMatchObject({ action: 'skill_file_saved', detail: { name: 'faq', path: 'references/x.md' } });
+    await commit({
+      base: base(),
+      changes: [
+        { path: '.agents/skills/faq/SKILL.md', deleted: true },
+        { path: '.agents/skills/faq/references/x.md', deleted: true },
+      ],
+    }).expect(200);
+    expect(act()).toMatchObject({ action: 'skill_deleted', detail: { name: 'faq' } });
+    expect(t.c.workspace.listSkills().map((x: { name: string }) => x.name)).toEqual(['knowledge-search']);
+    await commit({
+      base: base(),
+      changes: [
+        { path: '.agents/skills/new1/SKILL.md', content: 's' },
+        { path: '.agents/skills/new1/references/r.md', content: 'r' },
+      ],
+    }).expect(200);
+    expect(act()).toMatchObject({ action: 'skill_created', detail: { name: 'new1' } });
+    // 名前の変更(1 つのファイル・フォルダ・SKILL ごと)
+    await commit({
+      base: base(),
+      changes: [
+        { path: '.agents/skills/new1/references/q.md', from: '.agents/skills/new1/references/r.md' },
+        { path: '.agents/skills/new1/references/r.md', deleted: true },
+      ],
+    }).expect(200);
+    expect(act()).toMatchObject({ action: 'renamed', detail: { from: 'skills/new1/references/r.md', to: 'skills/new1/references/q.md' } });
+    await commit({
+      base: base(),
+      changes: [
+        { path: '.agents/skills/new2/SKILL.md', from: '.agents/skills/new1/SKILL.md' },
+        { path: '.agents/skills/new2/references/q.md', from: '.agents/skills/new1/references/q.md' },
+        { path: '.agents/skills/new1/SKILL.md', deleted: true },
+        { path: '.agents/skills/new1/references/q.md', deleted: true },
+      ],
+    }).expect(200);
+    expect(act()).toMatchObject({ action: 'renamed', detail: { from: 'skills/new1', to: 'skills/new2' } });
+    expect(
+      t.c.workspace
+        .listSkills()
+        .map((x: { name: string }) => x.name)
+        .sort(),
+    ).toEqual(['knowledge-search', 'new2']);
+    // 別々の名前の変更は files_changed
+    await commit({
+      base: base(),
+      changes: [
+        { path: '.agents/skills/new2/references/y.md', content: 'y' },
+        { path: '.agents/skills/new2/references/w.md', content: 'w' },
+      ],
+    }).expect(200);
+    await commit({
+      base: base(),
+      changes: [
+        { path: '.agents/skills/new2/references/p.md', from: '.agents/skills/new2/references/y.md' },
+        { path: '.agents/skills/new2/references/y.md', deleted: true },
+        { path: '.agents/skills/new2/references/v.md', from: '.agents/skills/new2/references/w.md' },
+        { path: '.agents/skills/new2/references/w.md', deleted: true },
+      ],
+    }).expect(200);
+    expect(act()).toMatchObject({ action: 'files_changed', detail: { count: 4 } });
+    // 写しだけ・写し元と削除が合わないものも files_changed
+    await commit({ base: base(), changes: [{ path: '.agents/skills/new2/references/c.md', from: '.agents/skills/new2/references/p.md' }] }).expect(200);
+    expect(act()).toMatchObject({ action: 'files_changed', detail: { count: 1 } });
+    await commit({
+      base: base(),
+      changes: [
+        { path: '.agents/skills/new2/references/d.md', from: '.agents/skills/new2/references/c.md' },
+        { path: '.agents/skills/new2/references/p.md', deleted: true },
+      ],
+    }).expect(200);
+    expect(act()).toMatchObject({ action: 'files_changed', detail: { count: 2 } });
+    // 同じフォルダのまま(名前が変わらない)写しは名前の変更にしない
+    await commit({
+      base: base(),
+      changes: [
+        { path: '.agents/skills/new2/references/d.md', from: '.agents/skills/new2/references/d.md' },
+        { path: '.agents/skills/new2/references/d.md', deleted: true },
+      ],
+    }).expect(400);
+  });
+
+  it('base が最新の版でなければ 409 で、何も書かない。結果が今と同じなら版を作らない', async () => {
+    const old = base();
+    await commit({ base: old, changes: [{ path: 'AGENTS.md', content: '# 1' }] }).expect(200);
+    const r = await commit({ base: old, changes: [{ path: 'AGENTS.md', content: '# 2' }] });
+    expect(r.status).toBe(409);
+    expect(r.body.error.message).toContain('ほかの管理者の変更が先に保存されています');
+    expect(files().get('AGENTS.md')).toBe('# 1');
+    const count = versions(t).length;
+    const same = await commit({ base: base(), note: 'm', changes: [{ path: 'AGENTS.md', content: '# 1' }] }).expect(200);
+    expect(same.body).toEqual({ version: null });
+    expect(versions(t).length).toBe(count);
+  });
+
+  it('検証違反が 1 つでもあれば、何も書かない', async () => {
+    const snapshot = files();
+    const bad = async (changes: object[], status: number, code: string, path?: string) => {
+      const r = await commit({ base: base(), changes: [{ path: `${KS}/references/ok.md`, content: 'ok' }, ...changes] });
+      expect([r.status, r.body.error.code]).toEqual([status, code]);
+      if (path) expect([JSON.stringify(changes), r.body.error.details[0].path]).toEqual([JSON.stringify(changes), path]);
+      expect(files()).toEqual(snapshot);
+    };
+    await bad([{ path: 'other/x.md', content: 'x' }], 400, 'BAD_PATH');
+    await bad([{ path: `${KS}/../x.md`, content: 'x' }], 400, 'BAD_PATH');
+    await bad([{ path: `${KS}/.hidden`, content: 'x' }], 400, 'BAD_PATH');
+    await bad([{ path: 'skills/x/y.md', content: 'x' }], 400, 'BAD_PATH');
+    await bad([{ path: `${KS}/references/ok.md`, content: 'dup' }], 400, 'VALIDATION', 'changes.1.path');
+    await bad([{ path: 'AGENTS.md', deleted: true }], 400, 'VALIDATION', 'changes.1.path');
+    await bad([{ path: 'AGENTS.md', from: `${KS}/SKILL.md` }], 400, 'VALIDATION', 'changes.1.path');
+    await bad([{ path: `${KS}/references/n.md`, from: 'AGENTS.md' }], 400, 'VALIDATION', 'changes.1.path');
+    await bad([{ path: KS, content: 'x' }], 400, 'VALIDATION', 'changes.1.path');
+    await bad([{ path: `${KS}/references`, content: 'x' }], 400, 'VALIDATION', 'changes.1.path');
+    await bad([{ path: `${KS}/references/none.md`, deleted: true }], 404, 'NOT_FOUND', 'changes.1.path');
+    await bad([{ path: `${KS}/references/n.md`, from: `${KS}/references/none.md` }], 404, 'NOT_FOUND', 'changes.1.from');
+    await bad([{ path: '.agents/skills/Bad Name/SKILL.md', content: 'x' }], 400, 'VALIDATION', 'changes.1.path');
+    await bad([{ path: '.agents/skills/nomd/references/x.md', content: 'x' }], 400, 'VALIDATION', 'changes.1.path');
+    await bad([{ path: `${KS}/SKILL.md`, deleted: true }], 400, 'VALIDATION', 'changes.1.path');
+    await bad([{ path: `${KS}/references/p.md`, content: '{{KNOWLEDGE_DIR9}}' }], 400, 'VALIDATION', 'changes.1.content');
+    await bad(
+      [
+        { path: `${KS}/references/p.md`, content: 'p' },
+        { path: `${KS}/references/p.md/q.md`, content: 'q' },
+      ],
+      400,
+      'VALIDATION',
+    );
+    await bad([{ path: `${KS}/references/ok.md/q.md`, content: 'q' }], 400, 'VALIDATION', 'changes.1.path');
+    // ファイル数の上限
+    const many = Array.from({ length: 100 }, (_, i) => ({ path: `${KS}/references/m${i}.md`, content: 'm' }));
+    await bad(many, 400, 'VALIDATION');
+    // 本文の形
+    for (const body of [
+      {},
+      { base: base() },
+      { base: base(), changes: [] },
+      { base: base(), changes: [{ path: 'AGENTS.md' }] },
+      { base: base(), note: 'x\ny', changes: [{ path: 'AGENTS.md', content: 'x' }] },
+      { base: base(), changes: [{ path: 'AGENTS.md', content: 'x', deleted: true }] },
+    ]) {
+      expect((await commit(body)).status).toBe(400);
+    }
+    expect(files()).toEqual(snapshot);
+  });
+
+  it('SKILL ごとの削除の後に、同じ名前の SKILL を作り直せる。構成のパスで受け付ける', async () => {
+    t.c.settings.update({ agent: { configLayout: 'claude-code' } });
+    await commit({
+      base: base(),
+      changes: [
+        { path: '.claude/skills/knowledge-search/SKILL.md', deleted: true },
+        { path: '.claude/skills/knowledge-search/references/x.md', content: 'x' },
+      ],
+    }).expect(400);
+    await commit({ base: base(), changes: [{ path: 'CLAUDE.md', content: '# c' }] }).expect(200);
+    expect(files().get('AGENTS.md')).toBe('# c');
+    expect((await commit({ base: base(), changes: [{ path: 'AGENTS.md', content: 'x' }] })).status).toBe(400);
+  });
+
+  it('書き込みの途中で失敗したら、元の内容に戻してエラーにする', async () => {
+    await commit({ base: base(), changes: [{ path: `${KS}/references/old.md`, content: 'old' }] }).expect(200);
+    const snapshot = files();
+    const orig = t.c.workspace.writeConfigFiles.bind(t.c.workspace);
+    const spy = jest.spyOn(t.c.workspace, 'writeConfigFiles').mockImplementationOnce((w, r) => {
+      orig(w, r);
+      throw new Error('disk');
+    });
+    const r = await commit({
+      base: base(),
+      changes: [
+        { path: 'AGENTS.md', content: '# lost' },
+        { path: `${KS}/references/new.md`, content: 'n' },
+        { path: `${KS}/references/old.md`, deleted: true },
+      ],
+    });
+    spy.mockRestore();
+    expect(r.status).toBe(500);
+    expect(files()).toEqual(snapshot);
+    // 反映(resync)の失敗でも戻す
+    const failResync = (): void => {
+      throw new Error('sync');
+    };
+    expect(() => t.c.agentHistory.commit(1, base(), [{ path: 'AGENTS.md', content: '# lost2' }], null, failResync)).toThrow('sync');
+    expect(files()).toEqual(snapshot);
+  });
+
+  it('内部のパスでも AGENT 設定のパスでなければ BAD_PATH(構成のパスの変換を通らない呼び出し)', () => {
+    expect(() => t.c.workspace.planConfigChanges([{ path: 'other/x.md', content: 'x' }], files())).toThrow(expect.objectContaining({ code: 'BAD_PATH' }));
+  });
+
+  it('管理者でなければ 403', async () => {
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const b = await login(t.app, 'bob', 'password1');
+    const r = await b.agent
+      .post('/api/admin/agent-config/commit')
+      .set('x-xsrf-token', b.xsrf)
+      .send({ base: base(), changes: [{ path: 'AGENTS.md', content: 'x' }] });
+    expect(r.status).toBe(403);
+  });
+});
