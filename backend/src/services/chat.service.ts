@@ -101,6 +101,8 @@ export class ChatService {
     this.inFlight.add(session.id);
     let runDir: string | undefined;
     let model: string | null = null;
+    // 実行を始めたときの AGENT 設定の版(遮断・始める前の失敗は null)
+    let agentVersion: number | null = null;
     // 思考の過程(作業ディレクトリを用意してから集める。履歴と要約には使わない)
     let thoughts: ThoughtCollector | undefined;
     let system: string | null = null;
@@ -134,10 +136,11 @@ export class ChatService {
         const msg = repos.messages.add(session.id, 'assistant', this.d.getSettings().guardrail.blockMessage, 'blocked', [], null, {
           durationMs: elapsed(),
         });
-        repos.answerStats.addFromMessage(msg, user.id, system);
+        repos.answerStats.addFromMessage(msg, user.id, system, agentVersion);
         emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
         return;
       }
+      agentVersion = repos.agentHistory.latest()?.id ?? null;
       if (verdict.reason === 'embedding_unavailable') {
         repos.audit.log(user.id, 'guardrail_degraded', { detail: verdict.detail });
       }
@@ -195,7 +198,7 @@ export class ChatService {
         durationMs: elapsed(),
         thoughts: collector.steps,
       });
-      repos.answerStats.addFromMessage(msg, user.id, system);
+      repos.answerStats.addFromMessage(msg, user.id, system, agentVersion);
       repos.files.attachToMessage(
         outputs.map((f) => f.id),
         msg.id,
@@ -211,7 +214,7 @@ export class ChatService {
         durationMs: elapsed(),
         thoughts: thoughts?.steps,
       });
-      repos.answerStats.addFromMessage(msg, user.id, system);
+      repos.answerStats.addFromMessage(msg, user.id, system, agentVersion);
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
     } finally {
       this.inFlight.delete(session.id);

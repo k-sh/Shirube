@@ -15,9 +15,50 @@ const routed = (agent: string, system = 'system1') => `答え\n\n\`\`\`shirube\n
 
 describe('統計用の記録', () => {
   let t: TestCtx;
+  let a0: Agent;
   beforeEach(async () => {
     t = await setup();
     t.c.settings.update({ app: { systems: ['system1'] } });
+    a0 = await login(t.app);
+  });
+
+  it('AGENT 設定の版: 実行を始めたときの最新の版を残す(実行中の保存で変わらない)。遮断は残さない。フィードバックへ写し、付け直しで変えない', async () => {
+    const sid = await newSession(a0);
+    const v1 = t.c.repos.agentHistory.latest()!.id;
+    t.runner.impl = async () => {
+      // 実行中に設定が保存されても、始めたときの版のまま
+      t.c.workspace.setAgentsMd('# 途中で変更');
+      t.c.agentHistory.record(1, 'agents_md_saved', { path: 'AGENTS.md' });
+      return { text: routed('knowledge-search') };
+    };
+    const m1 = await ask(a0, sid, 'q1');
+    const v2 = t.c.repos.agentHistory.latest()!.id;
+    expect(v2).toBeGreaterThan(v1);
+    t.runner.impl = async () => {
+      throw new AgentError('失敗');
+    };
+    const m2 = await ask(a0, sid, 'q2');
+    await ask(a0, sid, 'sudo rm -rf /');
+    expect(t.c.repos.answerStats.listSince('').map((r) => r.agent_version)).toEqual([v1, v2, null]);
+
+    // 版が 1 つもなければ記録なし
+    t.c.db.prepare('DELETE FROM agent_versions').run();
+    t.runner.impl = async () => ({ text: routed('knowledge-search') });
+    await ask(a0, sid, 'q4');
+    expect(t.c.repos.answerStats.listSince('').map((r) => r.agent_version)).toEqual([v1, v2, null, null]);
+
+    const fb = (mid: number, rating: string) => a0.agent.put(`/api/sessions/${sid}/messages/${mid}/feedback`).set('x-xsrf-token', a0.xsrf).send({ rating });
+    await fb(m1, 'good').expect(200);
+    t.c.agentHistory.record(1, 'agents_md_saved', { path: 'AGENTS.md' });
+    await fb(m1, 'bad').expect(200);
+    expect(t.c.repos.feedback.findByMessage(m1)).toMatchObject({ rating: 'bad', agent_version: v1 });
+    // 遮断・エラーには付けられないが、版の記録のない回答(この機能より前)は null で写す
+    t.c.db.prepare('UPDATE answer_stats SET agent_version = NULL WHERE message_id = ?').run(m2);
+    expect(t.c.repos.answerStats.findByMessage(999)).toBeUndefined();
+    t.c.db.prepare('UPDATE answer_stats SET agent_version = NULL WHERE message_id = ?').run(m1);
+    t.c.db.prepare('DELETE FROM feedback').run();
+    await fb(m1, 'good').expect(200);
+    expect(t.c.repos.feedback.findByMessage(m1)!.agent_version).toBeNull();
   });
 
   it('正常・確認・エラー・遮断の回答で記録を残し、本文を含めず、会話とアカウントを削除しても残る', async () => {
@@ -47,7 +88,19 @@ describe('統計用の記録', () => {
     expect(rows[3].model).toBeNull();
     // 本文は持たない
     expect(JSON.stringify(rows)).not.toContain('秘密');
-    expect(Object.keys(rows[0]).sort()).toEqual(['clarify', 'created_at', 'duration_ms', 'id', 'message_id', 'model', 'routes', 'status', 'system', 'user_id']);
+    expect(Object.keys(rows[0]).sort()).toEqual([
+      'agent_version',
+      'clarify',
+      'created_at',
+      'duration_ms',
+      'id',
+      'message_id',
+      'model',
+      'routes',
+      'status',
+      'system',
+      'user_id',
+    ]);
 
     // 会話・アカウントを削除しても残る
     await b.agent.delete(`/api/sessions/${sid}`).set('x-xsrf-token', b.xsrf).expect(200);

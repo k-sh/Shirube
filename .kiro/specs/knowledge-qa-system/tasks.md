@@ -481,7 +481,7 @@
 
 - [ ] 32. AGENT 設定の版ごとの評価
   > admin-view のタスク 16(版ごとの表)が依存する。
-- [ ] 32.1 回答とフィードバックに AGENT 設定の版を記録する
+- [x] 32.1 回答とフィードバックに AGENT 設定の版を記録する
   - マイグレーション v12 で `answer_stats`・`feedback` に `agent_version` が加わり、回答(遮断を除く)には実行を始めたときの最新の版、フィードバックには回答の版が残る。付け直しで変わらない。100% で通る
   - _Boundary: database, AnswerStatsRepository, FeedbackRepository, ChatService, FeedbackService, AgentHistoryService, container_
   - _Requirements: 35.1, 35.2_
