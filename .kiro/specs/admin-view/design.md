@@ -109,7 +109,7 @@ frontend/src/app/pages/admin/
 | 14.1〜14.5 | AGENT 設定の版ごとの評価 | AdminStatsComponent(版ごとの表・差・注記)、actionLabel |
 | 15.1〜15.6 | 確認用の質問集 | AdminHarnessComponent(`eval`)、AdminEvalComponent(一覧・入力欄・実行・結果・過去の実行)、AdminService(`eval*`) |
 | 16.1〜16.5 | 任意の 2 つの版の比較 | ConfigHistoryComponent(比べる版・一覧)、AgentConfigComponent(比べる一覧と差分の読み込み・戻す)、ConfigEditorComponent(比べた差分の見出し・戻す)、AdminService(`agentHistoryCompare*`) |
-| 17.1〜17.4 | 版へのメモ | ConfigHistoryComponent(メモの表示・入力欄)、AgentConfigComponent(保存と一覧の置き換え)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`setAgentVersionNote`) |
+| 17.1〜17.5 | 版へのメモ | ConfigEditorComponent(保存と一緒のメモ)、ConfigHistoryComponent(メモの表示・入力欄)、AgentConfigComponent(保存と一覧の置き換え)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`setAgentVersionNote`) |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -214,12 +214,13 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - `AdminService`: `agentHistoryCompare(a, b)` / `agentHistoryCompareFile(a, b, path)`(`path` は `STRICT_CODEC` で送る)
 
 ### 版へのメモ(要件 17)
-- 画面イメージ案: [`mockups/version-note.html`](mockups/version-note.html)(画面 1〜4: 履歴のメモ・メモを書く・保存の失敗・統計の版ごとの表)
-- 表示(17.1): `ConfigHistoryComponent` の版の項目(`history-open` のボタンの中)で、操作の下にメモ(`history-note-text`、`.config-version-note`。2 行で切り詰め)。ボタンの `title` にメモの全文を入れる(切り詰めても読める)。版の項目のボタンは `white-space: normal` にして中で折り返す(長い操作名が枠からはみ出ていたのも併せて直す)
-- 書く(17.2): 開いた版の詳細の「比べる版」の下に「メモを書く」/「メモを直す」(`history-note-edit`)。押すと、ボタンの代わりに `<input maxlength="200">`(`history-note-input`、ラベル「版 <n> のメモ」、今のメモを入れて選択した状態)と「保存」(`history-note-save`)「取り消し」(`history-note-cancel`)。Enter で保存、Esc で取り消し(IME の変換中の Enter は除く)。版を閉じる・別の版を開くと入力欄も閉じる
-- 保存(17.3): 出力 `saveNote`(`{ version, note }`)で親の `AgentConfigComponent` が `AdminService.setAgentVersionNote(id, note)`(`PUT /api/admin/agent-history/:id/note`)を呼び、返った `note` で `history` の該当の版を置き換える(一覧は読み直さない)。成功したら入力欄を閉じ、失敗したら入力欄の下に `errorMessage`(`history-note-error`)を出して入力を保つ。保存中は「保存」を無効にする
-- 統計(17.4): `AdminStatsComponent` の版ごとの表の「操作」のセルで、操作の文言の下にメモ(`stats-version-note`、`muted small`)
-- `AdminService`: `setAgentVersionNote(id, note)`。`AgentVersionSummary` と `VersionStat` に `note: string | null`
+- 画面イメージ案: [`mockups/version-note.html`](mockups/version-note.html)(画面 1〜5: 保存と一緒のメモ・履歴のメモ・メモを直す・保存の失敗・統計の版ごとの表)
+- 保存と一緒に(17.1): `ConfigEditorComponent` の編集の見出しの行で、「保存」の左に `<input maxlength="200">`(`config-note`、`aria-label`「変更のメモ」、placeholder「変更のメモ(任意)」)。値は親の `AgentConfigComponent.note` シグナル(入力 `note` と出力 `noteChange`)。保存すると `AdminService.saveAgentConfigFile(path, content, note)` で送り、成功したら空にする(版ができなかったときも空にする)。失敗したら残す。メモの入力欄の Enter で保存(IME の変換中の Enter は除く)。別のファイルを開く・ファイルがなくなると空にする。保存前の「未保存」の印にはメモを含めない
+- 表示(17.2): `ConfigHistoryComponent` の版の項目(`history-open` のボタンの中)で、操作の下にメモ(`history-note-text`、`.config-version-note`。2 行で切り詰め)。ボタンの `title` にメモの全文を入れる(切り詰めても読める)。版の項目のボタンは `white-space: normal` にして中で折り返す(長い操作名が枠からはみ出ていたのも併せて直す)
+- あとから(17.3): 開いた版の詳細の「比べる版」の下に「メモを書く」/「メモを直す」(`history-note-edit`)。押すと、ボタンの代わりに `<input maxlength="200">`(`history-note-input`、ラベル「版 <n> のメモ」、今のメモを入れて選択した状態)と「保存」(`history-note-save`)「取り消し」(`history-note-cancel`)。Enter で保存、Esc で取り消し(IME の変換中の Enter は除く)。版を閉じる・別の版を開くと入力欄も閉じる
+- 保存(17.4): 出力 `saveNote`(`{ version, note }`)で親の `AgentConfigComponent` が `AdminService.setAgentVersionNote(id, note)`(`PUT /api/admin/agent-history/:id/note`)を呼び、返った `note` で `history` の該当の版を置き換える(一覧は読み直さない)。成功したら入力欄を閉じ、失敗したら入力欄の下に `errorMessage`(`history-note-error`)を出して入力を保つ。保存中は「保存」を無効にする
+- 統計(17.5): `AdminStatsComponent` の版ごとの表の「操作」のセルで、操作の文言の下にメモ(`stats-version-note`、`muted small`)
+- `AdminService`: `saveAgentConfigFile(path, content, note?)`(`note` が空なら送らない)、`setAgentVersionNote(id, note)`。`AgentVersionSummary` と `VersionStat` に `note: string | null`
 
 ### 確認用の質問集(要件 15)
 - 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
@@ -284,6 +285,6 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - Unit(`admin-eval.spec.ts`): 質問の一覧(列・最新の結果・空)、追加・編集・削除(確認・送る内容・SKILL の選択と削除済みの名前・語句の行分け・400)、実行(モデル・開始・2 秒ごとの読み直しと終わり・止める・開いたときの実行中・破棄で止める・409)、結果(合否の印・足りない SKILL・語句・経路・時間・エラー・回答・確認)、過去の実行の選択(15.1〜15.6)
 - Unit(`agent-config.spec.ts`): 比べる版の選択肢(直前の版・現在・開いた版を除く)、選ぶと比べた一覧と見出し・違いなし・読み込み中、ファイルを押すと比べた差分と見出し、戻すの表示の条件と確認、直前の版に戻す・版を開き直すと戻る、失敗の表示、古い応答を捨てる(16.1〜16.5)
 - E2E: `agent-config.spec.ts`(AGENTS.md を 2 回保存して、最初の版を開いて「現在」と比べると 2 回分の違いが 1 つの差分に出て、このファイルを最初の版に戻せる)
-- Unit(`agent-config.spec.ts`): 版の項目のメモと `title`、「メモを書く」/「メモを直す」、入力欄(今のメモ・Enter・Esc・IME の変換中)、保存と一覧の置き換え・空で消す・保存中・失敗の表示と入力を保つ、版を閉じると入力欄も閉じる(17.1〜17.3)。`admin-stats.spec.ts`: 版ごとの表のメモ(17.4)
-- E2E: `agent-config.spec.ts`(AGENTS.md を保存した版にメモを書くと履歴に出て、統計の版ごとの表にも出る。直す・消すができる)
+- Unit(`agent-config.spec.ts`): 保存と一緒のメモ(送る内容・空なら送らない・成功で空にする・失敗で残す・Enter で保存・別のファイルで空にする・未保存の印に含めない)、版の項目のメモと `title`、「メモを書く」/「メモを直す」、入力欄(今のメモ・Enter・Esc・IME の変換中)、保存と一覧の置き換え・空で消す・保存中・失敗の表示と入力を保つ、版を閉じると入力欄も閉じる(17.1〜17.4)。`admin-stats.spec.ts`: 版ごとの表のメモ(17.5)
+- E2E: `agent-config.spec.ts`(メモを添えて AGENTS.md を保存すると、できた版の履歴にメモが出る。履歴で直す・消すができる)、`admin-stats.spec.ts`(メモを付けた版で質問すると、統計の版ごとの表にメモが出る)
 - E2E: `admin-eval.spec.ts`(質問を 2 件登録し、1 件は満たせない語句にしてすべて実行すると「合格 1 / 2」になり、不合格の行に含まれない語句が出る。編集・削除ができる)

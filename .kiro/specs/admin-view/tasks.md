@@ -263,12 +263,12 @@
 
 - [ ] 19. 版へのメモ
   > 前提: `knowledge-qa-system` のタスク 35。
-- [ ] 19.1 履歴で版にメモを書き、履歴と統計に表示する
-  - 版の項目にメモが出て、開いた版の「メモを書く」/「メモを直す」で入力欄を開き、保存・取り消し・空で消す・失敗の表示ができる。統計の版ごとの表の操作の列にメモが出る。単体テストが通る
-  - _Boundary: ConfigHistoryComponent, AgentConfigComponent, AdminStatsComponent, styles.css_
-  - _Requirements: 17.1, 17.2, 17.3, 17.4_
+- [ ] 19.1 保存と一緒に、また履歴で版にメモを書き、履歴と統計に表示する
+  - 編集エリアの「保存」の横のメモが保存でできた版に付き、版の項目にメモが出て、開いた版の「メモを書く」/「メモを直す」で入力欄を開き、保存・取り消し・空で消す・失敗の表示ができる。統計の版ごとの表の操作の列にメモが出る。単体テストが通る
+  - _Boundary: ConfigEditorComponent, ConfigHistoryComponent, AgentConfigComponent, AdminStatsComponent, core/admin.service, styles.css_
+  - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5_
 - [ ] 19.2 E2E とドキュメントを追随させる
-  - E2E で保存した版にメモを書くと履歴と統計の版ごとの表に出て、直す・消すができ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - E2E でメモを添えて保存すると履歴に出て、履歴で直す・消すができ、統計の版ごとの表にも出て、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
   - _Depends: 19.1_
   - _Boundary: e2e, docs_
-  - _Requirements: 17.1, 17.2, 17.3, 17.4_
+  - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5_
