@@ -101,6 +101,7 @@ flowchart LR
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`
   - LiteLLM Proxy … 任意のプロバイダを OpenAI 互換 API として公開
+- 動作環境の目安(CPU・メモリ・ディスクなど)は[運用・管理ガイド](docs/admin-guide.md#動作環境の目安)にあります
 - 軽量モデル(推奨): Embedding モデル(例: Ollama の `nomic-embed-text`)。ガードレールの類似度判定と要約に使います。要約専用の chat モデルも指定できます。
 
 ### インストールと起動
@@ -108,6 +109,9 @@ flowchart LR
 ```bash
 npm install              # 依存をインストール
 npm run build            # frontend をビルドし、backend をコンパイル
+# 動かすだけなら、ビルドのあとで開発用の依存を消すのがおすすめです(約 1GB 減ります)
+npm --prefix backend prune --omit=dev
+rm -rf frontend/node_modules e2e/node_modules node_modules
 
 cd backend
 export KNOWLEDGE_DIR=/srv/knowledge/markdown      # ナレッジ(Markdown など)

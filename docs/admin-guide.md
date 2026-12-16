@@ -69,6 +69,17 @@ KNOWLEDGE_NAME3=manual
 
 初回起動時、管理者が存在しなければ `INITIAL_ADMIN_USERNAME`(既定 `admin`)を作成します。`INITIAL_ADMIN_PASSWORD` を省略するとランダムなパスワードを生成し、コンソールに 1 度だけ表示します。
 
+## 動作環境の目安
+
+| 項目 | 目安 |
+|---|---|
+| OS | Linux(systemd)または macOS(launchd) |
+| Node.js | 24(LTS)。22.22.3 以上の 22 系でも動きます |
+| CPU・メモリ | 2 コア・4GB 以上。同時に質問する人数が増えたら足します |
+| ディスク | インストールに 0.5GB 程度(本番用の依存だけを残した場合)。そのほかに、`DATA_DIR`(会話・履歴・添付ファイルで増える)とバックアップの分が要ります |
+| LLM | Ollama を同じマシンに置く場合は、モデルの大きさ(例: 20B 級で 15GB 前後のメモリとディスク)と、できれば GPU が要ります。別のサーバーや LiteLLM 経由の外部サービスに置けば、上の表の範囲で足ります |
+| ネットワーク | LLM の接続先に届くこと。外部に公開するときは、TLS を終端するリバースプロキシを置きます |
+
 ## サービスとして起動する
 
 本番では、専用の OS ユーザーで、OS の起動時に自動で立ち上がるサービスとして動かします。
@@ -97,7 +108,11 @@ cd /opt/shirube
 sudo git checkout v0.1.0                     # 使うバージョンのタグ
 sudo npm ci                                  # 依存のインストール(backend / frontend / e2e も入る)
 sudo npm run build                           # frontend のビルドと backend のコンパイル
+sudo npm --prefix backend prune --omit=dev   # 動かすのに要らない開発用の依存を消す(約 1GB 減る)
+sudo rm -rf frontend/node_modules e2e/node_modules node_modules
 ```
+
+ビルドには開発用の依存が要るため、先にビルドしてから消します。動かすのに必要なのは、`backend/dist`・`backend/node_modules`(本番用の依存)・`frontend/dist` です。更新のときは `npm ci` から行い直します。
 
 ### Linux(systemd)
 
