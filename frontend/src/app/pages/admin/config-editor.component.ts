@@ -1,6 +1,6 @@
 import { Component, computed, input, model, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { AgentFileChange, AgentVersionSummary, KnowledgeBaseInfo, Skill } from '../../core/models';
+import type { AgentFileChange, AgentPreview, AgentVersionSummary, KnowledgeBaseInfo, Skill } from '../../core/models';
 import { DiffViewComponent } from './diff-view.component';
 import { KnowledgeVarsComponent } from './knowledge-vars.component';
 
@@ -60,6 +60,14 @@ export interface ConfigDiff {
             }
           </div>
           <div class="row">
+            <div class="view-switch" role="radiogroup" aria-label="表示">
+              <label [class.active]="view() === 'edit'"
+                ><input type="radio" name="configView" value="edit" [checked]="view() === 'edit'" (change)="changeView.emit('edit')" data-testid="view-edit" />編集</label
+              >
+              <label [class.active]="view() === 'preview'"
+                ><input type="radio" name="configView" value="preview" [checked]="view() === 'preview'" (change)="changeView.emit('preview')" data-testid="view-preview" />AI に渡る内容</label
+              >
+            </div>
             <!-- 読み込めていない(空の)内容で上書きしないよう、読み込めるまで保存できない -->
             <button class="primary" type="button" (click)="save.emit()" [disabled]="!loaded() || generating()" data-testid="config-save">保存</button>
             @if (instructions()) {
@@ -98,7 +106,33 @@ export interface ConfigDiff {
             <app-knowledge-vars [bases]="bases()" />
           }
         </details>
+        @if (view() === 'preview') {
+          <div class="config-preview-wrap" data-testid="config-preview-wrap">
+            <p class="muted small">編集中の内容のプレースホルダを置き換えた姿です(保存していない変更を含みます)。</p>
+            @if (preview().error; as err) {
+              <p class="error" role="alert" data-testid="preview-error">{{ err }}</p>
+            } @else if (preview().data; as d) {
+                @if (d.skills; as sk) {
+                  <p class="small" data-testid="preview-skills">
+                    AI に渡す SKILL: {{ sk.passed.length ? sk.passed.join('、') : 'なし' }}
+                    @if (sk.skipped.length) {
+                      <br />設定されていない番号のため渡さない SKILL: {{ sk.skipped.join('、') }}
+                    }
+                  </p>
+                }
+                @if (d.missingVars.length) {
+                  <p class="agents-md-missing small" role="alert" data-testid="preview-missing">
+                    環境変数 {{ d.missingVars.join('、') }} が設定されていないため、置き換えずに残っています
+                  </p>
+                }
+                <pre class="code-editor config-preview" tabindex="0" [attr.aria-label]="p + ' の AI に渡る内容'" data-testid="config-preview">{{ d.content }}</pre>
+            } @else {
+              <p class="muted small" role="status">読み込み中…</p>
+            }
+          </div>
+        }
         <textarea
+          [hidden]="view() === 'preview'"
           class="code-editor config-textarea"
           [attr.aria-label]="p + ' の内容'"
           [ngModel]="content()"
@@ -131,6 +165,11 @@ export class ConfigEditorComponent {
   /** プレースホルダの表に出すナレッジ */
   readonly bases = input<KnowledgeBaseInfo[]>([]);
   readonly diff = input<ConfigDiff | null>(null);
+  /** 編集欄か、AI に渡る内容のプレビューか */
+  readonly view = input<'edit' | 'preview'>('edit');
+  /** プレビュー(読み込み中は data が null) */
+  readonly preview = input<{ data: AgentPreview | null; error: string }>({ data: null, error: '' });
+  readonly changeView = output<'edit' | 'preview'>();
   readonly save = output<void>();
   readonly generate = output<void>();
   readonly restoreFile = output<void>();

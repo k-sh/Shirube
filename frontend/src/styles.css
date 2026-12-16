@@ -3188,6 +3188,63 @@ app-config-editor {
   min-height: 320px;
   resize: none;
 }
+.config-textarea[hidden] {
+  display: none;
+}
+/* 編集欄と AI に渡る内容の切り替え(ラジオボタンを、つながったボタンの見た目にする) */
+.view-switch {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.view-switch label {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 4px 10px;
+  font-size: var(--text-sm);
+  color: var(--fg-secondary);
+  cursor: pointer;
+}
+.view-switch label + label {
+  border-left: 1px solid var(--border-strong);
+}
+.view-switch label.active {
+  background: var(--wine-100);
+  color: var(--fg);
+}
+.view-switch label:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.view-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.config-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space-2);
+}
+.config-preview-wrap p {
+  margin: 0;
+}
+.config-preview {
+  flex: 1;
+  min-height: 320px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 5px 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+}
 .config-diff {
   display: flex;
   flex-direction: column;

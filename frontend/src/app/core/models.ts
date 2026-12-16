@@ -585,3 +585,13 @@ export type AgentTrialEvent =
   | { type: 'thought'; step: ThoughtStep }
   | ({ type: 'trial_result' } & AgentTrialResult)
   | { type: 'error'; message: string };
+
+/** AI に渡る内容のプレビュー(`POST /api/admin/agent-config/preview`) */
+export interface AgentPreview {
+  /** プレースホルダを置き換えた内容 */
+  content: string;
+  /** 設定されていない番号の環境変数の名前(置き換えずに残した部分) */
+  missingVars: string[];
+  /** 指示ファイルのときだけ。AI に渡す SKILL と、設定されていない番号のため渡さない SKILL */
+  skills?: { passed: string[]; skipped: string[] };
+}

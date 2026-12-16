@@ -17,6 +17,7 @@ const historyQuery = z.object({
 });
 const pathQuery = z.object({ path: pathSchema });
 const contentSchema = z.object({ content: z.string().max(1024 * 1024) });
+const previewSchema = z.object({ path: pathSchema, content: z.string().max(1024 * 1024) }).strict();
 const trialSchema = z
   .object({
     question: z.string().min(1).max(10_000),
@@ -141,6 +142,11 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     c.agentHistory.record(actor(req), 'skill_file_deleted', { name, path: rel });
     c.repos.audit.log(actor(req), 'skill_file_deleted', { name, path: rel });
     res.json({ ok: true });
+  });
+  // AI に渡る内容のプレビュー。読み取りだけなので版・監査ログには残さない
+  r.post('/agent-config/preview', (req, res) => {
+    const body = parse(previewSchema, req.body);
+    res.json(c.workspace.preview(fromLayoutPath(layout(), body.path), body.content));
   });
   // 試し実行。応答は SSE(text/event-stream)。保存済みの設定・会話・統計には何も残さない
   r.post('/agent-config/trial', async (req, res) => {

@@ -205,6 +205,12 @@ describe('AdminService', () => {
   it('AGENT 設定のファイルの一覧・読み書き・名前の変更', async () => {
     const tree = { layout: 'codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills', files: [], skills: [], instructionsMissingVars: [] };
     expect(await call(svc.agentConfigTree(), 'GET', '/api/admin/agent-config/tree', tree)).toEqual(tree);
+    const pv = { content: 'C', missingVars: [] };
+    expect(
+      await call(svc.agentPreview('AGENTS.md', '{{X}}'), 'POST', '/api/admin/agent-config/preview', pv, (b) =>
+        expect(b).toEqual({ path: 'AGENTS.md', content: '{{X}}' }),
+      ),
+    ).toEqual(pv);
     const q = (_b: unknown, p: URLSearchParams) => expect(p.toString()).toBe('path=.agents%2Fskills%2Fa%2Bb.md');
     expect(await call(svc.agentConfigFile('.agents/skills/a+b.md'), 'GET', '/api/admin/agent-config/file', { content: 'X' }, q)).toEqual({ content: 'X' });
     await call(svc.saveAgentConfigFile('.agents/skills/a+b.md', 'Y'), 'PUT', '/api/admin/agent-config/file', {}, (b, p) => {
