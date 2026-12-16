@@ -353,6 +353,50 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
   });
 
+  test('20.1〜20.6 編集中にほかの画面が保存すると知らせる。同じファイルなら警告して保存を止め、承知すれば保存できる。別のファイルなら取り込み、未保存の変更は残る', async ({
+    page,
+  }) => {
+    await openHarness(page, 'config');
+    const saveOther = async (path: string, content: string) => {
+      const res = await api.post('/api/admin/agent-config/commit', { data: { base: await latestVersion(api), changes: [{ path, content }] }, headers });
+      expect(res.status(), await res.text()).toBe(200);
+    };
+    const check = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+    await openConfigFile(page, 'AGENTS.md');
+    await page.getByTestId('config-content').fill(`${original}\n<!-- e2e 自分の変更 -->\n`);
+    await expect(page.getByTestId('draft-toggle')).toHaveText(/未保存の変更 1 件/);
+
+    // 別のファイル: 取り込まれ、未保存の変更は残る
+    const other = `e2e-other-${Date.now()}`;
+    await saveOther(`.agents/skills/${other}/SKILL.md`, `---\nname: ${other}\ndescription: e2e の別の画面\n---\n\n# ${other}\n`);
+    await check();
+    await expect(page.getByTestId('config-message')).toContainText('を取り込みました');
+    await expect(treeItem(page, `.agents/skills/${other}`)).toBeVisible();
+    await expect(page.getByTestId('draft-toggle')).toHaveText(/未保存の変更 1 件/);
+    await expect(page.getByTestId('draft-conflict')).toHaveCount(0);
+
+    // 同じファイル: 警告が出て、保存できない
+    await saveOther('AGENTS.md', `${original}\n<!-- e2e ほかの画面 -->\n`);
+    await check();
+    const box = page.getByTestId('draft-conflict');
+    await expect(box).toContainText('ほかの画面で版');
+    await expect(box).toContainText('AGENTS.md');
+    await expect(page.getByTestId('draft-save')).toBeDisabled();
+    await page.getByTestId('conflict-file').click();
+    await expect(page.getByTestId('diff-title')).toContainText('AGENTS.md');
+    await expect(page.getByTestId('config-diff')).toContainText('e2e ほかの画面');
+
+    // 承知して続けると保存でき、自分の内容になる
+    await page.getByTestId('conflict-continue').click();
+    await expect(box).toHaveCount(0);
+    await saveDraft(page);
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
+    const md = (await (await api.get('/api/admin/agents-md')).json()).content as string;
+    expect(md).toContain('e2e 自分の変更');
+    expect(md).not.toContain('e2e ほかの画面');
+  });
+
   test('16.1〜16.5 履歴で開いた版を別の版と比べ、2 つの版の差分から、そのファイルを開いた版に戻せる', async ({ page }) => {
     await openHarness(page, 'config');
     page.on('dialog', (d) => void d.accept());

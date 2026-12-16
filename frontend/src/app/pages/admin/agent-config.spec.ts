@@ -1687,4 +1687,222 @@ describe('AGENT 設定の画面', () => {
       expect(c.busy()).toBe(false);
     });
   });
+
+  describe('同時編集の警告', () => {
+    const newer = v(4, { latest: true, userName: '佐藤', previous: 3 });
+    const others = (cmp: Array<{ path: string; kind: string }>) => {
+      admin['agentHistory'].mockResolvedValue({ items: [newer, v(3), v(2)], total: 4 });
+      admin['agentHistoryCompare'].mockResolvedValue({ from: 3, to: 4, changes: cmp });
+    };
+
+    it('最新の版を作業の元にし、保存はその版を基準に送る。履歴を読み直しても元は変わらない', async () => {
+      const { c, settle } = await create(AgentConfigComponent);
+      expect(c.draft.base()).toBe(3);
+      await c.openFile('AGENTS.md');
+      c.onEdit('x');
+      await settle();
+      await c['loadHistory']();
+      admin['agentHistory'].mockResolvedValue({ items: [newer], total: 4 });
+      await c['loadHistory']();
+      expect(c.draft.base()).toBe(3);
+      await c.commit();
+      expect(admin['commitAgentConfig']).toHaveBeenCalledWith(3, [{ path: 'AGENTS.md', content: 'x' }], '');
+    });
+
+    it('新しい版がなければ何もしない。確かめに失敗しても何も言わない', async () => {
+      const { c } = await create(AgentConfigComponent);
+      admin['agentHistoryCompare'].mockClear();
+      await c.checkLatest();
+      expect(c.message()).toBe('');
+      expect(c.conflict()).toBeNull();
+      admin['agentHistory'].mockRejectedValueOnce(new Error('x'));
+      await c.checkLatest();
+      expect(c.error()).toBe('');
+      admin['agentHistory'].mockResolvedValueOnce({ items: [], total: 0 });
+      await c.checkLatest();
+      expect(admin['agentHistoryCompare']).not.toHaveBeenCalled();
+    });
+
+    it('未保存の変更がなければ読み直して知らせる', async () => {
+      const { c } = await create(AgentConfigComponent);
+      others([{ path: 'AGENTS.md', kind: 'modified' }]);
+      admin['agentConfigTree'].mockClear();
+      await c.checkLatest();
+      expect(admin['agentConfigTree']).toHaveBeenCalled();
+      expect(admin['agentHistoryCompare']).not.toHaveBeenCalled();
+      expect(c.draft.base()).toBe(4);
+      expect(c.message()).toBe('ほかの画面で保存された版 4 を読み込みました');
+    });
+
+    it('重ならなければ取り込み、未保存の変更を保つ(開いているファイルは読み直す)', async () => {
+      const { c, settle } = await create(AgentConfigComponent);
+      await c.openFile('.agents/skills/api/SKILL.md');
+      await c.openFile('AGENTS.md');
+      c.onEdit('x');
+      await settle();
+      others([{ path: '.agents/skills/new/SKILL.md', kind: 'added' }]);
+      admin['agentConfigTree'].mockResolvedValue(tree({ files: [...tree().files, { path: '.agents/skills/new/SKILL.md', skill: 'new' }] }));
+      await c.checkLatest();
+      expect(admin['agentHistoryCompare']).toHaveBeenCalledWith(3, 4);
+      expect(c.conflict()).toBeNull();
+      expect(c.draft.base()).toBe(4);
+      expect(c.draft.entry('.agents/skills/new/SKILL.md')).toEqual({ from: '.agents/skills/new/SKILL.md', content: null });
+      expect(c.draft.changes().length).toBe(1);
+      expect(c.message()).toBe('ほかの画面で保存された版 4 を取り込みました');
+      expect(c.content()).toBe('x');
+    });
+
+    it('取り込んで、開いていたファイルがなくなっていたら閉じる。差分を出している間は開き直さない', async () => {
+      const { c, settle } = await create(AgentConfigComponent);
+      await c.openFile('.agents/skills/api/SKILL.md');
+      c.onEdit('y');
+      await c.openFile('AGENTS.md');
+      c.onEdit('x');
+      await settle();
+      await c.openFile('.agents/skills/api/SKILL.md');
+      others([{ path: '.agents/skills/api/SKILL.md', kind: 'deleted' }]);
+      admin['agentConfigTree'].mockResolvedValue(tree({ files: tree().files.filter((f) => f.skill !== 'api') }));
+      await c.checkLatest();
+      expect(c.conflict()?.paths).toEqual(['.agents/skills/api/SKILL.md']);
+      expect(c.draft.entry('.agents/skills/api/SKILL.md')).toEqual({ from: null, content: 'y' });
+      c.draft.clear();
+      admin['agentConfigFile'].mockClear();
+      c.diff.set({ version: newer, path: 'AGENTS.md', kind: 'modified', data: null, action: '' });
+      await c['reopenCurrent']();
+      expect(admin['agentConfigFile']).not.toHaveBeenCalled();
+      c.diff.set(null);
+      c.draft.entry = () => undefined;
+      await c['reopenCurrent']();
+      expect(c.open()).toBeNull();
+    });
+
+    it('重なるときは警告を出して保存を止める。ファイルを押すと差分、承知すれば保存できる', async () => {
+      const { c, q, settle } = await create(AgentConfigComponent);
+      await c.openFile('AGENTS.md');
+      c.onEdit('x');
+      await settle();
+      others([{ path: 'AGENTS.md', kind: 'modified' }]);
+      await c.checkLatest();
+      await settle();
+      expect(c.conflict()?.paths).toEqual(['AGENTS.md']);
+      expect(c.draft.base()).toBe(3);
+      const box = q('[data-testid=draft-conflict]');
+      expect(box.textContent).toContain('ほかの画面で版 4 が保存されました(佐藤・12-15');
+      expect(box.textContent).toContain('重なるファイル: AGENTS.md');
+      expect((q('[data-testid=draft-save]') as HTMLButtonElement).disabled).toBe(true);
+      await c.commit();
+      expect(admin['commitAgentConfig']).not.toHaveBeenCalled();
+      // 同じ版でもう一度確かめても、やり直さない
+      admin['agentHistoryCompare'].mockClear();
+      await c.checkLatest();
+      expect(admin['agentHistoryCompare']).not.toHaveBeenCalled();
+      // 差分
+      q('[data-testid=conflict-file]').click();
+      await settle();
+      expect(admin['agentHistoryCompareFile']).toHaveBeenCalledWith(3, 4, 'AGENTS.md');
+      expect(q('[data-testid=diff-title]').textContent).toContain('版 3 → 版 4');
+      expect(q('[data-testid=diff-restore]')).toBeNull();
+      // 承知して続ける
+      q('[data-testid=conflict-continue]').click();
+      await settle();
+      expect(c.conflict()).toBeNull();
+      expect(c.diff()).toBeNull();
+      expect(c.draft.base()).toBe(4);
+      expect(q('[data-testid=draft-conflict]')).toBeNull();
+      await c.commit();
+      expect(admin['commitAgentConfig']).toHaveBeenCalledWith(4, [{ path: 'AGENTS.md', content: 'x' }], '');
+    });
+
+    it('名前を変えたファイルの元のパスとも重なりを調べ、Enter でも保存しない。差分を読めなければエラー', async () => {
+      const { c, q, settle } = await create(AgentConfigComponent);
+      c.draft.rename('.agents/skills/faq/z.md', '.agents/skills/faq/zz.md');
+      others([{ path: '.agents/skills/faq/z.md', kind: 'modified' }]);
+      await c.checkLatest();
+      await settle();
+      expect(c.conflict()?.paths).toEqual(['.agents/skills/faq/z.md']);
+      (q('[data-testid=draft-note]') as HTMLInputElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      expect(admin['commitAgentConfig']).not.toHaveBeenCalled();
+      admin['agentHistoryCompareFile'].mockRejectedValueOnce(new Error('読めない'));
+      await c.openConflictFile('.agents/skills/faq/z.md');
+      expect(c.error()).toBe('読めない');
+      c.conflict.set(null);
+      await c.openConflictFile('AGENTS.md');
+      c.continueAnyway();
+    });
+
+    it('作業の元の版が履歴から消えているときは、すべて重なるとする', async () => {
+      const { c } = await create(AgentConfigComponent);
+      c.draft.rename('.agents/skills/faq/z.md', '.agents/skills/faq/zz.md');
+      others([]);
+      admin['agentHistoryCompare'].mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+      await c.checkLatest();
+      expect(c.conflict()?.paths).toEqual(['.agents/skills/faq/zz.md']);
+    });
+
+    it('未保存の変更がなくなったら(破棄・元に戻す)警告を消して、相手の版を作業の元にする', async () => {
+      const { c, settle } = await create(AgentConfigComponent);
+      c.draft.rename('.agents/skills/faq/z.md', '.agents/skills/faq/zz.md');
+      others([{ path: '.agents/skills/faq/z.md', kind: 'modified' }]);
+      await c.checkLatest();
+      expect(c.conflict()).not.toBeNull();
+      c.discardAll();
+      await settle();
+      expect(c.conflict()).toBeNull();
+      expect(c.draft.base()).toBe(4);
+    });
+
+    it('保存が 409 なら確かめ直す: 重ならなければ取り込んで促し、重なれば警告、変わっていなければ従来の案内', async () => {
+      const { c, settle } = await create(AgentConfigComponent);
+      await c.openFile('AGENTS.md');
+      c.onEdit('x');
+      await settle();
+      others([{ path: 'other.md', kind: 'added' }]);
+      admin['commitAgentConfig'].mockRejectedValueOnce(new HttpErrorResponse({ status: 409 }));
+      await c.commit();
+      expect(c.draftError()).toBe('ほかの画面の変更を取り込みました。もう一度「変更を保存」を押してください');
+      expect(c.draft.base()).toBe(4);
+      expect(c.saving()).toBe(false);
+      // 重なる
+      admin['agentHistory'].mockResolvedValue({ items: [v(5, { latest: true }), newer], total: 5 });
+      admin['agentHistoryCompare'].mockResolvedValue({ from: 4, to: 5, changes: [{ path: 'AGENTS.md', kind: 'modified' }] });
+      admin['commitAgentConfig'].mockRejectedValueOnce(new HttpErrorResponse({ status: 409 }));
+      await c.commit();
+      expect(c.conflict()?.version.id).toBe(5);
+      expect(c.draftError()).toBe('');
+      c.continueAnyway();
+      // 確かめても新しい版がない
+      admin['commitAgentConfig'].mockRejectedValueOnce(new HttpErrorResponse({ status: 409 }));
+      await c.commit();
+      expect(c.draftError()).toContain('ほかの管理者の変更が先に保存されています');
+    });
+
+    it('30 秒ごとと画面に戻ったときに確かめ、破棄で止める。保存中・確かめ中は重ねない', async () => {
+      vi.useFakeTimers();
+      try {
+        const f = TestBed.createComponent(AgentConfigComponent);
+        const c = f.componentInstance;
+        await vi.advanceTimersByTimeAsync(0);
+        const spy = vi.spyOn(c, 'checkLatest');
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(spy).toHaveBeenCalledTimes(1);
+        window.dispatchEvent(new Event('focus'));
+        expect(spy).toHaveBeenCalledTimes(2);
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(spy).toHaveBeenCalledTimes(2);
+        c.saving.set(true);
+        admin['agentHistory'].mockClear();
+        await c.checkLatest();
+        expect(admin['agentHistory']).not.toHaveBeenCalled();
+        c.saving.set(false);
+        f.destroy();
+        await vi.advanceTimersByTimeAsync(60_000);
+        window.dispatchEvent(new Event('focus'));
+        expect(spy).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+      }
+    });
+  });
 });

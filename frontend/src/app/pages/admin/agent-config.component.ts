@@ -15,7 +15,7 @@ import type {
 import { errorMessage } from '../../core/util';
 import { actionLabel, HISTORY_PAGE } from './agent-labels';
 import { checkMove, checkNewFile, checkNewSkill } from './config-draft-rules';
-import { ConfigDraftBarComponent } from './config-draft-bar.component';
+import { ConfigDraftBarComponent, type EditConflict } from './config-draft-bar.component';
 import { ConfigEditorComponent, DRAFT_VERSION, type ConfigDiff } from './config-editor.component';
 import { ConfigHistoryComponent, type HistoryComparison } from './config-history.component';
 import { ConfigImportComponent, type ImportRow } from './config-import.component';
@@ -24,6 +24,8 @@ import { ConfigTrialComponent } from './config-trial.component';
 
 /** 編集が止まってから点検するまでの時間(ミリ秒) */
 const LINT_DELAY_MS = 400;
+/** ほかの画面の保存を確かめる間隔(ミリ秒) */
+const CHECK_INTERVAL_MS = 30_000;
 
 /**
  * AGENT 設定の画面。左上にファイルツリー、左下に版の履歴、右に編集エリアを出す。
@@ -45,6 +47,9 @@ const LINT_DELAY_MS = 400;
       [(note)]="draft.note"
       [saving]="saving()"
       [error]="draftError()"
+      [conflict]="conflict()"
+      (conflictFile)="openConflictFile($event)"
+      (conflictContinue)="continueAnyway()"
       (save)="commit()"
       (discard)="discardAll()"
       (openFile)="openFile($event)"
@@ -148,6 +153,9 @@ export class AgentConfigComponent {
   readonly busy = signal(false);
   /** まとめての保存の途中か */
   readonly saving = signal(false);
+  /** ほかの画面の保存と未保存の変更が重なっているとき */
+  readonly conflict = signal<EditConflict | null>(null);
+  private checking = false;
   /** まとめての保存・変更の一覧の操作の失敗(帯の下に出す) */
   readonly draftError = signal('');
   /** 開いている指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
@@ -228,7 +236,28 @@ export class AgentConfigComponent {
       const content = this.content();
       untracked(() => this.scheduleLint(path, loaded, content));
     });
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.lintTimer));
+    // 未保存の変更がなくなったら、警告は要らない(相手の保存を作業の元にする)
+    effect(() => {
+      const c = this.conflict();
+      if (c && this.draft.changes().length === 0) {
+        untracked(() => {
+          this.draft.base.set(c.version.id);
+          this.conflict.set(null);
+        });
+      }
+    });
+    const timer = setInterval(() => void this.checkLatest(), CHECK_INTERVAL_MS);
+    const onShow = (): void => {
+      if (!document.hidden) void this.checkLatest();
+    };
+    window.addEventListener('focus', onShow);
+    document.addEventListener('visibilitychange', onShow);
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.lintTimer);
+      clearInterval(timer);
+      window.removeEventListener('focus', onShow);
+      document.removeEventListener('visibilitychange', onShow);
+    });
     void this.reload().then(() => this.applyFocus());
     void this.loadBases();
   }
@@ -325,11 +354,91 @@ export class AgentConfigComponent {
       const r = await this.admin.agentHistory(HISTORY_PAGE, 0);
       this.items.set(r.items);
       this.total.set(r.total);
+      // 未保存の変更がなければ、最新の版が作業の元(あるときは、始めたときの版を保つ)
+      if (this.draft.base() === null || this.draft.changes().length === 0) this.draft.base.set(r.items[0]?.id ?? null);
     } catch (e) {
       this.error.set(errorMessage(e));
     } finally {
       this.historyLoading.set(false);
     }
+  }
+
+  /**
+   * ほかの画面で AGENT 設定が保存されていないか確かめる。なければ何もしない。
+   * 未保存の変更がなければ読み直し、重ならなければ取り込み、重なれば警告を出す。
+   *
+   * @returns 完了
+   */
+  async checkLatest(): Promise<void> {
+    if (this.checking || this.saving() || this.busy()) return;
+    this.checking = true;
+    try {
+      const latest = (await this.admin.agentHistory(1, 0)).items[0];
+      const base = this.draft.base();
+      if (!latest || base === null || latest.id <= base || this.conflict()?.version.id === latest.id) return;
+      let overlap: string[] = [];
+      if (this.draft.changes().length > 0) {
+        const mine = new Set(this.draft.changes().flatMap((c) => (c.from === null ? [c.path] : [c.path, c.from])));
+        try {
+          const r = await this.admin.agentHistoryCompare(base, latest.id);
+          overlap = r.changes.map((c) => c.path).filter((p) => mine.has(p));
+        } catch {
+          // 作業の元の版が履歴から消えているときは、すべて重なるとする
+          overlap = this.draft.changes().map((c) => c.path);
+        }
+      }
+      const dirty = this.draft.changes().length > 0;
+      await this.reload();
+      if (dirty && overlap.length > 0 && this.draft.changes().length > 0) {
+        this.conflict.set({ version: latest, paths: overlap });
+        return;
+      }
+      this.conflict.set(null);
+      this.draft.base.set(latest.id);
+      this.message.set(`ほかの画面で保存された版 ${latest.id} を${dirty ? '取り込みました' : '読み込みました'}`);
+      await this.reopenCurrent();
+    } catch {
+      // 確かめられなかったときは何も言わず、次の機会にもう一度確かめる
+    } finally {
+      this.checking = false;
+    }
+  }
+
+  /** 開いているファイルを読み直す(編集した内容があればそれを保つ。なくなっていたら閉じる) */
+  private async reopenCurrent(): Promise<void> {
+    const p = this.open();
+    if (!p || this.diff()) return;
+    if (this.draft.entry(p)) await this.load(p);
+    else this.close();
+  }
+
+  /**
+   * 重なるファイルの、作業の元の版から最新の版への差分を出す。
+   *
+   * @param path - 重なるファイルのパス
+   * @returns 読み込みの完了
+   */
+  async openConflictFile(path: string): Promise<void> {
+    const c = this.conflict();
+    const base = this.draft.base();
+    if (!c || base === null) return;
+    const n = ++this.diffSeq;
+    this.diff.set({ version: c.version, path, kind: 'modified', data: null, action: '', compare: { from: base, to: c.version.id } });
+    try {
+      const d = await this.admin.agentHistoryCompareFile(base, c.version.id, path);
+      if (n === this.diffSeq) this.diff.update((x) => x && { ...x, data: { before: d.before, after: d.after } });
+    } catch (e) {
+      if (n === this.diffSeq) this.error.set(errorMessage(e));
+    }
+  }
+
+  /** 重なりを承知で、作業の元を最新の版にして警告を消す(保存すると未保存の変更の内容になる) */
+  continueAnyway(): void {
+    const c = this.conflict();
+    if (!c) return;
+    this.draft.base.set(c.version.id);
+    this.conflict.set(null);
+    if (this.diff()?.compare) this.closeDiff();
   }
 
   /**
@@ -609,14 +718,14 @@ export class AgentConfigComponent {
    */
   async commit(): Promise<void> {
     const n = this.draft.changes().length;
-    if (this.saving() || n === 0) return;
+    if (this.saving() || n === 0 || this.conflict()) return;
     this.saving.set(true);
     this.draftError.set('');
     this.error.set('');
     this.message.set('');
     try {
       const feedbackIds = this.draft.feedbackIds();
-      const base = this.items()[0]?.id ?? (await this.admin.agentHistory(1, 0)).items[0].id;
+      const base = this.draft.base() ?? this.items()[0]?.id ?? (await this.admin.agentHistory(1, 0)).items[0].id;
       const version = await this.admin.commitAgentConfig(base, this.draft.toChanges(), this.draft.note());
       this.draft.clear();
       this.message.set(version === null ? '今の内容と同じため、変更はありません' : `${n} 件の変更を保存しました(版 ${version})`);
@@ -630,8 +739,13 @@ export class AgentConfigComponent {
       if (feedbackIds.length) await this.markFeedbackDone(feedbackIds);
     } catch (e) {
       if (e instanceof HttpErrorResponse && e.status === 409) {
-        this.draftError.set('ほかの管理者の変更が先に保存されています。履歴で確かめてから、もう一度保存してください');
+        const before = this.draft.base();
         await this.loadHistory();
+        this.saving.set(false);
+        await this.checkLatest();
+        if (this.conflict()) this.draftError.set('');
+        else if (this.draft.base() !== before) this.draftError.set('ほかの画面の変更を取り込みました。もう一度「変更を保存」を押してください');
+        else this.draftError.set('ほかの管理者の変更が先に保存されています。履歴で確かめてから、もう一度保存してください');
       } else {
         this.draftError.set(errorMessage(e));
       }

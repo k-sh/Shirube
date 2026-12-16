@@ -38,6 +38,8 @@ export class AgentConfigDraftService {
   readonly note = signal('');
   /** 仮適用した改善案の後で AGENT 設定の画面が開くファイルとメッセージ(開いたら null に戻す) */
   readonly focus = signal<DraftFocus | null>(null);
+  /** 作業の元にした版(未保存の変更を始めたときの最新の版)。保存はこの版を基準に送る。まだ分からなければ null */
+  readonly base = signal<number | null>(null);
   /** 仮適用した改善案に使ったフィードバック(保存が成功したら対応済みにする。破棄したら空に戻す) */
   readonly feedbackIds = signal<number[]>([]);
 
@@ -71,13 +73,31 @@ export class AgentConfigDraftService {
 
   /**
    * 保存済みのファイルの一覧を渡す。未保存の変更がなければ、作業中のファイルを保存済みのとおりに作り直す。
+   * あれば未保存の変更を保ち、ほかの画面で増えた・減った保存済みのファイルだけを取り込む。
    *
    * @param saved - 保存済みのファイルのパス
    */
   start(saved: string[]): void {
     const clean = this.changes().length === 0;
+    const before = new Set(this.saved());
+    const after = new Set(saved);
     this.saved.set(saved);
-    if (clean) this.reset();
+    if (clean) {
+      this.reset();
+      return;
+    }
+    const next = new Map(this.entries());
+    for (const p of saved) if (!before.has(p) && !next.has(p)) next.set(p, { from: p, content: null });
+    for (const p of before) {
+      if (after.has(p)) continue;
+      // ほかの画面で削除された。内容を変えていなければ除き、変えていれば新しいファイルにする
+      for (const [path, f] of [...next]) {
+        if (f.from !== p) continue;
+        if (f.content === null) next.delete(path);
+        else next.set(path, { from: null, content: f.content });
+      }
+    }
+    this.entries.set(next);
   }
 
   /** 未保存の変更とメモをすべて捨て、保存済みのとおりに戻す */

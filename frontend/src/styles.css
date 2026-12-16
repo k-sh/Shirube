@@ -2999,6 +2999,24 @@ app-html-view {
   min-width: 12em;
   margin-top: 0;
 }
+.draft-conflict {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning);
+  font-size: 13px;
+}
+.draft-conflict > span {
+  flex: 1;
+  min-width: 240px;
+}
+
 .config-draft-list {
   list-style: none;
   margin: var(--space-2) 0 0;
