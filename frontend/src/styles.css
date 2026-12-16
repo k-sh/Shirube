@@ -3387,3 +3387,88 @@ button.config-lint-item:hover {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* 確認用の質問集 */
+.eval-section {
+  margin-top: var(--space-4);
+}
+.eval-head h3 {
+  margin: 0;
+}
+.eval-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.eval-form h4 {
+  margin: 0;
+}
+.eval-form textarea,
+.eval-form input[type='text'] {
+  width: 100%;
+}
+.eval-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+.eval-question {
+  max-width: 28em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.eval-pass,
+.eval-fail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+.eval-pass {
+  color: var(--chart-good);
+}
+.eval-fail {
+  color: var(--danger);
+}
+.eval-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: baseline;
+  margin: var(--space-3) 0 var(--space-2);
+}
+.eval-results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.eval-results > li {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+}
+.eval-results > li.passed {
+  border-left-color: var(--chart-good);
+}
+.eval-results p {
+  margin: var(--space-1) 0;
+}
+.eval-result-head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+.eval-result-question {
+  flex: 1;
+  overflow-wrap: anywhere;
+}

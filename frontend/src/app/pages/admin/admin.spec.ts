@@ -100,6 +100,8 @@ describe('管理画面', () => {
       feedback: vi.fn().mockResolvedValue({ items: [], total: 0 }),
       stats: vi.fn().mockResolvedValue(null),
       agentHistory: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+      evalCases: vi.fn().mockResolvedValue([]),
+      evalRuns: vi.fn().mockResolvedValue([]),
       agentConfigTree: vi.fn().mockResolvedValue({
         layout: 'codex',
         instructions: 'AGENTS.md',
@@ -146,14 +148,22 @@ describe('管理画面', () => {
     expect(c.tab()).toBe('users');
   });
 
-  it('AdminHarnessComponent: サブタブで AGENT 設定・フィードバックを切り替える', async () => {
+  it('AdminHarnessComponent: サブタブで AGENT 設定・フィードバック・確認用の質問集を切り替える', async () => {
     const { c, f, el } = await create(AdminHarnessComponent);
-    expect([...el.querySelectorAll('.subtabs [role=tab]')].map((b) => b.textContent?.trim())).toEqual(['AGENT 設定', 'フィードバック・改善案']);
+    expect([...el.querySelectorAll('.subtabs [role=tab]')].map((b) => b.textContent?.trim())).toEqual([
+      'AGENT 設定',
+      'フィードバック・改善案',
+      '確認用の質問集',
+    ]);
     expect(el.querySelector('app-agent-config')).not.toBeNull();
     (el.querySelector('[data-testid=tab-feedback]') as HTMLButtonElement).click();
     await f.whenStable();
     expect(el.querySelector('app-admin-feedback')).not.toBeNull();
     expect(el.querySelector('[data-testid=tab-feedback]')?.getAttribute('aria-selected')).toBe('true');
+    (el.querySelector('[data-testid=tab-eval]') as HTMLButtonElement).click();
+    await f.whenStable();
+    expect(el.querySelector('app-admin-eval')).not.toBeNull();
+    expect(el.querySelector('[data-testid=tab-eval]')?.getAttribute('aria-selected')).toBe('true');
     c.tab.set('config');
     await f.whenStable();
     expect(el.querySelector('app-agent-config')).not.toBeNull();
