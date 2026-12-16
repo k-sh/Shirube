@@ -17,6 +17,12 @@ export interface DraftChange {
   edited: boolean;
 }
 
+/** 改善案を仮適用したあとに開くファイルとメッセージ */
+export interface DraftFocus {
+  path: string;
+  message: string;
+}
+
 /**
  * AGENT 設定の作業中のファイル群(エディタの作業ツリーのように)。
  * 編集・作成・名前の変更・削除はここに溜め、API は呼ばない。保存(まとめての保存)で 1 つの版になる。
@@ -30,6 +36,10 @@ export class AgentConfigDraftService {
   private readonly entries = signal<ReadonlyMap<string, DraftFile>>(new Map());
   /** 変更のメモ */
   readonly note = signal('');
+  /** 仮適用した改善案の後で AGENT 設定の画面が開くファイルとメッセージ(開いたら null に戻す) */
+  readonly focus = signal<DraftFocus | null>(null);
+  /** 仮適用した改善案に使ったフィードバック(保存が成功したら対応済みにする。破棄したら空に戻す) */
+  readonly feedbackIds = signal<number[]>([]);
 
   /** 未保存の変更(パスの順) */
   readonly changes = computed<DraftChange[]>(() => {
@@ -73,6 +83,7 @@ export class AgentConfigDraftService {
   /** 未保存の変更とメモをすべて捨て、保存済みのとおりに戻す */
   clear(): void {
     this.note.set('');
+    this.feedbackIds.set([]);
     this.reset();
   }
 

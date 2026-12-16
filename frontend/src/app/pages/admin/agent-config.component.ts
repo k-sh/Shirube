@@ -30,6 +30,7 @@ const LINT_DELAY_MS = 400;
       <p class="success small" role="status" data-testid="config-message">{{ message() }}</p>
     }
     <app-config-draft-bar
+      [(listOpen)]="draftListOpen"
       [changes]="draft.changes()"
       [(note)]="draft.note"
       [saving]="saving()"
@@ -114,6 +115,8 @@ export class AgentConfigComponent {
   readonly historyLoading = signal(false);
   readonly error = signal('');
   readonly message = signal('');
+  /** 未保存の変更の一覧を開いているか */
+  readonly draftListOpen = signal(false);
   /** 開いているファイルのパス(構成のパス) */
   readonly open = signal<string | null>(null);
   readonly content = signal('');
@@ -207,7 +210,7 @@ export class AgentConfigComponent {
       untracked(() => this.scheduleLint(path, loaded, content));
     });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.lintTimer));
-    void this.reload();
+    void this.reload().then(() => this.applyFocus());
     void this.loadBases();
   }
 
@@ -497,6 +500,7 @@ export class AgentConfigComponent {
     this.error.set('');
     this.message.set('');
     try {
+      const feedbackIds = this.draft.feedbackIds();
       const base = this.items()[0]?.id ?? (await this.admin.agentHistory(1, 0)).items[0].id;
       const version = await this.admin.commitAgentConfig(base, this.draft.toChanges(), this.draft.note());
       this.draft.clear();
@@ -508,6 +512,7 @@ export class AgentConfigComponent {
       const p = this.open();
       if (p && this.exists(p)) await this.load(p);
       else if (p) this.close();
+      if (feedbackIds.length) await this.markFeedbackDone(feedbackIds);
     } catch (e) {
       if (e instanceof HttpErrorResponse && e.status === 409) {
         this.draftError.set('ほかの管理者の変更が先に保存されています。履歴で確かめてから、もう一度保存してください');
@@ -518,6 +523,30 @@ export class AgentConfigComponent {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /**
+   * 仮適用した改善案に使ったフィードバックを対応済みにし、完了のメッセージに足す。
+   *
+   * @param ids - フィードバックの ID
+   */
+  private async markFeedbackDone(ids: number[]): Promise<void> {
+    try {
+      await this.admin.setFeedbackStatus(ids, 'done');
+      this.message.set(`${this.message()}。フィードバック ${ids.length} 件を対応済みにしました`);
+    } catch (e) {
+      this.error.set(`変更は保存しましたが、フィードバックを対応済みにできませんでした: ${errorMessage(e)}`);
+    }
+  }
+
+  /** 改善案の仮適用のあとで、最初のファイルと変更の一覧を開く */
+  private async applyFocus(): Promise<void> {
+    const f = this.draft.focus();
+    if (!f) return;
+    this.draft.focus.set(null);
+    this.draftListOpen.set(true);
+    this.message.set(f.message);
+    await this.openFile(f.path);
   }
 
   /**

@@ -23,7 +23,7 @@ export type HarnessTab = 'config' | 'feedback' | 'eval';
         <app-agent-config />
       }
       @case ('feedback') {
-        <app-admin-feedback />
+        <app-admin-feedback (openInConfig)="tab.set('config')" />
       }
       @case ('eval') {
         <app-admin-eval />

@@ -1,4 +1,4 @@
-import { Component, input, model, output, signal } from '@angular/core';
+import { Component, input, model, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { DraftChange } from '../../core/agent-config-draft.service';
 
@@ -80,7 +80,7 @@ export class ConfigDraftBarComponent {
   readonly diff = output<DraftChange>();
   readonly revert = output<DraftChange>();
   /** 変更の一覧を開いているか */
-  readonly listOpen = signal(false);
+  readonly listOpen = model(false);
   readonly label = KIND_LABEL;
 
   /**

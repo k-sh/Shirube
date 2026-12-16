@@ -510,6 +510,34 @@ describe('AGENT 設定の画面', () => {
     expect(c.saving()).toBe(false);
   });
 
+  it('改善案の仮適用: 開く場所を受けて一覧を開き、保存できたらフィードバックを対応済みにする(失敗は知らせ、破棄では対応済みにしない)', async () => {
+    const d = TestBed.inject(AgentConfigDraftService);
+    d.focus.set({ path: '.agents/skills/faq/SKILL.md', message: '仮適用しました' });
+    const { q, settle, c } = await create(AgentConfigComponent);
+    expect(d.focus()).toBeNull();
+    expect(c.message()).toBe('仮適用しました');
+    expect(c.open()).toBe('.agents/skills/faq/SKILL.md');
+    d.edit('AGENTS.md', 'x', '# AGENTS');
+    d.feedbackIds.set([5, 6]);
+    admin['setFeedbackStatus'] = vi.fn().mockResolvedValue(2);
+    await c.commit();
+    expect(admin['setFeedbackStatus']).toHaveBeenCalledWith([5, 6], 'done');
+    expect(c.message()).toContain('フィードバック 2 件を対応済みにしました');
+    d.edit('AGENTS.md', 'y', '# AGENTS');
+    d.feedbackIds.set([7]);
+    admin['setFeedbackStatus'].mockRejectedValueOnce(new Error('x'));
+    await c.commit();
+    await settle();
+    expect(c.error()).toContain('対応済みにできませんでした');
+    d.edit('AGENTS.md', 'z', '# AGENTS');
+    d.feedbackIds.set([8]);
+    admin['setFeedbackStatus'].mockClear();
+    c.discardAll();
+    await c.commit();
+    expect(admin['setFeedbackStatus']).not.toHaveBeenCalled();
+    expect(q('[data-testid=draft-count]')).not.toBeNull();
+  });
+
   it('メモの欄の Enter で保存する(日本語入力の変換中は除く)。何も変わらなければその旨を出す。履歴がまだなければ読んで base にする', async () => {
     const { q, settle, c } = await create(AgentConfigComponent);
     await c.openFile('AGENTS.md');
