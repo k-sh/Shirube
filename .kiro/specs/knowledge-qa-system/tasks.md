@@ -534,6 +534,18 @@
   - _Boundary: skill-archive, agent-config.routes, core/models, core/admin.service_
   - _Requirements: 39.1, 39.2, 39.3, 39.4, 39.5, 39.6_
 
+- [ ] 37. 番号なしのナレッジの指定の廃止
+  > 番号なしの `KNOWLEDGE_DIR` / `ORIGINALS_DIR`(単一構成)を使えなくする。ナレッジは 1 つだけでも `KNOWLEDGE_DIR1` と `KNOWLEDGE_NAME1` で登録する。
+- [ ] 37.1 環境変数の解析を番号付きだけにし、単一構成のコードを除く
+  - 番号なしの指定は読まず、あれば起動時のログに警告する。番号付きが 1 つもなければ起動しない。`knowledgeNested`・`KnowledgeBases` の `nested`・`SINGLE_KNOWLEDGE_NAME`・`name: null` の分岐を除き、作業ディレクトリ・根拠・検索・ツリー・プレースホルダ・`/api/config`・システム情報が、常に名前付きのナレッジで動く。単体テストが 100% で通る
+  - _Boundary: config/env, index, KnowledgeBases, KnowledgeService, SearchService, AgentWorkspace, app, container_
+  - _Requirements: 22.1, 22.2, 22.3, 22.3a, 22.4, 22.8, 22.12_
+- [ ] 37.2 画面・E2E・ドキュメントを追随させる
+  - ナレッジ画面・管理画面・チャットが、ナレッジの数にかかわらず名前付きの形で動く(選択欄はナレッジが 2 つ以上のときだけ)。E2E の `single` プロジェクトはナレッジ 1 つ(`KNOWLEDGE_DIR1` / `KNOWLEDGE_NAME1`)で動き、既存の E2E が通る。README のクイックスタート・運用ガイド・`deploy/shirube.env.example`・CHANGELOG(変更・更新時の作業)・テスト仕様書が追随する
+  - _Depends: 37.1_
+  - _Boundary: frontend, e2e, docs, deploy_
+  - _Requirements: 22.1, 22.2, 22.3a_
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
