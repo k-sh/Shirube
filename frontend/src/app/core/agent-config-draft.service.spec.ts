@@ -78,6 +78,24 @@ describe('AgentConfigDraftService', () => {
     const moved = d.marks().get('.agents/skills/a/r/z.md')!;
     expect(d.revert({ ...moved, kind: 'renamed' })).toBe(false);
   });
+
+  it('未保存の変更があっても、保存済みの一覧の変化を取り込む(増えたファイルは変更なし・減ったファイルは除く。内容を変えたものは新しいファイルにする)', () => {
+    d.edit('.agents/skills/a/r/x.md', 'x2', 'x');
+    d.edit('AGENTS.md', 'a2', '# A');
+    d.rename('.agents/skills/a/r/y.md', '.agents/skills/a/r/z.md');
+    d.start(['AGENTS.md', '.agents/skills/a/SKILL.md', '.agents/skills/b/SKILL.md']);
+    expect(d.entry('.agents/skills/b/SKILL.md')).toEqual({ from: '.agents/skills/b/SKILL.md', content: null });
+    expect(d.entry('.agents/skills/a/r/x.md')).toEqual({ from: null, content: 'x2' });
+    expect(d.entry('.agents/skills/a/r/z.md')).toBeUndefined();
+    expect(d.entry('.agents/skills/a/r/y.md')).toBeUndefined();
+    expect(d.changes().map((c) => `${c.kind}:${c.path}`)).toEqual(['added:.agents/skills/a/r/x.md', 'modified:AGENTS.md']);
+  });
+
+  it('作業の元の版は最初は null', () => {
+    expect(d.base()).toBeNull();
+    d.base.set(3);
+    expect(d.base()).toBe(3);
+  });
 });
 
 describe('config-draft-rules', () => {

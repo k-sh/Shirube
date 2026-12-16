@@ -1,6 +1,15 @@
 import { Component, input, model, output } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import type { AgentVersionSummary } from '../../core/models';
+import { userLabel } from './agent-labels';
 import type { DraftChange } from '../../core/agent-config-draft.service';
+
+/** ほかの画面で保存された版と、未保存の変更と重なるファイル */
+export interface EditConflict {
+  version: AgentVersionSummary;
+  paths: string[];
+}
 
 /** 変更の種類の文言 */
 const KIND_LABEL: Record<DraftChange['kind'], string> = { modified: '変更', added: '追加', renamed: '名前の変更', deleted: '削除' };
@@ -11,7 +20,7 @@ const KIND_LABEL: Record<DraftChange['kind'], string> = { modified: '変更', ad
  */
 @Component({
   selector: 'app-config-draft-bar',
-  imports: [FormsModule],
+  imports: [FormsModule, DatePipe],
   template: `
     <div class="config-draft" data-testid="config-draft">
       <div class="config-draft-head">
@@ -34,7 +43,7 @@ const KIND_LABEL: Record<DraftChange['kind'], string> = { modified: '変更', ad
           [disabled]="!changes().length"
           data-testid="draft-note"
         />
-        <button type="button" class="primary" (click)="save.emit()" [disabled]="!changes().length || saving()" data-testid="draft-save">変更を保存</button>
+        <button type="button" class="primary" (click)="save.emit()" [disabled]="!changes().length || saving() || !!conflict()" data-testid="draft-save">変更を保存</button>
         <button type="button" (click)="discard.emit()" [disabled]="!changes().length || saving()" data-testid="draft-discard">すべて破棄</button>
       </div>
       @if (listOpen() && changes().length) {
@@ -59,6 +68,17 @@ const KIND_LABEL: Record<DraftChange['kind'], string> = { modified: '変更', ad
           }
         </ul>
       }
+      @if (conflict(); as c) {
+        <div class="draft-conflict" role="alert" data-testid="draft-conflict">
+          <span>
+            ほかの画面で版 {{ c.version.id }} が保存されました({{ user(c.version) }}・{{ c.version.createdAt | date: 'MM-dd HH:mm' }})。重なるファイル:
+            @for (p of c.paths; track p; let last = $last) {
+              <button type="button" class="link" (click)="conflictFile.emit(p)" data-testid="conflict-file">{{ p }}</button>{{ last ? '' : ', ' }}
+            }
+          </span>
+          <button type="button" (click)="conflictContinue.emit()" data-testid="conflict-continue">上書きを承知で続ける</button>
+        </div>
+      }
       @if (error()) {
         <p class="error small draft-error" role="alert" data-testid="draft-error">{{ error() }}</p>
       }
@@ -74,6 +94,11 @@ export class ConfigDraftBarComponent {
   readonly saving = input(false);
   /** 保存の失敗の説明 */
   readonly error = input('');
+  /** ほかの画面の保存と重なっているとき(保存を止める) */
+  readonly conflict = input<EditConflict | null>(null);
+  readonly conflictFile = output<string>();
+  readonly conflictContinue = output<void>();
+  readonly user = userLabel;
   readonly save = output<void>();
   readonly discard = output<void>();
   readonly openFile = output<string>();
@@ -91,6 +116,6 @@ export class ConfigDraftBarComponent {
   onEnter(e: Event): void {
     if ((e as KeyboardEvent).isComposing) return;
     e.preventDefault();
-    if (this.changes().length && !this.saving()) this.save.emit();
+    if (this.changes().length && !this.saving() && !this.conflict()) this.save.emit();
   }
 }
