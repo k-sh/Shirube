@@ -195,3 +195,15 @@
   - _Depends: 13.1_
   - _Boundary: e2e, docs_
   - _Requirements: 11.3, 11.4, 11.5_
+
+- [ ] 14. AI に渡る内容のプレビュー
+  > 前提: `knowledge-qa-system` のタスク 30。
+- [ ] 14.1 編集エリアに「編集」/「AI に渡る内容」の切り替えとプレビューを加える
+  - 切り替えでプレースホルダを置き換えた姿が読み取り専用で出て、指示ファイルでは渡す / 渡さない SKILL、未設定の番号の警告が出る。編集に戻すと内容が残り、ファイルを開く・差分で編集に戻る。単体テストが通る
+  - _Boundary: AgentConfigComponent, ConfigEditorComponent, core/admin.service, styles.css_
+  - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5_
+- [ ] 14.2 E2E とドキュメントを追随させる
+  - E2E で保存していない AGENTS.md のプレビューが確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 14.1_
+  - _Boundary: e2e, docs_
+  - _Requirements: 12.2, 12.3, 12.4_

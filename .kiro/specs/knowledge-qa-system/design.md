@@ -649,6 +649,19 @@ class AgentTrialService {
 - 監査ログ(32.7): `agent_trial`(`{ length, file, model, system, result: 'ok' | 'clarify' | 'error' | 'aborted', durationMs }`)
 - モック(`MockRunner`): 今のまま実行ディレクトリの `AGENTS.md` の先頭と `.github/skills` を進捗に出すため、編集中の内容が使われたことを E2E で確かめられる
 
+### AI に渡る内容のプレビュー(要件 33)
+```typescript
+interface AgentPreviewRequest { path: string; content: string }   // 構成のパス。content は 1MB まで
+interface AgentPreview {
+  content: string;            // 置き換え後の内容
+  missingVars: string[];      // 設定されていない番号の環境変数の名前(置き換えずに残した部分)
+  skills?: { passed: string[]; skipped: string[] };   // 指示ファイルのときだけ。保存済みの SKILL のうち AI に渡すもの・渡さないもの(名前の順)
+}
+```
+- API(33.1〜33.4): `POST /api/admin/agent-config/preview`(管理者のみ。読み取りだけなので版・監査ログには残さない)。`fromLayoutPath` で内部のパスにし、`AGENTS.md` か `skills/<名前>/<相対パス>` でなければ `BAD_PATH`(SKILL のフォルダ自身も)。SKILL がなくてもよい(作る前の名前でも置き換えの結果は同じため)
+- 置き換え(33.1〜33.3): `AgentWorkspace.preview(internalPath, content)`。SKILL のファイルは `renderPlaceholders(content, 'outputs/')`(`copySkills` と同じ)。指示ファイルは `renderPlaceholders(content, 'outputs/')` の後に `{{KNOWLEDGE_LIST}}` を `knowledgeList(listSkills())` で置き換える(`renderAgentsMd` と同じ。保存済みの AGENTS.md を読む部分と未設定の番号のエラーを除いた処理を共有する)。設定されていない番号は `renderPlaceholders` がそのまま残すので、`missingVars(content)` を添える
+- 試し実行(要件 32)とは独立で、AI は呼ばない
+
 ### 回答へのフィードバック(要件 26)
 ```typescript
 type FeedbackRating = 'good' | 'bad';
@@ -767,6 +780,7 @@ class ImprovementService {
 | 22.8〜22.10 | プレースホルダと未設定の番号 | AgentWorkspace(renderPlaceholders, missingVars, setAgentsMd, writeSkillFile, copySkills, prepareRun, listSkills), ChatService(skills) |
 | 22.11 | ナレッジの一覧 | AgentWorkspace(knowledgeList, 既定 AGENTS.md) |
 | 22.12 | 画面への提供 | admin.routes(system, agents-md), app.ts(/api/config) |
+| 33.1〜33.4 | AI に渡る内容のプレビュー | AgentWorkspace.preview, admin.routes(agent-config/preview) |
 | 32.1〜32.7 | AGENT 設定の試し実行 | AgentTrialService, AgentWorkspace.prepareTrialRun, CodexRunner(`codexHome`), admin.routes(agent-config/trial) |
 | 14.11、14.12 | AGENTS.md の自動生成 | AgentWorkspace.generateAgentsMd, buildAgentsMd, admin.routes(agents-md/generated) |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
@@ -991,6 +1005,7 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | GET | /api/admin/agent-history | AGENT 設定の版の一覧(`?limit=&offset=&path=`) | admin |
 | GET | /api/admin/agent-config/tree | AGENT 設定のファイルの一覧(構成のパス) | admin |
 | GET/PUT/POST/DELETE | /api/admin/agent-config/file | AGENT 設定のファイルの読み込み・保存・作成・削除(`?path=`) | admin |
+| POST | /api/admin/agent-config/preview | AI に渡る内容のプレビュー(`{ path, content }` → `AgentPreview`。保存しない) | admin |
 | POST | /api/admin/agent-config/trial | 試し実行(`AgentTrialRequest`。SSE: progress / route / thought / trial_result / error) | admin |
 | POST | /api/admin/agent-config/rename | SKILL・フォルダ・ファイルの名前の変更(`{ from, to }`) | admin |
 | GET | /api/admin/agent-history/:id/file | 版のファイルと直前の版の内容(`?path=`) | admin |
@@ -1125,6 +1140,7 @@ erDiagram
   - 統計: 回答の 4 種の記録・本文を含まない・会話とアカウントの削除後も残る、マイグレーションでの既存の回答からの作成、期間と日の区切り(時差)・0 件の日、時間の平均・中央値・90 パーセンタイル、状態の内訳、フィードバックの日ごとの件数、SKILL ごとの回数・評価(写しの経路)・登録済みで 0 回・削除済み・重複の除去、経路なし、システム・モデル、400、管理者以外は 403(29.1〜29.8)
   - AGENT 設定の版: 保存・作成・削除ごとの版と同じ内容での省略、起動時の最初の版と画面の外での変更、100 個の上限と使われない内容の削除、一覧の違い(追加・変更・削除)と削除されたアカウント、ファイルの差分と 404、全体・ファイルを戻す(版にないスキル・ファイルの削除)、最新でない版を前提にした 409、未設定の番号の 400、監査ログ、管理者以外は 403(30.1〜30.7)、直前の版の ID と SKILL を戻すこと・名前の変更の版(30.9、30.10)
   - AGENT 設定のファイルの構成: 3 つの構成のパスの変換と不正なパス、ツリー、ファイルの読み込み・保存・作成・削除、名前の変更(SKILL・フォルダ・ファイル。規則違反・先がある・SKILL.md)、版の API が構成のパスを返すこと、構成を変えても内容と版が保たれること、実行ディレクトリの配置(31.1〜31.6)
+  - プレビュー: 指示ファイル・SKILL のファイルの置き換え(単一・複数構成、`{{KNOWLEDGE_LIST}}`、`{{SYSTEMS}}`、`{{OUTPUT_DIR}}`)、渡す・渡さない SKILL、未設定の番号を残して添える、保存しない、構成のパス(Claude Code)、不正なパスの 400、管理者以外は 403(33.1〜33.4)
   - 試し実行: 編集中の指示ファイル・SKILL のファイル(既存・新しいパス)が実行ディレクトリの各配置に重なり、保存済みの設定・版・共通の `CODEX_HOME` が変わらないこと、試し実行の `CODEX_HOME` の内容と後片付け、プロンプトに履歴・添付がないこと、ガードレールを呼ばないこと、セッション・メッセージ・統計に残らないこと、イベントの順序と `trial_result`(リンク・経路・確認・出力の名前)、モデル・システムの指定と 400、不正なパス・SKILL の外・未設定の番号の 400、同じ管理者の重複の 409、切断での中止、エラーの `error` イベント、監査ログ、管理者以外は 403(32.1〜32.7)
   - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)
   - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
