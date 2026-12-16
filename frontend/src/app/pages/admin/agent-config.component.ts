@@ -1,10 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AdminService } from '../../core/admin.service';
+import { AgentConfigDraftService, type DraftChange } from '../../core/agent-config-draft.service';
 import type { AgentConfigTree, AgentFileChange, AgentLint, AgentPreview, AgentVersionSummary, KnowledgeBaseInfo } from '../../core/models';
 import { errorMessage } from '../../core/util';
 import { actionLabel, HISTORY_PAGE } from './agent-labels';
-import { ConfigEditorComponent, type ConfigDiff } from './config-editor.component';
+import { checkMove, checkNewFile, checkNewSkill } from './config-draft-rules';
+import { ConfigDraftBarComponent } from './config-draft-bar.component';
+import { ConfigEditorComponent, DRAFT_VERSION, type ConfigDiff } from './config-editor.component';
 import { ConfigHistoryComponent, type HistoryComparison } from './config-history.component';
 import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
 import { ConfigTrialComponent } from './config-trial.component';
@@ -18,7 +21,7 @@ const LINT_DELAY_MS = 400;
  */
 @Component({
   selector: 'app-agent-config',
-  imports: [ConfigTreeComponent, ConfigHistoryComponent, ConfigEditorComponent, ConfigTrialComponent],
+  imports: [ConfigTreeComponent, ConfigHistoryComponent, ConfigEditorComponent, ConfigTrialComponent, ConfigDraftBarComponent],
   template: `
     @if (error()) {
       <p class="error" role="alert" data-testid="config-error">{{ error() }}</p>
@@ -26,10 +29,21 @@ const LINT_DELAY_MS = 400;
     @if (message()) {
       <p class="success small" role="status" data-testid="config-message">{{ message() }}</p>
     }
+    <app-config-draft-bar
+      [changes]="draft.changes()"
+      [(note)]="draft.note"
+      [saving]="saving()"
+      [error]="draftError()"
+      (save)="commit()"
+      (discard)="discardAll()"
+      (openFile)="openFile($event)"
+      (diff)="openDraftDiff($event)"
+      (revert)="revert($event)"
+    />
     <div class="config-layout" [class.trial-open]="trialOpen()" data-testid="agent-config">
       <section class="config-tree card" aria-label="ファイルツリー">
-        @if (tree(); as t) {
-          <app-config-tree [tree]="t" [open]="open()" (openFile)="openFile($event)" (action)="onAction($event)" />
+        @if (workTree(); as t) {
+          <app-config-tree [tree]="t" [open]="open()" [draft]="draft.marks()" [check]="checkAction" (openFile)="openFile($event)" (action)="onAction($event)" />
         } @else {
           <p class="muted small" role="status">読み込み中…</p>
         }
@@ -60,7 +74,7 @@ const LINT_DELAY_MS = 400;
         </div>
         @if (trialOpen()) {
           <div id="config-trial-body">
-            <app-config-trial [file]="loaded() ? open() : null" [content]="content()" [dirty]="dirty()" />
+            <app-config-trial [changes]="trialChanges()" />
           </div>
         }
       </section>
@@ -68,10 +82,11 @@ const LINT_DELAY_MS = 400;
         <app-config-editor
           [path]="open()"
           [instructions]="isInstructions()"
-          [(content)]="content"
+          [content]="content()"
+          (contentChange)="onEdit($event)"
           [loaded]="loaded()"
           [generating]="generating()"
-          [dirty]="dirty()"
+          [dirty]="openChanged()"
           [busy]="busy()"
           [missingVars]="missingVars()"
           [skill]="openSkill()"
@@ -81,7 +96,6 @@ const LINT_DELAY_MS = 400;
           [preview]="preview()"
           [lint]="lint()"
           (changeView)="view.set($event)"
-          (save)="save()"
           (generate)="generate()"
           (restoreFile)="restoreDiffFile()"
           (closeDiff)="closeDiff()"
@@ -92,6 +106,7 @@ const LINT_DELAY_MS = 400;
 })
 export class AgentConfigComponent {
   private readonly admin = inject(AdminService);
+  readonly draft = inject(AgentConfigDraftService);
   readonly tree = signal<AgentConfigTree | null>(null);
   readonly items = signal<AgentVersionSummary[]>([]);
   readonly total = signal(0);
@@ -101,13 +116,17 @@ export class AgentConfigComponent {
   /** 開いているファイルのパス(構成のパス) */
   readonly open = signal<string | null>(null);
   readonly content = signal('');
-  /** 最後に読んだ・保存した内容 */
-  private readonly saved = signal('');
+  /** 開いているファイルの元の保存済みの内容(新しいファイルは null)。同じ内容に戻ったら変更なしに戻すために使う */
+  private readonly original = signal<string | null>(null);
   /** 開いているファイルを読み込めたか(読めるまで保存できない) */
   readonly loaded = signal(false);
   readonly generating = signal(false);
   /** 戻す操作の途中か */
   readonly busy = signal(false);
+  /** まとめての保存の途中か */
+  readonly saving = signal(false);
+  /** まとめての保存・変更の一覧の操作の失敗(帯の下に出す) */
+  readonly draftError = signal('');
   /** 開いている指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
   readonly missingVars = signal<string[]>([]);
   readonly bases = signal<KnowledgeBaseInfo[]>([]);
@@ -136,7 +155,24 @@ export class AgentConfigComponent {
 
   readonly instructionsPath = computed(() => this.tree()?.instructions ?? 'AGENTS.md');
   readonly isInstructions = computed(() => this.open() !== null && this.open() === this.tree()?.instructions);
-  readonly dirty = computed(() => this.loaded() && this.content() !== this.saved());
+  /** 開いているファイルに未保存の変更があるか */
+  readonly openChanged = computed(() => {
+    const p = this.open();
+    return p !== null && this.draft.marks().has(p);
+  });
+  /** 試し実行に重ねる未保存の変更 */
+  readonly trialChanges = computed(() => this.draft.toChanges());
+  /** 未保存の変更を反映したファイルツリー(削除したファイルも、取り消し線で出すために残す) */
+  readonly workTree = computed<AgentConfigTree | null>(() => {
+    const t = this.tree();
+    if (!t) return null;
+    const files = [...this.draft.files(), ...this.draft.deleted()].map((path) => ({
+      path,
+      skill: path.startsWith(`${t.skillsDir}/`) ? path.slice(t.skillsDir.length + 1).split('/')[0] : null,
+    }));
+    const names = new Set(files.map((f) => f.skill));
+    return { ...t, files, skills: t.skills.filter((s) => names.has(s.name)) };
+  });
   readonly openSkill = computed(() => {
     const t = this.tree();
     const p = this.open();
@@ -252,7 +288,9 @@ export class AgentConfigComponent {
 
   private async loadTree(): Promise<void> {
     try {
-      this.tree.set(await this.admin.agentConfigTree());
+      const t = await this.admin.agentConfigTree();
+      this.tree.set(t);
+      this.draft.start(t.files.map((f) => f.path));
     } catch (e) {
       this.error.set(errorMessage(e));
     }
@@ -290,33 +328,34 @@ export class AgentConfigComponent {
   }
 
   /**
-   * ファイルを編集エリアに開く。保存していない変更があれば、破棄してよいか確かめる。
+   * ファイルを編集エリアに開く。編集中の内容は未保存の変更として保たれているため、破棄の確認はしない。
    *
-   * @param path - 構成のパス
+   * @param path - 構成のパス(作業中のファイル)
    * @returns 読み込みの完了
    */
   async openFile(path: string): Promise<void> {
     if (path === this.open() && !this.diff()) return;
-    if (path !== this.open() && this.dirty() && !confirm('編集欄に保存していない変更があります。破棄して開きますか?')) return;
     this.diff.set(null);
     await this.load(path);
   }
 
   /**
-   * ファイルを読み、編集欄に入れる。
+   * ファイルを編集欄に入れる。編集した内容があればそれを、なければ元の保存済みのファイルをサーバから読む。
    *
-   * @param path - 構成のパス
+   * @param path - 構成のパス(作業中のファイル)
    * @returns 読み込みの完了
    */
   private async load(path: string): Promise<void> {
+    const entry = this.draft.entry(path);
+    if (!entry) return;
     const seq = ++this.openSeq;
     try {
-      const f = await this.admin.agentConfigFile(path);
+      const f = entry.from === null ? null : await this.admin.agentConfigFile(entry.from);
       if (seq !== this.openSeq) return;
       this.open.set(path);
-      this.content.set(f.content);
-      this.saved.set(f.content);
-      this.missingVars.set(f.missingVars ?? []);
+      this.original.set(f?.content ?? null);
+      this.content.set(entry.content ?? f?.content ?? '');
+      this.missingVars.set(f?.missingVars ?? []);
       this.loaded.set(true);
       this.error.set('');
     } catch (e) {
@@ -328,48 +367,37 @@ export class AgentConfigComponent {
     this.openSeq++;
     this.open.set(null);
     this.content.set('');
-    this.saved.set('');
+    this.original.set(null);
     this.missingVars.set([]);
     this.loaded.set(false);
   }
 
   /**
-   * 開いているファイルを保存する。失敗したら編集中の内容を残す。
+   * 編集欄の内容の変更を、未保存の変更として作業中のファイルに反映する。
    *
-   * @returns 完了
+   * @param value - 編集欄の内容
    */
-  async save(): Promise<void> {
+  onEdit(value: string): void {
+    this.content.set(value);
     const path = this.open();
-    if (!path || !this.loaded() || this.generating()) return;
-    const content = this.content();
-    this.message.set('');
-    try {
-      await this.admin.saveAgentConfigFile(path, content);
-      this.saved.set(content);
-      this.missingVars.set([]);
-      this.error.set('');
-      this.message.set(`${path} を保存しました`);
-      await this.reload();
-    } catch (e) {
-      this.error.set(errorMessage(e));
-    }
+    if (path !== null && this.loaded()) this.draft.edit(path, value, this.original());
   }
 
   /**
-   * 設定から組み立てた指示ファイルを編集欄に入れる。保存はしない。
+   * 設定から組み立てた指示ファイルを編集欄に入れる(未保存の変更になる)。
    * 編集欄に内容があれば置き換えてよいか確かめ、取り消されたら何もしない。失敗したら編集欄は変えない。
    *
    * @returns 完了
    */
   async generate(): Promise<void> {
     if (!this.isInstructions() || !this.loaded() || this.generating()) return;
-    if (this.content().trim() && !confirm('編集欄の内容を、設定から自動生成した内容に置き換えますか?保存するまで反映されません。')) return;
+    if (this.content().trim() && !confirm('編集欄の内容を、設定から自動生成した内容に置き換えますか?')) return;
     this.message.set('');
     this.generating.set(true);
     try {
-      this.content.set(await this.admin.generatedAgentsMd());
+      this.onEdit(await this.admin.generatedAgentsMd());
       this.error.set('');
-      this.message.set('自動生成した内容を編集欄に入れました。確認して保存してください');
+      this.message.set('自動生成した内容を編集欄に入れました。確認して「変更を保存」を押してください');
     } catch (e) {
       this.error.set(errorMessage(e));
     } finally {
@@ -378,57 +406,70 @@ export class AgentConfigComponent {
   }
 
   /**
-   * 右クリックのメニューの操作を行い、ツリーと履歴を読み直す。
+   * 名前の入力を確かめる(作業中のファイル群に対して。誤りの説明か null)。
+   *
+   * @param a - 右クリックのメニューの操作
+   * @returns 誤りの説明(正しければ null)
+   */
+  readonly checkAction = (a: TreeAction): string | null => {
+    const t = this.tree() as AgentConfigTree;
+    const files = this.draft.files();
+    const skillOf = (p: string): string => p.slice(t.skillsDir.length + 1).split('/')[0];
+    switch (a.type) {
+      case 'create-skill':
+        return checkNewSkill(a.name, t.skillsDir, files);
+      case 'create-file': {
+        const folder = `${t.skillsDir}/${skillOf(a.path)}`;
+        return checkNewFile(folder, a.path.slice(folder.length + 1), files);
+      }
+      case 'rename':
+        return checkMove(a.from, a.to, a.from === `${t.skillsDir}/${skillOf(a.from)}` ? 'skill' : 'file', t.skillsDir, skillOf(a.from), files);
+      default:
+        return null;
+    }
+  };
+
+  /**
+   * 右クリックのメニューの操作を、未保存の変更として作業中のファイルに反映する(API は呼ばない)。
    *
    * @param a - 操作
    * @returns 完了
    */
   async onAction(a: TreeAction): Promise<void> {
+    this.error.set('');
+    this.message.set('');
+    this.draftError.set('');
     switch (a.type) {
       case 'create-skill': {
         const t = this.tree() as AgentConfigTree;
-        if (await this.run(() => this.admin.createSkill(a.name, a.description), `SKILL「${a.name}」を作成しました`))
-          await this.openFile(`${t.skillsDir}/${a.name}/SKILL.md`);
+        const path = `${t.skillsDir}/${a.name}/SKILL.md`;
+        this.draft.add(path, `---\nname: ${a.name}\ndescription: ${a.description}\n---\n\n# ${a.name}\n\n手順を記述してください。\n`);
+        await this.openFile(path);
         break;
       }
       case 'create-file':
-        if (await this.run(() => this.admin.createAgentConfigFile(a.path), `${a.path} を作成しました`)) {
-          if (this.dirty() && !confirm('編集欄に保存していない変更があります。破棄して開きますか?')) return;
-          this.diff.set(null);
-          this.openSeq++;
-          this.open.set(a.path);
-          this.content.set('');
-          this.saved.set('');
-          this.missingVars.set([]);
-          this.loaded.set(true);
+        this.draft.add(a.path, '');
+        await this.openFile(a.path);
+        break;
+      case 'rename': {
+        this.draft.rename(a.from, a.to);
+        const p = this.open();
+        if (p === a.from || p?.startsWith(`${a.from}/`)) this.open.set(a.to + p.slice(a.from.length));
+        break;
+      }
+      case 'delete': {
+        this.draft.remove(a.node.path);
+        const p = this.open();
+        if (p && !this.draft.entry(p)) this.close();
+        break;
+      }
+      case 'undelete':
+        for (const f of a.files) {
+          const c = this.draft.marks().get(f);
+          if (c?.kind === 'deleted' && !this.draft.revert(c)) this.draftError.set(`${f} と同じ名前のファイルがあるため、削除を取り消せません`);
         }
         break;
-      case 'rename':
-        if (await this.run(() => this.admin.renameAgentConfig(a.from, a.to), `${a.from} を ${a.to} に名前を変更しました`)) {
-          const p = this.open();
-          if (p === a.from || p?.startsWith(`${a.from}/`)) this.open.set(a.to + p.slice(a.from.length));
-        }
-        break;
-      case 'delete':
-        await this.remove(a);
-        break;
     }
-  }
-
-  private async remove(a: Extract<TreeAction, { type: 'delete' }>): Promise<void> {
-    const n = a.node;
-    if (n.kind === 'skill') {
-      if (!confirm(`SKILL「${n.name}」と、そのすべてのファイルを削除します。`)) return;
-      await this.run(() => this.admin.deleteSkill(n.name), `SKILL「${n.name}」を削除しました`);
-    } else {
-      if (!confirm(n.kind === 'folder' ? `${n.path} と、その中の ${a.files.length} 個のファイルを削除します。` : `${n.path} を削除します。`)) return;
-      // フォルダは中のファイルを順に削除する(1 つずつ版が残る)
-      await this.run(async () => {
-        for (const f of a.files) await this.admin.deleteAgentConfigFile(f);
-      }, `${n.path} を削除しました`);
-    }
-    const p = this.open();
-    if (p && !this.exists(p)) this.close();
   }
 
   /**
@@ -443,25 +484,118 @@ export class AgentConfigComponent {
   }
 
   /**
-   * 操作を行い、結果を表示してツリーと履歴を読み直す。
+   * 未保存の変更とメモをまとめて保存し、1 つの版にする。失敗したら変更とメモを保つ。
    *
-   * @param op - 操作
-   * @param done - 成功したときの表示
-   * @returns 成功したか
+   * @returns 完了
    */
-  private async run(op: () => Promise<unknown>, done: string): Promise<boolean> {
+  async commit(): Promise<void> {
+    const n = this.draft.changes().length;
+    if (this.saving() || n === 0) return;
+    this.saving.set(true);
+    this.draftError.set('');
     this.error.set('');
     this.message.set('');
-    let ok = false;
     try {
-      await op();
-      this.message.set(done);
-      ok = true;
+      const base = this.items()[0]?.id ?? (await this.admin.agentHistory(1, 0)).items[0].id;
+      const version = await this.admin.commitAgentConfig(base, this.draft.toChanges(), this.draft.note());
+      this.draft.clear();
+      this.message.set(version === null ? '今の内容と同じため、変更はありません' : `${n} 件の変更を保存しました(版 ${version})`);
+      this.compareSeq++;
+      this.comparison.set(null);
+      this.closeDiff();
+      await this.reload();
+      const p = this.open();
+      if (p && this.exists(p)) await this.load(p);
+      else if (p) this.close();
     } catch (e) {
-      this.error.set(errorMessage(e));
+      if (e instanceof HttpErrorResponse && e.status === 409) {
+        this.draftError.set('ほかの管理者の変更が先に保存されています。履歴で確かめてから、もう一度保存してください');
+        await this.loadHistory();
+      } else {
+        this.draftError.set(errorMessage(e));
+      }
+    } finally {
+      this.saving.set(false);
     }
-    await this.reload();
-    return ok;
+  }
+
+  /**
+   * 未保存の変更とメモをすべて破棄する(確認あり)。
+   */
+  discardAll(): void {
+    const n = this.draft.changes().length;
+    if (n === 0 || !confirm(`未保存の変更 ${n} 件と、メモを破棄します。`)) return;
+    this.draft.clear();
+    this.draftError.set('');
+    this.afterDiscard();
+  }
+
+  /**
+   * 1 つの変更を元に戻す。元のパスに別のファイルがあれば戻せないため、説明を出す。
+   *
+   * @param c - 変更
+   * @returns 完了
+   */
+  async revert(c: DraftChange): Promise<void> {
+    if (!this.draft.revert(c)) {
+      this.draftError.set(`${c.from} と同じ名前のファイルがあるため、元に戻せません`);
+      return;
+    }
+    this.draftError.set('');
+    if (this.diff()?.draft && this.diff()?.path === c.path) this.closeDiff();
+    if (this.open() === c.path) await this.reopen([c.path, ...(c.from === null ? [] : [c.from])]);
+  }
+
+  /**
+   * 破棄の後、開いていたファイルを保存済みの内容から読み直す(なくなっていたら閉じる)。
+   */
+  private afterDiscard(): void {
+    this.closeDiff();
+    const p = this.open();
+    if (p === null) return;
+    if (this.draft.entry(p)) void this.load(p);
+    else this.close();
+  }
+
+  /**
+   * 開いているファイルを、作業中のファイルにある最初の候補で開き直す(なければ閉じる)。
+   *
+   * @param candidates - 開き直す候補のパス(先のものから)
+   * @returns 読み込みの完了
+   */
+  private async reopen(candidates: string[]): Promise<void> {
+    const target = candidates.find((p) => this.draft.entry(p));
+    if (target) await this.load(target);
+    else this.close();
+  }
+
+  /**
+   * 未保存の変更の差分(保存済み → 作業中)を編集エリアに出す。
+   *
+   * @param c - 変更
+   * @returns 読み込みの完了
+   */
+  async openDraftDiff(c: DraftChange): Promise<void> {
+    const n = ++this.diffSeq;
+    this.diff.set({ version: DRAFT_VERSION, path: c.path, kind: c.kind === 'renamed' ? 'modified' : c.kind, data: null, action: '', draft: true });
+    try {
+      const before = c.from === null ? null : (await this.admin.agentConfigFile(c.from)).content;
+      const entry = this.draft.entry(c.path);
+      const after = c.kind === 'deleted' ? null : (entry?.content ?? before);
+      if (n === this.diffSeq) this.diff.update((x) => x && { ...x, data: { before, after } });
+    } catch (e) {
+      if (n === this.diffSeq) this.error.set(errorMessage(e));
+    }
+  }
+
+  /**
+   * ブラウザを閉じる・再読み込みするときに、未保存の変更があれば警告する。
+   *
+   * @param e - ブラウザのイベント
+   */
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(e: BeforeUnloadEvent): void {
+    if (this.draft.changes().length) e.preventDefault();
   }
 
   /**
@@ -544,7 +678,7 @@ export class AgentConfigComponent {
     const deleted = d.kind === 'deleted' && !d.compare;
     const from = deleted ? (d.version.previous as number) : d.version.id;
     const head = deleted ? `${d.path} を、削除する前(版 ${from})の内容に戻します。` : `${d.path} を版 ${from} の内容に戻します。`;
-    if (!confirm(head + this.lossNote(this.open() === d.path) + '今の内容は履歴に残ります。')) return;
+    if (!confirm(head + this.lossNote() + '今の内容は履歴に残ります。')) return;
     await this.restore(from, { path: d.path }, `${d.path} を版 ${from} の内容に戻しました`);
   }
 
@@ -556,7 +690,7 @@ export class AgentConfigComponent {
    */
   async restoreAll(v: AgentVersionSummary): Promise<void> {
     const msg = `指示ファイルとすべての SKILL を版 ${v.id} の状態に戻します。この版より後のすべてのファイルの変更が取り消されます。`;
-    if (!confirm(msg + this.lossNote(true) + '今の内容は履歴に残ります。')) return;
+    if (!confirm(msg + this.lossNote() + '今の内容は履歴に残ります。')) return;
     await this.restore(v.id, {}, `版 ${v.id} の状態に戻しました`);
   }
 
@@ -569,21 +703,18 @@ export class AgentConfigComponent {
   async restoreSkill(v: AgentVersionSummary): Promise<void> {
     const name = v.detail?.name as string;
     const from = v.previous as number;
-    if (
-      !confirm(`SKILL「${name}」を、削除する前(版 ${from})の内容に戻します。` + this.lossNote(this.openSkill()?.name === name) + '今の内容は履歴に残ります。')
-    )
-      return;
+    if (!confirm(`SKILL「${name}」を、削除する前(版 ${from})の内容に戻します。` + this.lossNote() + '今の内容は履歴に残ります。')) return;
     await this.restore(from, { skill: name }, `SKILL「${name}」を版 ${from} の内容に戻しました`);
   }
 
   /**
-   * 開いているファイルが戻す対象で、保存していない変更があるときの注意。
+   * 戻すと未保存の変更がすべて破棄されることの注意。
    *
-   * @param affected - 開いているファイルが戻す対象か
-   * @returns 注意の文(なければ空)
+   * @returns 注意の文(未保存の変更がなければ空)
    */
-  private lossNote(affected: boolean): string {
-    return affected && this.dirty() ? '保存していない編集欄の内容は失われます。' : '';
+  private lossNote(): string {
+    const n = this.draft.changes().length;
+    return n ? `未保存の変更 ${n} 件は破棄されます。` : '';
   }
 
   /**
@@ -604,6 +735,7 @@ export class AgentConfigComponent {
       const base = (await this.admin.agentHistory(1, 0)).items[0].id;
       const version = await this.admin.restoreAgentVersion(id, base, scope);
       this.message.set(version === null ? '今の内容と同じため、変更はありません' : done);
+      this.draft.clear();
       this.compareSeq++;
       this.comparison.set(null);
       this.closeDiff();

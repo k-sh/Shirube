@@ -263,7 +263,7 @@
 
 - [ ] 19. 変更のまとめての保存と版へのメモ
   > 前提: `knowledge-qa-system` のタスク 35。
-- [ ] 19.1 編集・作成・名前の変更・削除を未保存の変更として溜め、帯からメモを添えてまとめて保存する
+- [x] 19.1 編集・作成・名前の変更・削除を未保存の変更として溜め、帯からメモを添えてまとめて保存する
   - 編集・新しいファイル・新しい SKILL・名前の変更・削除(SKILL ごとを含む)が API を呼ばずに溜まり、ツリーの印と帯の一覧に出て、差分・元に戻す・削除の取り消し・すべて破棄ができ、「変更を保存」でメモとともに 1 つの版になる。失敗・競合で変更が保たれ、戻すと破棄される。試し実行が未保存の変更を重ねる。単体テストが通る
   - _Boundary: AgentConfigDraftService, ConfigDraftBarComponent, ConfigTreeComponent, AgentConfigComponent, ConfigEditorComponent, ConfigTrialComponent, styles.css_
   - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6_

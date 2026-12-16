@@ -16,7 +16,23 @@ export interface ConfigDiff {
   action: string;
   /** 2 つの版を比べた差分のとき、古い版と新しい版(version は開いている版) */
   compare?: { from: number; to: number };
+  /** 未保存の変更の差分(保存済み → 作業中)のとき true。version は使わない */
+  draft?: boolean;
 }
+
+/** 未保存の変更の差分に渡す版(使わない) */
+export const DRAFT_VERSION: AgentVersionSummary = {
+  id: 0,
+  createdAt: '',
+  userName: null,
+  userDeleted: false,
+  action: 'external',
+  detail: null,
+  changes: [],
+  latest: false,
+  previous: null,
+  note: null,
+};
 
 /**
  * AGENT 設定の編集エリア。開いたファイルの編集欄と、版の中のファイルの差分を出す。
@@ -30,7 +46,10 @@ export interface ConfigDiff {
       <div class="config-diff" data-testid="config-diff">
         <div class="config-editor-head">
           <div class="config-editor-title">
-            @if (d.compare; as c) {
+            @if (d.draft) {
+              <strong data-testid="diff-title"><span class="config-editor-path">{{ d.path }}</span> の未保存の変更</strong>
+              <span class="muted small">保存済み → 編集中</span>
+            } @else if (d.compare; as c) {
               <strong data-testid="diff-title">版 {{ c.from }} → 版 {{ c.to }} の <span class="config-editor-path">{{ d.path }}</span></strong>
               <span class="muted small" data-testid="diff-compare-note">版 {{ d.version.id }} を開いて比べています</span>
             } @else {
@@ -39,7 +58,9 @@ export interface ConfigDiff {
             }
           </div>
           <div class="row">
-            @if (d.compare) {
+            @if (d.draft) {
+              <!-- 未保存の変更の差分には、戻すボタンはない(戻すのは変更の一覧の「元に戻す」) -->
+            } @else if (d.compare) {
               @if (canRestoreCompared(d)) {
                 <button type="button" (click)="restoreFile.emit()" [disabled]="busy()" data-testid="diff-restore">このファイルを版 {{ d.version.id }} に戻す</button>
               }
@@ -80,8 +101,6 @@ export interface ConfigDiff {
                 ><input type="radio" name="configView" value="preview" [checked]="view() === 'preview'" (change)="changeView.emit('preview')" data-testid="view-preview" />AI に渡る内容</label
               >
             </div>
-            <!-- 読み込めていない(空の)内容で上書きしないよう、読み込めるまで保存できない -->
-            <button class="primary" type="button" (click)="save.emit()" [disabled]="!loaded() || generating()" data-testid="config-save">保存</button>
             @if (instructions()) {
               <button type="button" (click)="generate.emit()" [disabled]="!loaded() || generating()" data-testid="config-generate">設定から自動生成</button>
             }
@@ -203,6 +222,7 @@ export class ConfigEditorComponent {
   readonly content = model('');
   readonly loaded = input(false);
   readonly generating = input(false);
+  /** 開いているファイルに未保存の変更があるか */
   readonly dirty = input(false);
   readonly busy = input(false);
   /** 保存済みの指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
@@ -219,7 +239,6 @@ export class ConfigEditorComponent {
   /** 点検の結果(読み込み前は data が null) */
   readonly lint = input<{ data: AgentLint | null; error: string }>({ data: null, error: '' });
   readonly changeView = output<'edit' | 'preview'>();
-  readonly save = output<void>();
   readonly generate = output<void>();
   readonly restoreFile = output<void>();
 

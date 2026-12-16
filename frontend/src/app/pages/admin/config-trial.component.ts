@@ -1,16 +1,16 @@
-import { Component, effect, inject, input, OnDestroy, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, OnDestroy, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
-import type { AgentTrialEvent, AgentTrialResult, ThoughtStep } from '../../core/models';
+import type { AgentTrialEvent, AgentTrialResult, ConfigChange, ThoughtStep } from '../../core/models';
 import { errorMessage } from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { RouteTrailComponent } from '../chat/route-trail.component';
 import { ThoughtListComponent } from '../chat/thought-list.component';
 
 /**
- * AGENT 設定の試し実行の欄。保存済みの設定に編集中のファイルを重ねて 1 回だけ質問し、経過と回答を出す。
+ * AGENT 設定の試し実行の欄。保存済みの設定に未保存の変更を重ねて 1 回だけ質問し、経過と回答を出す。
  * 結果は保存しない。破棄されたら実行中の試し実行を止める。
  */
 @Component({
@@ -19,7 +19,7 @@ import { ThoughtListComponent } from '../chat/thought-list.component';
   template: `
     <div class="config-trial" data-testid="config-trial">
       <p class="muted small">
-        保存済みの設定に編集中のファイルを重ねて 1 回だけ質問します。履歴・添付は使わず、結果は会話・統計・フィードバックに残りません。
+        保存済みの設定に未保存の変更を重ねて 1 回だけ質問します。履歴・添付は使わず、結果は会話・統計・フィードバックに残りません。
       </p>
       <label class="config-trial-question">
         <span class="sr-only">試し実行の質問</span>
@@ -55,7 +55,7 @@ import { ThoughtListComponent } from '../chat/thought-list.component';
       </div>
       <label class="checkbox">
         <input type="checkbox" [ngModel]="useDraft()" (ngModelChange)="useDraft.set($event)" [disabled]="!draftAvailable()" data-testid="trial-use-draft" />
-        編集中の内容で試す
+        編集中の内容で試す{{ changes().length ? '(未保存の変更 ' + changes().length + ' 件)' : '' }}
       </label>
       <div class="config-trial-actions">
         <button class="primary" type="button" (click)="run()" [disabled]="running() || !question().trim()" data-testid="trial-run">実行</button>
@@ -115,12 +115,8 @@ export class ConfigTrialComponent implements OnDestroy {
   private readonly admin = inject(AdminService);
   private readonly chat = inject(ChatService);
   private readonly auth = inject(AuthService);
-  /** 開いているファイル(構成のパス)。開いていなければ null */
-  readonly file = input<string | null>(null);
-  /** 開いているファイルの編集欄の内容 */
-  readonly content = input('');
-  /** 編集欄に保存していない変更があるか */
-  readonly dirty = input(false);
+  /** 保存済みの設定に重ねる未保存の変更(構成のパス) */
+  readonly changes = input<ConfigChange[]>([]);
 
   readonly question = signal('');
   readonly models = signal<string[]>([]);
@@ -139,13 +135,16 @@ export class ConfigTrialComponent implements OnDestroy {
   private controller: AbortController | null = null;
 
   /**
-   * 「編集中の内容で試す」を選べるか(ファイルを開いていて、保存していない変更があるとき)。
+   * 「編集中の内容で試す」を選べるか(未保存の変更があるとき)。
    *
    * @returns 選べるなら true
    */
   draftAvailable(): boolean {
-    return this.file() !== null && this.dirty();
+    return this.hasChanges();
   }
+
+  /** 未保存の変更があるか(件数が同じでも変更の中身が変わるたびに、選択を戻さないための値) */
+  private readonly hasChanges = computed(() => this.changes().length > 0);
 
   /**
    * 案内できるシステム。
@@ -188,15 +187,14 @@ export class ConfigTrialComponent implements OnDestroy {
   }
 
   /**
-   * 試し実行する。開始時の編集欄の内容を写して送る。
+   * 試し実行する。開始時の未保存の変更を写して送る。
    *
    * @returns 実行の完了
    */
   async run(): Promise<void> {
     const question = this.question().trim();
     if (this.running() || !question) return;
-    const path = this.file();
-    const file = this.useDraft() && this.draftAvailable() && path !== null ? { path, content: this.content() } : null;
+    const changes = this.useDraft() && this.draftAvailable() ? [...this.changes()] : [];
     this.running.set(true);
     this.progress.set('送信しています…');
     this.agents.set([]);
@@ -204,15 +202,11 @@ export class ConfigTrialComponent implements OnDestroy {
     this.result.set(null);
     this.error.set('');
     this.stopped.set(false);
-    this.used.set(file ? `${file.path} の編集中の内容で実行` : '保存済みの設定で実行');
+    this.used.set(changes.length ? `未保存の変更(${changes.length} 件)で実行` : '保存済みの設定で実行');
     const controller = new AbortController();
     this.controller = controller;
     try {
-      await this.admin.agentTrial(
-        { question, model: this.model() || null, system: this.system() || null, changes: file ? [file] : [] },
-        (e) => this.onEvent(e),
-        controller.signal,
-      );
+      await this.admin.agentTrial({ question, model: this.model() || null, system: this.system() || null, changes }, (e) => this.onEvent(e), controller.signal);
     } catch (e) {
       if (!controller.signal.aborted) this.error.set(errorMessage(e));
     } finally {

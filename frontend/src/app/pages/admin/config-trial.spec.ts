@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
-import type { AgentTrialEvent, AgentTrialRequest } from '../../core/models';
+import type { AgentTrialEvent, AgentTrialRequest, ConfigChange } from '../../core/models';
 import { ConfigTrialComponent } from './config-trial.component';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -26,7 +26,7 @@ describe('試し実行の欄', () => {
     });
   });
 
-  async function create(inputs: { file?: string | null; content?: string; dirty?: boolean } = {}) {
+  async function create(inputs: { changes?: ConfigChange[] } = {}) {
     const f = TestBed.createComponent(ConfigTrialComponent);
     for (const [k, v] of Object.entries(inputs)) f.componentRef.setInput(k, v);
     const settle = async () => {
@@ -71,11 +71,11 @@ describe('試し実行の欄', () => {
   });
 
   it('「編集中の内容で試す」は保存していない変更があるときだけ選べ、既定で選ぶ。選べば編集中の内容を送る', async () => {
-    const { f, q, settle, type } = await create({ file: 'AGENTS.md', content: 'draft', dirty: false });
+    const { f, q, settle, type } = await create({ changes: [] });
     const box = () => q<HTMLInputElement>('[data-testid=trial-use-draft]');
     expect(box().disabled).toBe(true);
     expect(box().checked).toBe(false);
-    f.componentRef.setInput('dirty', true);
+    f.componentRef.setInput('changes', [{ path: 'AGENTS.md', content: 'draft' }]);
     await settle();
     expect(box().disabled).toBe(false);
     expect(box().checked).toBe(true);
@@ -88,7 +88,7 @@ describe('試し実行の欄', () => {
     q('[data-testid=trial-run]').click();
     await settle();
     expect(sent()).toEqual({ question: '質問', model: 'fast', system: 'sys2', changes: [{ path: 'AGENTS.md', content: 'draft' }] });
-    expect(q('[data-testid=trial-used]').textContent).toContain('AGENTS.md の編集中の内容で実行');
+    expect(q('[data-testid=trial-used]').textContent).toContain('未保存の変更(1 件)で実行');
     // チェックを外せば保存済みの設定で
     box().click();
     await settle();
@@ -99,7 +99,7 @@ describe('試し実行の欄', () => {
   });
 
   it('ファイルを開いていなければ保存済みの設定で実行し、システムの指定なしは null', async () => {
-    const { q, type } = await create({ file: null, dirty: true });
+    const { q, type } = await create();
     expect(q<HTMLInputElement>('[data-testid=trial-use-draft]').disabled).toBe(true);
     await type('q');
     q('[data-testid=trial-run]').click();
