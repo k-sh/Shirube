@@ -255,7 +255,7 @@
   - 開いた版の「比べる版」で別の版を選ぶと、変わったファイルの一覧と見出しが切り替わり、ファイルを押すと比べた差分が出て、条件を満たせば開いた版に戻せる。「直前の版」に戻せる。単体テストが通る
   - _Boundary: ConfigHistoryComponent, AgentConfigComponent, ConfigEditorComponent, styles.css_
   - _Requirements: 16.1, 16.2, 16.3, 16.4, 16.5_
-- [ ] 18.2 E2E とドキュメントを追随させる
+- [x] 18.2 E2E とドキュメントを追随させる
   - E2E で 2 回保存した AGENTS.md を最初の版と「現在」で比べ、戻せることが確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
   - _Depends: 18.1_
   - _Boundary: e2e, docs_
