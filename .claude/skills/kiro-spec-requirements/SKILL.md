@@ -24,6 +24,7 @@ Reuse steering/spec context already available from conversation; load missing co
 Select skills for the current task even when steering/spec context is already available:
 - Read `.kiro/specs/{feature}/spec.json` for language and metadata
 - Read `.kiro/specs/{feature}/brief.md` if it exists (discovery context: problem, approach, scope decisions, boundary candidates)
+- Read mockups under `.kiro/specs/*/mockups/` for this feature if they exist; if the feature adds or changes screens and no mockup exists, create one first (`.kiro/steering/mockups.md`) and show it to the user with the requirements
 - Read `.kiro/specs/{feature}/requirements.md` for project description
 - Core steering context: `product.md`, `tech.md`, `structure.md`
 - Additional steering files only when directly relevant to feature scope, user personas, business/domain rules, compliance/security constraints, operational constraints, or existing product boundaries

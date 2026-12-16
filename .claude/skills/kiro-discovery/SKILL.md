@@ -231,6 +231,14 @@ Use the Write tool to create the next new spec's brief.md. Update roadmap.md wit
 
 After writing, verify the files exist by reading them back.
 
+### Step 7.5: UI Mockup (when screens are added or changed)
+
+If the chosen approach adds or changes screens (new tabs, panels, buttons, selectors, display states), create a mockup before suggesting spec generation, following `.kiro/steering/mockups.md`:
+- Write `.kiro/specs/<screen-spec>/mockups/<feature>.html` (one self-contained HTML that links `frontend/src/styles.css` and reuses the app's real markup; numbered screens per state with short notes; new parts outlined with `.mock-new`)
+- Take screenshots with Playwright, check them yourself (overlaps, hidden key parts), and send them to the user
+- Mention the mockup path in brief.md (`## Approach`) so requirements and design can reference it
+Skip this step for text-only, backend-only or purely cosmetic changes.
+
 ### Step 8: Suggest Next Steps
 
 Suggest the next command and stop. Do NOT automatically run downstream spec generation from this skill.

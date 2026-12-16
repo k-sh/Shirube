@@ -82,6 +82,13 @@ npm run check           # 整形の確認 + ESLint
   - 整形の修正はそのままコミットに含まれます。ESLint のエラーが残るとコミットは中止され、作業ツリーは元に戻ります。
   - 設定は `.husky/pre-commit`、各パッケージの `.lintstagedrc.json`、ルートの `.lintstagedrc.mjs`(`scripts/` 用)です。
 
+## 仕様と画面イメージ案
+
+機能は `.kiro/specs/` の仕様(要件 → 設計 → タスク)を承認してから実装します(cc-sdd)。
+画面を加える・変える機能では、discovery の後に画面イメージ案(モック)を作り、要件・設計と合わせて確かめます。
+モックは画面の spec の `mockups/<機能>.html` に置き、アプリの `frontend/src/styles.css` を読むので、リポジトリの中でブラウザで開くとアプリと同じ見た目で表示されます。
+作り方は [`.kiro/steering/mockups.md`](../.kiro/steering/mockups.md) を参照してください。
+
 ## ブランチの運用
 
 ### ブランチの役割
