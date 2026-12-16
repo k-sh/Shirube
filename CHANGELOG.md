@@ -22,9 +22,10 @@ Shirube の変更をバージョンごとに記録します。
 - 管理画面: 「AGENT 設定」の画面を加えました。左上のファイルツリー・左下の履歴・右の編集エリアで、指示ファイルと SKILL を 1 つの画面で扱います。ファイルを左クリックで開き、右クリック(メニューキー・Shift+F10)で SKILL・ファイルの作成・名前の変更・削除ができます
 - AGENT 設定の版の管理を加えました。指示ファイルと SKILL(スキルのすべてのファイル)を保存・作成・削除・名前の変更するたび(改善案の適用を含む)に全体を版として残し(最新の 100 個まで)、版ごとの変わったファイルと差分を編集エリアで確かめて、全体・ファイル・削除したファイル・削除した SKILL を前の版に戻せます。サーバの上で直接編集した変更も、起動時に版として残します(DB マイグレーション v11)
 - AGENT 設定のディレクトリ構成(Codex・Claude Code・GitHub Copilot)を設定で選べるようにしました。ファイルツリー・履歴・改善案を選んだ構成のパス(`AGENTS.md`・`.agents/skills`、`CLAUDE.md`・`.claude/skills`、`.github/copilot-instructions.md`・`.github/skills`)で表示し、実行ディレクトリにもその場所へ置きます(設定 `agent.configLayout`)
+- 管理画面: AGENT 設定の編集エリアの下に「点検」を加えました。編集中の指示ファイル・SKILL のファイルの書き方の誤り(フロントマターの抜け、`name` とフォルダ名の食い違い、プレースホルダの書き間違い、リンク切れなど)を、重さと行とともに表示し、指摘を押すとその行に移ります
 - 管理画面: AGENT 設定の編集エリアに「編集」/「AI に渡る内容」の切り替えを加えました。編集中の指示ファイル・SKILL のファイルを、プレースホルダを置き換えて AI に渡るときの姿で確かめられます(指示ファイルでは AI に渡す・渡さない SKILL も表示)
 - 管理画面: AGENT 設定の編集エリアに「試し実行」を加えました。保存済みの設定に編集中のファイルを重ねて、チャットと同じように 1 回だけ質問し、思考の過程・選んだ SKILL・回答を確かめられます。保存済みの設定・版・会話・統計は変わりません
-- API: `GET /api/admin/agent-config/tree`、`GET/PUT/POST/DELETE /api/admin/agent-config/file`、`POST /api/admin/agent-config/rename`、`GET /api/admin/agent-history`、`GET /api/admin/agent-history/:id/file`、`POST /api/admin/agent-history/:id/restore`(パスは構成のパス)、`POST /api/admin/agent-config/trial`(試し実行。SSE)、`POST /api/admin/agent-config/preview`(AI に渡る内容のプレビュー)
+- API: `GET /api/admin/agent-config/tree`、`GET/PUT/POST/DELETE /api/admin/agent-config/file`、`POST /api/admin/agent-config/rename`、`GET /api/admin/agent-history`、`GET /api/admin/agent-history/:id/file`、`POST /api/admin/agent-history/:id/restore`(パスは構成のパス)、`POST /api/admin/agent-config/trial`(試し実行。SSE)、`POST /api/admin/agent-config/preview`(AI に渡る内容のプレビュー)、`POST /api/admin/agent-config/lint`(AGENT 設定の点検)
 
 ### 更新時の作業
 

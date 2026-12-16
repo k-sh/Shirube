@@ -282,4 +282,35 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await expect(page.getByTestId('config-preview')).not.toContainText('{{KNOWLEDGE_ROOT}}');
     await expect(page.getByTestId('preview-skills')).toHaveCount(0);
   });
+
+  test('13.1〜13.3 点検: 保存していない SKILL.md の誤りが行とともに出て、指摘を押すとその行が選ばれる。直すと指摘が消える', async ({ page }) => {
+    await openHarness(page, 'config');
+    await openConfigFile(page, '.agents/skills/knowledge-search/SKILL.md');
+    const lint = page.getByTestId('config-lint');
+    await expect(page.getByTestId('lint-none')).toBeVisible();
+    const editor = page.getByTestId('config-content');
+    const saved = await editor.inputValue();
+    const draft = saved.replace(/^name: .*$/m, 'name: other-name').replace(/\n---\n/, '\n---\n{{SYSTEM}} [参考](references/none.md)\n');
+    await editor.fill(draft);
+    await expect(page.getByTestId('lint-counts')).toHaveText('エラー 1・警告 2');
+    const items = lint.getByTestId('lint-item');
+    await expect(items.nth(0)).toContainText('2 行');
+    await expect(items.nth(0)).toContainText('name「other-name」が SKILL のフォルダの名前「knowledge-search」と違います');
+    await expect(lint).toContainText('{{SYSTEM}} は知られていないプレースホルダです');
+    await expect(lint).toContainText('リンク先 references/none.md が SKILL の中にありません');
+    // 保存していない
+    expect(await latestVersion(api)).toBe(baseline);
+
+    // プレビューから指摘を押すと編集に戻り、その行が選ばれる
+    await page.getByTestId('view-preview').check();
+    await items.nth(0).click();
+    await expect(page.getByTestId('view-edit')).toBeChecked();
+    await expect(editor).toBeFocused();
+    const selected = await editor.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd));
+    expect(selected).toBe('name: other-name');
+
+    await editor.fill(saved);
+    await expect(page.getByTestId('lint-none')).toBeVisible();
+    await expect(page.getByTestId('lint-counts')).toHaveText('');
+  });
 });
