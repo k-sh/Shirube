@@ -41,6 +41,9 @@ const PLACEHOLDER_RE = /\{\{([A-Z0-9_]+)\}\}/g;
 const KNOWLEDGE_DIR_RE = /^KNOWLEDGE_DIR(\d*)$/;
 const COMMON_PLACEHOLDERS = new Set(['KNOWLEDGE_ROOT', 'OUTPUT_DIR', 'SYSTEMS']);
 const LINK_RE = /\[[^\]]*\]\(([^)]*)\)/g;
+const INLINE_CODE_RE = /`[^`]*`/g;
+/** 作業ディレクトリのナレッジ・出力先を指すリンク(回答の根拠の書き方など。SKILL の中のファイルではない) */
+const WORKSPACE_LINK_RE = /^(knowledge|outputs)\//;
 const LEVEL_ORDER: Record<LintLevel, number> = { error: 0, warning: 1, info: 2 };
 
 /**
@@ -185,10 +188,11 @@ function lintLinks(input: LintInput, lines: string[], out: LintFinding[]): void 
   lines.forEach((text, i) => {
     if (/^\s*(```|~~~)/.test(text)) fenced = !fenced;
     if (fenced) return;
-    for (const m of text.matchAll(LINK_RE)) {
+    // インラインコードの中は書き方の例なので対象外
+    for (const m of text.replace(INLINE_CODE_RE, '').matchAll(LINK_RE)) {
       const raw = m[1].trim().split(/\s+/)[0].replace(/^<|>$/g, '');
       const target = raw.split('#')[0];
-      if (!target || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('/') || raw.includes('{{')) continue;
+      if (!target || /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('/') || raw.includes('{{') || WORKSPACE_LINK_RE.test(target)) continue;
       const resolved = path.posix.normalize(path.posix.join(dir, target));
       if (resolved.startsWith('..') || !files.has(resolved))
         out.push({ level: 'warning', rule: 'broken-link', message: `リンク先 ${target} が SKILL の中にありません`, line: i + 1 });

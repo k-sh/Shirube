@@ -68,9 +68,10 @@ describe('AGENT 設定の点検(lintConfigFile)', () => {
       '[code](none.md)',
       '```',
       '[out](../other/SKILL.md)',
+      '`[例](none.md)` [根拠](knowledge/system1/a.md) [出力](outputs/r.csv) [n](none2.md)',
     ].join('\n');
     const out = lintConfigFile(base({ kind: 'skill-file', rel: 'guide.md', content, skillFiles: ['SKILL.md', 'guide.md', 'references/a.md'] }));
-    expect(out.map((f) => `${f.rule}:${f.line}`)).toEqual(['broken-link:2', 'broken-link:6']);
+    expect(out.map((f) => `${f.rule}:${f.line}`)).toEqual(['broken-link:2', 'broken-link:6', 'broken-link:7']);
     expect(out[0].message).toBe('リンク先 references/b.md が SKILL の中にありません');
     const nested = lintConfigFile(
       base({ kind: 'skill-file', rel: 'references/a.md', content: '[s](../SKILL.md) [b](b.md)', skillFiles: ['SKILL.md', 'references/a.md'] }),

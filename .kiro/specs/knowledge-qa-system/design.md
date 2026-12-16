@@ -693,7 +693,7 @@ interface AgentLint { findings: LintFinding[] }                 // エラー →
 | `unreferenced-file` | info | SKILL.md | SKILL の中の SKILL.md 以外の保存済みのファイルの相対パスが本文に現れない(ファイルごとに 1 件) | null |
 | `missing-var` | error | すべて | 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}`(出現ごと) | その行 |
 | `unknown-placeholder` | warning | すべて | `{{` 英大文字・数字・`_` `}}` の形で、知られていないもの(出現ごと)。知られているもの: `KNOWLEDGE_DIR<番号>`(番号なし含む)・`KNOWLEDGE_ROOT`・`OUTPUT_DIR`・`SYSTEMS`、指示ファイルでは加えて `KNOWLEDGE_LIST` | その行 |
-| `broken-link` | warning | SKILL の `.md` | `[文字](先)` の先が相対パスで(スキームのある URL(`https:`・`mailto:`・`knowledge:` など)でない、`#`・`/` で始まらない、`{{` を含まない。`<先>` と後ろの題は除く。コードブロックの中は対象外)、`#` 以降を除いてファイルの場所から解決した SKILL の中のパスが保存済みのファイルにない(SKILL の外に出るものも含む) | その行 |
+| `broken-link` | warning | SKILL の `.md` | `[文字](先)` の先が相対パスで(スキームのある URL(`https:`・`mailto:`・`knowledge:` など)でない、`#`・`/` で始まらない、`{{` を含まない。`knowledge/`・`outputs/` で始まらない(作業ディレクトリの場所。回答の根拠の書き方の例など)。`<先>` と後ろの題は除く。コードブロック・インラインコードの中は対象外)、`#` 以降を除いてファイルの場所から解決した SKILL の中のパスが保存済みのファイルにない(SKILL の外に出るものも含む) | その行 |
 
 - フロントマターの読み取りは今の `frontMatterField` と同じ規則(1 行の `key: value`、前後の引用符を除く)。行番号は `\n` で数える(`\r\n` も可)
 - 設定されていない番号は今の `missingVars` と同じ判定。preview・試し実行・保存の検証は変えない(点検は保存を止めない)
