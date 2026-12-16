@@ -14,6 +14,8 @@ export interface ConfigDiff {
   data: { before: string | null; after: string | null } | null;
   /** 版の操作の文言 */
   action: string;
+  /** 2 つの版を比べた差分のとき、古い版と新しい版(version は開いている版) */
+  compare?: { from: number; to: number };
 }
 
 /**
@@ -28,11 +30,20 @@ export interface ConfigDiff {
       <div class="config-diff" data-testid="config-diff">
         <div class="config-editor-head">
           <div class="config-editor-title">
-            <strong data-testid="diff-title">版 {{ d.version.id }} の <span class="config-editor-path">{{ d.path }}</span></strong>
-            <span class="muted small">(版 {{ d.version.id }} の直前 → 版 {{ d.version.id }})・{{ d.action }}</span>
+            @if (d.compare; as c) {
+              <strong data-testid="diff-title">版 {{ c.from }} → 版 {{ c.to }} の <span class="config-editor-path">{{ d.path }}</span></strong>
+              <span class="muted small" data-testid="diff-compare-note">版 {{ d.version.id }} を開いて比べています</span>
+            } @else {
+              <strong data-testid="diff-title">版 {{ d.version.id }} の <span class="config-editor-path">{{ d.path }}</span></strong>
+              <span class="muted small">(版 {{ d.version.id }} の直前 → 版 {{ d.version.id }})・{{ d.action }}</span>
+            }
           </div>
           <div class="row">
-            @if (d.kind === 'deleted') {
+            @if (d.compare) {
+              @if (canRestoreCompared(d)) {
+                <button type="button" (click)="restoreFile.emit()" [disabled]="busy()" data-testid="diff-restore">このファイルを版 {{ d.version.id }} に戻す</button>
+              }
+            } @else if (d.kind === 'deleted') {
               @if (d.version.previous !== null) {
                 <button type="button" (click)="restoreFile.emit()" [disabled]="busy()" data-testid="diff-restore">このファイルを削除前に戻す</button>
               }
@@ -211,6 +222,17 @@ export class ConfigEditorComponent {
   readonly save = output<void>();
   readonly generate = output<void>();
   readonly restoreFile = output<void>();
+
+  /**
+   * 比べた差分のファイルを、開いている版に戻せるか(開いている版が最新でなく、その版にファイルがあるとき)。
+   *
+   * @param d - 比べた差分
+   * @returns 戻せるなら true
+   */
+  canRestoreCompared(d: ConfigDiff): boolean {
+    if (!d.compare || !d.data || d.version.latest) return false;
+    return (d.version.id === d.compare.to ? d.data.after : d.data.before) !== null;
+  }
   readonly closeDiff = output<void>();
 
   private readonly injector = inject(Injector);

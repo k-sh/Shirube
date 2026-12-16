@@ -5,7 +5,7 @@ import type { AgentConfigTree, AgentFileChange, AgentLint, AgentPreview, AgentVe
 import { errorMessage } from '../../core/util';
 import { actionLabel, HISTORY_PAGE } from './agent-labels';
 import { ConfigEditorComponent, type ConfigDiff } from './config-editor.component';
-import { ConfigHistoryComponent } from './config-history.component';
+import { ConfigHistoryComponent, type HistoryComparison } from './config-history.component';
 import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
 import { ConfigTrialComponent } from './config-trial.component';
 
@@ -42,7 +42,10 @@ const LINT_DELAY_MS = 400;
           [busy]="busy()"
           [instructions]="instructionsPath()"
           [selected]="diffSel()"
+          [comparison]="comparison()"
           (more)="more()"
+          (compare)="compare($event.version, $event.other)"
+          (openCompared)="openCompared($event.version, $event.comparison, $event.change)"
           (openDiff)="openDiff($event.version, $event.change)"
           (restoreAll)="restoreAll($event)"
           (restoreSkill)="restoreSkill($event)"
@@ -109,6 +112,9 @@ export class AgentConfigComponent {
   readonly missingVars = signal<string[]>([]);
   readonly bases = signal<KnowledgeBaseInfo[]>([]);
   readonly diff = signal<ConfigDiff | null>(null);
+  /** 履歴で開いた版と別の版を比べている状態 */
+  readonly comparison = signal<HistoryComparison | null>(null);
+  private compareSeq = 0;
   /** 編集エリアに出すのは編集欄か、AI に渡る内容のプレビューか */
   readonly view = signal<'edit' | 'preview'>('edit');
   /** プレビュー(読み込み中は data が null) */
@@ -476,6 +482,52 @@ export class AgentConfigComponent {
     }
   }
 
+  /**
+   * 履歴で開いた版と別の版を比べる(other が null なら直前の版に戻す)。
+   *
+   * @param v - 開いている版
+   * @param other - 比べる版の ID
+   * @returns 読み込みの完了
+   */
+  async compare(v: AgentVersionSummary, other: number | null): Promise<void> {
+    const n = ++this.compareSeq;
+    if (this.diff()?.compare) this.closeDiff();
+    if (other === null) {
+      this.comparison.set(null);
+      return;
+    }
+    this.error.set('');
+    this.comparison.set({ version: v.id, other, from: Math.min(v.id, other), to: Math.max(v.id, other), changes: null });
+    try {
+      const r = await this.admin.agentHistoryCompare(v.id, other);
+      if (n === this.compareSeq) this.comparison.set({ version: v.id, other, from: r.from, to: r.to, changes: r.changes });
+    } catch (e) {
+      if (n === this.compareSeq) {
+        this.comparison.set(null);
+        this.error.set(errorMessage(e));
+      }
+    }
+  }
+
+  /**
+   * 比べた一覧のファイルの、2 つの版の差分を編集エリアに出す。
+   *
+   * @param v - 開いている版
+   * @param cmp - 比べている状態
+   * @param c - 変わったファイル
+   * @returns 読み込みの完了
+   */
+  async openCompared(v: AgentVersionSummary, cmp: HistoryComparison, c: AgentFileChange): Promise<void> {
+    const n = ++this.diffSeq;
+    this.diff.set({ version: v, path: c.path, kind: c.kind, data: null, action: '', compare: { from: cmp.from, to: cmp.to } });
+    try {
+      const d = await this.admin.agentHistoryCompareFile(v.id, cmp.other, c.path);
+      if (n === this.diffSeq) this.diff.update((x) => x && { ...x, data: { before: d.before, after: d.after } });
+    } catch (e) {
+      if (n === this.diffSeq) this.error.set(errorMessage(e));
+    }
+  }
+
   /** 差分を閉じ、編集欄に戻る(編集中の内容は保たれている) */
   closeDiff(): void {
     this.diffSeq++;
@@ -489,8 +541,9 @@ export class AgentConfigComponent {
    */
   async restoreDiffFile(): Promise<void> {
     const d = this.diff() as ConfigDiff;
-    const from = d.kind === 'deleted' ? (d.version.previous as number) : d.version.id;
-    const head = d.kind === 'deleted' ? `${d.path} を、削除する前(版 ${from})の内容に戻します。` : `${d.path} を版 ${from} の内容に戻します。`;
+    const deleted = d.kind === 'deleted' && !d.compare;
+    const from = deleted ? (d.version.previous as number) : d.version.id;
+    const head = deleted ? `${d.path} を、削除する前(版 ${from})の内容に戻します。` : `${d.path} を版 ${from} の内容に戻します。`;
     if (!confirm(head + this.lossNote(this.open() === d.path) + '今の内容は履歴に残ります。')) return;
     await this.restore(from, { path: d.path }, `${d.path} を版 ${from} の内容に戻しました`);
   }
@@ -551,6 +604,8 @@ export class AgentConfigComponent {
       const base = (await this.admin.agentHistory(1, 0)).items[0].id;
       const version = await this.admin.restoreAgentVersion(id, base, scope);
       this.message.set(version === null ? '今の内容と同じため、変更はありません' : done);
+      this.compareSeq++;
+      this.comparison.set(null);
       this.closeDiff();
       await this.reload();
       const p = this.open();

@@ -114,6 +114,8 @@ describe('AGENT 設定の画面', () => {
       agentConfigTree: vi.fn().mockResolvedValue(tree()),
       agentHistory: vi.fn().mockResolvedValue({ items: [v(3, { latest: true }), v(2), v(1, { action: 'initial', previous: null })], total: 3 }),
       agentHistoryFile: vi.fn().mockResolvedValue({ path: 'x', before: 'A\n', after: 'B\n' }),
+      agentHistoryCompare: vi.fn().mockResolvedValue({ from: 2, to: 3, changes: [{ path: 'AGENTS.md', kind: 'modified' }] }),
+      agentHistoryCompareFile: vi.fn().mockResolvedValue({ from: 2, to: 3, before: 'A\n', after: 'B\n' }),
       agentConfigFile: vi.fn(async (p: string) => (p === 'AGENTS.md' ? { content: '# AGENTS', missingVars: [] } : { content: `内容 ${p}` })),
       saveAgentConfigFile: vi.fn().mockResolvedValue(undefined),
       createAgentConfigFile: vi.fn().mockResolvedValue(undefined),
@@ -742,6 +744,187 @@ describe('AGENT 設定の画面', () => {
       expect(admin['deleteSkill']).toHaveBeenCalledWith('faq');
       expect(r.c.open()).toBeNull();
       expect(r.c.message()).toBe('SKILL「faq」を削除しました');
+    });
+  });
+
+  describe('任意の 2 つの版の比較', () => {
+    const openVersion = async (i = 1) => {
+      const r = await create(AgentConfigComponent);
+      r.qa('[data-testid=history-open]')[i].click();
+      await r.settle();
+      return r;
+    };
+    const choose = async (r: Awaited<ReturnType<typeof create>>, value: string) => {
+      const sel = r.q<HTMLSelectElement>('[data-testid=history-compare]');
+      sel.value = value;
+      sel.dispatchEvent(new Event('change'));
+      await r.settle();
+    };
+
+    it('比べる版の選択肢は「直前の版」と、開いた版以外の版(最新は「現在」)', async () => {
+      const { q } = await openVersion();
+      const opts = [...q('[data-testid=history-compare]').querySelectorAll('option')].map((o) => o.textContent?.replace(/\s+/g, ' ').trim());
+      expect(opts[0]).toBe('直前の版');
+      expect(opts).toHaveLength(3);
+      expect(opts).toContain('版 3(現在)');
+      expect(opts.join()).not.toContain('版 2(');
+      expect(q<HTMLSelectElement>('[data-testid=history-compare]').value).toBe('');
+    });
+
+    it('版を選ぶと 2 つの版の間で変わったファイルを出し、直前の版に戻すと元の一覧に戻る', async () => {
+      const r = await openVersion();
+      await choose(r, '3');
+      expect(admin['agentHistoryCompare']).toHaveBeenCalledWith(2, 3);
+      expect(r.q('[data-testid=history-compare-title]').textContent).toContain('版 2 → 版 3 で変わったファイル');
+      expect(r.qa('[data-testid=history-file]').map((x) => x.textContent?.trim())).toEqual(['AGENTS.md']);
+      expect(r.q<HTMLSelectElement>('[data-testid=history-compare]').value).toBe('3');
+      await choose(r, '');
+      expect(r.q('[data-testid=history-compare-title]')).toBeNull();
+      expect(r.qa('[data-testid=history-file]').map((x) => x.textContent?.trim())).toEqual(['.agents/skills/faq/references/a.md']);
+    });
+
+    it('読み込み中は案内を出し、違いがなければ「違いはありません」', async () => {
+      let done!: (x: unknown) => void;
+      admin['agentHistoryCompare'].mockReturnValueOnce(new Promise((res) => (done = res)));
+      const r = await openVersion();
+      await choose(r, '3');
+      expect(r.q('[data-testid=history-detail]').textContent).toContain('読み込み中…');
+      done({ from: 2, to: 3, changes: [] });
+      await r.settle();
+      expect(r.q('[data-testid=history-compare-empty]').textContent).toContain('違いはありません');
+    });
+
+    it('ファイルを押すと 2 つの版の差分を出し、開いた版に戻せる(確認つき)', async () => {
+      const r = await openVersion();
+      await choose(r, '3');
+      r.q<HTMLButtonElement>('[data-testid=history-file]').click();
+      await r.settle();
+      expect(admin['agentHistoryCompareFile']).toHaveBeenCalledWith(2, 3, 'AGENTS.md');
+      expect(r.q('[data-testid=diff-title]').textContent).toContain('版 2 → 版 3 の AGENTS.md');
+      expect(r.q('[data-testid=diff-compare-note]').textContent).toContain('版 2 を開いて比べています');
+      expect(r.q('[data-testid=diff-restore]').textContent).toContain('このファイルを版 2 に戻す');
+      r.q<HTMLButtonElement>('[data-testid=diff-restore]').click();
+      await r.settle();
+      await r.settle();
+      expect(admin['restoreAgentVersion']).toHaveBeenCalledWith(2, 3, { path: 'AGENTS.md' });
+      expect(r.c.comparison()).toBeNull();
+      expect(r.c.diff()).toBeNull();
+    });
+
+    it('削除されたファイルでも、開いた版に中身があれば戻せる。なければ戻すボタンを出さない。最新の版を開いているときも出さない', async () => {
+      const r = await openVersion();
+      const older = v(2);
+      const cmp = { version: 2, other: 3, from: 2, to: 3, changes: [] };
+      // 開いた版(古い方)にファイルがあり、新しい方で削除された
+      admin['agentHistoryCompareFile'].mockResolvedValueOnce({ from: 2, to: 3, before: 'A\n', after: null });
+      await r.c.openCompared(older, cmp, { path: 'AGENTS.md', kind: 'deleted' });
+      await r.settle();
+      expect(r.q('[data-testid=diff-restore]')).not.toBeNull();
+      // 開いた版(古い方)にファイルがなかった
+      admin['agentHistoryCompareFile'].mockResolvedValueOnce({ from: 2, to: 3, before: null, after: 'B\n' });
+      await r.c.openCompared(older, cmp, { path: 'AGENTS.md', kind: 'added' });
+      await r.settle();
+      expect(r.q('[data-testid=diff-restore]')).toBeNull();
+      // 開いた版が新しい方で、そこにファイルがなかった
+      admin['agentHistoryCompareFile'].mockResolvedValueOnce({ from: 2, to: 3, before: 'A\n', after: null });
+      await r.c.openCompared(v(3), { ...cmp, version: 3, other: 2 }, { path: 'AGENTS.md', kind: 'deleted' });
+      await r.settle();
+      expect(r.q('[data-testid=diff-restore]')).toBeNull();
+      // 開いた版が新しい方で、そこにファイルがある
+      admin['agentHistoryCompareFile'].mockResolvedValueOnce({ from: 2, to: 3, before: null, after: 'B\n' });
+      await r.c.openCompared(v(4), { ...cmp, version: 4, other: 2, to: 4 }, { path: 'AGENTS.md', kind: 'added' });
+      await r.settle();
+      expect(r.q('[data-testid=diff-restore]')).not.toBeNull();
+      // 最新の版を開いているときは戻すものがない
+      admin['agentHistoryCompareFile'].mockResolvedValueOnce({ from: 2, to: 3, before: 'A\n', after: 'B\n' });
+      await r.c.openCompared(v(3, { latest: true }), { ...cmp, version: 3, other: 2 }, { path: 'AGENTS.md', kind: 'modified' });
+      await r.settle();
+      expect(r.q('[data-testid=diff-restore]')).toBeNull();
+    });
+
+    it('削除の差分を比べたファイルの確認文は「削除する前」ではなく版の内容に戻す', async () => {
+      const { c } = await create(AgentConfigComponent);
+      admin['agentHistoryCompareFile'].mockResolvedValueOnce({ from: 2, to: 3, before: 'A\n', after: null });
+      await c.openCompared(v(2), { version: 2, other: 3, from: 2, to: 3, changes: [] }, { path: 'AGENTS.md', kind: 'deleted' });
+      await c.restoreDiffFile();
+      expect(confirmSpy).toHaveBeenLastCalledWith('AGENTS.md を版 2 の内容に戻します。今の内容は履歴に残ります。');
+    });
+
+    it('版を閉じる・開き直すと比べていた状態を解き、開いていた差分も閉じる', async () => {
+      const r = await openVersion();
+      await choose(r, '3');
+      r.q<HTMLButtonElement>('[data-testid=history-file]').click();
+      await r.settle();
+      expect(r.c.diff()?.compare).toBeTruthy();
+      r.qa('[data-testid=history-open]')[1].click();
+      await r.settle();
+      expect(r.c.comparison()).toBeNull();
+      expect(r.c.diff()).toBeNull();
+      expect(r.q('[data-testid=history-detail]')).toBeNull();
+    });
+
+    it('選び直すと古い差分を閉じる。通常の差分は閉じない', async () => {
+      const r = await openVersion();
+      await choose(r, '3');
+      r.q<HTMLButtonElement>('[data-testid=history-file]').click();
+      await r.settle();
+      await choose(r, '');
+      expect(r.c.diff()).toBeNull();
+      await r.c.openDiff(v(2), v(2).changes[0]);
+      await r.c.compare(v(2), 3);
+      expect(r.c.diff()).not.toBeNull();
+    });
+
+    it('読み込みに失敗したらエラーを出して比べる前に戻す。遅れて返った前の結果は捨てる', async () => {
+      const r = await openVersion();
+      let fail!: (e: unknown) => void;
+      admin['agentHistoryCompare'].mockReturnValueOnce(new Promise((_, rej) => (fail = rej)));
+      await choose(r, '3');
+      fail(new Error('失敗'));
+      await r.settle();
+      expect(r.c.error()).toBe('失敗');
+      expect(r.c.comparison()).toBeNull();
+      expect(r.q<HTMLSelectElement>('[data-testid=history-compare]').value).toBe('');
+
+      let first!: (x: unknown) => void;
+      admin['agentHistoryCompare'].mockReturnValueOnce(new Promise((res) => (first = res)));
+      const p = r.c.compare(v(2), 3);
+      await r.c.compare(v(2), null);
+      first({ from: 2, to: 3, changes: [] });
+      await p;
+      expect(r.c.comparison()).toBeNull();
+      // 遅れた失敗も無視する
+      let late!: (e: unknown) => void;
+      admin['agentHistoryCompare'].mockReturnValueOnce(new Promise((_, rej) => (late = rej)));
+      r.c.error.set('');
+      const p2 = r.c.compare(v(2), 3);
+      await r.c.compare(v(2), null);
+      late(new Error('遅れた失敗'));
+      await p2;
+      expect(r.c.error()).toBe('');
+    });
+
+    it('差分の読み込みの失敗はエラーに出し、遅れて返った前のファイルの結果は捨てる', async () => {
+      const { c } = await create(AgentConfigComponent);
+      const cmp = { version: 2, other: 3, from: 2, to: 3, changes: [] };
+      admin['agentHistoryCompareFile'].mockRejectedValueOnce(new Error('差分の失敗'));
+      await c.openCompared(v(2), cmp, { path: 'AGENTS.md', kind: 'modified' });
+      expect(c.error()).toBe('差分の失敗');
+      let first!: (x: unknown) => void;
+      admin['agentHistoryCompareFile'].mockReturnValueOnce(new Promise((res) => (first = res)));
+      const p = c.openCompared(v(2), cmp, { path: 'a.md', kind: 'modified' });
+      c.closeDiff();
+      first({ from: 2, to: 3, before: 'x', after: 'y' });
+      await p;
+      expect(c.diff()).toBeNull();
+      c.error.set('');
+      let late!: (e: unknown) => void;
+      admin['agentHistoryCompareFile'].mockReturnValueOnce(new Promise((_, rej) => (late = rej)));
+      const p2 = c.openCompared(v(2), cmp, { path: 'a.md', kind: 'modified' });
+      c.closeDiff();
+      late(new Error('遅れた'));
+      await p2;
+      expect(c.error()).toBe('');
     });
   });
 
