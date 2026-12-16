@@ -170,6 +170,19 @@ describe('AdminService', () => {
     ).toEqual(proposal);
   });
 
+  it('SKILL の zip: ダウンロードのリンクと、zip の読み込み(multipart で file を送る)', async () => {
+    expect(svc.agentConfigExportUrl()).toBe('/api/admin/agent-config/export');
+    expect(svc.agentConfigExportUrl('a b')).toBe('/api/admin/agent-config/export?skill=a%20b');
+    const file = new File(['zip'], 'skills.zip');
+    const r = { skills: [{ name: 'a', files: [] }], skipped: [] };
+    expect(
+      await call(svc.importSkills(file), 'POST', '/api/admin/agent-config/import', r, (b) => {
+        expect(b).toBeInstanceOf(FormData);
+        expect((b as FormData).get('file')).toBeInstanceOf(File);
+      }),
+    ).toEqual(r);
+  });
+
   it('溜めた変更をまとめて保存する(メモは空なら送らない)・版のメモを保存する', async () => {
     const changes = [
       { path: 'AGENTS.md', content: 'x' },

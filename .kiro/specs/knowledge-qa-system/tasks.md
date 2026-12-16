@@ -527,9 +527,9 @@
   - _Boundary: AgentTrialService, AgentWorkspace(prepareTrialRun), agent-config.routes, core/models, core/admin.service_
   - _Requirements: 38.8_
 
-- [ ] 36. SKILL の zip での取り込みと書き出し
+- [x] 36. SKILL の zip での取り込みと書き出し
   > admin-view のタスク 21(画面)が依存する。
-- [ ] 36.1 SKILL を zip で書き出す API と、zip の SKILL を読んで返す API を加える
+- [x] 36.1 SKILL を zip で書き出す API と、zip の SKILL を読んで返す API を加える
   - `GET /api/admin/agent-config/export` で 1 つ・すべての SKILL の保存済みの内容が zip で返り、`POST /api/admin/agent-config/import` で zip の SKILL(フォルダ・一番上の SKILL.md・ほかの構成のパス)と取り込まないファイルの理由が返り、AGENT 設定は変わらない。上限・zip でない・SKILL なしはエラーになり、書き出しは監査ログに残る。フロントエンドの型とサービスが追随する。100% で通る
   - _Boundary: skill-archive, agent-config.routes, core/models, core/admin.service_
   - _Requirements: 39.1, 39.2, 39.3, 39.4, 39.5, 39.6_
