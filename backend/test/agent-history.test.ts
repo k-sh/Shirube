@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import request from 'supertest';
 import { AGENT_HISTORY_MAX, diffManifests } from '../src/services/agent-history.service';
 import { login, setup, type TestCtx } from './helpers';
 
@@ -664,5 +665,15 @@ describe('変更のまとめての保存', () => {
       .set('x-xsrf-token', b.xsrf)
       .send({ base: base(), changes: [{ path: 'AGENTS.md', content: 'x' }] });
     expect(r.status).toBe(403);
+    // メモの保存・試し実行も管理者だけ。未ログインは 401
+    const note = await b.agent.put('/api/admin/agent-history/1/note').set('x-xsrf-token', b.xsrf).send({ note: 'x' });
+    expect(note.status).toBe(403);
+    const trial = await b.agent
+      .post('/api/admin/agent-config/trial')
+      .set('x-xsrf-token', b.xsrf)
+      .send({ question: 'q', changes: [{ path: 'AGENTS.md', content: 'x' }] });
+    expect(trial.status).toBe(403);
+    expect(t.c.agentHistory.list(1, 0).items.every((v) => v.note === null)).toBe(true);
+    expect((await request(t.app).get('/api/admin/agent-history')).status).toBe(401);
   });
 });
