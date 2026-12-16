@@ -46,6 +46,8 @@ export interface VersionStat {
   action: AgentChangeAction | null;
   /** 対象(内部のパス。画面へ返す前に構成のパスにする) */
   detail: AgentChangeDetail | null;
+  /** 版のメモ(なければ・版が残っていなければ null) */
+  note: string | null;
   /** 古い版を消したために残っていない */
   deleted: boolean;
   /** 回答の数(正常・確認・エラー。遮断は含まない) */
@@ -82,7 +84,7 @@ export interface StatsDeps {
   /** 登録済みのスキルの名前 */
   skillNames: () => string[];
   /** 版の ID から、残っている版の日時・操作・対象を引く(消えた版は含まれない) */
-  versionInfo: (ids: number[]) => Map<number, { createdAt: string; action: AgentChangeAction; detail: AgentChangeDetail | null }>;
+  versionInfo: (ids: number[]) => Map<number, { createdAt: string; action: AgentChangeAction; detail: AgentChangeDetail | null; note: string | null }>;
   /** 現在時刻 */
   now: () => Date;
 }
@@ -236,6 +238,7 @@ export class StatsService {
           createdAt: i?.createdAt ?? null,
           action: i?.action ?? null,
           detail: i?.detail ?? null,
+          note: i?.note ?? null,
           deleted: id !== null && !i,
           answers: v.answers,
           clarify: v.clarify,

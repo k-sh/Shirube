@@ -33,10 +33,40 @@ import { actionLabel, CHANGE_KIND_LABEL, userLabel } from './agent-labels';
               <span class="muted">{{ v.createdAt | date: 'MM-dd HH:mm' }}</span>
             </span>
             <span class="config-version-action" data-testid="history-action">{{ action(v) }}</span>
+            @if (v.note) {
+              <span class="config-version-note" [attr.title]="v.note" data-testid="history-note-text">{{ v.note }}</span>
+            }
             <span class="muted">{{ user(v) }} ・ {{ v.changes.length }} ファイル</span>
           </button>
           @if (expanded() === v.id) {
             <div class="config-version-detail" data-testid="history-detail">
+              @if (editing() === v.id) {
+                <div class="history-note-form">
+                  <label>
+                    メモ
+                    <input
+                      type="text"
+                      maxlength="200"
+                      [value]="noteText()"
+                      (input)="noteText.set($any($event.target).value)"
+                      (keydown)="noteKey($event, v)"
+                      placeholder="この版でしたことを一言で"
+                      data-testid="history-note-input"
+                    />
+                  </label>
+                  <div class="row">
+                    <button type="button" class="primary" (click)="saveNote(v)" [disabled]="noteSaving()" data-testid="history-note-save">メモを保存</button>
+                    <button type="button" (click)="cancelNote()" [disabled]="noteSaving()" data-testid="history-note-cancel">取り消し</button>
+                  </div>
+                  @if (noteError()) {
+                    <p class="error small" role="alert" data-testid="history-note-error">{{ noteError() }}</p>
+                  }
+                </div>
+              } @else {
+                <button type="button" class="link history-note-edit" (click)="editNote(v)" data-testid="history-note-edit">
+                  {{ v.note ? 'メモを直す' : 'メモを書く' }}
+                </button>
+              }
               <label class="history-compare">
                 比べる版
                 <select (change)="chooseOther(v, $any($event.target).value)" data-testid="history-compare">
@@ -112,11 +142,18 @@ export class ConfigHistoryComponent {
   readonly openDiff = output<{ version: AgentVersionSummary; change: AgentFileChange }>();
   readonly restoreAll = output<AgentVersionSummary>();
   readonly restoreSkill = output<AgentVersionSummary>();
+  /** メモを保存する要求(done に、失敗の説明か、成功なら null を渡す) */
+  readonly noteSave = output<{ version: AgentVersionSummary; note: string; done: (error: string | null) => void }>();
 
   readonly kindLabel = CHANGE_KIND_LABEL;
   readonly user = userLabel;
   /** 変わったファイルを開いている版 */
   readonly expanded = signal<number | null>(null);
+  /** メモを書き換えている版 */
+  readonly editing = signal<number | null>(null);
+  readonly noteText = signal('');
+  readonly noteSaving = signal(false);
+  readonly noteError = signal('');
 
   /**
    * 版の操作の文言。
@@ -138,6 +175,61 @@ export class ConfigHistoryComponent {
     // 版を開き直す・閉じると、比べていた状態は「直前の版」に戻す
     if (this.comparison()) this.compare.emit({ version: v, other: null });
     this.expanded.set(closing ? null : v.id);
+    this.editing.set(null);
+  }
+
+  /**
+   * メモの入力を始める。
+   *
+   * @param v - 版
+   */
+  editNote(v: AgentVersionSummary): void {
+    this.noteText.set(v.note ?? '');
+    this.noteError.set('');
+    this.editing.set(v.id);
+  }
+
+  /** メモの入力をやめる */
+  cancelNote(): void {
+    this.editing.set(null);
+  }
+
+  /**
+   * メモの欄のキー操作。Enter で保存、Esc で取り消す(日本語入力の変換中は除く)。
+   *
+   * @param e - キーボードイベント
+   * @param v - 版
+   */
+  noteKey(e: Event, v: AgentVersionSummary): void {
+    const k = e as KeyboardEvent;
+    if (k.isComposing) return;
+    if (k.key === 'Enter') {
+      e.preventDefault();
+      this.saveNote(v);
+    } else if (k.key === 'Escape') {
+      e.stopPropagation();
+      this.cancelNote();
+    }
+  }
+
+  /**
+   * メモを保存する(空なら消す)。
+   *
+   * @param v - 版
+   */
+  saveNote(v: AgentVersionSummary): void {
+    if (this.noteSaving()) return;
+    this.noteSaving.set(true);
+    this.noteError.set('');
+    this.noteSave.emit({
+      version: v,
+      note: this.noteText(),
+      done: (error) => {
+        this.noteSaving.set(false);
+        if (error) this.noteError.set(error);
+        else this.editing.set(null);
+      },
+    });
   }
 
   /**

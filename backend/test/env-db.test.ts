@@ -73,9 +73,9 @@ describe('database', () => {
     const file = path.join(tmpDir(), 'sub', 'a.db');
     const db = openDatabase(file);
     expect(fs.existsSync(file)).toBe(true);
-    expect(db.pragma('user_version', { simple: true })).toBe(13);
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(13);
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
     db.close();
   });
   it('v5〜v8: 既存の行の回答にかかった時間・思考の過程・対象システム・ピン留めは null になる', () => {
@@ -99,7 +99,7 @@ describe('database', () => {
     db.pragma('user_version = 4');
     db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(13);
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
     expect(db.prepare('SELECT duration_ms, thoughts, system FROM messages').get()).toEqual({ duration_ms: null, thoughts: null, system: null });
     expect(db.prepare('SELECT system, pinned_at FROM chat_sessions').get()).toEqual({ system: null, pinned_at: null });
   });
@@ -124,7 +124,7 @@ describe('database', () => {
     add.run('s', 'assistant', 'a2', 'ok', 'm', null, '{"question":"どれ","options":["a","b"]}', null, null, '2026-01-01T00:00:03.000Z');
     add.run('s', 'assistant', 'a3', 'error', null, null, null, 5, null, '2026-01-01T00:00:04.000Z');
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(13);
+    expect(db.pragma('user_version', { simple: true })).toBe(14);
     expect(
       db
         .prepare('SELECT message_id, user_id, status, clarify, model, system, routes, duration_ms, agent_version, created_at FROM answer_stats ORDER BY id')

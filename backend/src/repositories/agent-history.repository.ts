@@ -12,6 +12,8 @@ export interface AgentVersionRow {
   detail: string | null;
   /** `{ [path]: hash }` の JSON */
   files: string;
+  /** 版のメモ(なければ null) */
+  note: string | null;
 }
 
 /** 一覧に出す版(操作した管理者の表示名を添える) */
@@ -39,10 +41,14 @@ export class AgentHistoryRepository {
    * @param v.action - 操作
    * @param v.detail - 対象(なければ null)
    * @param v.files - パス → 内容
+   * @param v.note - メモ(なければ省略か null)
    * @param max - 残す版の数
    * @returns 保存した版の ID
    */
-  add(v: { createdAt: string; userId: number | null; action: string; detail: object | null; files: Map<string, string> }, max: number): number {
+  add(
+    v: { createdAt: string; userId: number | null; action: string; detail: object | null; files: Map<string, string>; note?: string | null },
+    max: number,
+  ): number {
     return this.db.transaction(() => {
       const manifest: Record<string, string> = {};
       const putBlob = this.db.prepare('INSERT OR IGNORE INTO agent_blobs (hash, content) VALUES (?, ?)');
@@ -53,13 +59,24 @@ export class AgentHistoryRepository {
       }
       const id = Number(
         this.db
-          .prepare('INSERT INTO agent_versions (created_at, user_id, action, detail, files) VALUES (?, ?, ?, ?, ?)')
-          .run(v.createdAt, v.userId, v.action, v.detail ? JSON.stringify(v.detail) : null, JSON.stringify(manifest)).lastInsertRowid,
+          .prepare('INSERT INTO agent_versions (created_at, user_id, action, detail, files, note) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(v.createdAt, v.userId, v.action, v.detail ? JSON.stringify(v.detail) : null, JSON.stringify(manifest), v.note ?? null).lastInsertRowid,
       );
       this.db.prepare('DELETE FROM agent_versions WHERE id NOT IN (SELECT id FROM agent_versions ORDER BY id DESC LIMIT ?)').run(max);
       this.db.prepare('DELETE FROM agent_blobs WHERE hash NOT IN (SELECT DISTINCT j.value FROM agent_versions v, json_each(v.files) j)').run();
       return id;
     })();
+  }
+
+  /**
+   * 版のメモを保存する(null で消す)。
+   *
+   * @param id - 版の ID
+   * @param note - メモ(消すなら null)
+   * @returns 版があって保存したか
+   */
+  setNote(id: number, note: string | null): boolean {
+    return this.db.prepare('UPDATE agent_versions SET note = ? WHERE id = ?').run(note, id).changes > 0;
   }
 
   latest(): AgentVersionRow | undefined {

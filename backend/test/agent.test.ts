@@ -172,7 +172,7 @@ describe('AgentWorkspace', () => {
       const { ws, run, home, base } = trial();
       const before = snapshot(ws);
       const s = defaultSettings();
-      const r = ws.prepareTrialRun(run, home, 'claude-code', s, { path: 'AGENTS.md', content: 'draft {{OUTPUT_DIR}}' });
+      const r = ws.prepareTrialRun(run, home, 'claude-code', s, { writes: new Map([['AGENTS.md', 'draft {{OUTPUT_DIR}}']]), removes: [] });
       expect(r.outputDir).toBe(path.join(run, 'outputs'));
       expect(r.attachmentsDir).toBe(path.join(run, 'attachments'));
       expect(r.skills).toEqual(['extra', 'knowledge-search']);
@@ -196,14 +196,20 @@ describe('AgentWorkspace', () => {
 
     it('編集中の SKILL のファイル(既存・新しいパス)を重ね、共通の CODEX_HOME の SKILL は変えない', () => {
       const { ws, run, home } = trial();
-      const r = ws.prepareTrialRun(run, home, 'codex', defaultSettings(), { path: 'skills/extra/SKILL.md', content: 'draft {{KNOWLEDGE_DIR}}' });
+      const r = ws.prepareTrialRun(run, home, 'codex', defaultSettings(), {
+        writes: new Map([['skills/extra/SKILL.md', 'draft {{KNOWLEDGE_DIR}}']]),
+        removes: [],
+      });
       expect(fs.readFileSync(path.join(run, '.agents/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/');
       expect(fs.readFileSync(path.join(run, '.github/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/');
       expect(fs.readFileSync(path.join(r.codexHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/');
       expect(fs.readFileSync(path.join(ws.codexHome, 'skills/extra/SKILL.md'), 'utf8')).not.toContain('draft');
       expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/');
       const run2 = path.join(home, '..', 'trial2');
-      ws.prepareTrialRun(run2, `${home}2`, 'codex', defaultSettings(), { path: 'skills/extra/references/new.md', content: 'N' });
+      ws.prepareTrialRun(run2, `${home}2`, 'codex', defaultSettings(), {
+        writes: new Map([['skills/extra/references/new.md', 'N']]),
+        removes: ['skills/extra/bin.dat'],
+      });
       expect(fs.readFileSync(path.join(run2, '.agents/skills/extra/references/new.md'), 'utf8')).toBe('N');
       expect(fs.existsSync(path.join(ws.skillsDir, 'extra/references/new.md'))).toBe(false);
       // 重ねない場合は保存済みのまま
@@ -217,25 +223,6 @@ describe('AgentWorkspace', () => {
       const r = ws.prepareTrialRun(path.join(base, 't'), path.join(base, 'h'), 'codex', defaultSettings(), null);
       expect(r.skills).toEqual([]);
       expect(fs.readFileSync(path.join(base, 't', 'AGENTS.md'), 'utf8')).toBe('');
-    });
-
-    it('不正なパス・SKILL の外・ない SKILL・未設定の番号を拒否する', () => {
-      const { ws, run, home } = trial();
-      const s = defaultSettings();
-      const go =
-        (p: string, content = 'x') =>
-        () =>
-          ws.prepareTrialRun(run, home, 'codex', s, { path: p, content });
-      expect(go('README.md')).toThrow('不正なパスです: README.md');
-      expect(go('skills/Bad/SKILL.md')).toThrow('不正なパスです');
-      expect(go('skills/extra')).toThrow('不正なパスです');
-      expect(go('skills/extra/')).toThrow('不正なパスです');
-      expect(go('skills/extra/../knowledge-search/SKILL.md')).toThrow('不正なパスです');
-      fs.mkdirSync(path.join(ws.skillsDir, 'extra', 'refs'));
-      expect(go('skills/extra/refs')).toThrow('不正なパスです');
-      expect(go('skills/none/SKILL.md')).toThrow('スキルが見つかりません');
-      expect(go('AGENTS.md', '{{KNOWLEDGE_DIR2}}')).toThrow('設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR2');
-      expect(fs.existsSync(run)).toBe(false);
     });
   });
 });

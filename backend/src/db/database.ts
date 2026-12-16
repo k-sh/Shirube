@@ -198,6 +198,10 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_eval_results_run ON eval_results(run_id, position);
   `,
+  // v14: AGENT 設定の版のメモ(コミットメッセージのような一言。NULL はメモなし)
+  `
+  ALTER TABLE agent_versions ADD COLUMN note TEXT;
+  `,
 ];
 
 /**

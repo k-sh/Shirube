@@ -23,6 +23,12 @@ const KNOWLEDGE_ROOT_PLACEHOLDER = '{{KNOWLEDGE_ROOT}}';
 /** プレースホルダの番号の規則(1〜99、先頭に 0 を付けない) */
 const PLACEHOLDER_INDEX_RE = /^[1-9][0-9]?$/;
 
+/** 保存後の状態に向けた変更(内部のパス) */
+export type InternalChange = { path: string; content: string } | { path: string; from: string } | { path: string; deleted: true };
+
+/** 1 つの SKILL の中のファイル数の上限 */
+export const MAX_FILES_PER_SKILL = MAX_SKILL_FILES;
+
 export const DEFAULT_AGENTS_MD = `# Shirube ナレッジ検索エージェント
 
 あなたはナレッジに基づいて質問に回答するアシスタントです。
@@ -383,6 +389,85 @@ export class AgentWorkspace {
   }
 
   /**
+   * 内部のパスの変更を検証し、書くファイル(写しは保存済みの内容に解く)と消すファイルにする。何も書かない。
+   *
+   * @param changes - 変更(書き込み・写し・削除。保存済みの内容に対する)
+   * @param current - 今の AGENT 設定のファイル(`readConfigFiles` の結果)
+   * @returns 書くファイル(パス → 内容)と消すファイルのパス
+   * @throws AppError(BAD_PATH) AGENT 設定のパスでないとき
+   * @throws AppError(VALIDATION) パスの重複・指示ファイルの削除や写し・フォルダの指定・SKILL の名前の違反・SKILL.md のない SKILL・ファイル数の超過・設定されていない番号のプレースホルダがあるとき
+   * @throws AppError(NOT_FOUND) ない写し元・ないファイルの削除があるとき
+   */
+  planConfigChanges(changes: InternalChange[], current: Map<string, string>): { writes: Map<string, string>; removes: string[] } {
+    const problem = (i: number, field: 'path' | 'content' | 'from', message: string, code: 'VALIDATION' | 'NOT_FOUND' = 'VALIDATION'): AppError =>
+      new AppError(code, message, [{ path: `changes.${i}.${field}`, message }]);
+    // 形だけを見る(SKILL の名前の規則は後で VALIDATION として示す)
+    const shape = (p: string): void => {
+      if (p === AGENTS_MD_PATH) return;
+      const rest = p.startsWith(SKILLS_PREFIX) ? p.slice(SKILLS_PREFIX.length) : '';
+      const segs = rest.split('/');
+      if (segs.some((s, k) => s === '' || s === '.' || s === '..' || (k > 0 && s.startsWith('.')) || /[\\\0]/.test(s)))
+        throw new AppError('BAD_PATH', `不正なパスです: ${p}`);
+    };
+    const seen = new Set<string>();
+    const writes = new Map<string, string>();
+    const removes: string[] = [];
+    const skillOf = (p: string): string | null => (p.startsWith(SKILLS_PREFIX) ? p.slice(SKILLS_PREFIX.length).split('/')[0] : null);
+    changes.forEach((ch, i) => {
+      shape(ch.path);
+      if ('from' in ch) shape(ch.from);
+      if (seen.has(ch.path)) throw problem(i, 'path', '同じパスの変更が重複しています');
+      seen.add(ch.path);
+      const isFolder = (p: string): boolean => p.startsWith(SKILLS_PREFIX) && !p.slice(SKILLS_PREFIX.length).includes('/');
+      if (isFolder(ch.path) || [...current.keys()].some((k) => k.startsWith(`${ch.path}/`)))
+        throw problem(i, 'path', 'フォルダは指定できません。ファイルを指定してください');
+      if ('deleted' in ch) {
+        if (ch.path === AGENTS_MD_PATH) throw problem(i, 'path', '指示ファイルは削除できません');
+        if (!current.has(ch.path)) throw problem(i, 'path', '削除するファイルが見つかりません', 'NOT_FOUND');
+        removes.push(ch.path);
+      } else if ('from' in ch) {
+        if (ch.path === AGENTS_MD_PATH || ch.from === AGENTS_MD_PATH) throw problem(i, 'path', '指示ファイルの名前は変えられません・写せません');
+        const src = current.get(ch.from);
+        if (src === undefined) throw problem(i, 'from', '写し元のファイルが見つかりません', 'NOT_FOUND');
+        writes.set(ch.path, src);
+      } else {
+        const missing = this.missingVars(ch.content);
+        if (missing.length) throw problem(i, 'content', `設定されていない環境変数のプレースホルダがあります: ${missing.join('、')}`);
+        writes.set(ch.path, ch.content);
+      }
+    });
+    changes.forEach((ch, i) => {
+      const name = skillOf(ch.path);
+      if (name !== null && !SKILL_NAME_RE.test(name) && !('deleted' in ch))
+        throw problem(i, 'path', 'SKILL の名前は小文字の英数字とハイフンで、64 文字までです');
+    });
+    // 保存後の状態で、SKILL にはファイルと SKILL.md がそろい、ファイルが 1 つのファイルの下にないこと
+    const after = new Set([...current.keys()].filter((p) => !removes.includes(p)));
+    for (const p of writes.keys()) after.add(p);
+    const files = new Map<string, number>();
+    for (const p of after) {
+      const name = skillOf(p);
+      if (name !== null) files.set(name, (files.get(name) ?? 0) + 1);
+    }
+    for (const [name, n] of files) {
+      const own = changes.findIndex((ch) => ch.path === `${SKILLS_PREFIX}${name}/SKILL.md`);
+      const touched = own >= 0 ? own : changes.findIndex((ch) => skillOf(ch.path) === name);
+      if (touched < 0) continue;
+      if (!after.has(`${SKILLS_PREFIX}${name}/SKILL.md`)) throw problem(touched, 'path', `SKILL「${name}」に SKILL.md がありません`);
+      if (n > MAX_SKILL_FILES) throw problem(touched, 'path', 'スキル内のファイル数が上限に達しています');
+    }
+    for (const p of writes.keys()) {
+      for (const q of after) {
+        if (p.startsWith(`${q}/`) || q.startsWith(`${p}/`)) {
+          const at = (x: string): number => changes.findIndex((ch) => ch.path === x);
+          throw problem(Math.max(at(p), at(q)), 'path', 'ファイルとフォルダの名前が重なっています');
+        }
+      }
+    }
+    return { writes, removes };
+  }
+
+  /**
    * AGENT 設定のファイルを書き、指定のファイルを消す。中身のなくなったスキルのディレクトリは消す。
    *
    * @param writes - 書くファイル(パス → 内容)
@@ -702,62 +787,32 @@ export class AgentWorkspace {
 
   /**
    * 試し実行用の実行ディレクトリを準備する。
-   * 保存済みの AGENTS.md と SKILL を `homeBase` の下に写し、編集中のファイルを重ねてから、`prepareRun` と同じ配置を作る。
+   * 保存済みの AGENTS.md と SKILL を `homeBase` の下に写し、編集中の変更を重ねてから、`prepareRun` と同じ配置を作る。
    * 写しの CODEX_HOME には config.toml と、写しから置換した SKILL を置く。保存済みの設定と共通の CODEX_HOME は読むだけにする。
    *
    * @param runDir - 作る実行ディレクトリ
    * @param homeBase - 写しと試し実行用の CODEX_HOME を置くディレクトリ(終わったら呼び出し側で消す)
    * @param layout - AGENT 設定のディレクトリ構成
    * @param settings - 現在の設定(config.toml に使う)
-   * @param override - 重ねる編集中のファイル(内部のパス `AGENTS.md` か `skills/<名前>/<相対パス>` と内容)。null なら保存済みのまま
+   * @param plan - 重ねる編集中の変更(書くファイルと消すファイル。内部のパス。`planConfigChanges` の結果)。null なら保存済みのまま
    * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、試し実行用の CODEX_HOME、思考の過程から取り除くパス
-   * @throws AppError(BAD_PATH) 重ねるファイルのパスが AGENTS.md でも SKILL の中でもないとき
-   * @throws AppError(NOT_FOUND) 重ねるファイルの SKILL がないとき
-   * @throws AppError(VALIDATION) 重ねるファイル・写しの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
+   * @throws AppError(VALIDATION) 写しの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
    */
   prepareTrialRun(
     runDir: string,
     homeBase: string,
     layout: AgentConfigLayout,
     settings: AppSettings,
-    override: { path: string; content: string } | null,
+    plan: { writes: Map<string, string>; removes: string[] } | null,
   ): { outputDir: string; attachmentsDir: string; skills: string[]; codexHome: string; masks: PathMask[] } {
-    if (override) this.checkTrialOverride(override);
     const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems);
     if (fs.existsSync(this.agentsMdPath)) fs.copyFileSync(this.agentsMdPath, shadow.agentsMdPath);
     fs.cpSync(this.skillsDir, shadow.skillsDir, { recursive: true });
-    if (override) shadow.writeConfigFiles(new Map([[override.path, override.content]]), []);
+    if (plan) shadow.writeConfigFiles(plan.writes, plan.removes);
     const run = shadow.prepareRun(runDir, layout);
     shadow.sync(settings);
     const masks = shadow.pathMasks(runDir);
     masks.push({ from: this.homeDir, to: '~' });
     return { ...run, codexHome: shadow.codexHome, masks };
-  }
-
-  /**
-   * 試し実行で重ねるファイルのパスと内容を確かめる。
-   *
-   * @param override - 重ねるファイル(内部のパスと内容)
-   * @throws AppError(BAD_PATH) AGENTS.md でも SKILL の中でもないとき
-   * @throws AppError(NOT_FOUND) SKILL がないとき
-   * @throws AppError(VALIDATION) 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
-   */
-  checkTrialOverride(override: { path: string; content: string }): void {
-    if (override.path !== AGENTS_MD_PATH) {
-      const rest = override.path.startsWith(SKILLS_PREFIX) ? override.path.slice(SKILLS_PREFIX.length) : '';
-      const slash = rest.indexOf('/');
-      const name = rest.slice(0, slash);
-      if (slash < 1 || !SKILL_NAME_RE.test(name)) throw new AppError('BAD_PATH', `不正なパスです: ${override.path}`);
-      // SKILL の中のファイルであること(`..` で別の SKILL に出ない・フォルダでない)を確かめる
-      const full = resolveWithin(this.skillDir(name), rest.slice(slash + 1), { mustExist: false });
-      if (full === fs.realpathSync(this.skillDir(name)) || (fs.existsSync(full) && fs.statSync(full).isDirectory())) {
-        throw new AppError('BAD_PATH', `不正なパスです: ${override.path}`);
-      }
-    }
-    const missing = this.missingVars(override.content);
-    if (missing.length) {
-      const message = `設定されていない環境変数のプレースホルダがあります: ${missing.join('、')}`;
-      throw new AppError('VALIDATION', message, [{ path: 'file.content', message }]);
-    }
   }
 }

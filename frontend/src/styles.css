@@ -2958,7 +2958,8 @@ app-html-view {
     'history editor'
     'trial editor';
   gap: var(--space-4);
-  height: calc(100vh - 290px);
+  /* 上に「未保存の変更」の帯(約 60px)が付くぶん、高さを引く */
+  height: calc(100vh - 350px);
   min-height: 560px;
 }
 .config-layout > .card {
@@ -2971,6 +2972,84 @@ app-html-view {
 .config-layout.trial-open {
   grid-template-columns: 380px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+}
+/* 未保存の変更の帯 */
+.config-draft {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+.config-draft-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.config-draft-count {
+  padding: 0 var(--space-2);
+}
+.config-draft-note {
+  flex: 1 1 20em;
+  min-width: 12em;
+  margin-top: 0;
+}
+.config-draft-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) 0 0;
+  border-top: 1px solid var(--border);
+  max-height: 240px;
+  overflow: auto;
+}
+.draft-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px 0;
+}
+.draft-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.draft-path.deleted {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.draft-actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.draft-error {
+  margin: var(--space-2) 0 0;
+}
+/* ファイルツリーの変更の印(M 変更・A 追加・R 名前の変更・D 削除) */
+.tree-change {
+  margin-left: auto;
+  font-weight: 700;
+  font-size: var(--text-xs);
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+}
+.tree-change-modified,
+.tree-change-inside {
+  color: #9a6700;
+}
+.tree-change-added {
+  color: var(--chart-good);
+}
+.tree-change-deleted {
+  color: var(--chart-bad);
+}
+.tree-change-renamed {
+  color: #1f6feb;
+}
+.config-tree-item.deleted .config-tree-name {
+  text-decoration: line-through;
+  color: var(--muted);
 }
 .config-tree {
   grid-area: tree;
@@ -3077,6 +3156,7 @@ app-html-view {
   background: var(--surface-sunken);
 }
 .config-version {
+  white-space: normal;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -3098,6 +3178,37 @@ app-html-view {
 }
 .config-version-action {
   overflow-wrap: anywhere;
+}
+.config-version-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.history-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.history-note-form input {
+  width: 100%;
+}
+.history-note-edit {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+.stats-version-note {
+  display: block;
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 .config-version-detail {
   padding: 0 var(--space-2) var(--space-2);

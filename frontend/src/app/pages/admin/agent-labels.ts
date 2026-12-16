@@ -61,6 +61,8 @@ export function actionLabel(v: Pick<AgentVersionSummary, 'action' | 'detail'>, i
       return `版 ${d.from} の ${d.path} に戻す`;
     case 'skill_restored':
       return `版 ${d.from} の SKILL「${d.name}」に戻す`;
+    case 'files_changed':
+      return `${d.count} 個のファイルを変更`;
   }
 }
 

@@ -28,6 +28,7 @@ Shirube の変更をバージョンごとに記録します。
 - 管理画面: AGENT 設定の編集エリアに「試し実行」を加えました。保存済みの設定に編集中のファイルを重ねて、チャットと同じように 1 回だけ質問し、思考の過程・選んだ SKILL・回答を確かめられます。保存済みの設定・版・会話・統計は変わりません
 - 管理画面: ハーネス設計タブに「確認用の質問集」を加えました。AGENT 設定を変えても答えられるべき質問を、選ばれるはずの SKILL・回答に含まれるはずの語句とともに登録しておき(100 件まで)、保存済みの設定でまとめて実行して、質問ごとの合否・足りない SKILL・含まれなかった語句・経路・回答を確かめられます。実行は版・モデルとともに最新の 20 回まで残り、過去の実行と比べられます。結果は会話・統計・フィードバックに残りません(DB マイグレーション v13)
 - 管理画面: AGENT 設定の履歴で、開いた版と任意の別の版(「現在」を含む)を比べられるようにしました。2 つの版の間で変わったファイルの一覧と、ファイルごとの差分を確かめ、そのファイルを開いた版の内容に戻せます
+- 管理画面: AGENT 設定の編集・ファイルの作成・名前の変更・削除(SKILL ごとを含む)を、VS Code のように「未保存の変更」として溜め、帯からメモを添えて 1 度に保存して 1 つの版にできるようにしました。差分・元に戻す・削除の取り消し・すべて破棄ができ、試し実行は未保存の変更をすべて重ねます。版のメモは履歴から後で書き直せ、統計の版ごとの表にも出ます(DB マイグレーション v14。API: `POST /api/admin/agent-config/commit`、`PUT /api/admin/agent-history/:id/note`)
 - API: `GET /api/admin/agent-config/tree`、`GET/PUT/POST/DELETE /api/admin/agent-config/file`、`POST /api/admin/agent-config/rename`、`GET /api/admin/agent-history`、`GET /api/admin/agent-history/compare?a=&b=`・`GET /api/admin/agent-history/compare/file?a=&b=&path=`(2 つの版の比較)、`GET /api/admin/agent-history/:id/file`、`POST /api/admin/agent-history/:id/restore`(パスは構成のパス)、`POST /api/admin/agent-config/trial`(試し実行。SSE)、`POST /api/admin/agent-config/preview`(AI に渡る内容のプレビュー)、`POST /api/admin/agent-config/lint`(AGENT 設定の点検)、`GET/POST /api/admin/eval/cases`・`PUT/DELETE /api/admin/eval/cases/:id`(確認用の質問)、`GET/POST /api/admin/eval/runs`・`GET /api/admin/eval/runs/:id`・`POST /api/admin/eval/runs/:id/stop`(確認用の質問集の実行)
 
 ### 更新時の作業

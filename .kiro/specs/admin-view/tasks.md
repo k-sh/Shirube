@@ -249,7 +249,7 @@
   - _Boundary: e2e, docs_
   - _Requirements: 15.2, 15.3, 15.4_
 
-- [ ] 18. 任意の 2 つの版の比較
+- [x] 18. 任意の 2 つの版の比較
   > 前提: `knowledge-qa-system` のタスク 34。
 - [x] 18.1 履歴で開いた版と別の版を比べ、変わったファイルと差分を表示する
   - 開いた版の「比べる版」で別の版を選ぶと、変わったファイルの一覧と見出しが切り替わり、ファイルを押すと比べた差分が出て、条件を満たせば開いた版に戻せる。「直前の版」に戻せる。単体テストが通る
@@ -260,3 +260,19 @@
   - _Depends: 18.1_
   - _Boundary: e2e, docs_
   - _Requirements: 16.1, 16.2, 16.3, 16.4_
+
+- [x] 19. 変更のまとめての保存と版へのメモ
+  > 前提: `knowledge-qa-system` のタスク 35。
+- [x] 19.1 編集・作成・名前の変更・削除を未保存の変更として溜め、帯からメモを添えてまとめて保存する
+  - 編集・新しいファイル・新しい SKILL・名前の変更・削除(SKILL ごとを含む)が API を呼ばずに溜まり、ツリーの印と帯の一覧に出て、差分・元に戻す・削除の取り消し・すべて破棄ができ、「変更を保存」でメモとともに 1 つの版になる。失敗・競合で変更が保たれ、戻すと破棄される。試し実行が未保存の変更を重ねる。単体テストが通る
+  - _Boundary: AgentConfigDraftService, ConfigDraftBarComponent, ConfigTreeComponent, AgentConfigComponent, ConfigEditorComponent, ConfigTrialComponent, styles.css_
+  - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6_
+- [x] 19.2 履歴で版のメモを表示・編集し、統計の版ごとの表に出す
+  - 版の項目にメモと `files_changed` の文言が出て、「メモを書く」/「メモを直す」で保存・取り消し・空で消す・失敗の表示ができ、統計の版ごとの表の操作の列にメモが出る。単体テストが通る
+  - _Boundary: ConfigHistoryComponent, AgentConfigComponent, AdminStatsComponent, agent-labels, styles.css_
+  - _Requirements: 17.7, 17.8, 17.9_
+- [x] 19.3 E2E とドキュメントを追随させる
+  - 既存の AGENT 設定の E2E が「変更を保存」で通り、新しい E2E で編集・作成・名前の変更・削除がメモ付きの 1 つの版になること・SKILL の名前の変更だけなら「名前を変更」の版になること・メモを直せること・統計にメモが出ることが確かめられる。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 19.1, 19.2_
+  - _Boundary: e2e, docs_
+  - _Requirements: 17.1, 17.3, 17.4, 17.5, 17.7, 17.8, 17.9_

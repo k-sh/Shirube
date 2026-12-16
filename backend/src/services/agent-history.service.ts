@@ -2,7 +2,7 @@ import { nowIso } from '../db/database';
 import { AppError, notFound } from '../errors';
 import { contentHash, type AgentHistoryRepository, type AgentVersionListRow, type AgentVersionRow } from '../repositories/agent-history.repository';
 import { toLayoutPath, type AgentConfigLayout } from './agent/agent-layout';
-import { SKILLS_PREFIX, type AgentWorkspace } from './agent/agent-workspace';
+import { SKILLS_PREFIX, type AgentWorkspace, type InternalChange } from './agent/agent-workspace';
 
 /** 残す版の数 */
 export const AGENT_HISTORY_MAX = 100;
@@ -19,7 +19,8 @@ export type AgentChangeAction =
   | 'renamed'
   | 'restored'
   | 'file_restored'
-  | 'skill_restored';
+  | 'skill_restored'
+  | 'files_changed';
 
 /** 版の対象(スキル名・パス・戻した版・名前の変更の前後) */
 export interface AgentChangeDetail {
@@ -29,6 +30,8 @@ export interface AgentChangeDetail {
   from?: number | string;
   /** 名前の変更の後のパス(renamed) */
   to?: string;
+  /** 変わったファイルの数(files_changed) */
+  count?: number;
 }
 
 /** 直前の版との違い */
@@ -52,6 +55,8 @@ export interface AgentVersionSummary {
   latest: boolean;
   /** 直前の版の ID(古い版を消したなどでなければ null) */
   previous: number | null;
+  /** 版のメモ(なければ null) */
+  note: string | null;
 }
 
 /**
@@ -68,6 +73,71 @@ export function shownDetail(action: string, detail: AgentChangeDetail | null, la
   if (action === 'file_restored') return { ...d, path: toLayoutPath(layout, String(d.path)) };
   if (action === 'renamed') return { ...d, from: toLayoutPath(layout, String(d.from)), to: toLayoutPath(layout, String(d.to)) };
   return detail;
+}
+
+/**
+ * 内部のパスの共通のフォルダ(パスが 1 つならそのファイルのフォルダ)。
+ *
+ * @param paths - パス
+ * @returns 共通のフォルダ(なければ空文字)
+ */
+function commonDir(paths: string[]): string {
+  const dirs = paths.map((p) => p.split('/').slice(0, -1));
+  const first = dirs[0];
+  let n = 0;
+  while (n < first.length && dirs.every((d) => d[n] === first[n])) n++;
+  return first.slice(0, n).join('/');
+}
+
+/**
+ * まとめての保存の変更の中身から、版の操作と対象を決める。
+ *
+ * @param changes - 変更(内部のパス)
+ * @param current - 保存前のファイル
+ * @param plan - 反映するファイル(`planConfigChanges` の結果)
+ * @returns 操作と対象(対象のない操作は null)
+ */
+export function commitAction(
+  changes: InternalChange[],
+  current: Map<string, string>,
+  plan: { writes: Map<string, string>; removes: string[] },
+): { action: AgentChangeAction; detail: AgentChangeDetail | null } {
+  const skillOf = (p: string): string | null => (p.startsWith(SKILLS_PREFIX) ? p.slice(SKILLS_PREFIX.length).split('/')[0] : null);
+  const relOf = (p: string): string => p.slice(SKILLS_PREFIX.length + (skillOf(p) as string).length + 1);
+  const skills = new Set(changes.map((c) => skillOf(c.path)));
+  const only = skills.size === 1 ? [...skills][0] : null;
+  const existed = (name: string): boolean => [...current.keys()].some((p) => skillOf(p) === name);
+  // 削除だけの変更(書き込みはない)で、その SKILL にファイルが残るか
+  const remains = (name: string): boolean => [...current.keys()].some((p) => skillOf(p) === name && !plan.removes.includes(p));
+  const allWrites = changes.every((c) => 'content' in c);
+  const allDeletes = changes.every((c) => 'deleted' in c);
+  if (only !== null) {
+    if (allWrites && !existed(only)) {
+      // 保存前にない SKILL には、保存後に SKILL.md があるため、必ず新しい SKILL の作成になる
+      return { action: 'skill_created', detail: { name: only } };
+    }
+    if (allDeletes && !remains(only)) return { action: 'skill_deleted', detail: { name: only } };
+  }
+  if (changes.length === 1) {
+    const [ch] = changes;
+    if ('content' in ch) {
+      return only === null ? { action: 'agents_md_saved', detail: null } : { action: 'skill_file_saved', detail: { name: only, path: relOf(ch.path) } };
+    }
+    if ('deleted' in ch) return { action: 'skill_file_deleted', detail: { name: only as string, path: relOf(ch.path) } };
+  }
+  const copies = changes.filter((c): c is { path: string; from: string } => 'from' in c);
+  if (copies.length && copies.length * 2 === changes.length) {
+    const froms = copies.map((c) => c.from).sort();
+    const dels = plan.removes.slice().sort();
+    if (froms.length === dels.length && froms.every((f, i) => f === dels[i])) {
+      const single = copies.length === 1;
+      const f = single ? copies[0].from : commonDir(froms);
+      const t = single ? copies[0].path : commonDir(copies.map((c) => c.path));
+      if (f !== t && copies.every((c) => c.path === t + c.from.slice(f.length))) return { action: 'renamed', detail: { from: f, to: t } };
+    }
+  }
+  const changed = [...plan.writes].filter(([p, content]) => current.get(p) !== content).length + plan.removes.length;
+  return { action: 'files_changed', detail: { count: changed } };
 }
 
 /** 起動時に作る版(操作した管理者がいない) */
@@ -116,9 +186,10 @@ export class AgentHistoryService {
    * @param userId - 操作した管理者(起動時は null)
    * @param action - 操作
    * @param detail - 対象
+   * @param note - メモ(なければ省略か null)
    * @returns 残した版の ID(残さなかったら null)
    */
-  record(userId: number | null, action: AgentChangeAction, detail: AgentChangeDetail | null = null): number | null {
+  record(userId: number | null, action: AgentChangeAction, detail: AgentChangeDetail | null = null, note: string | null = null): number | null {
     const files = this.workspace.readConfigFiles();
     const latest = this.repo.latest();
     if (latest) {
@@ -126,7 +197,7 @@ export class AgentHistoryService {
       for (const [p, content] of files) now[p] = contentHash(content);
       if (diffManifests(manifest(latest), now).length === 0) return null;
     }
-    return this.repo.add({ createdAt: nowIso(), userId, action, detail, files }, AGENT_HISTORY_MAX);
+    return this.repo.add({ createdAt: nowIso(), userId, action, detail, files, note }, AGENT_HISTORY_MAX);
   }
 
   /** 起動時に、版がなければ最初の版を、画面の外で変わっていればその版を残す */
@@ -154,6 +225,7 @@ export class AgentHistoryService {
       changes: diffManifests(this.baseOf(r), manifest(r)),
       latest: r.id === latestId,
       previous: this.repo.previous(r.id)?.id ?? null,
+      note: r.note,
     });
     if (path === undefined) {
       const { rows, total } = this.repo.list(limit, offset);
@@ -165,6 +237,54 @@ export class AgentHistoryService {
       .rows.map(summarize)
       .filter((v) => v.changes.some((ch) => ch.path === path));
     return { items: all.slice(offset, offset + limit), total: all.length };
+  }
+
+  /**
+   * 複数のファイルの変更をまとめて反映し、1 つの版(メモ付き)として残す。
+   * 反映の途中で失敗したら、書く前の内容に戻してからエラーにする。
+   *
+   * @param userId - 操作した管理者
+   * @param base - 画面が前提にしている最新の版の ID
+   * @param changes - 変更(内部のパス)
+   * @param note - メモ(なければ null)
+   * @param resync - 作業ディレクトリへ反映する関数
+   * @returns 残した版の ID(反映の結果が今と同じなら null)と、変わったパス
+   * @throws AppError(CONFLICT) base が最新の版でないとき
+   * @throws AppError(BAD_PATH) AGENT 設定のパスでないとき
+   * @throws AppError(VALIDATION) 変更が規則に違反するとき(何も書かない)
+   * @throws AppError(NOT_FOUND) ない写し元・ないファイルの削除があるとき
+   */
+  commit(userId: number, base: number, changes: InternalChange[], note: string | null, resync: () => void): { version: number | null; paths: string[] } {
+    if (this.repo.latest()?.id !== base) {
+      throw new AppError('CONFLICT', 'ほかの管理者の変更が先に保存されています。履歴を読み直してから保存してください');
+    }
+    const current = this.workspace.readConfigFiles();
+    const plan = this.workspace.planConfigChanges(changes, current);
+    const { action, detail } = commitAction(changes, current, plan);
+    try {
+      this.workspace.writeConfigFiles(plan.writes, plan.removes);
+      resync();
+    } catch (e) {
+      const back = new Map([...plan.removes, ...plan.writes.keys()].filter((p) => current.has(p)).map((p) => [p, current.get(p) as string]));
+      this.workspace.writeConfigFiles(
+        back,
+        [...plan.writes.keys()].filter((p) => !current.has(p)),
+      );
+      throw e;
+    }
+    const paths = [...new Set(changes.map((c) => c.path))].sort();
+    return { version: this.record(userId, action, detail, note), paths };
+  }
+
+  /**
+   * 版のメモを保存する(版も AGENT 設定も変えない)。
+   *
+   * @param id - 版の ID
+   * @param note - メモ(消すなら null)
+   * @throws AppError(NOT_FOUND) 版がないとき
+   */
+  setNote(id: number, note: string | null): void {
+    if (!this.repo.setNote(id, note)) throw notFound('版');
   }
 
   /**

@@ -6,7 +6,7 @@ import { parse } from '../middleware/validate';
 import { shownDetail, type AgentVersionSummary } from '../services/agent-history.service';
 import type { AgentTrialEvent } from '../services/agent-trial.service';
 import { fromLayoutPath, LAYOUTS, toLayoutPath, type AgentConfigLayout } from '../services/agent/agent-layout';
-import { AGENTS_MD_PATH, SKILLS_PREFIX } from '../services/agent/agent-workspace';
+import { AGENTS_MD_PATH, SKILLS_PREFIX, type InternalChange } from '../services/agent/agent-workspace';
 
 const idParam = z.coerce.number().int().positive();
 const pathSchema = z.string().min(1).max(600);
@@ -16,18 +16,38 @@ const historyQuery = z.object({
   path: pathSchema.optional(),
 });
 const pathQuery = z.object({ path: pathSchema });
+/** 版のメモ(前後の空白を除いて 200 文字まで・改行なし。空なら消す) */
+export const noteSchema = z
+  .string()
+  .transform((v) => v.trim())
+  .pipe(
+    z
+      .string()
+      .max(200, '200 文字以内で入力してください')
+      .regex(/^[^\r\n]*$/, '改行は使えません'),
+  );
+const noteBody = z.object({ note: noteSchema }).strict();
 const compareQuery = z.object({ a: idParam, b: idParam });
 const contentSchema = z.object({ content: z.string().max(1024 * 1024) });
 const previewSchema = z.object({ path: pathSchema, content: z.string().max(1024 * 1024) }).strict();
+const changeSchema = z.union([
+  z.object({ path: pathSchema, content: z.string().max(1024 * 1024) }).strict(),
+  z.object({ path: pathSchema, from: pathSchema }).strict(),
+  z.object({ path: pathSchema, deleted: z.literal(true) }).strict(),
+]);
+const commitSchema = z
+  .object({
+    base: z.number().int().positive(),
+    note: noteSchema.optional(),
+    changes: z.array(changeSchema).min(1).max(2000),
+  })
+  .strict();
 const trialSchema = z
   .object({
     question: z.string().min(1).max(10_000),
     model: z.string().max(200).nullish(),
     system: z.string().max(200).nullish(),
-    file: z
-      .object({ path: pathSchema, content: z.string().max(1024 * 1024) })
-      .strict()
-      .nullish(),
+    changes: z.array(changeSchema).max(2000).optional(),
   })
   .strict();
 const renameSchema = z.object({ from: pathSchema, to: pathSchema }).strict();
@@ -209,6 +229,25 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     const id = parse(idParam, req.params.id);
     const { path } = parse(pathQuery, req.query);
     res.json({ path, ...c.agentHistory.fileDiff(id, fromLayoutPath(layout(), path)) });
+  });
+  r.post('/agent-config/commit', (req, res) => {
+    const body = parse(commitSchema, req.body);
+    const l = layout();
+    const changes = body.changes.map((ch) => ({
+      ...ch,
+      path: fromLayoutPath(l, ch.path),
+      ...('from' in ch ? { from: fromLayoutPath(l, ch.from) } : {}),
+    })) as InternalChange[];
+    const { version, paths } = c.agentHistory.commit(actor(req), body.base, changes, body.note || null, resync);
+    c.repos.audit.log(actor(req), 'agent_config_committed', { version, count: changes.length, paths });
+    res.json({ version });
+  });
+  r.put('/agent-history/:id/note', (req, res) => {
+    const id = parse(idParam, req.params.id);
+    const { note } = parse(noteBody, req.body);
+    c.agentHistory.setNote(id, note || null);
+    c.repos.audit.log(actor(req), 'agent_version_note_updated', { version: id });
+    res.json({ note: note || null });
   });
   r.post('/agent-history/:id/restore', (req, res) => {
     const id = parse(idParam, req.params.id);

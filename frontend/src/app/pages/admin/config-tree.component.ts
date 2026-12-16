@@ -1,5 +1,6 @@
 import { Component, computed, effect, ElementRef, inject, Injector, input, output, signal, untracked, afterNextRender } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import type { DraftChange } from '../../core/agent-config-draft.service';
 import type { AgentConfigTree } from '../../core/models';
 import { IconComponent } from '../../shared/icon.component';
 
@@ -20,11 +21,33 @@ export type TreeAction =
   | { type: 'create-skill'; name: string; description: string }
   | { type: 'create-file'; path: string }
   | { type: 'rename'; from: string; to: string }
-  | { type: 'delete'; node: TreeNode; files: string[] };
+  | { type: 'delete'; node: TreeNode; files: string[] }
+  | { type: 'undelete'; node: TreeNode; files: string[] };
 
-type MenuItem = 'new-skill' | 'new-file' | 'rename' | 'delete';
+type MenuItem = 'new-skill' | 'new-file' | 'rename' | 'delete' | 'undelete';
 
-const MENU_LABEL: Record<MenuItem, string> = { 'new-skill': '新しい SKILL', 'new-file': '新しいファイル', rename: '名前の変更', delete: '削除' };
+const MENU_LABEL: Record<MenuItem, string> = {
+  'new-skill': '新しい SKILL',
+  'new-file': '新しいファイル',
+  rename: '名前の変更',
+  delete: '削除',
+  undelete: '削除を取り消す',
+};
+
+/** 変更の種類の印の文字 */
+const MARK_LETTER: Record<DraftChange['kind'], string> = { modified: 'M', added: 'A', renamed: 'R', deleted: 'D' };
+
+/** 変更の種類の説明 */
+const MARK_LABEL: Record<DraftChange['kind'], string> = { modified: '変更', added: '追加', renamed: '名前の変更', deleted: '削除' };
+
+/** ツリーの行に付ける印 */
+export interface TreeMark {
+  /** 変更の種類(フォルダの中の変更だけなら 'inside') */
+  kind: DraftChange['kind'] | 'inside';
+  letter: string;
+  /** 補足と読み上げ */
+  label: string;
+}
 
 /**
  * ファイルの一覧から木を組み立てる。根は指示ファイルと SKILL のディレクトリ。フォルダが先、名前の順。
@@ -101,6 +124,7 @@ function isFolder(n: TreeNode): boolean {
           role="treeitem"
           class="config-tree-item"
           [class.active]="n.path === open()"
+          [class.deleted]="isDeleted(n)"
           [attr.aria-level]="n.depth + 1"
           [attr.aria-expanded]="folder(n) ? expanded().has(n.path) : null"
           [attr.aria-selected]="n.path === open()"
@@ -126,6 +150,9 @@ function isFolder(n: TreeNode): boolean {
             <span class="config-tree-warn" role="img" aria-label="警告: 設定されていない環境変数のプレースホルダがあります" data-testid="tree-warning">
               <app-icon name="warning" [size]="14" />
             </span>
+          }
+          @if (mark(n); as m) {
+            <span class="tree-change tree-change-{{ m.kind }}" [attr.title]="m.label" role="img" [attr.aria-label]="m.label" data-testid="tree-change">{{ m.letter }}</span>
           }
         </li>
       }
@@ -153,6 +180,9 @@ function isFolder(n: TreeNode): boolean {
             <label>新しい名前 <input name="name" [(ngModel)]="nameInput" autocomplete="off" data-testid="popup-name" /></label>
           }
         }
+        @if (popupError()) {
+          <p class="error small" role="alert" data-testid="popup-error">{{ popupError() }}</p>
+        }
         <div class="row">
           <button type="submit" class="primary" data-testid="popup-ok">OK</button>
           <button type="button" (click)="cancel()">取り消し</button>
@@ -166,6 +196,10 @@ export class ConfigTreeComponent {
   readonly tree = input.required<AgentConfigTree>();
   /** 開いているファイルのパス */
   readonly open = input<string | null>(null);
+  /** 未保存の変更(パス → 変更)。印と、削除したファイルの取り消し線に使う */
+  readonly draft = input<ReadonlyMap<string, DraftChange>>(new Map());
+  /** 名前の入力を確かめる関数(誤りの説明か null)。誤りは入力の中に出し、操作は親へ伝えない */
+  readonly check = input<(a: TreeAction) => string | null>(() => null);
   readonly openFile = output<string>();
   readonly action = output<TreeAction>();
 
@@ -180,6 +214,7 @@ export class ConfigTreeComponent {
   readonly focusPath = signal<string | null>(null);
   readonly menu = signal<{ node: TreeNode; items: MenuItem[]; x: number; y: number } | null>(null);
   readonly popup = signal<{ node: TreeNode; type: Exclude<MenuItem, 'delete'>; x: number; y: number } | null>(null);
+  readonly popupError = signal('');
   nameInput = '';
   descInput = '';
 
@@ -243,14 +278,43 @@ export class ConfigTreeComponent {
   }
 
   /**
-   * 左クリック・Enter: ファイルなら開き、フォルダなら開閉する。
+   * 節の下のファイルがすべて削除されているか(削除したファイルは取り消し線で出し、開かない)。
+   *
+   * @param n - 節
+   * @returns すべて削除なら true
+   */
+  isDeleted(n: TreeNode): boolean {
+    const files = filesUnder(n);
+    return files.length > 0 && files.every((p) => this.draft().get(p)?.kind === 'deleted');
+  }
+
+  /**
+   * 節に付ける変更の印。ファイルはそのファイルの変更、フォルダは削除か、中にある変更。
+   *
+   * @param n - 節
+   * @returns 印(変更がなければ null)
+   */
+  mark(n: TreeNode): TreeMark | null {
+    if (n.kind === 'file' || n.kind === 'instructions') {
+      const c = this.draft().get(n.path);
+      if (!c) return null;
+      const label = c.kind === 'renamed' ? `${c.from} から名前を変更` : MARK_LABEL[c.kind];
+      return { kind: c.kind, letter: MARK_LETTER[c.kind], label };
+    }
+    if (n.kind === 'root') return null;
+    if (this.isDeleted(n)) return { kind: 'deleted', letter: MARK_LETTER.deleted, label: MARK_LABEL.deleted };
+    return filesUnder(n).some((p) => this.draft().has(p)) ? { kind: 'inside', letter: '●', label: '中に未保存の変更があります' } : null;
+  }
+
+  /**
+   * 左クリック・Enter: ファイルなら開き、フォルダなら開閉する。削除したファイルは開かない。
    *
    * @param n - 節
    */
   activate(n: TreeNode): void {
     this.focusPath.set(n.path);
     if (isFolder(n)) this.toggle(n);
-    else this.openFile.emit(n.path);
+    else if (!this.isDeleted(n)) this.openFile.emit(n.path);
   }
 
   private toggle(n: TreeNode, open = !this.expanded().has(n.path)): void {
@@ -316,6 +380,7 @@ export class ConfigTreeComponent {
    * @returns 操作
    */
   menuItems(n: TreeNode): MenuItem[] {
+    if (n.kind !== 'root' && this.isDeleted(n)) return ['undelete'];
     switch (n.kind) {
       case 'root':
         return ['new-skill'];
@@ -365,32 +430,43 @@ export class ConfigTreeComponent {
   choose(item: MenuItem): void {
     const m = this.menu() as NonNullable<ReturnType<typeof this.menu>>;
     this.menu.set(null);
-    if (item === 'delete') {
-      this.action.emit({ type: 'delete', node: m.node, files: filesUnder(m.node) });
+    if (item === 'delete' || item === 'undelete') {
+      this.action.emit({ type: item, node: m.node, files: filesUnder(m.node) });
       this.focusItem(m.node.path);
       return;
     }
+    this.popupError.set('');
     this.nameInput = item === 'rename' ? m.node.name : '';
     this.descInput = '';
     this.popup.set({ node: m.node, type: item, x: m.x, y: m.y });
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('.context-popup input')?.select(), { injector: this.injector });
   }
 
-  /** 名前の入力を確定する(空・変わらない名前は何もしない) */
+  /** 名前の入力を確定する(空・変わらない名前は何もしない)。誤りがあれば入力の中に出して閉じない */
   submit(): void {
     const p = this.popup() as NonNullable<ReturnType<typeof this.popup>>;
     const name = this.nameInput.trim().replace(/^\/+|\/+$/g, '');
+    let action: TreeAction | null = null;
+    if (name) {
+      if (p.type === 'new-skill') action = { type: 'create-skill', name, description: this.descInput.trim() };
+      else if (p.type === 'new-file') action = { type: 'create-file', path: `${p.node.path}/${name}` };
+      else if (name !== p.node.name) action = { type: 'rename', from: p.node.path, to: `${p.node.path.slice(0, -p.node.name.length)}${name}` };
+    }
+    const error = action && this.check()(action);
+    if (error) {
+      this.popupError.set(error);
+      return;
+    }
+    this.popupError.set('');
     this.popup.set(null);
     this.focusItem(p.node.path);
-    if (!name) return;
-    if (p.type === 'new-skill') this.action.emit({ type: 'create-skill', name, description: this.descInput.trim() });
-    else if (p.type === 'new-file') this.action.emit({ type: 'create-file', path: `${p.node.path}/${name}` });
-    else if (name !== p.node.name) this.action.emit({ type: 'rename', from: p.node.path, to: `${p.node.path.slice(0, -p.node.name.length)}${name}` });
+    if (action) this.action.emit(action);
   }
 
   /** 名前の入力を取り消す */
   cancel(): void {
     const p = this.popup();
+    this.popupError.set('');
     this.popup.set(null);
     if (p) this.focusItem(p.node.path);
   }
@@ -403,7 +479,10 @@ export class ConfigTreeComponent {
   onOutside(e: Event): void {
     const t = e.target as Node;
     if (this.menu() && !this.host.nativeElement.querySelector('.context-menu')?.contains(t)) this.closeMenu(false);
-    if (this.popup() && !this.host.nativeElement.querySelector('.context-popup')?.contains(t)) this.popup.set(null);
+    if (this.popup() && !this.host.nativeElement.querySelector('.context-popup')?.contains(t)) {
+      this.popupError.set('');
+      this.popup.set(null);
+    }
   }
 
   private closeMenu(refocus: boolean): void {

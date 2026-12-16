@@ -109,6 +109,7 @@ frontend/src/app/pages/admin/
 | 14.1〜14.5 | AGENT 設定の版ごとの評価 | AdminStatsComponent(版ごとの表・差・注記)、actionLabel |
 | 15.1〜15.6 | 確認用の質問集 | AdminHarnessComponent(`eval`)、AdminEvalComponent(一覧・入力欄・実行・結果・過去の実行)、AdminService(`eval*`) |
 | 16.1〜16.5 | 任意の 2 つの版の比較 | ConfigHistoryComponent(比べる版・一覧)、AgentConfigComponent(比べる一覧と差分の読み込み・戻す)、ConfigEditorComponent(比べた差分の見出し・戻す)、AdminService(`agentHistoryCompare*`) |
+| 17.1〜17.9 | 変更のまとめての保存と版へのメモ | AgentConfigDraftService(作業中のファイル群と変更)、ConfigDraftBarComponent(帯・一覧・メモ・保存)、ConfigTreeComponent(印・削除の取り消し)、AgentConfigComponent(操作を溜める・保存・戻すとの関係)、ConfigTrialComponent(未保存の変更を重ねる)、ConfigHistoryComponent(メモの表示・入力欄)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`commitAgentConfig`・`setAgentVersionNote`) |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -212,6 +213,45 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - 戻る(16.5): 「直前の版」を選び直すと、これまでの直前の版との違いの表示に戻す(比べた差分を出していれば閉じる)。失敗は親の `error` に `errorMessage` を出し、選択を「直前の版」に戻す
 - `AdminService`: `agentHistoryCompare(a, b)` / `agentHistoryCompareFile(a, b, path)`(`path` は `STRICT_CODEC` で送る)
 
+### 変更のまとめての保存と版へのメモ(要件 17)
+- 画面イメージ案: [`mockups/version-note.html`](mockups/version-note.html)(画面 1〜7: 未保存の変更の帯とツリーの印・名前の変更と SKILL の削除・変更の一覧と差分・保存の後の履歴・メモを直す・競合・統計の版ごとの表)
+```typescript
+// core: ルートに置き、AGENT 設定の画面を離れても保つ。エディタの作業中のファイル群(VSCode の作業ツリーのように)を表す
+interface DraftFile { from: string | null; content: string | null }   // from: 中身の元の保存済みのパス(新しいファイルは null)。content: 編集した内容(null は from の保存済みの内容のまま)
+interface DraftChange {                                              // 一覧に出す変更(保存済みとの違いから求める)
+  kind: 'added' | 'modified' | 'renamed' | 'deleted';
+  path: string; from: string | null;                                 // renamed は元のパス
+  edited: boolean;                                                   // renamed のうち、内容も変えたもの
+}
+@Injectable({ providedIn: 'root' })
+class AgentConfigDraftService {
+  readonly changes: Signal<DraftChange[]>;                           // パスの順
+  readonly note: WritableSignal<string>;
+  start(saved: string[], base: number): void;                        // 保存済みのファイルの一覧で作業中のファイル群を作り直す(未保存の変更がなければ)
+  files(): string[];                                                 // 作業中のパス(ツリーに出す)
+  edit(path: string, content: string, saved: string | null): void;   // 元と同じ内容に戻れば content を null に
+  add(path: string, content: string): void;
+  rename(from: string, to: string): void;                            // ファイル・フォルダ・SKILL(前方一致で移す)
+  remove(path: string): void;                                        // ファイル・フォルダ・SKILL
+  revert(change: DraftChange): void;                                 // そのパスを保存済みの状態に戻す
+  toChanges(): ConfigChange[];                                       // まとめての保存・試し実行に送る形
+  clear(): void;
+}
+```
+- 作業中のファイル群(17.1): `AgentConfigDraftService` は、保存済みのパスの一覧(ツリーの API)を初めの状態とし、操作をすべてこの中で行う(API は呼ばない)。編集欄の内容の変更は `edit`、新しいファイル(右クリック)は空の内容で `add`、新しい SKILL は SKILL.md(既存の `createSkill` と同じ雛形 `---\nname: <名前>\ndescription: <説明>\n---\n\n# <名前>\n\n手順を記述してください。\n`)で `add`、名前の変更(ファイル・フォルダ・SKILL)は `rename`、削除(ファイル・フォルダ・SKILL)は `remove`。ファイルを開くと、編集した内容があればそれを、なければ `from` の保存済みの内容をサーバから読む(`GET /agent-config/file?path=<from>`)。別のファイルを開くときの破棄の確認(9.3)はなくす。「未保存」の印は開いているファイルの変更の有無で出す
+- 変更の求め方(17.3): 作業中のファイルごとに、`from === null` は追加、`from !== path` は名前の変更(`content !== null` なら内容も変更)、`content !== null` は変更。どの作業中のファイルの `from` にもならない保存済みのパスは削除。`toChanges()` は、追加・変更は `{ path, content }`、内容を変えない名前の変更は `{ path, from }`、削除と名前の変更の元は `{ path, deleted: true }`
+- 名前と場所の検証(17.5): 名前の変更・作成の先は、作業中のファイル群に対して既存の規則(SKILL の名前・ファイル名・既にある・SKILL.md と指示ファイルの名前は変えない)で確かめ、違反はポップアップの中にエラーを出して加えない。保存時の最終的な検証はサーバ(knowledge-qa-system 38.3)
+- ツリー(17.2): `AgentConfigComponent` は、作業中のパス(`draft.files()`)と削除したパスでツリーを組み立てる(SKILL の説明・警告・参照するナレッジは、保存済みの同じ名前の SKILL の情報。新しい SKILL・名前を変えた SKILL はなし)。`ConfigTreeComponent` の入力 `draft`(パス → `DraftChange`)で、ファイルの行に印(`tree-change`。「変更」M・「追加」A・「名前の変更」R・「削除」D の文字。`title` と読み上げは「変更」・「<元のパス> から名前を変更」など)。削除の行は取り消し線(`.config-tree-item.deleted`)で、左クリックしても開かず、右クリックのメニューは「削除を取り消す」だけ。フォルダは中に変更があれば印の色の点
+- 帯(17.3): 新しい `ConfigDraftBarComponent` を `config-layout` の上に置く(`config-draft`)。「▸ 未保存の変更 <N> 件」のボタン(一覧の開閉。0 件は「未保存の変更はありません」)、メモの `<input maxlength="200">`(`draft-note`、`aria-label`「変更のメモ」、placeholder「変更のメモ(任意)」)、「変更を保存」(`draft-save`、primary)、「すべて破棄」(`draft-discard`、確認「未保存の変更 <N> 件と、メモを破棄します。」)。一覧(`draft-row`)は種類のチップ・パス(名前の変更は「元 → 新」。押すと開く。削除は開かない)・「差分」(`draft-diff`)・「元に戻す」(`draft-revert`)。0 件・保存中は保存と破棄を無効にする。「差分」は編集エリアに `ConfigDiff`(`draft: true`、見出し「<パス> の未保存の変更」、`before` = 元の保存済みの内容、`after` = 作業中の内容。追加は `before: null`、削除は `after: null`)を出す
+- 保存(17.4): `AdminService.commitAgentConfig(base, draft.toChanges(), note)`(`POST /api/admin/agent-config/commit`)。`base` は読み込んだ履歴の最新の版の ID。成功したら `draft.clear()`、完了のメッセージ(「<N> 件の変更を保存しました」、版ができなければ「今の内容と同じため、変更はありません」)、ツリー・開いているファイル(なくなったら閉じる。名前を変えたファイルは新しいパスで開いたまま)・履歴を読み直す。失敗したら帯の下に `errorMessage`(`draft-error`。`details` のパスがあれば添える)を出し、変更とメモを保つ。409 は履歴を読み直し、「ほかの管理者の変更が先に保存されています。履歴で確かめてから、もう一度保存してください」と出す(次の保存は新しい最新の版を `base` にする)。メモの入力欄の Enter で保存(IME の変換中を除く)
+- 戻す・離れる(17.5): 戻す操作の確認文に「未保存の変更 <N> 件は破棄されます。」を加え、戻したら `draft.clear()`。`window:beforeunload` で未保存の変更があれば `preventDefault()`。ほかの管理者・改善案の適用で保存済みの状態が変わっても、作業中のファイル群はそのまま(保存時に 409 で気付く)
+- 試し実行(17.6): `ConfigTrialComponent` の入力を `changes`(件数と `toChanges()`)に替え、「編集中の内容で試す」は未保存の変更があるときに選べて既定で選ぶ。結果は「未保存の変更(<N> 件)で実行」/「保存済みの設定で実行」。プレビュー・点検は開いているファイルの編集欄の内容のまま(他の未保存の変更は含めない)
+- 履歴のメモ(17.7): `ConfigHistoryComponent` の版の項目(`history-open` のボタンの中)で、操作の下にメモ(`history-note-text`、`.config-version-note`。2 行で切り詰め)。ボタンの `title` にメモの全文。版の項目のボタンは `white-space: normal` にして中で折り返す(長い操作名が枠からはみ出ていたのも併せて直す)。`files_changed` の操作は「<N> 個のファイルを変更」
+- メモを書く・直す(17.8): 開いた版の詳細の「比べる版」の下に「メモを書く」/「メモを直す」(`history-note-edit`)。押すと `<input maxlength="200">`(`history-note-input`、ラベル「版 <n> のメモ」、今のメモを入れて選択した状態)と「保存」(`history-note-save`)「取り消し」(`history-note-cancel`)。Enter で保存、Esc で取り消し(IME の変換中を除く)。出力 `saveNote`(`{ version, note }`)で親が `AdminService.setAgentVersionNote(id, note)` を呼び、返った `note` で `history` の該当の版を置き換える(読み直さない)。成功したら閉じ、失敗したら入力欄の下に `errorMessage`(`history-note-error`)を出して入力を保つ。保存中は「保存」を無効にする。版を閉じる・別の版を開くと入力欄も閉じる
+- 統計(17.9): `AdminStatsComponent` の版ごとの表の「操作」のセルで、操作の文言の下にメモ(`stats-version-note`、`muted small`)
+- `AdminService`: `commitAgentConfig(base, changes, note)`、`setAgentVersionNote(id, note)`、`agentTrial` の本文を `changes` に。`AgentVersionSummary` と `VersionStat` に `note: string | null`、`AgentChangeAction` に `'files_changed'`
+- 既存の E2E は、ファイルの保存・作成・削除・名前の変更の後に「変更を保存」を押すように直す(ヘルパーに `saveDraft(page, note?)` を加える)
+
 ### 確認用の質問集(要件 15)
 - 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
 - 質問の一覧(15.2、15.6): 表(`eval-cases`、行 `eval-case-row`)。列は 質問(2 行で切り詰め、`title` に全文)・システム(なしは「—」)・SKILL(`<code>`)・語句(「」で囲んで並べる)・メモ・最新の結果(合格 / 不合格 / 未実行。最新の実行にその質問の結果があれば)・操作(編集・削除)。空なら「確認用の質問はまだありません。「質問を追加」から、AGENT 設定を変えても答えられるべき質問を登録してください。」
@@ -275,4 +315,6 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - Unit(`admin-eval.spec.ts`): 質問の一覧(列・最新の結果・空)、追加・編集・削除(確認・送る内容・SKILL の選択と削除済みの名前・語句の行分け・400)、実行(モデル・開始・2 秒ごとの読み直しと終わり・止める・開いたときの実行中・破棄で止める・409)、結果(合否の印・足りない SKILL・語句・経路・時間・エラー・回答・確認)、過去の実行の選択(15.1〜15.6)
 - Unit(`agent-config.spec.ts`): 比べる版の選択肢(直前の版・現在・開いた版を除く)、選ぶと比べた一覧と見出し・違いなし・読み込み中、ファイルを押すと比べた差分と見出し、戻すの表示の条件と確認、直前の版に戻す・版を開き直すと戻る、失敗の表示、古い応答を捨てる(16.1〜16.5)
 - E2E: `agent-config.spec.ts`(AGENTS.md を 2 回保存して、最初の版を開いて「現在」と比べると 2 回分の違いが 1 つの差分に出て、このファイルを最初の版に戻せる)
+- Unit(`agent-config-draft.spec.ts`): 編集・元の内容に戻すと変更なし・追加・名前の変更(ファイル・フォルダ・SKILL、編集した後の名前の変更、追加したファイルの名前の変更、名前を変えて元に戻す)・削除(ファイル・フォルダ・SKILL、追加したファイルの削除)・変更の求め方と種類・元に戻す・`toChanges` の形(書き込み・写し・削除)・パスの順・空にする(17.1、17.3)。`agent-config.spec.ts`: 操作が溜まり API を呼ばない・別のファイルを開いても保つ・確認が出ない、作業中の内容と元の保存済みの内容の読み込み、ツリーの印と取り消し線と削除の取り消し、名前の変更・作成の先の検証、帯の件数・一覧・開く・差分・元に戻す・すべて破棄の確認、保存(送る base・changes・note・空にする・読み直し・名前を変えた開いているファイル・同じ内容・失敗で保つ・409 の案内と読み直し・Enter)、戻すの確認文と破棄、beforeunload、試し実行の changes と表示、版の項目のメモと `title`・`files_changed` の文言、メモを書く・直す(Enter・Esc・IME・保存と置き換え・空で消す・保存中・失敗・閉じる)(17.1〜17.8)。`admin-stats.spec.ts`: 版ごとの表のメモ(17.9)
+- E2E: `agent-config.spec.ts`(AGENTS.md の編集・新しいファイル・ファイルの名前の変更・削除を溜め、ツリーの印と帯の一覧を確かめてから、メモを添えて「変更を保存」すると 1 つの版になり、履歴にメモが出る。履歴で直す・消すができる。SKILL の名前の変更だけを保存すると「名前を変更」の版になる。すべて破棄で元に戻る)、`admin-stats.spec.ts`(メモを付けた版で質問すると、統計の版ごとの表にメモが出る)。既存の AGENT 設定の E2E は「変更を保存」で保存するように直す
 - E2E: `admin-eval.spec.ts`(質問を 2 件登録し、1 件は満たせない語句にしてすべて実行すると「合格 1 / 2」になり、不合格の行に含まれない語句が出る。編集・削除ができる)

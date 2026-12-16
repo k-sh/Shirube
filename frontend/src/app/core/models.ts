@@ -522,6 +522,8 @@ export interface VersionStat {
   avgDurationMs: number | null;
   good: number;
   bad: number;
+  /** 版のメモ(なし・削除済み・記録なしは null) */
+  note: string | null;
 }
 
 /** AGENT 設定の版の対象(スキル名・パス・戻した版・名前の変更の前後) */
@@ -530,6 +532,8 @@ export interface AgentChangeDetail {
   path?: string;
   from?: number | string;
   to?: string;
+  /** 変わったファイルの数(files_changed) */
+  count?: number;
 }
 
 /** AGENT 設定の版を作った操作 */
@@ -544,7 +548,8 @@ export type AgentChangeAction =
   | 'renamed'
   | 'restored'
   | 'file_restored'
-  | 'skill_restored';
+  | 'skill_restored'
+  | 'files_changed';
 
 /** 直前の版との違い */
 export interface AgentFileChange {
@@ -567,7 +572,12 @@ export interface AgentVersionSummary {
   latest: boolean;
   /** 直前の版の ID(なければ null) */
   previous: number | null;
+  /** 版のメモ(なければ null) */
+  note: string | null;
 }
+
+/** まとめての保存・試し実行の変更(構成のパス)。書き込み・保存済みの `from` の内容の写し(名前の変更)・削除 */
+export type ConfigChange = { path: string; content: string } | { path: string; from: string } | { path: string; deleted: true };
 
 /** AGENT 設定のディレクトリ構成 */
 export type AgentConfigLayout = 'codex' | 'claude-code' | 'copilot';
@@ -592,8 +602,8 @@ export interface AgentTrialRequest {
   model: string | null;
   /** 対象システム。null なら指定なし */
   system: string | null;
-  /** 保存済みの設定に重ねる編集中のファイル(構成のパス)。null なら保存済みのまま */
-  file: { path: string; content: string } | null;
+  /** 保存済みの設定に重ねる編集中の変更(構成のパス)。空なら保存済みのまま */
+  changes: ConfigChange[];
 }
 
 /** 試し実行の結果 */
@@ -605,8 +615,8 @@ export interface AgentTrialResult {
   model: string;
   /** AI が書き出したファイルの名前(保存はしない) */
   outputs: string[];
-  /** 重ねたファイルの構成のパス。保存済みのままなら null */
-  file: string | null;
+  /** 重ねた変更の件数。保存済みのままなら 0 */
+  changes: number;
 }
 
 /** 試し実行の SSE のイベント */

@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { ADMIN, BASE_URL, loginApi, loginUi, openConfigFile, openHarness, treeItem, treeMenu, updateSettings, xsrfToken } from './helpers';
+import { ADMIN, BASE_URL, loginApi, loginUi, openConfigFile, openHarness, saveDraft, treeItem, treeMenu, updateSettings, xsrfToken } from './helpers';
 
 /**
  * 最新の版の ID を返す。
@@ -37,35 +37,43 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await api.dispose();
   });
 
-  test('9.1〜9.4 / 9.10 / 10.1 ツリーのファイルを開いて保存すると履歴に版が出る。右クリックで作成・名前の変更・削除ができる', async ({ page }) => {
+  test('9.1〜9.4 / 9.10 / 10.1 ツリーのファイルを開いて編集し、帯の「変更を保存」で履歴に版が出る。右クリックで作成・名前の変更・削除ができる(保存までは未保存の変更)', async ({
+    page,
+  }) => {
     await expect(page.locator('.tabs [role=tab]')).toHaveText(['アカウント', '設定', 'ハーネス設計', '統計', '監査ログ / システム']);
     await openHarness(page, 'config');
     await expect(page.locator('.subtabs [role=tab]')).toHaveText(['AGENT 設定', 'フィードバック・改善案', '確認用の質問集']);
     await expect(page.getByTestId('history-note')).toContainText('最新の 100 個まで');
     await expect(page.getByTestId('editor-empty')).toHaveText('左のファイルを選んでください');
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
     page.on('dialog', (d) => void d.accept());
 
-    // 左クリックで開き、保存すると版が出る
+    // 左クリックで開いて編集すると、未保存の変更として帯に出る。保存するまで版は増えない
     await openConfigFile(page, 'AGENTS.md');
     await page.getByTestId('config-content').fill(`${original}\n<!-- e2e 保存 -->\n`);
-    await page.getByTestId('config-save').click();
+    await expect(page.getByTestId('draft-toggle')).toHaveText(/未保存の変更 1 件/);
+    await expect(treeItem(page, 'AGENTS.md').getByTestId('tree-change')).toHaveText('M');
+    expect(await latestVersion(api)).toBe(baseline);
+    await saveDraft(page);
     const rows = page.getByTestId('history-row');
     await expect(rows.first().getByTestId('history-action')).toHaveText('AGENTS.md を保存');
     await expect(rows.first().getByTestId('history-latest')).toHaveText('現在');
     await expect(rows.first()).toContainText('管理者 ・ 1 ファイル');
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
 
     // 右クリック: 指示ファイルにはメニューを出さない
     await treeItem(page, 'AGENTS.md').click({ button: 'right' });
     await expect(page.getByTestId('context-menu')).toHaveCount(0);
 
-    // 新しい SKILL → 新しいファイル(フォルダ付き) → 名前の変更 → 削除
+    // 新しい SKILL → 新しいファイル(フォルダ付き) → フォルダの名前の変更。ここまで版は増えない
     const skill = `e2e-cfg-${Date.now()}`;
+    const version = await latestVersion(api);
     await treeMenu(page, '.agents/skills', 'new-skill');
     await page.getByTestId('popup-name').fill(skill);
     await page.getByTestId('popup-desc').fill('AGENT 設定の画面');
     await page.getByTestId('popup-ok').click();
     await expect(page.getByTestId('editor-path')).toHaveText(`.agents/skills/${skill}/SKILL.md`);
-    await expect(rows.first().getByTestId('history-action')).toHaveText(`SKILL「${skill}」を作成`);
+    await expect(treeItem(page, `.agents/skills/${skill}/SKILL.md`).getByTestId('tree-change')).toHaveText('A');
     // SKILL.md には名前の変更・削除を出さない
     await treeItem(page, `.agents/skills/${skill}/SKILL.md`).click({ button: 'right' });
     await expect(page.getByTestId('context-menu')).toHaveCount(0);
@@ -75,8 +83,6 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await page.getByTestId('popup-name').press('Enter');
     await expect(page.getByTestId('editor-path')).toHaveText(`.agents/skills/${skill}/references/a.md`);
     await page.getByTestId('config-content').fill('# A\n');
-    await page.getByTestId('config-save').click();
-    await expect(rows.first().getByTestId('history-action')).toHaveText(`SKILL「${skill}」の references/a.md を保存`);
 
     // キーボード(Shift+F10)でメニューを出し、フォルダの名前を変える。開いていたファイルは新しいパスで開いたまま
     await treeItem(page, `.agents/skills/${skill}/references`).focus();
@@ -88,24 +94,102 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await page.getByTestId('popup-name').press('Enter');
     await expect(page.getByTestId('editor-path')).toHaveText(`.agents/skills/${skill}/refs/a.md`);
     await expect(treeItem(page, `.agents/skills/${skill}/refs/a.md`)).toHaveAttribute('aria-selected', 'true');
-    await expect(rows.first().getByTestId('history-action')).toHaveText(`.agents/skills/${skill}/references を .agents/skills/${skill}/refs に名前を変更`);
+    await expect(page.getByTestId('draft-toggle')).toHaveText(/未保存の変更 2 件/);
+    expect(await latestVersion(api)).toBe(version);
 
-    // 保存していない変更があると、ほかのファイルを開く前に確かめる(取り消すと開かない)
-    await page.getByTestId('config-content').fill('# 保存しない\n');
-    page.removeAllListeners('dialog');
-    page.once('dialog', (d) => {
-      expect(d.message()).toContain('保存していない変更があります');
-      void d.dismiss();
-    });
+    // 別のファイルを開いても、確認なしで未保存の変更は残る
     await treeItem(page, 'AGENTS.md').click();
-    await expect(page.getByTestId('editor-path')).toHaveText(`.agents/skills/${skill}/refs/a.md`);
-    page.on('dialog', (d) => void d.accept());
+    await expect(page.getByTestId('editor-path')).toHaveText('AGENTS.md');
+    await expect(page.getByTestId('draft-toggle')).toHaveText(/未保存の変更 2 件/);
 
-    // ファイルを削除すると編集エリアを閉じる
+    // まとめて保存すると、メモ付きの 1 つの版になる(SKILL の作成)
+    await saveDraft(page, '新しい SKILL を作る');
+    await expect(rows.first().getByTestId('history-action')).toHaveText(`SKILL「${skill}」を作成`);
+    await expect(rows.first().getByTestId('history-note-text')).toHaveText('新しい SKILL を作る');
+    expect(await latestVersion(api)).toBe(version + 1);
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
+    await expect(treeItem(page, `.agents/skills/${skill}/refs/a.md`)).toBeVisible();
+
+    // 保存済みのファイルの削除は取り消し線で残り、「削除を取り消す」で戻せる
+    await openConfigFile(page, `.agents/skills/${skill}/refs/a.md`);
     await treeMenu(page, `.agents/skills/${skill}/refs/a.md`, 'delete');
-    await expect(treeItem(page, `.agents/skills/${skill}/refs/a.md`)).toHaveCount(0);
+    await expect(treeItem(page, `.agents/skills/${skill}/refs/a.md`)).toHaveClass(/deleted/);
+    await expect(page.getByTestId('draft-toggle')).toHaveText(/未保存の変更 1 件/);
+    await treeItem(page, `.agents/skills/${skill}/refs/a.md`).click({ button: 'right' });
+    await page.getByTestId('menu-undelete').click();
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
+
+    // ファイルの削除も保存で 1 つの版になり、編集エリアを閉じる
+    await openConfigFile(page, `.agents/skills/${skill}/refs/a.md`);
+    await treeMenu(page, `.agents/skills/${skill}/refs/a.md`, 'delete');
     await expect(page.getByTestId('editor-empty')).toBeVisible();
+    await saveDraft(page);
+    await expect(treeItem(page, `.agents/skills/${skill}/refs/a.md`)).toHaveCount(0);
     await expect(rows.first().getByTestId('history-action')).toHaveText(`SKILL「${skill}」の refs/a.md を削除`);
+  });
+
+  test('17.1〜17.6 編集・作成・名前の変更・削除をまとめて、メモ付きの 1 つの版として保存する。SKILL の名前の変更だけなら「名前を変更」の版になる', async ({
+    page,
+  }) => {
+    await openHarness(page, 'config');
+    page.on('dialog', (d) => void d.accept());
+    const rows = page.getByTestId('history-row');
+    const skill = `e2e-batch-${Date.now()}`;
+    const first = await latestVersion(api);
+
+    // 編集 + 新しい SKILL + 新しいファイルを重ね、メモを添えて 1 度に保存する
+    await openConfigFile(page, 'AGENTS.md');
+    await page.getByTestId('config-content').fill(`${original}\n<!-- e2e まとめて -->\n`);
+    await treeMenu(page, '.agents/skills', 'new-skill');
+    await page.getByTestId('popup-name').fill(skill);
+    await page.getByTestId('popup-name').press('Enter');
+    await treeMenu(page, `.agents/skills/${skill}`, 'new-file');
+    await page.getByTestId('popup-name').fill('references/a.md');
+    await page.getByTestId('popup-name').press('Enter');
+    await expect(page.getByTestId('draft-toggle')).toHaveText(/未保存の変更 3 件/);
+    await page.getByTestId('draft-toggle').click();
+    await expect(page.getByTestId('draft-row')).toHaveCount(3);
+    await page.getByTestId('draft-diff').first().click();
+    await expect(page.getByTestId('diff-title')).toContainText('の未保存の変更');
+    await page.getByTestId('diff-close').click();
+    await page.getByTestId('draft-note').fill('参照を足して指示を直す');
+    await page.getByTestId('draft-note').press('Enter');
+    await expect(rows.first().getByTestId('history-action')).toHaveText('3 個のファイルを変更');
+    await expect(rows.first().getByTestId('history-note-text')).toHaveText('参照を足して指示を直す');
+    expect(await latestVersion(api)).toBe(first + 1);
+    await rows.first().getByTestId('history-open').click();
+    await expect(rows.first().getByTestId('history-file')).toHaveCount(3);
+
+    // SKILL の名前の変更だけなら「名前を変更」の 1 つの版
+    await treeMenu(page, `.agents/skills/${skill}`, 'rename');
+    await expect(page.getByTestId('popup-name')).toHaveValue(skill);
+    await page.getByTestId('popup-name').fill(`${skill}-2`);
+    await page.getByTestId('popup-name').press('Enter');
+    await expect(treeItem(page, `.agents/skills/${skill}-2`)).toBeVisible();
+    await saveDraft(page, '名前を整える');
+    await expect(rows.first().getByTestId('history-action')).toHaveText(/に名前を変更$/);
+    expect(await latestVersion(api)).toBe(first + 2);
+    await expect(treeItem(page, `.agents/skills/${skill}`)).toHaveCount(0);
+
+    // 版のメモを後から書き直せる(履歴は読み直さない)
+    // 3 個のファイルを変えた版は、さきほど開いたまま
+    await rows.nth(1).getByTestId('history-note-edit').click();
+    await expect(rows.nth(1).getByTestId('history-note-input')).toHaveValue('参照を足して指示を直す');
+    await rows.nth(1).getByTestId('history-note-input').fill('参照の追加');
+    await rows.nth(1).getByTestId('history-note-input').press('Enter');
+    await expect(rows.nth(1).getByTestId('history-note-text')).toHaveText('参照の追加');
+    const noted = (await (await api.get('/api/admin/agent-history?limit=3')).json()).items as { id: number; note: string | null }[];
+    expect(noted.map((v) => v.note)).toEqual(['名前を整える', '参照の追加', null].slice(0, noted.length));
+
+    // すべて破棄すると、未保存の変更もメモも消える
+    await openHarness(page, 'config');
+    await openConfigFile(page, 'AGENTS.md');
+    await page.getByTestId('config-content').fill('破棄する');
+    await page.getByTestId('draft-note').fill('捨てるメモ');
+    await page.getByTestId('draft-discard').click();
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
+    await expect(page.getByTestId('config-content')).not.toHaveValue('破棄する');
+    expect(await latestVersion(api)).toBe(first + 2);
   });
 
   test('9.5〜9.9 版の変わったファイルの差分を編集エリアに出し、ファイル・削除前・全体・SKILL を戻せる', async ({ page }) => {
@@ -145,7 +229,7 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     });
     await page.getByTestId('diff-restore').click();
     await expect(page.getByTestId('config-message')).toHaveText(/AGENTS\.md を版 \d+ の内容に戻しました/);
-    expect(asked).toContain('保存していない編集欄の内容は失われます。');
+    expect(asked).toContain('未保存の変更 1 件は破棄されます。');
     await expect(rows.nth(0).getByTestId('history-action')).toHaveText(/^版 \d+ の AGENTS\.md に戻す$/);
     await expect(page.getByTestId('config-content')).toHaveValue(/e2e A/);
     await expect(page.getByTestId('config-content')).not.toHaveValue(/e2e B|保存しない編集/);
@@ -165,9 +249,10 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await page.getByTestId('popup-name').fill('gone.md');
     await page.getByTestId('popup-name').press('Enter');
     await page.getByTestId('config-content').fill('消すファイル\n');
-    await page.getByTestId('config-save').click();
+    await saveDraft(page);
     await expect(rows.nth(0).getByTestId('history-action')).toHaveText(`SKILL「${skill}」の gone.md を保存`);
     await treeMenu(page, `.agents/skills/${skill}/gone.md`, 'delete');
+    await saveDraft(page);
     await expect(rows.nth(0).getByTestId('history-action')).toHaveText(`SKILL「${skill}」の gone.md を削除`);
     await rows.nth(0).getByTestId('history-open').click();
     await expect(rows.nth(0).getByTestId('history-kind')).toHaveText(['削除']);
@@ -195,7 +280,7 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
       const last = await latestVersion(api);
       await openConfigFile(page, 'AGENTS.md');
       await page.getByTestId('config-content').fill(`${original}\n<!-- ${text} -->\n`);
-      await page.getByTestId('config-save').click();
+      await saveDraft(page);
       // 履歴に新しい版が出るまで待つ(一覧の読み直しで行がずれるため)
       await expect.poll(() => latestVersion(api)).toBeGreaterThan(last);
       await expect(rows.first().getByTestId('history-action')).toHaveText('AGENTS.md を保存');
@@ -244,7 +329,7 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
       await openConfigFile(page, 'CLAUDE.md', '.claude/skills');
       await expect(page.getByTestId('config-generate')).toBeVisible();
       await page.getByTestId('config-content').fill(`${original}\n<!-- e2e claude -->\n`);
-      await page.getByTestId('config-save').click();
+      await saveDraft(page);
       const rows = page.getByTestId('history-row');
       await expect(rows.first().getByTestId('history-action')).toHaveText('CLAUDE.md を保存');
       await rows.first().getByTestId('history-open').click();
@@ -269,7 +354,7 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await expect(page.getByTestId('trial-use-draft')).toBeChecked();
     await page.getByTestId('trial-question').fill('手順を教えて');
     await page.getByTestId('trial-question').press('Control+Enter');
-    await expect(page.getByTestId('trial-used')).toHaveText('AGENTS.md の編集中の内容で実行');
+    await expect(page.getByTestId('trial-used')).toHaveText('未保存の変更(1 件)で実行');
     const result = page.getByTestId('trial-result');
     await expect(result).toContainText('AGENTS.md 先頭: # 試し実行の見出し');
     await expect(result).toContainText('履歴メッセージ数: 0');
