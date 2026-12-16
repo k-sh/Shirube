@@ -276,3 +276,14 @@
   - _Depends: 19.1, 19.2_
   - _Boundary: e2e, docs_
   - _Requirements: 17.1, 17.3, 17.4, 17.5, 17.7, 17.8, 17.9_
+
+- [ ] 20. 改善案を AGENT 設定の画面で開いて手直しする
+- [ ] 20.1 改善案を保ち、AGENT 設定の未保存の変更として開く
+  - 改善案の結果に「AGENT 設定で開いて手直し」とカードの「AGENT 設定で開く」が出て、押すと変更が未保存の変更に加わり(更新は編集、新規は追加)、AGENT 設定に切り替わって最初のファイルと変更の一覧が開き、メモが空なら「改善案: <要約>」が入る。改善案の後に保存済みの内容が変わった変更は加えずカードにエラー、未保存の変更と重なれば確認する。開いたカードは「AGENT 設定で開きました」になり、改善案はタブを切り替えても残る。単体テストが通る
+  - _Boundary: ProposalStoreService, AdminFeedbackComponent, AdminHarnessComponent, AgentConfigDraftService, AgentConfigComponent, ConfigDraftBarComponent, styles.css_
+  - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6_
+- [ ] 20.2 E2E とドキュメントを追随させる
+  - E2E で改善案を AGENT 設定で開いて手直しし、メモ付きの 1 つの版として保存でき、フィードバックに戻って対応済みにできることが確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 20.1_
+  - _Boundary: e2e, docs_
+  - _Requirements: 18.1, 18.2, 18.3, 18.6_

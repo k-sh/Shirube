@@ -110,6 +110,7 @@ frontend/src/app/pages/admin/
 | 15.1〜15.6 | 確認用の質問集 | AdminHarnessComponent(`eval`)、AdminEvalComponent(一覧・入力欄・実行・結果・過去の実行)、AdminService(`eval*`) |
 | 16.1〜16.5 | 任意の 2 つの版の比較 | ConfigHistoryComponent(比べる版・一覧)、AgentConfigComponent(比べる一覧と差分の読み込み・戻す)、ConfigEditorComponent(比べた差分の見出し・戻す)、AdminService(`agentHistoryCompare*`) |
 | 17.1〜17.9 | 変更のまとめての保存と版へのメモ | AgentConfigDraftService(作業中のファイル群と変更)、ConfigDraftBarComponent(帯・一覧・メモ・保存)、ConfigTreeComponent(印・削除の取り消し)、AgentConfigComponent(操作を溜める・保存・戻すとの関係)、ConfigTrialComponent(未保存の変更を重ねる)、ConfigHistoryComponent(メモの表示・入力欄)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`commitAgentConfig`・`setAgentVersionNote`) |
+| 18.1〜18.6 | 改善案を AGENT 設定の画面で開いて手直しする | ProposalStoreService(改善案の保持)、AdminFeedbackComponent(ボタン・開く・カードの状態)、AdminHarnessComponent(切り替え)、AgentConfigDraftService(`focus`)、AgentConfigComponent(開いたファイル・メッセージ)、ConfigDraftBarComponent(一覧を開く) |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -251,6 +252,29 @@ class AgentConfigDraftService {
 - 統計(17.9): `AdminStatsComponent` の版ごとの表の「操作」のセルで、操作の文言の下にメモ(`stats-version-note`、`muted small`)
 - `AdminService`: `commitAgentConfig(base, changes, note)`、`setAgentVersionNote(id, note)`、`agentTrial` の本文を `changes` に。`AgentVersionSummary` と `VersionStat` に `note: string | null`、`AgentChangeAction` に `'files_changed'`
 - 既存の E2E は、ファイルの保存・作成・削除・名前の変更の後に「変更を保存」を押すように直す(ヘルパーに `saveDraft(page, note?)` を加える)
+
+### 改善案を AGENT 設定の画面で開いて手直しする(要件 18)
+- 画面イメージ案: [`mockups/proposal-edit.html`](mockups/proposal-edit.html)(画面 1〜4: 改善案の新しいボタン・AGENT 設定で開いた状態・戻ったときのカード・競合と重なりの確認)
+- フロントエンドだけの変更(API は既存の `GET /agent-config/file` と、保存の `POST /agent-config/commit` を使う)
+```typescript
+// core: ルートに置き、ハーネス設計・管理画面のタブを切り替えても改善案を保つ(ページの再読み込みで消える)
+@Injectable({ providedIn: 'root' })
+class ProposalStoreService {
+  readonly proposal: WritableSignal<ProposalResult | null>;
+  readonly ids: WritableSignal<number[]>;                              // 改善案に使ったフィードバック
+  readonly states: WritableSignal<Record<string, ApplyState>>;        // 変更ごとの状態(applying | applied | opened | error)
+}
+// AgentConfigDraftService に加える
+interface DraftFocus { path: string; message: string }
+focus: WritableSignal<DraftFocus | null>;                              // AGENT 設定の画面が次に開くファイルと完了のメッセージ(開いたら null に戻す)
+// AdminHarnessComponent: AdminFeedbackComponent の出力 openInConfig で tab を 'config' にする
+```
+- 改善案の保持(18.6): `AdminFeedbackComponent` の `proposal`・`proposalIds`・`applyState` を `ProposalStoreService` に移す(コンポーネントが作り直されても結果・カードの状態・「対応済みにする」が残る)。新しい改善案を作ると置き換える
+- ボタン(18.1): 要約の下に「AGENT 設定で開いて手直し」(`open-proposal`、primary。状態が `applied`・`opened` でない変更が 1 つもなければ無効)と説明。カードの「内容をコピー」の後に「AGENT 設定で開く」(`open-in-config`)。どちらも同じ `openInConfig(changes)` を呼ぶ
+- 開く(18.2〜18.5): 対象の変更ごとに、パスを構成のパスにし(`shown`)、保存済みの内容を `GET /agent-config/file?path=` で読む(404 は `null`)。`before` と違えば、その変更はカードを `error`(18.4 の文言)にして除く。残りのうち、`draft.marks()` にパスがある(編集・追加・名前の変更・削除)か、作業中のどのファイルの元にもならない(名前の変更で動かした)ものがあれば、パスを並べて `confirm`(「次のファイルには未保存の変更があります。改善案の内容で置き換えますか?」)。取り消せば何もしない。加える変更は、作業中にそのパスがあれば `draft.edit(path, after, before)`、なければ `draft.add(path, after)`(削除した保存済みのパスなら置き換えの扱い)。カードを `opened` にし、メモが空なら `改善案: <要約>`(改行は空白、200 文字で切る)を入れ、`draft.focus` に最初のパスと「改善案の <N> 件を未保存の変更として開きました。手直しして「変更を保存」を押してください(試し実行で確かめられます)」を置いて、出力 `openInConfig` を出す。加える変更が 0 件なら出さない
+- AGENT 設定の画面: `loadTree` の後に `draft.focus` があれば、そのファイルを開き、帯の一覧を開き(`ConfigDraftBarComponent` の `listOpen` を入力で開けるようにする)、メッセージを出して `focus` を null に戻す
+- カードの表示(18.6): 状態 `opened` は「AGENT 設定で開きました」(`change-opened`、success)を出し、「適用」「AGENT 設定で開く」を無効にする。`error` は既存の `change-error`
+- 版のメモ(18.3)は通常の保存と同じく `commitAgentConfig` の `note` で送る(サーバの変更はない)
 
 ### 確認用の質問集(要件 15)
 - 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
