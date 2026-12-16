@@ -491,7 +491,7 @@
   - _Boundary: StatsService, admin.routes, container, core/models_
   - _Requirements: 35.3, 35.4, 35.5_
 
-- [ ] 33. 確認用の質問集
+- [x] 33. 確認用の質問集
   > admin-view のタスク 17(質問集の画面)が依存する。
 - [x] 33.1 確認用の質問を登録・変更・削除する API を加える
   - マイグレーション v13 で `eval_cases`・`eval_runs`・`eval_results` ができ、質問の一覧・登録・変更・削除が検証つきで使え、監査ログに残る。フロントエンドの型とサービスが追随する。100% で通る
