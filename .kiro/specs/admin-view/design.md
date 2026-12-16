@@ -108,6 +108,7 @@ frontend/src/app/pages/admin/
 | 13.1〜13.5 | AGENT 設定の点検 | ConfigEditorComponent(点検の欄・行へ移る)、AgentConfigComponent(`lint`・点検の読み込み)、AdminService.agentLint |
 | 14.1〜14.5 | AGENT 設定の版ごとの評価 | AdminStatsComponent(版ごとの表・差・注記)、actionLabel |
 | 15.1〜15.6 | 確認用の質問集 | AdminHarnessComponent(`eval`)、AdminEvalComponent(一覧・入力欄・実行・結果・過去の実行)、AdminService(`eval*`) |
+| 16.1〜16.5 | 任意の 2 つの版の比較 | ConfigHistoryComponent(比べる版・一覧)、AgentConfigComponent(比べる一覧と差分の読み込み・戻す)、ConfigEditorComponent(比べた差分の見出し・戻す)、AdminService(`agentHistoryCompare*`) |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -202,6 +203,14 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - 操作の文言(`agent-labels.ts`): `initial` 最初の版 / `external` 画面の外での変更 / `agents_md_saved` <指示ファイル> を保存 / `skill_created` SKILL「<名前>」を作成 / `skill_deleted` SKILL「<名前>」を削除 / `skill_file_saved` <パス> を保存 / `skill_file_deleted` <パス> を削除 / `renamed` <前> を <後> に名前を変更 / `restored` 版 <n> に戻す / `file_restored` 版 <n> の <パス> に戻す / `skill_restored` 版 <n> の SKILL「<名前>」に戻す。パスは構成のパス
 - これまでの AGENTS.md・SKILL・変更履歴のコンポーネント(`AdminAgentsComponent`・`AdminSkillsComponent`・`AdminHistoryComponent`・`FileHistoryComponent`)は除く
 
+### 任意の 2 つの版の比較(要件 16)
+- 選択欄(16.1): `ConfigHistoryComponent` の開いた版の詳細の先頭に、ラベル「比べる版」の `<select>`(`data-testid="history-compare"`)。選択肢は「直前の版」(値 `null`。既定)と、読み込んである版のうち開いた版以外(「版 <n>(MM-dd HH:mm)」、最新は「版 <n>(現在)」)。版を開き直す・閉じると「直前の版」に戻す
+- 一覧(16.2): 比べる版を選ぶと、出力 `compare`(`{ version, other }`)で親が `AdminService.agentHistoryCompare(a, b)`(`GET /api/admin/agent-history/compare`)を呼び、結果を入力 `comparison`(`{ version, other, from, to, changes } | null`、読み込み中は `changes: null`)で渡す。開いた版の詳細は、比べている間は「版 <from> → 版 <to> で変わったファイル」(`history-compare-title`)と `changes` の一覧(既存と同じチップとボタン)にし、空なら「違いはありません」(`history-compare-empty`)。読み込み中は「読み込み中…」。連番で古い応答を捨てる
+- 差分(16.3): 比べている一覧のファイルを押すと、親は `ConfigDiff` に `compare: { from, to }` を加えて `AdminService.agentHistoryCompareFile(a, b, path)`(`GET …/compare/file`)を出す。編集エリアの見出しは「版 <from> → 版 <to> の <パス>」と、補足に「版 <開いた版> を開いて比べています」
+- 戻す(16.4): 比べた差分では、開いた版が最新でなく、開いた版にそのファイルがある(開いた版が `to` なら `after`、`from` なら `before` がある)ときだけ「このファイルを版 <開いた版> に戻す」(`diff-restore`)。押したときの確認と処理は既存のファイルを戻す操作(版 = 開いた版)と同じ。「削除前に戻す」は出さない
+- 戻る(16.5): 「直前の版」を選び直すと、これまでの直前の版との違いの表示に戻す(比べた差分を出していれば閉じる)。失敗は親の `error` に `errorMessage` を出し、選択を「直前の版」に戻す
+- `AdminService`: `agentHistoryCompare(a, b)` / `agentHistoryCompareFile(a, b, path)`(`path` は `STRICT_CODEC` で送る)
+
 ### 確認用の質問集(要件 15)
 - 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
 - 質問の一覧(15.2、15.6): 表(`eval-cases`、行 `eval-case-row`)。列は 質問(2 行で切り詰め、`title` に全文)・システム(なしは「—」)・SKILL(`<code>`)・語句(「」で囲んで並べる)・メモ・最新の結果(合格 / 不合格 / 未実行。最新の実行にその質問の結果があれば)・操作(編集・削除)。空なら「確認用の質問はまだありません。「質問を追加」から、AGENT 設定を変えても答えられるべき質問を登録してください。」
@@ -263,4 +272,6 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - Unit(`admin-stats.spec.ts`): 版ごとの表の列と並び・操作の文言・時間・率と「—」、次に古い評価のある版との差(上がる・下がる・同じ・比べる版なし・評価のない版を飛ばす)、削除済み・記録なしの行、注記、空(14.1〜14.5)
 - E2E: `admin-stats.spec.ts` の版ごとの表(質問して評価を付けると最新の版の行に回答と評価が数えられ、AGENT 設定を保存してから質問すると新しい版の行ができる)
 - Unit(`admin-eval.spec.ts`): 質問の一覧(列・最新の結果・空)、追加・編集・削除(確認・送る内容・SKILL の選択と削除済みの名前・語句の行分け・400)、実行(モデル・開始・2 秒ごとの読み直しと終わり・止める・開いたときの実行中・破棄で止める・409)、結果(合否の印・足りない SKILL・語句・経路・時間・エラー・回答・確認)、過去の実行の選択(15.1〜15.6)
+- Unit(`agent-config.spec.ts`): 比べる版の選択肢(直前の版・現在・開いた版を除く)、選ぶと比べた一覧と見出し・違いなし・読み込み中、ファイルを押すと比べた差分と見出し、戻すの表示の条件と確認、直前の版に戻す・版を開き直すと戻る、失敗の表示、古い応答を捨てる(16.1〜16.5)
+- E2E: `agent-config.spec.ts`(AGENTS.md を 2 回保存して、最初の版を開いて「現在」と比べると 2 回分の違いが 1 つの差分に出て、このファイルを最初の版に戻せる)
 - E2E: `admin-eval.spec.ts`(質問を 2 件登録し、1 件は満たせない語句にしてすべて実行すると「合格 1 / 2」になり、不合格の行に含まれない語句が出る。編集・削除ができる)

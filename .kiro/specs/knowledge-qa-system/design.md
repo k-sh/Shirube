@@ -757,6 +757,19 @@ interface EvalRun extends EvalRunSummary { current: { index: number; question: s
 - 残す数(36.4): 実行を作るとき、新しいものから 20 回を残して古い実行を消す(結果も消える。実行中のものは消さない)
 - 監査ログ(36.7): `eval_case_created` / `eval_case_updated` / `eval_case_deleted`(`{ id }`。本文は残さない)、`eval_run_started`(`{ id, model, total, agentVersion }`)、`eval_run_finished`(`{ id, status, passed, total }`)
 
+### 任意の 2 つの版の比較(要件 37)
+```typescript
+class AgentHistoryService {
+  compare(a: number, b: number): { from: number; to: number; changes: AgentFileChange[] };   // from < to(同じなら from = to、changes は空)
+  compareFile(a: number, b: number, path: string): { from: number; to: number; before: string | null; after: string | null };
+}
+```
+- 一覧(37.1): `GET /api/admin/agent-history/compare?a=<版>&b=<版>` → `{ from, to, changes }`。`from = min(a, b)`・`to = max(a, b)`。`changes` は `diffManifests(manifest(from), manifest(to))`(既存の直前の版との比較と同じ関数。パスの順)で、パスは構成のパス
+- 差分(37.2): `GET /api/admin/agent-history/compare/file?a=&b=&path=<構成のパス>` → `{ path, from, to, before, after }`。`before` は古い版、`after` は新しい版の内容(ない方は null)
+- エラー(37.3): 版がなければ `NOT_FOUND`(「版が見つかりません」)、どちらの版にもファイルがなければ `NOT_FOUND`(「ファイルが見つかりません」)。`a`・`b` は正の整数(`idParam`)、`path` は既存の `pathSchema`
+- ルートの順: `/agent-history/compare/file` は `/agent-history/:id/file` と同じ形のため、`:id` のルートより先に登録する
+- 読むだけ(37.4): 版・ファイル・監査ログを書かない
+
 ### 回答へのフィードバック(要件 26)
 ```typescript
 type FeedbackRating = 'good' | 'bad';
@@ -879,6 +892,7 @@ class ImprovementService {
 | 34.1〜34.6 | AGENT 設定の点検 | agent-lint(lintConfigFile), AgentWorkspace.lint, admin.routes(agent-config/lint) |
 | 35.1〜35.5 | AGENT 設定の版ごとの評価 | AnswerStatsRepository(`agent_version`), FeedbackRepository(`agent_version`), ChatService(記録), FeedbackService, AgentHistoryService.latestId, StatsService(versions), admin.routes(`/stats`) |
 | 36.1〜36.7 | 確認用の質問集 | EvalService, EvalRepository(`eval_cases`・`eval_runs`・`eval_results`), judgeEval, AgentTrialService.execute, admin.routes(`/eval/*`) |
+| 37.1〜37.4 | 任意の 2 つの版の比較 | AgentHistoryService.compare / compareFile, agent-config.routes(`/agent-history/compare*`) |
 | 32.1〜32.7 | AGENT 設定の試し実行 | AgentTrialService, AgentWorkspace.prepareTrialRun, CodexRunner(`codexHome`), admin.routes(agent-config/trial) |
 | 14.11、14.12 | AGENTS.md の自動生成 | AgentWorkspace.generateAgentsMd, buildAgentsMd, admin.routes(agents-md/generated) |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
@@ -1104,6 +1118,8 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | GET | /api/admin/agent-config/tree | AGENT 設定のファイルの一覧(構成のパス) | admin |
 | GET/PUT/POST/DELETE | /api/admin/agent-config/file | AGENT 設定のファイルの読み込み・保存・作成・削除(`?path=`) | admin |
 | POST | /api/admin/agent-config/preview | AI に渡る内容のプレビュー(`{ path, content }` → `AgentPreview`。保存しない) | admin |
+| GET | /api/admin/agent-history/compare | 2 つの版の間に変わったファイル(`?a=&b=`) | admin |
+| GET | /api/admin/agent-history/compare/file | 2 つの版のファイルの内容(`?a=&b=&path=`) | admin |
 | GET/POST | /api/admin/eval/cases | 確認用の質問の一覧・登録 | admin |
 | PUT/DELETE | /api/admin/eval/cases/:id | 確認用の質問の変更・削除 | admin |
 | GET/POST | /api/admin/eval/runs | 実行の一覧・開始(`{ model? }`。応答の後もサーバで続く) | admin |
@@ -1247,6 +1263,7 @@ erDiagram
   - プレビュー: 指示ファイル・SKILL のファイルの置き換え(単一・複数構成、`{{KNOWLEDGE_LIST}}`、`{{SYSTEMS}}`、`{{OUTPUT_DIR}}`)、渡す・渡さない SKILL、未設定の番号を残して添える、保存しない、構成のパス(Claude Code)、不正なパスの 400、管理者以外は 403(33.1〜33.4)
   - 点検: 規則ごとの指摘と行・重さの順(`agent-lint.test.ts`)、知られたプレースホルダ(指示ファイルの `{{KNOWLEDGE_LIST}}`)、リンクの対象外(URL・ページ内・プレースホルダ)と SKILL の外、ほかの SKILL との description の重複、ない SKILL、保存しない、構成のパス、不正なパスの 400、管理者以外は 403(34.1〜34.6)
   - 確認用の質問集: 登録・変更・削除と検証(文字数・システム・SKILL の名前・語句の空と重複・100 件)、合否(エラー・足りない SKILL・語句の大文字小文字と空白・確認の問いと選択肢)、実行(登録順・保存済みの設定・版とモデル・記録を残さない・結果の写し・質問を消しても結果が残る)、実行中の重複と質問なしの拒否、止める(それまでの結果)、起動時の中断、20 回の上限、監査ログ、管理者以外は 403(36.1〜36.7)
+  - 任意の 2 つの版の比較: 指定の順によらない古い版・新しい版、追加・変更・削除、同じ版は空、ファイルの内容(ない方は null)、版・ファイルがないときの 404、構成のパス、何も書かないこと、管理者以外は 403(37.1〜37.4)
   - 版ごとの評価: 回答の記録の版(正常・確認・エラー。遮断は null。実行中の保存で変わらない)、フィードバックへの写しと付け直しで変えない、マイグレーション(既存は null)、版ごとの数・時間・評価(付けた日で数える)・遮断を数えない・期間外の除外・並び・記録なし・削除済み・構成のパス(35.1〜35.5)
   - 試し実行: 編集中の指示ファイル・SKILL のファイル(既存・新しいパス)が実行ディレクトリの各配置に重なり、保存済みの設定・版・共通の `CODEX_HOME` が変わらないこと、試し実行の `CODEX_HOME` の内容と後片付け、プロンプトに履歴・添付がないこと、ガードレールを呼ばないこと、セッション・メッセージ・統計に残らないこと、イベントの順序と `trial_result`(リンク・経路・確認・出力の名前)、モデル・システムの指定と 400、不正なパス・SKILL の外・未設定の番号の 400、同じ管理者の重複の 409、切断での中止、エラーの `error` イベント、監査ログ、管理者以外は 403(32.1〜32.7)
   - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)

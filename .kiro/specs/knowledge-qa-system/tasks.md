@@ -503,6 +503,13 @@
   - _Boundary: AgentTrialService, EvalService, EvalRepository, admin.routes, index.ts, core/models, core/admin.service_
   - _Requirements: 36.2, 36.3, 36.4, 36.5, 36.6, 36.7_
 
+- [ ] 34. 任意の 2 つの版の比較
+  > admin-view のタスク 18(比べる画面)が依存する。
+- [ ] 34.1 2 つの版の間に変わったファイルと、ファイルの内容を返す API を加える
+  - `GET /api/admin/agent-history/compare` と `…/compare/file` で、指定の順によらない古い版から新しい版への違いと、そのファイルの内容が構成のパスで返り、版・ファイルがなければ 404 になる。フロントエンドの型とサービスが追随する。100% で通る
+  - _Boundary: AgentHistoryService, agent-config.routes, core/models, core/admin.service_
+  - _Requirements: 37.1, 37.2, 37.3, 37.4_
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
