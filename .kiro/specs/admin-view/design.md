@@ -112,6 +112,7 @@ frontend/src/app/pages/admin/
 | 17.1〜17.9 | 変更のまとめての保存と版へのメモ | AgentConfigDraftService(作業中のファイル群と変更)、ConfigDraftBarComponent(帯・一覧・メモ・保存)、ConfigTreeComponent(印・削除の取り消し)、AgentConfigComponent(操作を溜める・保存・戻すとの関係)、ConfigTrialComponent(未保存の変更を重ねる)、ConfigHistoryComponent(メモの表示・入力欄)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`commitAgentConfig`・`setAgentVersionNote`) |
 | 18.1〜18.6 | 改善案の仮適用 | AdminFeedbackComponent(ボタン・仮適用)、AdminHarnessComponent(切り替え)、AgentConfigDraftService(`focus`・`feedbackIds`)、AgentConfigComponent(開くファイル・保存後の対応済み)、ConfigDraftBarComponent(一覧を開く) |
 | 19.1〜19.6 | SKILL の zip での取り込みと書き出し | ConfigTreeComponent(メニュー)、ConfigImportComponent(確かめ)、AgentConfigComponent(書き出しの確認・取り込み・未保存の変更に加える)、AdminService(`agentConfigExportUrl`・`importSkills`) |
+| 20.1〜20.7 | 同時編集の警告 | AgentConfigDraftService(`base`・保存済みの一覧の取り込み)、AgentConfigComponent(確かめる時機・重なり・取り込み・差分・保存)、ConfigDraftBarComponent(警告) |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -287,6 +288,29 @@ importSkills(file: File): Promise<{ skills: ArchiveSkill[]; skipped: ArchiveSkip
 - エラー(19.5): `importSkills` の失敗は「<ファイル名> を取り込めません: <API のメッセージ>」を画面の上のエラーに出す
 - スタイル: `.archive-popup`(幅 380px)・`.archive-skills`・`.archive-skill`・`.archive-skipped` を `styles.css` に加える(モックの「提案するスタイル」)
 
+### 同時編集の警告(要件 20)
+- 画面イメージ案: [`mockups/edit-conflict.html`](mockups/edit-conflict.html)(画面 1・2: 重なるときの警告・重ならないときの取り込み)
+- API の変更はない。最新の版は `GET /api/admin/agent-history?limit=1`、ほかの画面の変更は `GET /api/admin/agent-history/compare?a&b`、差分は `/compare/file`
+```typescript
+// AgentConfigDraftService に加える
+readonly base = signal<number | null>(null);   // 作業の元にした版(保存の base に送る)
+// start(saved) は、未保存の変更があっても保存済みの一覧の変化を取り込む:
+//   新しく保存済みになったパスで作業中にないもの(ほかの画面で追加)は、変更なしのファイルとして加える
+//   保存済みでなくなったパス(ほかの画面で削除)を元にする作業中のファイルは、内容を変えていなければ除き、変えていれば新しいファイル(from: null)にする
+// ConfigDraftBarComponent に加える
+readonly conflict = input<{ version: number; userName: string | null; createdAt: string; paths: string[] } | null>(null);
+readonly conflictFile = output<string>(); readonly conflictContinue = output<void>();
+```
+- 作業の元(20.1): `reload()` で最新の版を読み、未保存の変更がないか `draft.base()` が null なら `draft.base` をその版にする。保存(`commit`)は `draft.base()` を送る(履歴を読み直しても黙って変わらない)。保存・戻すが成功したら新しい版にする
+- 確かめる時機(20.1): `AgentConfigComponent` が 30 秒ごとの `setInterval` と `window` の `focus`・`document` の `visibilitychange`(表示に戻ったとき)で `checkLatest()` を呼ぶ。保存中・確かめ中は重ねない。破棄で止める
+- `checkLatest()`: 最新の版が `base` 以下なら何もしない。未保存の変更がなければ読み直し(ツリー・履歴・開いているファイル)、`base` を最新にして「ほかの画面で保存された版 <N> を読み込みました」(20.2)。あれば `agentHistoryCompare(base, 最新)` の `changes` のパスと、未保存の変更のパスと元のパス(`DraftChange.path`・`from`)の重なりを求める。比べられない(404)ならすべて重なるとする(20.7)
+  - 重ならない(20.3): ツリーと履歴を読み直し(`draft.start` で取り込む)、開いているファイルが作業中で変更なしなら読み直す。`base` を最新にして「ほかの画面で保存された版 <N> を取り込みました」
+  - 重なる(20.4): ツリーと履歴を読み直し、`conflict` に版・保存した人・日時・重なるパスを置く。帯に警告(`draft-conflict`、`role="alert"`)を出し、「変更を保存」を無効にする。パス(`conflict-file`)を押すと、比べた差分(`ConfigDiff` の `compare: { from: base, to: 最新 }`)を編集エリアに出す。「上書きを承知で続ける」(`conflict-continue`)で `base` を最新にして `conflict` を消す(20.5)
+  - 確かめた後にさらに新しい版ができたら、もう一度確かめ直す(警告は最新の版で置き換える)
+- 保存の 409(20.6): 汎用の文言の代わりに `checkLatest()` を行う。重ならなければ取り込んだうえで「ほかの画面で保存された版 <N> を取り込みました。もう一度「変更を保存」を押してください」
+- 未保存の変更をすべて破棄したら `conflict` を消し、読み直して `base` を最新にする
+- スタイル: `.draft-conflict` を `styles.css` に加える(モックの「提案するスタイル」。`--warning` の色)
+
 ### 確認用の質問集(要件 15)
 - 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
 - 質問の一覧(15.2、15.6): 表(`eval-cases`、行 `eval-case-row`)。列は 質問(2 行で切り詰め、`title` に全文)・システム(なしは「—」)・SKILL(`<code>`)・語句(「」で囲んで並べる)・メモ・最新の結果(合格 / 不合格 / 未実行。最新の実行にその質問の結果があれば)・操作(編集・削除)。空なら「確認用の質問はまだありません。「質問を追加」から、AGENT 設定を変えても答えられるべき質問を登録してください。」
@@ -355,3 +379,5 @@ importSkills(file: File): Promise<{ skills: ArchiveSkill[]; skipped: ArchiveSkip
 - E2E: `admin-eval.spec.ts`(質問を 2 件登録し、1 件は満たせない語句にしてすべて実行すると「合格 1 / 2」になり、不合格の行に含まれない語句が出る。編集・削除ができる)
 - Unit(`agent-config.spec.ts`・`config-import.spec.ts`): メニューの項目(置き場所・保存済みの SKILL・新しい SKILL と削除した SKILL には出さない)、書き出しのリンクと未保存の変更の確認、取り込み(ファイルの選択・新規 / 置き換え・取り込まないファイル・取り消し・未保存の変更の確認・新規は追加・置き換えは編集と削除と追加・メモ・開くファイルと一覧・失敗)(19.1〜19.6)。`AdminService` の送る内容
 - E2E: `agent-config.spec.ts`(SKILL を zip で書き出し、名前を変えた zip を取り込むと新しい SKILL として未保存の変更に加わり、保存すると 1 つの版になる。既にある SKILL の zip を取り込むと置き換えになり、zip にないファイルが削除になる。SKILL.md のない zip はエラー)
+- Unit(`agent-config-draft.spec.ts`・`agent-config.spec.ts`・`config-draft-bar.spec.ts`): 保存済みの一覧の取り込み(追加・削除・変えたファイル)、作業の元と保存の base、確かめる時機(30 秒・フォーカス・表示・破棄で止める・重ねない)、未保存の変更がないときの読み直し、重ならないときの取り込み、重なるときの警告・差分・保存の無効・上書きを承知で続ける、409 の確かめ、比べられないとき(20.1〜20.7)
+- E2E: `agent-config.spec.ts`(画面で AGENTS.md を編集中に API で同じファイルを保存すると、画面に戻ったときに警告が出て保存できず、「上書きを承知で続ける」で保存できる。別のファイルを API で保存すると取り込まれ、未保存の変更が残る)
