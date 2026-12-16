@@ -807,6 +807,21 @@ function commitAction(changes: InternalChange[]): { action: AgentChangeAction; d
 - 試し実行(38.8): 試し実行の本文の `file`(1 つのファイル)を `changes: ConfigChange[]`(0〜2,000 件)に替える。`prepareTrialRun` は `planConfigChanges` の後、写しに `writeConfigFiles(writes, removes)` で重ねる。`trial_result` の `file` は `changes`(重ねた件数。保存済みのままなら 0)に替える
 - 既存のファイルごとの API(`PUT/POST/DELETE /api/admin/agent-config/file`、`/agent-config/rename`、`/skills`)は残す(画面は 38.1 のまとめての保存を使う)
 
+### SKILL の zip での取り込みと書き出し(要件 39)
+```typescript
+// backend/src/services/agent/skill-archive.ts(新規)
+interface ArchiveSkill { name: string; files: { path: string; content: string }[] }   // path は SKILL のフォルダからの相対パス
+interface ArchiveSkipped { path: string; reason: string }                             // path は zip の中のパス
+function exportSkills(files: Map<string, string>, skill?: string): Promise<Buffer>;    // readConfigFiles の結果から、内部のパス skills/<名前>/… を <名前>/… に置いた zip
+function readSkillArchive(zip: Buffer, fileName: string): Promise<{ skills: ArchiveSkill[]; skipped: ArchiveSkipped[] }>;
+```
+- 書き出し(39.1): `GET /api/admin/agent-config/export?skill=<名前>`(省略ですべて)。`readConfigFiles()` の SKILL のファイル(1MB 以下で NUL を含まないもの。画面で編集できるファイルと同じ)を JSZip(DEFLATE)で `<名前>/<相対パス>` に置き、`Content-Type: application/zip`・`Content-Disposition: attachment; filename="<名前>.zip"`(すべては `skills.zip`)で返す。名前は `SKILL_NAME_RE` に合わなければ `VALIDATION`、SKILL がなければ `NOT_FOUND`(「SKILL が見つかりません」)。すべてで SKILL が 1 つもなければ空の zip。監査ログ `agent_config_exported`(`{ skill }`。すべては `{}`)
+- 読み込み(39.2): `POST /api/admin/agent-config/import`(multipart、`file` 1 つ、`multer` のメモリ保存・5MB まで) → `{ skills: ArchiveSkill[], skipped: ArchiveSkipped[] }`。ファイルに書かず、版・監査ログも作らない。`skills` は名前の順、`files` はパスの順
+- SKILL の見つけ方(39.3): 中央ディレクトリのエントリのうち、名前の最後が `SKILL.md` のものを浅い順に見て、そのフォルダを SKILL の根とする(既に根の下にある SKILL.md は外側の SKILL のファイル)。名前はフォルダ名。根が zip の一番上なら、SKILL.md のフロントマターの `name`(なければ `fileName` から `.zip` を除いたもの)
+- 取り込まないもの(39.4): 理由の文言は「不要なファイル」(`__MACOSX/` の下・`.DS_Store`・`Thumbs.db`)、「SKILL のフォルダの外です」、「不正なパスです」(`\`・絶対パス・`..`・空の区切り・NUL。根からの相対パスの区切りが「.」で始まるものは「隠しファイルです」)、「リンクです」(`unixPermissions` が S_IFLNK)、「テキストではありません」(NUL を含む・`TextDecoder('utf-8', { fatal: true })` で読めない。先頭の BOM は除く)、「1MB を超えています」。SKILL ごと除くときは `path` を `<根>/` とし、「SKILL の名前が規則に合いません」「同じ名前の SKILL が既にあります」「ファイルが 100 個を超えています」。フォルダのエントリは数えない
+- 上限(39.5): 本文が zip として読めない・`file` がない → `BAD_ZIP`(400、「zip ファイルとして読めません」)。エントリが 2,000 を超える・展開した内容の合計が 1.5MB を超える・本文が 5MB を超える → `TOO_LARGE`(413、「zip が大きすぎます(5MB まで、展開後の合計 1.5MB まで)」)。SKILL が 1 つも残らない → `NO_SKILL`(400、「取り込める SKILL がありません(SKILL.md が見つかりません)」)。展開は `internalStream` でエントリごとに読み、読んだ大きさが 1MB(エントリ)・1.5MB(合計)を超えたら止める(中央ディレクトリの宣言の大きさは信用しない)。合計 1.5MB は、取り込んだ内容をまとめての保存(JSON 本文 2MB まで)で送れるようにするため
+- 管理者のみ・CSRF は既存の `/api/admin` と同じ
+
 ### 回答へのフィードバック(要件 26)
 ```typescript
 type FeedbackRating = 'good' | 'bad';
@@ -931,6 +946,7 @@ class ImprovementService {
 | 36.1〜36.7 | 確認用の質問集 | EvalService, EvalRepository(`eval_cases`・`eval_runs`・`eval_results`), judgeEval, AgentTrialService.execute, admin.routes(`/eval/*`) |
 | 37.1〜37.4 | 任意の 2 つの版の比較 | AgentHistoryService.compare / compareFile, agent-config.routes(`/agent-history/compare*`) |
 | 38.1〜38.8 | AGENT 設定の変更のまとめての保存と版へのメモ | AgentWorkspace(planConfigChanges・writeConfigFiles), commitAction, AgentHistoryRepository(add の note・setNote), AgentHistoryService.record / setNote / list, StatsService(versions の note), AgentTrialService(changes), agent-config.routes(`/agent-config/commit`・`/agent-history/:id/note`・`/agent-config/trial`) |
+| 39.1〜39.6 | SKILL の zip での取り込みと書き出し | skill-archive(exportSkills・readSkillArchive), AgentWorkspace.readConfigFiles, agent-config.routes(`/agent-config/export`・`/agent-config/import`) |
 | 32.1〜32.7 | AGENT 設定の試し実行 | AgentTrialService, AgentWorkspace.prepareTrialRun, CodexRunner(`codexHome`), admin.routes(agent-config/trial) |
 | 14.11、14.12 | AGENTS.md の自動生成 | AgentWorkspace.generateAgentsMd, buildAgentsMd, admin.routes(agents-md/generated) |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
@@ -1156,6 +1172,8 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | GET | /api/admin/agent-config/tree | AGENT 設定のファイルの一覧(構成のパス) | admin |
 | GET/PUT/POST/DELETE | /api/admin/agent-config/file | AGENT 設定のファイルの読み込み・保存・作成・削除(`?path=`) | admin |
 | POST | /api/admin/agent-config/commit | 複数のファイルの書き込み・写し(名前の変更)・削除をまとめて 1 つの版として保存(`{ base, note?, changes }`) | admin |
+| GET | /api/admin/agent-config/export | SKILL の保存済みの内容を zip で返す(`?skill=` で 1 つ、省略ですべて) | admin |
+| POST | /api/admin/agent-config/import | zip(multipart `file`)の SKILL を読んで返す(保存しない) | admin |
 | POST | /api/admin/agent-config/preview | AI に渡る内容のプレビュー(`{ path, content }` → `AgentPreview`。保存しない) | admin |
 | GET | /api/admin/agent-history/compare | 2 つの版の間に変わったファイル(`?a=&b=`) | admin |
 | GET | /api/admin/agent-history/compare/file | 2 つの版のファイルの内容(`?a=&b=&path=`) | admin |
@@ -1305,6 +1323,7 @@ erDiagram
   - 確認用の質問集: 登録・変更・削除と検証(文字数・システム・SKILL の名前・語句の空と重複・100 件)、合否(エラー・足りない SKILL・語句の大文字小文字と空白・確認の問いと選択肢)、実行(登録順・保存済みの設定・版とモデル・記録を残さない・結果の写し・質問を消しても結果が残る)、実行中の重複と質問なしの拒否、止める(それまでの結果)、起動時の中断、20 回の上限、監査ログ、管理者以外は 403(36.1〜36.7)
   - 任意の 2 つの版の比較: 指定の順によらない古い版・新しい版、追加・変更・削除、同じ版は空、ファイルの内容(ない方は null)、版・ファイルがないときの 404、構成のパス、何も書かないこと、管理者以外は 403(37.1〜37.4)
   - まとめての保存と版へのメモ: 書き込み・写し・削除・新しい SKILL・SKILL ごとの削除が 1 つの版になること、操作の決め方(1 ファイルの保存と削除・SKILL の作成と削除・ファイル / フォルダ / SKILL の名前の変更・それ以外の `files_changed`)、メモが付くこと、同じ結果なら版なし、検証(パス・重複・指示ファイルの削除と写し・ない写し元とファイル・SKILL.md のない SKILL・SKILL の名前・未設定の番号)で何も書かないこと、`base` の競合の 409、書き込みの途中の失敗で元に戻すこと、あとからのメモ(置き換え・空白を除く・空で消す・版と AGENT 設定を変えない・404)、メモの形の 400、一覧と版ごとの評価の `note`、戻した版が引き継がないこと、監査ログ、マイグレーション(既存は null)、版の削除でメモも消える、試し実行に未保存の変更(写し・削除・新しい SKILL を含む)を重ねること、管理者以外は 403(38.1〜38.8)
+  - SKILL の zip: 書き出し(1 つ・すべて・ない SKILL の 404・名前の 400・編集できないファイルを含めない・監査ログ)、読み込み(フォルダの SKILL・一番上の SKILL.md の名前(フロントマター・ファイル名)・内側の SKILL.md・ほかの構成のパス・取り込まない理由ごと・SKILL ごと除く理由・名前とパスの順・BOM)、上限(zip でない・ファイルなし・SKILL なし・エントリ数・展開の合計・エントリの大きさ・5MB)、保存しないこと、管理者以外は 403・未ログインは 401(39.1〜39.6)
   - 版ごとの評価: 回答の記録の版(正常・確認・エラー。遮断は null。実行中の保存で変わらない)、フィードバックへの写しと付け直しで変えない、マイグレーション(既存は null)、版ごとの数・時間・評価(付けた日で数える)・遮断を数えない・期間外の除外・並び・記録なし・削除済み・構成のパス(35.1〜35.5)
   - 試し実行: 編集中の指示ファイル・SKILL のファイル(既存・新しいパス)が実行ディレクトリの各配置に重なり、保存済みの設定・版・共通の `CODEX_HOME` が変わらないこと、試し実行の `CODEX_HOME` の内容と後片付け、プロンプトに履歴・添付がないこと、ガードレールを呼ばないこと、セッション・メッセージ・統計に残らないこと、イベントの順序と `trial_result`(リンク・経路・確認・出力の名前)、モデル・システムの指定と 400、不正なパス・SKILL の外・未設定の番号の 400、同じ管理者の重複の 409、切断での中止、エラーの `error` イベント、監査ログ、管理者以外は 403(32.1〜32.7)
   - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)
