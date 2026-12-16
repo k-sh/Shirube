@@ -210,7 +210,7 @@
 
 - [ ] 15. AGENT 設定の点検
   > 前提: `knowledge-qa-system` のタスク 31。
-- [ ] 15.1 編集エリアの下に点検の欄を加える
+- [x] 15.1 編集エリアの下に点検の欄を加える
   - 開いているファイルの編集中の内容が 400ms 後に点検され、件数・重さの印・行・説明が出る。指摘を押すとその行が選ばれ、プレビューからは編集に戻る。別のファイルで前の指摘が消え、失敗しても保存できる。単体テストが通る
   - _Boundary: AgentConfigComponent, ConfigEditorComponent, core/admin.service, styles.css_
   - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5_

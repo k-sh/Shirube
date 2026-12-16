@@ -1,6 +1,7 @@
-import { Component, computed, input, model, output } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, model, output, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { AgentFileChange, AgentPreview, AgentVersionSummary, KnowledgeBaseInfo, Skill } from '../../core/models';
+import type { AgentFileChange, AgentLint, AgentPreview, AgentVersionSummary, KnowledgeBaseInfo, LintLevel, Skill } from '../../core/models';
+import { IconComponent, type IconName } from '../../shared/icon.component';
 import { DiffViewComponent } from './diff-view.component';
 import { KnowledgeVarsComponent } from './knowledge-vars.component';
 
@@ -21,7 +22,7 @@ export interface ConfigDiff {
  */
 @Component({
   selector: 'app-config-editor',
-  imports: [FormsModule, KnowledgeVarsComponent, DiffViewComponent],
+  imports: [FormsModule, KnowledgeVarsComponent, DiffViewComponent, IconComponent],
   template: `
     @if (diff(); as d) {
       <div class="config-diff" data-testid="config-diff">
@@ -132,6 +133,7 @@ export interface ConfigDiff {
           </div>
         }
         <textarea
+          #editor
           [hidden]="view() === 'preview'"
           class="code-editor config-textarea"
           [attr.aria-label]="p + ' の内容'"
@@ -142,6 +144,40 @@ export interface ConfigDiff {
           spellcheck="false"
           data-testid="config-content"
         ></textarea>
+        <section class="config-lint" aria-label="点検" data-testid="config-lint">
+          <div class="config-lint-head">
+            <strong>点検</strong>
+            <span class="muted small" data-testid="lint-counts">{{ lintCounts() }}</span>
+          </div>
+          @if (lint().error; as err) {
+            <p class="error small" role="alert" data-testid="lint-error">{{ err }}</p>
+          } @else if (lint().data; as l) {
+            @if (l.findings.length) {
+              <ul class="config-lint-list">
+                @for (f of l.findings; track $index) {
+                  <li>
+                    @if (f.line !== null) {
+                      <button type="button" class="config-lint-item" (click)="goToLine(f.line)" data-testid="lint-item">
+                        <span class="lint-level lint-{{ f.level }}" role="img" [attr.aria-label]="levels[f.level].label"><app-icon [name]="levels[f.level].icon" [size]="14" /></span>
+                        <span class="lint-line">{{ f.line }} 行</span>
+                        <span>{{ f.message }}</span>
+                      </button>
+                    } @else {
+                      <div class="config-lint-item" data-testid="lint-item">
+                        <span class="lint-level lint-{{ f.level }}" role="img" [attr.aria-label]="levels[f.level].label"><app-icon [name]="levels[f.level].icon" [size]="14" /></span>
+                        <span>{{ f.message }}</span>
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="muted small" data-testid="lint-none">指摘はありません</p>
+            }
+          } @else {
+            <p class="muted small" role="status">点検中…</p>
+          }
+        </section>
       } @else {
         <p class="muted config-empty" data-testid="editor-empty">左のファイルを選んでください</p>
       }
@@ -169,11 +205,57 @@ export class ConfigEditorComponent {
   readonly view = input<'edit' | 'preview'>('edit');
   /** プレビュー(読み込み中は data が null) */
   readonly preview = input<{ data: AgentPreview | null; error: string }>({ data: null, error: '' });
+  /** 点検の結果(読み込み前は data が null) */
+  readonly lint = input<{ data: AgentLint | null; error: string }>({ data: null, error: '' });
   readonly changeView = output<'edit' | 'preview'>();
   readonly save = output<void>();
   readonly generate = output<void>();
   readonly restoreFile = output<void>();
   readonly closeDiff = output<void>();
+
+  private readonly injector = inject(Injector);
+  private readonly editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
+  /** 指摘の重さの印と読み上げ */
+  readonly levels: Record<LintLevel, { icon: IconName; label: string }> = {
+    error: { icon: 'circle-x', label: 'エラー' },
+    warning: { icon: 'warning', label: '警告' },
+    info: { icon: 'info', label: '情報' },
+  };
+
+  /** 重さごとの件数(例「エラー 1・警告 2」。0 の重さは出さない) */
+  readonly lintCounts = computed(() => {
+    const findings = this.lint().data?.findings ?? [];
+    return (['error', 'warning', 'info'] as const)
+      .map((l) => [l, findings.filter((f) => f.level === l).length] as const)
+      .filter(([, n]) => n > 0)
+      .map(([l, n]) => `${this.levels[l].label} ${n}`)
+      .join('・');
+  });
+
+  /**
+   * 編集欄のその行を選択して、編集欄に移る。プレビュー中は編集に戻してから移る。
+   *
+   * @param line - 1 から数える行
+   */
+  goToLine(line: number): void {
+    if (this.view() === 'edit') {
+      this.selectLine(line);
+      return;
+    }
+    this.changeView.emit('edit');
+    afterNextRender(() => this.selectLine(line), { injector: this.injector });
+  }
+
+  private selectLine(line: number): void {
+    const ta = (this.editor() as ElementRef<HTMLTextAreaElement>).nativeElement;
+    const lines = ta.value.split('\n');
+    const index = Math.min(line, lines.length) - 1;
+    const start = lines.slice(0, index).reduce((n, l) => n + l.length + 1, 0);
+    ta.focus();
+    ta.setSelectionRange(start, start + lines[index].length);
+    const height = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+    ta.scrollTop = Math.max(0, height * index - ta.clientHeight / 3);
+  }
 
   /** スキルの参照するナレッジ(例 `system1(KNOWLEDGE_DIR1)`。なければ「なし」) */
   readonly knowledgeLabel = computed(() => {
