@@ -770,6 +770,20 @@ class AgentHistoryService {
 - ルートの順: `/agent-history/compare/file` は `/agent-history/:id/file` と同じ形のため、`:id` のルートより先に登録する
 - 読むだけ(37.4): 版・ファイル・監査ログを書かない
 
+### AGENT 設定の版へのメモ(要件 38)
+```typescript
+// マイグレーション v14
+// ALTER TABLE agent_versions ADD COLUMN note TEXT;            -- NULL はメモなし
+interface AgentVersionSummary { /* 既存 */ note: string | null }
+interface VersionStat { /* 既存 */ note: string | null }      // 版ごとの評価(削除済み・記録なしは null)
+class AgentHistoryRepository { setNote(id: number, note: string | null): boolean }   // 版がなければ false
+class AgentHistoryService { setNote(id: number, note: string | null): string | null } // 版がなければ NOT_FOUND
+```
+- 保存(38.1): `PUT /api/admin/agent-history/:id/note`、本文 `{ note: string }` → `{ note: string | null }`。サーバで前後の空白を除き、空なら `null` を保存する。版・AGENT 設定のファイルは変えない(`agent_versions.note` だけを更新)
+- 検証(38.3): zod で `note` を文字列・除いた後に 200 文字以下・`\r` / `\n` を含まないとする(`VALIDATION`)。`:id` は既存の `idParam`。版がなければ `NOT_FOUND`(「版が見つかりません」)
+- 一覧・評価(38.2): `GET /api/admin/agent-history` の各版と、`GET /api/admin/stats` の `versions` の各行(`versionInfo` が `note` も返す)に `note` を含める。`record` / `restore` が作る新しい版の `note` は常に NULL
+- 監査ログ(38.4): `agent_version_note_updated`(`{ version }`。メモの本文は残さない)。版の削除(上限 100)は行ごと消えるため、メモも消える
+
 ### 回答へのフィードバック(要件 26)
 ```typescript
 type FeedbackRating = 'good' | 'bad';
@@ -893,6 +907,7 @@ class ImprovementService {
 | 35.1〜35.5 | AGENT 設定の版ごとの評価 | AnswerStatsRepository(`agent_version`), FeedbackRepository(`agent_version`), ChatService(記録), FeedbackService, AgentHistoryService.latestId, StatsService(versions), admin.routes(`/stats`) |
 | 36.1〜36.7 | 確認用の質問集 | EvalService, EvalRepository(`eval_cases`・`eval_runs`・`eval_results`), judgeEval, AgentTrialService.execute, admin.routes(`/eval/*`) |
 | 37.1〜37.4 | 任意の 2 つの版の比較 | AgentHistoryService.compare / compareFile, agent-config.routes(`/agent-history/compare*`) |
+| 38.1〜38.4 | AGENT 設定の版へのメモ | AgentHistoryRepository.setNote, AgentHistoryService.setNote / list, StatsService(versions の note), agent-config.routes(`/agent-history/:id/note`) |
 | 32.1〜32.7 | AGENT 設定の試し実行 | AgentTrialService, AgentWorkspace.prepareTrialRun, CodexRunner(`codexHome`), admin.routes(agent-config/trial) |
 | 14.11、14.12 | AGENTS.md の自動生成 | AgentWorkspace.generateAgentsMd, buildAgentsMd, admin.routes(agents-md/generated) |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
@@ -1120,6 +1135,7 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | POST | /api/admin/agent-config/preview | AI に渡る内容のプレビュー(`{ path, content }` → `AgentPreview`。保存しない) | admin |
 | GET | /api/admin/agent-history/compare | 2 つの版の間に変わったファイル(`?a=&b=`) | admin |
 | GET | /api/admin/agent-history/compare/file | 2 つの版のファイルの内容(`?a=&b=&path=`) | admin |
+| PUT | /api/admin/agent-history/:id/note | 版のメモの保存(`{ note }`。空で消す) | admin |
 | GET/POST | /api/admin/eval/cases | 確認用の質問の一覧・登録 | admin |
 | PUT/DELETE | /api/admin/eval/cases/:id | 確認用の質問の変更・削除 | admin |
 | GET/POST | /api/admin/eval/runs | 実行の一覧・開始(`{ model? }`。応答の後もサーバで続く) | admin |
@@ -1264,6 +1280,7 @@ erDiagram
   - 点検: 規則ごとの指摘と行・重さの順(`agent-lint.test.ts`)、知られたプレースホルダ(指示ファイルの `{{KNOWLEDGE_LIST}}`)、リンクの対象外(URL・ページ内・プレースホルダ)と SKILL の外、ほかの SKILL との description の重複、ない SKILL、保存しない、構成のパス、不正なパスの 400、管理者以外は 403(34.1〜34.6)
   - 確認用の質問集: 登録・変更・削除と検証(文字数・システム・SKILL の名前・語句の空と重複・100 件)、合否(エラー・足りない SKILL・語句の大文字小文字と空白・確認の問いと選択肢)、実行(登録順・保存済みの設定・版とモデル・記録を残さない・結果の写し・質問を消しても結果が残る)、実行中の重複と質問なしの拒否、止める(それまでの結果)、起動時の中断、20 回の上限、監査ログ、管理者以外は 403(36.1〜36.7)
   - 任意の 2 つの版の比較: 指定の順によらない古い版・新しい版、追加・変更・削除、同じ版は空、ファイルの内容(ない方は null)、版・ファイルがないときの 404、構成のパス、何も書かないこと、管理者以外は 403(37.1〜37.4)
+  - 版へのメモ: 保存・置き換え・空白を除く・空で消す、版と AGENT 設定を変えない、一覧と版ごとの評価の `note`、戻した版が引き継がないこと、200 文字超・改行の 400、版がないときの 404、監査ログ、マイグレーション(既存は null)、版の削除でメモも消える、管理者以外は 403(38.1〜38.4)
   - 版ごとの評価: 回答の記録の版(正常・確認・エラー。遮断は null。実行中の保存で変わらない)、フィードバックへの写しと付け直しで変えない、マイグレーション(既存は null)、版ごとの数・時間・評価(付けた日で数える)・遮断を数えない・期間外の除外・並び・記録なし・削除済み・構成のパス(35.1〜35.5)
   - 試し実行: 編集中の指示ファイル・SKILL のファイル(既存・新しいパス)が実行ディレクトリの各配置に重なり、保存済みの設定・版・共通の `CODEX_HOME` が変わらないこと、試し実行の `CODEX_HOME` の内容と後片付け、プロンプトに履歴・添付がないこと、ガードレールを呼ばないこと、セッション・メッセージ・統計に残らないこと、イベントの順序と `trial_result`(リンク・経路・確認・出力の名前)、モデル・システムの指定と 400、不正なパス・SKILL の外・未設定の番号の 400、同じ管理者の重複の 409、切断での中止、エラーの `error` イベント、監査ログ、管理者以外は 403(32.1〜32.7)
   - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)

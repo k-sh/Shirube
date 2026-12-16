@@ -510,6 +510,13 @@
   - _Boundary: AgentHistoryService, agent-config.routes, core/models, core/admin.service_
   - _Requirements: 37.1, 37.2, 37.3, 37.4_
 
+- [ ] 35. AGENT 設定の版へのメモ
+  > admin-view のタスク 19(メモの画面)が依存する。
+- [ ] 35.1 版のメモを保存し、版の一覧と版ごとの評価に含める
+  - マイグレーション v14 で `agent_versions.note` を加え、`PUT /api/admin/agent-history/:id/note` で前後の空白を除いたメモ(空なら消す)を保存すると、版の一覧と統計の `versions` に `note` が出る。200 文字超・改行は 400、版がなければ 404、監査ログが残り、版と AGENT 設定は変わらない。フロントエンドの型とサービスが追随する。100% で通る
+  - _Boundary: database(v14), AgentHistoryRepository, AgentHistoryService, StatsService, container(versionInfo), agent-config.routes, core/models, core/admin.service_
+  - _Requirements: 38.1, 38.2, 38.3, 38.4_
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
