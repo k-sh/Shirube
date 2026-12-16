@@ -267,7 +267,7 @@
   - 編集・新しいファイル・新しい SKILL・名前の変更・削除(SKILL ごとを含む)が API を呼ばずに溜まり、ツリーの印と帯の一覧に出て、差分・元に戻す・削除の取り消し・すべて破棄ができ、「変更を保存」でメモとともに 1 つの版になる。失敗・競合で変更が保たれ、戻すと破棄される。試し実行が未保存の変更を重ねる。単体テストが通る
   - _Boundary: AgentConfigDraftService, ConfigDraftBarComponent, ConfigTreeComponent, AgentConfigComponent, ConfigEditorComponent, ConfigTrialComponent, styles.css_
   - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6_
-- [ ] 19.2 履歴で版のメモを表示・編集し、統計の版ごとの表に出す
+- [x] 19.2 履歴で版のメモを表示・編集し、統計の版ごとの表に出す
   - 版の項目にメモと `files_changed` の文言が出て、「メモを書く」/「メモを直す」で保存・取り消し・空で消す・失敗の表示ができ、統計の版ごとの表の操作の列にメモが出る。単体テストが通る
   - _Boundary: ConfigHistoryComponent, AgentConfigComponent, AdminStatsComponent, agent-labels, styles.css_
   - _Requirements: 17.7, 17.8, 17.9_

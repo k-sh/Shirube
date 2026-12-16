@@ -3156,6 +3156,7 @@ app-html-view {
   background: var(--surface-sunken);
 }
 .config-version {
+  white-space: normal;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -3177,6 +3178,37 @@ app-html-view {
 }
 .config-version-action {
   overflow-wrap: anywhere;
+}
+.config-version-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.history-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+.history-note-form input {
+  width: 100%;
+}
+.history-note-edit {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+.stats-version-note {
+  display: block;
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 .config-version-detail {
   padding: 0 var(--space-2) var(--space-2);

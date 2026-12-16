@@ -63,6 +63,7 @@ const LINT_DELAY_MS = 400;
           (openDiff)="openDiff($event.version, $event.change)"
           (restoreAll)="restoreAll($event)"
           (restoreSkill)="restoreSkill($event)"
+          (noteSave)="saveNote($event.version, $event.note, $event.done)"
         />
       </section>
       <section class="config-trial-card card" aria-labelledby="config-trial-title">
@@ -593,6 +594,23 @@ export class AgentConfigComponent {
    *
    * @param e - ブラウザのイベント
    */
+  /**
+   * 版のメモを保存し、一覧のその版のメモを差し替える(履歴は読み直さない)。
+   *
+   * @param version - 版
+   * @param note - メモ(空なら消す)
+   * @param done - 結果を履歴の欄に返す関数(失敗の説明か、成功なら null)
+   */
+  async saveNote(version: AgentVersionSummary, note: string, done: (error: string | null) => void): Promise<void> {
+    try {
+      const saved = await this.admin.setAgentVersionNote(version.id, note);
+      this.items.update((xs) => xs.map((x) => (x.id === version.id ? { ...x, note: saved } : x)));
+      done(null);
+    } catch (e) {
+      done(errorMessage(e));
+    }
+  }
+
   @HostListener('window:beforeunload', ['$event'])
   onBeforeUnload(e: BeforeUnloadEvent): void {
     if (this.draft.changes().length) e.preventDefault();

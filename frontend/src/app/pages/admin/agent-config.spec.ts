@@ -121,6 +121,7 @@ describe('AGENT 設定の画面', () => {
       agentHistoryCompareFile: vi.fn().mockResolvedValue({ from: 2, to: 3, before: 'A\n', after: 'B\n' }),
       agentConfigFile: vi.fn(async (p: string) => (p === 'AGENTS.md' ? { content: '# AGENTS', missingVars: [] } : { content: `内容 ${p}` })),
       commitAgentConfig: vi.fn().mockResolvedValue(4),
+      setAgentVersionNote: vi.fn(async (_id: number, note: string) => note.trim() || null),
       generatedAgentsMd: vi.fn().mockResolvedValue('# 生成'),
       restoreAgentVersion: vi.fn().mockResolvedValue(4),
       system: vi.fn().mockResolvedValue({ knowledgeBases: [kb] }),
@@ -1035,6 +1036,84 @@ describe('AGENT 設定の画面', () => {
       const again = await create(AgentConfigComponent);
       expect(again.c.draft.changes().length).toBe(4);
       expect(again.c.draft.marks().get('.agents/skills/faq/z.md')?.kind).toBe('deleted');
+    });
+  });
+
+  describe('版のメモ', () => {
+    it('メモを一覧に出す(長いときは title に全文)。メモのない版には出さない', async () => {
+      admin['agentHistory'].mockResolvedValue({ items: [v(3, { latest: true, note: '長いメモ'.repeat(20) }), v(2)], total: 2 });
+      const { qa } = await create(AgentConfigComponent);
+      const notes = qa('[data-testid=history-note-text]');
+      expect(notes.length).toBe(1);
+      expect(notes[0].getAttribute('title')).toBe('長いメモ'.repeat(20));
+    });
+
+    it('メモを書く: 詳細から入力し、Enter・ボタンで保存。一覧のメモを差し替え、履歴は読み直さない。空で保存すると消える', async () => {
+      const { c, q, qa, settle } = await create(AgentConfigComponent);
+      qa('[data-testid=history-open]')[1].click();
+      await settle();
+      expect(q('[data-testid=history-note-edit]').textContent?.trim()).toBe('メモを書く');
+      q('[data-testid=history-note-edit]').click();
+      await settle();
+      const input = () => q<HTMLInputElement>('[data-testid=history-note-input]');
+      expect(input().value).toBe('');
+      input().value = '  参照の整理  ';
+      input().dispatchEvent(new Event('input'));
+      admin['agentHistory'].mockClear();
+      input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+      await settle();
+      expect(admin['setAgentVersionNote']).not.toHaveBeenCalled();
+      input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await settle();
+      expect(admin['setAgentVersionNote']).toHaveBeenCalledWith(2, '  参照の整理  ');
+      expect(c.items().find((x) => x.id === 2)?.note).toBe('参照の整理');
+      expect(admin['agentHistory']).not.toHaveBeenCalled();
+      expect(q('[data-testid=history-note-input]')).toBeNull();
+      expect(qa('[data-testid=history-note-text]')[0].textContent).toBe('参照の整理');
+      // 直す: 今のメモが入り、空で保存すると消える
+      expect(q('[data-testid=history-note-edit]').textContent?.trim()).toBe('メモを直す');
+      q('[data-testid=history-note-edit]').click();
+      await settle();
+      expect(input().value).toBe('参照の整理');
+      input().value = '';
+      input().dispatchEvent(new Event('input'));
+      q('[data-testid=history-note-save]').click();
+      await settle();
+      expect(c.items().find((x) => x.id === 2)?.note).toBeNull();
+    });
+
+    it('Esc・取り消し・版を閉じると入力をやめる。保存の失敗は欄の下に出し、入力を保つ', async () => {
+      const { q, qa, settle } = await create(AgentConfigComponent);
+      qa('[data-testid=history-open]')[0].click();
+      await settle();
+      const start = async () => {
+        q('[data-testid=history-note-edit]').click();
+        await settle();
+      };
+      await start();
+      q('[data-testid=history-note-input]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true }));
+      expect(q('[data-testid=history-note-input]')).not.toBeNull();
+      q('[data-testid=history-note-input]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(q('[data-testid=history-note-input]')).toBeNull();
+      await start();
+      q('[data-testid=history-note-cancel]').click();
+      await settle();
+      expect(q('[data-testid=history-note-input]')).toBeNull();
+      admin['setAgentVersionNote'].mockRejectedValueOnce(new HttpErrorResponse({ status: 400, error: { error: { message: 'メモが長すぎます' } } }));
+      await start();
+      const input = q<HTMLInputElement>('[data-testid=history-note-input]');
+      input.value = 'x';
+      input.dispatchEvent(new Event('input'));
+      q('[data-testid=history-note-save]').click();
+      q('[data-testid=history-note-save]').click();
+      await settle();
+      expect(admin['setAgentVersionNote']).toHaveBeenCalledTimes(1);
+      expect(q('[data-testid=history-note-error]').textContent).toContain('メモが長すぎます');
+      expect(q<HTMLInputElement>('[data-testid=history-note-input]').value).toBe('x');
+      qa('[data-testid=history-open]')[0].click();
+      await settle();
+      expect(q('[data-testid=history-detail]')).toBeNull();
     });
   });
 

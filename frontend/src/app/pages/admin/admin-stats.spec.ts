@@ -104,7 +104,7 @@ describe('AdminStatsComponent', () => {
         instructions: 'CLAUDE.md',
         versions: [
           ver({ id: 5, answers: 4, clarify: 1, error: 1, avgDurationMs: 3000, good: 3, bad: 1 }),
-          ver({ id: 4, action: 'skill_created', detail: { name: 'faq' }, answers: 2, good: 0, bad: 0 }),
+          ver({ id: 4, action: 'skill_created', detail: { name: 'faq' }, note: '参照を整理', answers: 2, good: 0, bad: 0 }),
           ver({ id: 3, deleted: true, createdAt: null, action: null, answers: 1, good: 1, bad: 1 }),
           ver({ id: null, createdAt: null, action: null, answers: 7, good: 1, bad: 3 }),
         ],
@@ -114,10 +114,11 @@ describe('AdminStatsComponent', () => {
     const rows = [...el.querySelectorAll<HTMLTableRowElement>('[data-testid=stats-version-row]')];
     const cells = (r: HTMLTableRowElement) => [...r.cells].map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
     expect(cells(rows[0])).toEqual(['版 5', '03-09 10:02', 'CLAUDE.md を保存', '4', '1', '1', '3.0 秒', '3', '1', '75% +25 pt']);
-    expect(cells(rows[1])).toEqual(['版 4', '03-09 10:02', 'SKILL「faq」を作成', '2', '0', '0', '—', '0', '0', '—']);
+    expect(cells(rows[1])).toEqual(['版 4', '03-09 10:02', 'SKILL「faq」を作成 参照を整理', '2', '0', '0', '—', '0', '0', '—']);
     expect(cells(rows[2])).toEqual(['版 3(削除済み)', '—', '—', '1', '0', '0', '—', '1', '1', '50% +25 pt']);
     expect(cells(rows[3])).toEqual(['記録なし(この機能より前)', '—', '—', '7', '0', '0', '—', '1', '3', '25%']);
     expect([...el.querySelectorAll('[data-testid=stats-version-diff]')].map((d) => d.className.match(/diff-\w+/)?.[0])).toEqual(['diff-up', 'diff-up']);
+    expect([...el.querySelectorAll('[data-testid=stats-version-note]')].map((n) => n.getAttribute('title'))).toEqual(['参照を整理']);
     expect(el.querySelector('[data-testid=stats-versions-empty]')).toBeNull();
     expect(el.textContent).toContain('回答は質問の処理を始めたときの版で、評価はその回答の版で数えます(遮断した回答は数えません)');
   });

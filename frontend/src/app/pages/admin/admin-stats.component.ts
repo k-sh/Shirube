@@ -203,7 +203,12 @@ export function versionRows(versions: VersionStat[], instructions: string): Vers
                   <tr data-testid="stats-version-row">
                     <td>{{ r.title }}</td>
                     <td>{{ r.stat.createdAt ? (r.stat.createdAt | date: 'MM-dd HH:mm') : '—' }}</td>
-                    <td>{{ r.action }}</td>
+                    <td>
+                      {{ r.action }}
+                      @if (r.stat.note) {
+                        <span class="stats-version-note" [attr.title]="r.stat.note" data-testid="stats-version-note">{{ r.stat.note }}</span>
+                      }
+                    </td>
                     <td class="num">{{ r.stat.answers }}</td>
                     <td class="num">{{ r.stat.clarify }}</td>
                     <td class="num">{{ r.stat.error }}</td>
