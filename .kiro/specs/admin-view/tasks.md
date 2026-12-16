@@ -220,13 +220,13 @@
   - _Boundary: e2e, docs_
   - _Requirements: 13.1, 13.2, 13.3_
 
-- [ ] 16. AGENT 設定の版ごとの評価
+- [x] 16. AGENT 設定の版ごとの評価
   > 前提: `knowledge-qa-system` のタスク 32。
 - [x] 16.1 統計タブに版ごとの表を加える
   - 版ごとの回答・確認・エラー・時間・評価・役に立った率と前の版との差、削除済み・記録なしの行、注記、空の表示が出る。単体テストが通る
   - _Boundary: AdminStatsComponent, styles.css_
   - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5_
-- [ ] 16.2 E2E とドキュメントを追随させる
+- [x] 16.2 E2E とドキュメントを追随させる
   - E2E で質問・評価・保存による版ごとの表の変化が確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
   - _Depends: 16.1_
   - _Boundary: e2e, docs_
