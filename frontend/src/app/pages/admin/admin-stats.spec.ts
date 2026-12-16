@@ -87,6 +87,7 @@ describe('AdminStatsComponent', () => {
     createdAt: new Date(2026, 2, 9, 10, 2).toISOString(),
     action: 'agents_md_saved',
     detail: null,
+    note: null,
     deleted: false,
     answers: 0,
     clarify: 0,

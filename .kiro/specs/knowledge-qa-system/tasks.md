@@ -521,7 +521,7 @@
   - _Depends: 35.1_
   - _Boundary: AgentWorkspace(planConfigChanges), commitAction, AgentHistoryService, agent-config.routes_
   - _Requirements: 38.1, 38.2, 38.3, 38.4, 38.7_
-- [ ] 35.3 試し実行に複数の変更を重ねられるようにし、フロントエンドの型とサービスを追随させる
+- [x] 35.3 試し実行に複数の変更を重ねられるようにし、フロントエンドの型とサービスを追随させる
   - 試し実行の本文の `changes` で、書き込み・写し・削除・新しい SKILL を保存済みの設定に重ねて実行でき、結果に重ねた件数が出る。`AdminService` に `commitAgentConfig`・`setAgentVersionNote` が加わり、型に `note`・`files_changed` が加わる。100% で通る
   - _Depends: 35.2_
   - _Boundary: AgentTrialService, AgentWorkspace(prepareTrialRun), agent-config.routes, core/models, core/admin.service_

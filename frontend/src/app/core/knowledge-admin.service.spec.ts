@@ -170,6 +170,29 @@ describe('AdminService', () => {
     ).toEqual(proposal);
   });
 
+  it('溜めた変更をまとめて保存する(メモは空なら送らない)・版のメモを保存する', async () => {
+    const changes = [
+      { path: 'AGENTS.md', content: 'x' },
+      { path: 'a/b.md', from: 'a/c.md' },
+      { path: 'a/c.md', deleted: true as const },
+    ];
+    expect(
+      await call(svc.commitAgentConfig(9, changes, '  メモ '), 'POST', '/api/admin/agent-config/commit', { version: 10 }, (b) =>
+        expect(b).toEqual({ base: 9, changes, note: '  メモ ' }),
+      ),
+    ).toBe(10);
+    expect(
+      await call(svc.commitAgentConfig(9, changes, '   '), 'POST', '/api/admin/agent-config/commit', { version: null }, (b) =>
+        expect(b).toEqual({ base: 9, changes }),
+      ),
+    ).toBeNull();
+    expect(
+      await call(svc.setAgentVersionNote(3, '直した'), 'PUT', '/api/admin/agent-history/3/note', { note: '直した' }, (b) =>
+        expect(b).toEqual({ note: '直した' }),
+      ),
+    ).toBe('直した');
+    expect(await call(svc.setAgentVersionNote(3, ''), 'PUT', '/api/admin/agent-history/3/note', { note: null })).toBeNull();
+  });
   it('AGENT 設定の版の一覧・ファイル・戻す', async () => {
     const page = { items: [], total: 0 };
     expect(
@@ -275,7 +298,7 @@ describe('AdminService.agentTrial', () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     svc = TestBed.inject(AdminService);
   });
-  const req = { question: 'q', model: null, system: 'sys1', file: { path: 'AGENTS.md', content: 'draft' } };
+  const req = { question: 'q', model: null, system: 'sys1', changes: [{ path: 'AGENTS.md', content: 'draft' }] };
 
   it('CSRF ヘッダ付きで送り、done 以外のイベントを渡す', async () => {
     document.cookie = 'XSRF-TOKEN=abc';

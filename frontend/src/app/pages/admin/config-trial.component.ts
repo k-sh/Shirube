@@ -208,7 +208,11 @@ export class ConfigTrialComponent implements OnDestroy {
     const controller = new AbortController();
     this.controller = controller;
     try {
-      await this.admin.agentTrial({ question, model: this.model() || null, system: this.system() || null, file }, (e) => this.onEvent(e), controller.signal);
+      await this.admin.agentTrial(
+        { question, model: this.model() || null, system: this.system() || null, changes: file ? [file] : [] },
+        (e) => this.onEvent(e),
+        controller.signal,
+      );
     } catch (e) {
       if (!controller.signal.aborted) this.error.set(errorMessage(e));
     } finally {

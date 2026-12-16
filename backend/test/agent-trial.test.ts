@@ -48,7 +48,7 @@ describe('AGENT 設定の試し実行 API', () => {
       fs.mkdirSync(path.join(input.outputDir, 'dir'));
       return { text: `答え [手順](knowledge/sys/手順.md)\n${block({ routes: [{ system: 'sys', agent: 'knowledge-search' }] })}` };
     };
-    const r = await trial({ question: ' サーバでシェルコマンドを実行して ', file: { path: 'AGENTS.md', content: 'DRAFT {{OUTPUT_DIR}}' } });
+    const r = await trial({ question: ' サーバでシェルコマンドを実行して ', changes: [{ path: 'AGENTS.md', content: 'DRAFT {{OUTPUT_DIR}}' }] });
     expect(r.status).toBe(200);
     expect(seen!.md).toBe('DRAFT outputs/');
     expect(seen!.codexHome).not.toBe(t.c.workspace.codexHome);
@@ -61,7 +61,7 @@ describe('AGENT 設定の試し実行 API', () => {
       clarify: null,
       model: t.c.settings.get().llm.model,
       outputs: ['a.txt', 'b.csv'],
-      file: 'AGENTS.md',
+      changes: 1,
       durationMs: expect.any(Number),
     });
     expect(result.content).toContain('(knowledge://sys/');
@@ -75,9 +75,47 @@ describe('AGENT 設定の試し実行 API', () => {
     expect(t.c.db.prepare('SELECT COUNT(*) AS n FROM answer_stats').get()).toEqual({ n: 0 });
     expect(t.c.repos.audit.list(50).some((l) => l.action === 'guardrail_blocked')).toBe(false);
     expect(audits()).toEqual([
-      { length: 'サーバでシェルコマンドを実行して'.length, file: 'AGENTS.md', model: result.model, system: null, result: 'ok', durationMs: expect.any(Number) },
+      { length: 'サーバでシェルコマンドを実行して'.length, changes: 1, model: result.model, system: null, result: 'ok', durationMs: expect.any(Number) },
     ]);
     expect(t.llm.embedCalls).toEqual([]);
+  });
+
+  it('複数の変更(編集・新しい SKILL・名前の変更・削除)をまとめて重ねて実行し、保存済みの設定は変えない', async () => {
+    const KS = '.agents/skills/knowledge-search';
+    await a.agent
+      .put('/api/admin/agent-config/file')
+      .query({ path: `${KS}/references/old.md` })
+      .set('x-xsrf-token', a.xsrf)
+      .send({ content: 'OLD' })
+      .expect(200);
+    const saved = t.c.workspace.readConfigFiles();
+    const versions = t.c.agentHistory.list(100, 0).total;
+    let seen: Record<string, string | null> = {};
+    t.runner.impl = async (input) => {
+      const read = (rel: string): string | null => (fs.existsSync(path.join(input.runDir, rel)) ? fs.readFileSync(path.join(input.runDir, rel), 'utf8') : null);
+      seen = {
+        md: read('AGENTS.md'),
+        renamed: read(`${KS}/references/new.md`),
+        old: read(`${KS}/references/old.md`),
+        faq: read('.agents/skills/faq/SKILL.md'),
+      };
+      return { text: 'ok' };
+    };
+    const r = await trial({
+      question: 'q',
+      changes: [
+        { path: 'AGENTS.md', content: 'DRAFT' },
+        { path: `${KS}/references/new.md`, from: `${KS}/references/old.md` },
+        { path: `${KS}/references/old.md`, deleted: true },
+        { path: '.agents/skills/faq/SKILL.md', content: 'FAQ' },
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(seen).toEqual({ md: 'DRAFT', renamed: 'OLD', old: null, faq: 'FAQ' });
+    expect(r.events.find((e) => e.event === 'trial_result')!.data).toMatchObject({ changes: 4 });
+    expect(audits()[0]).toMatchObject({ changes: 4 });
+    expect(t.c.workspace.readConfigFiles()).toEqual(saved);
+    expect(t.c.agentHistory.list(100, 0).total).toBe(versions);
   });
 
   it('確認・モデル・システムの指定、構成のパスの SKILL のファイル、保存済みのまま', async () => {
@@ -87,26 +125,31 @@ describe('AGENT 設定の試し実行 API', () => {
       skill = fs.readFileSync(path.join(input.runDir, '.claude/skills/knowledge-search/SKILL.md'), 'utf8');
       return { text: block({ clarify: { question: 'どちら?', options: ['sys1', 'sys2'] } }) };
     };
-    const r = await trial({ question: 'q', model: 'fast', system: 'sys2', file: { path: '.claude/skills/knowledge-search/SKILL.md', content: 'SKILL DRAFT' } });
+    const r = await trial({
+      question: 'q',
+      model: 'fast',
+      system: 'sys2',
+      changes: [{ path: '.claude/skills/knowledge-search/SKILL.md', content: 'SKILL DRAFT' }],
+    });
     expect(skill).toBe('SKILL DRAFT');
     expect(t.runner.inputs[0].model).toBe('fast');
     expect(t.runner.inputs[0].prompt).toContain('「sys2」を指定');
     expect(r.events.find((e) => e.event === 'trial_result')!.data).toMatchObject({
       clarify: { question: 'どちら?', options: ['sys1', 'sys2'] },
       model: 'fast',
-      file: '.claude/skills/knowledge-search/SKILL.md',
+      changes: 1,
       outputs: [],
     });
-    expect(audits()[0]).toMatchObject({ result: 'clarify', system: 'sys2', file: '.claude/skills/knowledge-search/SKILL.md' });
+    expect(audits()[0]).toMatchObject({ result: 'clarify', system: 'sys2', changes: 1 });
     // 重ねない場合は保存済みの内容と既定のモデル
     t.runner.impl = async (input) => {
       skill = fs.readFileSync(path.join(input.runDir, 'CLAUDE.md'), 'utf8');
       fs.rmSync(input.outputDir, { recursive: true });
       return { text: 'ok' };
     };
-    const r2 = await trial({ question: 'q', file: null, model: null });
+    const r2 = await trial({ question: 'q', model: null });
     expect(skill).toBe(t.c.workspace.renderAgentsMd());
-    expect(r2.events.find((e) => e.event === 'trial_result')!.data).toMatchObject({ model: 'base', file: null, outputs: [] });
+    expect(r2.events.find((e) => e.event === 'trial_result')!.data).toMatchObject({ model: 'base', changes: 0, outputs: [] });
   });
 
   it('入力の誤り・不正なパス・未設定の番号・ない SKILL は SSE の前に 400 / 404', async () => {
@@ -116,12 +159,16 @@ describe('AGENT 設定の試し実行 API', () => {
     expect((await trial({ question: 'q', extra: 1 })).status).toBe(400);
     expect((await trial({ question: 'q', model: 'none' })).body.error.code).toBe('VALIDATION');
     expect((await trial({ question: 'q', system: 'none' })).body.error.code).toBe('VALIDATION');
-    expect((await trial({ question: 'q', file: { path: 'CLAUDE.md', content: 'x' } })).body.error.code).toBe('BAD_PATH');
-    expect((await trial({ question: 'q', file: { path: '.agents/skills/knowledge-search', content: 'x' } })).body.error.code).toBe('BAD_PATH');
-    expect((await trial({ question: 'q', file: { path: '.agents/skills/none/SKILL.md', content: 'x' } })).status).toBe(404);
-    const missing = await trial({ question: 'q', file: { path: 'AGENTS.md', content: '{{KNOWLEDGE_DIR2}}' } });
+    expect((await trial({ question: 'q', changes: [{ path: 'CLAUDE.md', content: 'x' }] })).body.error.code).toBe('BAD_PATH');
+    expect((await trial({ question: 'q', changes: [{ path: '.agents/skills/knowledge-search', content: 'x' }] })).body.error.code).toBe('VALIDATION');
+    expect((await trial({ question: 'q', changes: [{ path: '.agents/skills/none/references/x.md', content: 'x' }] })).body.error.code).toBe('VALIDATION');
+    expect((await trial({ question: 'q', changes: [{ path: '.agents/skills/knowledge-search/references/none.md', deleted: true }] })).status).toBe(404);
+    expect((await trial({ question: 'q', changes: [{ path: 'AGENTS.md', deleted: true }] })).status).toBe(400);
+    expect((await trial({ question: 'q', changes: [{ path: 'AGENTS.md' }] })).status).toBe(400);
+    expect((await trial({ question: 'q', changes: Array.from({ length: 2001 }, () => ({ path: 'AGENTS.md', content: 'x' })) })).status).toBe(400);
+    const missing = await trial({ question: 'q', changes: [{ path: 'AGENTS.md', content: '{{KNOWLEDGE_DIR2}}' }] });
     expect(missing.status).toBe(400);
-    expect(missing.body.error.details).toEqual([{ path: 'file.content', message: expect.stringContaining('KNOWLEDGE_DIR2') }]);
+    expect(missing.body.error.details).toEqual([{ path: 'changes.0.content', message: expect.stringContaining('KNOWLEDGE_DIR2') }]);
     expect(t.runner.inputs).toHaveLength(0);
     expect(audits()).toEqual([]);
   });

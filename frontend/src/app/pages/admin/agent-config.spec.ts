@@ -45,6 +45,7 @@ const v = (id: number, extra: Partial<AgentVersionSummary> = {}): AgentVersionSu
   changes: [{ path: '.agents/skills/faq/references/a.md', kind: 'modified' }],
   latest: false,
   previous: id - 1,
+  note: null,
   ...extra,
 });
 
@@ -83,6 +84,7 @@ describe('agent-labels', () => {
     expect(l('restored', { from: 3 })).toBe('版 3 に戻す');
     expect(l('file_restored', { from: 3, path: 'CLAUDE.md' })).toBe('版 3 の CLAUDE.md に戻す');
     expect(l('skill_restored', { from: 3, name: 'a' })).toBe('版 3 の SKILL「a」に戻す');
+    expect(l('files_changed', { count: 6 })).toBe('6 個のファイルを変更');
     expect(userLabel({ userName: null, userDeleted: false })).toBe('—');
     expect(userLabel({ userName: 'x', userDeleted: true })).toBe('削除されたアカウント');
   });
@@ -359,12 +361,12 @@ describe('AGENT 設定の画面', () => {
     t.value = '質問';
     t.dispatchEvent(new Event('input'));
     admin['agentTrial'].mockImplementationOnce(async (_req: unknown, onEvent: (e: unknown) => void) => {
-      onEvent({ type: 'trial_result', content: '答え', routes: [], clarify: null, durationMs: 1, model: 'base', outputs: [], file: 'AGENTS.md' });
+      onEvent({ type: 'trial_result', content: '答え', routes: [], clarify: null, durationMs: 1, model: 'base', outputs: [], changes: 1 });
     });
     await settle();
     q('[data-testid=trial-run]').click();
     await settle();
-    expect(admin['agentTrial'].mock.calls[0][0]).toMatchObject({ question: '質問', file: { path: 'AGENTS.md', content: '# 編集中' } });
+    expect(admin['agentTrial'].mock.calls[0][0]).toMatchObject({ question: '質問', changes: [{ path: 'AGENTS.md', content: '# 編集中' }] });
     item('.agents/skills/api').click();
     await settle();
     item('.agents/skills/api/SKILL.md').click();

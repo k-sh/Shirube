@@ -5,12 +5,21 @@ import type { AuditRepository } from '../repositories/audit.repository';
 import { AppError } from '../errors';
 import { AgentError, type AgentRunner, type Semaphore, type ThoughtStep } from './agent/agent-runner';
 import { fromLayoutPath } from './agent/agent-layout';
-import type { AgentWorkspace } from './agent/agent-workspace';
+import type { AgentWorkspace, InternalChange } from './agent/agent-workspace';
 import { ThoughtCollector } from './agent/thoughts';
 import type { CitationService } from './citation.service';
 import { renderPrompt } from './context-builder.service';
 import { extractRoute, type Clarify, type RouteStep } from './route.service';
 import { resolveModel, validateModel, validateSystem, type AppSettings } from './settings.service';
+
+/** 試し実行で重ねる変更(構成のパス) */
+export type ConfigChange = { path: string; content: string } | { path: string; from: string } | { path: string; deleted: true };
+
+/** 重ねる変更を解いたもの */
+export interface TrialPlan {
+  writes: Map<string, string>;
+  removes: string[];
+}
 
 /** 試し実行の要求 */
 export interface AgentTrialRequest {
@@ -19,8 +28,8 @@ export interface AgentTrialRequest {
   model?: string | null;
   /** 案内できるシステム。省略時は指定なし */
   system?: string | null;
-  /** 保存済みの設定に重ねる編集中のファイル(構成のパス) */
-  file?: { path: string; content: string } | null;
+  /** 保存済みの設定に重ねる、編集中の変更(構成のパス。書き込み・写し・削除) */
+  changes?: ConfigChange[];
 }
 
 /** 試し実行の経過と結果 */
@@ -36,7 +45,8 @@ export type AgentTrialEvent =
       durationMs: number;
       model: string;
       outputs: string[];
-      file: string | null;
+      /** 重ねた変更の件数(保存済みのままなら 0) */
+      changes: number;
     }
   | { type: 'error'; message: string };
 
@@ -44,7 +54,7 @@ export type AgentTrialEvent =
 export type TrialProgressEvent = Extract<AgentTrialEvent, { type: 'progress' | 'route' | 'thought' }>;
 
 /** 1 回の実行の結果 */
-export type TrialOutcome = Omit<Extract<AgentTrialEvent, { type: 'trial_result' }>, 'type' | 'file'>;
+export type TrialOutcome = Omit<Extract<AgentTrialEvent, { type: 'trial_result' }>, 'type' | 'changes'>;
 
 /**
  * 実行のエラーを画面に出す文にする(想定外のエラーは中身を出さず、ログに残す)。
@@ -77,8 +87,10 @@ export interface PreparedTrial {
   question: string;
   model: string;
   system: string | null;
-  /** 構成のパスと、重ねる内部のパス・内容 */
-  file: { shown: string; path: string; content: string } | null;
+  /** 重ねる変更の件数 */
+  changes: number;
+  /** 重ねる変更を解いたもの(書くファイルと消すファイル) */
+  plan: TrialPlan | null;
 }
 
 /** AGENT 設定の試し実行(保存済みの設定に編集中のファイルを重ね、記録を残さずに 1 回だけ実行する) */
@@ -94,9 +106,9 @@ export class AgentTrialService {
    * @param req - 要求
    * @returns 検証済みの要求
    * @throws AppError(VALIDATION) 質問が空、または選べないモデル・システムのとき
-   * @throws AppError(BAD_PATH) 編集中のファイルのパスが構成のパスでない、または SKILL の中のファイルでないとき
-   * @throws AppError(NOT_FOUND) 編集中のファイルの SKILL がないとき
-   * @throws AppError(VALIDATION) 編集中のファイルに設定されていない番号のプレースホルダがあるとき
+   * @throws AppError(BAD_PATH) 編集中の変更のパスが構成のパスでないとき
+   * @throws AppError(VALIDATION) 編集中の変更が規則に違反するとき(設定されていない番号のプレースホルダなど)
+   * @throws AppError(NOT_FOUND) ない写し元・ないファイルの削除があるとき
    * @throws AppError(CONFLICT) 同じ管理者の試し実行が実行中のとき
    */
   prepare(userId: number, req: AgentTrialRequest): PreparedTrial {
@@ -105,10 +117,15 @@ export class AgentTrialService {
     if (!question) throw new AppError('VALIDATION', '質問を入力してください', [{ path: 'question', message: '質問を入力してください' }]);
     const model = resolveModel(s, validateModel(s, req.model));
     const system = validateSystem(s, req.system ?? null);
-    const file = req.file ? { shown: req.file.path, path: fromLayoutPath(s.agent.configLayout, req.file.path), content: req.file.content } : null;
-    if (file) this.d.workspace.checkTrialOverride({ path: file.path, content: file.content });
+    const changes = req.changes ?? [];
+    const internal = changes.map((ch) => ({
+      ...ch,
+      path: fromLayoutPath(s.agent.configLayout, ch.path),
+      ...('from' in ch ? { from: fromLayoutPath(s.agent.configLayout, ch.from) } : {}),
+    })) as InternalChange[];
+    const plan = changes.length ? this.d.workspace.planConfigChanges(internal, this.d.workspace.readConfigFiles()) : null;
     if (this.running.has(userId)) throw new AppError('CONFLICT', '試し実行の実行中です。終わるまでお待ちください');
-    return { userId, question, model, system, file };
+    return { userId, question, model, system, changes: changes.length, plan };
   }
 
   /**
@@ -124,10 +141,9 @@ export class AgentTrialService {
     let result: 'ok' | 'clarify' | 'error' | 'aborted' = 'error';
     try {
       emit({ type: 'progress', text: '試し実行の準備をしています…' });
-      const override = t.file ? { path: t.file.path, content: t.file.content } : null;
-      const outcome = await this.execute(t.question, t.model, t.system, override, emit, signal);
+      const outcome = await this.execute(t.question, t.model, t.system, t.plan, emit, signal);
       result = outcome.clarify ? 'clarify' : 'ok';
-      emit({ type: 'trial_result', ...outcome, file: t.file?.shown ?? null });
+      emit({ type: 'trial_result', ...outcome, changes: t.changes });
     } catch (e) {
       if (signal.aborted) result = 'aborted';
       else emit({ type: 'error', message: trialErrorMessage(e) });
@@ -135,7 +151,7 @@ export class AgentTrialService {
       this.running.delete(t.userId);
       this.d.audit.log(t.userId, 'agent_trial', {
         length: t.question.length,
-        file: t.file?.shown ?? null,
+        changes: t.changes,
         model: t.model,
         system: t.system,
         result,
@@ -145,12 +161,12 @@ export class AgentTrialService {
   }
 
   /**
-   * 保存済みの設定(と重ねるファイル)の写しで 1 回だけ実行する。会話・統計・監査ログには何も残さない。
+   * 保存済みの設定(と重ねる変更)の写しで 1 回だけ実行する。会話・統計・監査ログには何も残さない。
    *
    * @param question - 質問(前後の空白を除いたもの)
    * @param model - 使うモデル(検証済み)
    * @param system - 対象システム(検証済み。null は指定なし)
-   * @param override - 保存済みの設定に重ねるファイル(内部のパス)。null は保存済みのまま
+   * @param plan - 保存済みの設定に重ねる変更(内部のパス)。null は保存済みのまま
    * @param emit - 経過を送る関数
    * @param signal - 中止の合図
    * @returns 回答・経路・確認・所要時間・モデル・出力ファイルの名前
@@ -160,7 +176,7 @@ export class AgentTrialService {
     question: string,
     model: string,
     system: string | null,
-    override: { path: string; content: string } | null,
+    plan: TrialPlan | null,
     emit: (e: TrialProgressEvent) => void,
     signal: AbortSignal,
   ): Promise<TrialOutcome> {
@@ -170,7 +186,7 @@ export class AgentTrialService {
     const homeBase = path.join(this.d.runsDir, `trial-${id}-home`);
     try {
       const s = this.d.getSettings();
-      const run = this.d.workspace.prepareTrialRun(runDir, homeBase, s.agent.configLayout, s, override);
+      const run = this.d.workspace.prepareTrialRun(runDir, homeBase, s.agent.configLayout, s, plan);
       const thoughts = new ThoughtCollector(run.masks);
       const prompt = renderPrompt({ summary: null, recent: [], compressed: false }, question, [], system);
       const runner = this.d.runners[s.agent.runner];

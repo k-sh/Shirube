@@ -30,17 +30,6 @@ const noteBody = z.object({ note: noteSchema }).strict();
 const compareQuery = z.object({ a: idParam, b: idParam });
 const contentSchema = z.object({ content: z.string().max(1024 * 1024) });
 const previewSchema = z.object({ path: pathSchema, content: z.string().max(1024 * 1024) }).strict();
-const trialSchema = z
-  .object({
-    question: z.string().min(1).max(10_000),
-    model: z.string().max(200).nullish(),
-    system: z.string().max(200).nullish(),
-    file: z
-      .object({ path: pathSchema, content: z.string().max(1024 * 1024) })
-      .strict()
-      .nullish(),
-  })
-  .strict();
 const changeSchema = z.union([
   z.object({ path: pathSchema, content: z.string().max(1024 * 1024) }).strict(),
   z.object({ path: pathSchema, from: pathSchema }).strict(),
@@ -51,6 +40,14 @@ const commitSchema = z
     base: z.number().int().positive(),
     note: noteSchema.optional(),
     changes: z.array(changeSchema).min(1).max(2000),
+  })
+  .strict();
+const trialSchema = z
+  .object({
+    question: z.string().min(1).max(10_000),
+    model: z.string().max(200).nullish(),
+    system: z.string().max(200).nullish(),
+    changes: z.array(changeSchema).max(2000).optional(),
   })
   .strict();
 const renameSchema = z.object({ from: pathSchema, to: pathSchema }).strict();

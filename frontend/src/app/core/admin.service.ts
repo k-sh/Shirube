@@ -13,6 +13,7 @@ import type {
   AgentLint,
   AgentTrialEvent,
   AgentTrialRequest,
+  ConfigChange,
   AgentVersionSummary,
   AgentsMd,
   AppSettings,
@@ -205,14 +206,31 @@ export class AdminService {
     return (await firstValueFrom(this.http.post<{ version: number | null }>(`/api/admin/agent-history/${id}/restore`, body))).version;
   }
   /**
-   * AGENT 設定のファイルの一覧(構成のパス)を取得する。
+   * 溜めた変更(編集・新しいファイル・名前の変更・削除)をまとめて 1 つの版として保存する。
    *
-   * @returns 構成・指示ファイル・SKILL のディレクトリ・ファイル・SKILL
+   * @param base - 前提にしている最新の版の ID
+   * @param changes - 変更(構成のパス)
+   * @param note - 版のメモ(空なら付けない)
+   * @returns 残した版の ID(何も変わらなければ null)
    */
+  async commitAgentConfig(base: number, changes: ConfigChange[], note: string): Promise<number | null> {
+    const body = { base, changes, ...(note.trim() ? { note } : {}) };
+    return (await firstValueFrom(this.http.post<{ version: number | null }>('/api/admin/agent-config/commit', body))).version;
+  }
+  /**
+   * 版のメモを保存する(空なら消す)。
+   *
+   * @param id - 版の ID
+   * @param note - メモ
+   * @returns 保存したメモ(消したら null)
+   */
+  async setAgentVersionNote(id: number, note: string): Promise<string | null> {
+    return (await firstValueFrom(this.http.put<{ note: string | null }>(`/api/admin/agent-history/${id}/note`, { note }))).note;
+  }
   /**
    * AGENT 設定の試し実行を送り、経過と結果の SSE イベントを受け取る。
    *
-   * @param req - 質問・モデル・対象システム・重ねる編集中のファイル
+   * @param req - 質問・モデル・対象システム・重ねる編集中の変更
    * @param onEvent - イベントを受け取るたびに呼ばれる関数
    * @param signal - 中止の合図
    * @throws Error 実行を始める前に拒否されたとき(入力の誤り・実行中の重複など。サーバのエラーの文言)

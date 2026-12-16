@@ -87,14 +87,14 @@ describe('試し実行の欄', () => {
     await settle();
     q('[data-testid=trial-run]').click();
     await settle();
-    expect(sent()).toEqual({ question: '質問', model: 'fast', system: 'sys2', file: { path: 'AGENTS.md', content: 'draft' } });
+    expect(sent()).toEqual({ question: '質問', model: 'fast', system: 'sys2', changes: [{ path: 'AGENTS.md', content: 'draft' }] });
     expect(q('[data-testid=trial-used]').textContent).toContain('AGENTS.md の編集中の内容で実行');
     // チェックを外せば保存済みの設定で
     box().click();
     await settle();
     q('[data-testid=trial-run]').click();
     await settle();
-    expect(sent(1).file).toBeNull();
+    expect(sent(1).changes).toEqual([]);
     expect(q('[data-testid=trial-used]').textContent).toContain('保存済みの設定で実行');
   });
 
@@ -104,7 +104,7 @@ describe('試し実行の欄', () => {
     await type('q');
     q('[data-testid=trial-run]').click();
     await tick();
-    expect(sent()).toEqual({ question: 'q', model: 'base', system: null, file: null });
+    expect(sent()).toEqual({ question: 'q', model: 'base', system: null, changes: [] });
   });
 
   it('空の質問では実行できず、Ctrl+Enter・⌘+Enter で実行する', async () => {
@@ -157,7 +157,7 @@ describe('試し実行の欄', () => {
       durationMs: 1234,
       model: 'base',
       outputs: ['a.csv', 'b.txt'],
-      file: null,
+      changes: 0,
     });
     finish();
     await settle();
@@ -174,7 +174,7 @@ describe('試し実行の欄', () => {
 
   it('回答の本文・経路・出力のない結果', async () => {
     admin.agentTrial.mockImplementation(async (_req: AgentTrialRequest, onEvent: (e: AgentTrialEvent) => void) => {
-      onEvent({ type: 'trial_result', content: '', routes: [], clarify: null, durationMs: 0, model: 'm', outputs: [], file: null });
+      onEvent({ type: 'trial_result', content: '', routes: [], clarify: null, durationMs: 0, model: 'm', outputs: [], changes: 0 });
     });
     const { q, type, settle } = await create();
     await type('q');
