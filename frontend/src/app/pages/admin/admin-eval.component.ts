@@ -154,7 +154,7 @@ export function splitPhrases(text: string): string[] {
           <tbody>
             @for (c of cases(); track c.id) {
               <tr data-testid="eval-case-row">
-                <td class="eval-question" [title]="c.question">{{ c.question }}</td>
+                <td [title]="c.question"><div class="eval-question">{{ c.question }}</div></td>
                 <td>{{ c.system ?? '—' }}</td>
                 <td>
                   @for (s of c.skills; track s) {
