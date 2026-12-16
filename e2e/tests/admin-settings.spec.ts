@@ -1,7 +1,21 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ADMIN, ask, createUser, loginUi, newChat, updateSettings, WORK_DIR, xsrfToken, openHarness, openConfigFile, treeItem, treeMenu } from './helpers';
+import {
+  ADMIN,
+  ask,
+  createUser,
+  loginUi,
+  newChat,
+  updateSettings,
+  WORK_DIR,
+  xsrfToken,
+  openHarness,
+  openConfigFile,
+  treeItem,
+  treeMenu,
+  saveDraft,
+} from './helpers';
 
 test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', () => {
   test.beforeEach(async ({ page }) => {
@@ -123,8 +137,8 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
     const original = await editor.inputValue();
     await editor.fill(`${original}\n\n## E2E 追記\n- 回答は丁寧語で行うこと\n`);
     await expect(page.getByTestId('editor-dirty')).toBeVisible();
-    await page.getByTestId('config-save').click();
-    await expect(page.getByTestId('config-message')).toHaveText('AGENTS.md を保存しました');
+    await saveDraft(page);
+    await expect(page.getByTestId('config-message')).toContainText('1 件の変更を保存しました');
     await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
     const agentsMd = fs.readFileSync(path.join(WORK_DIR, 'data', 'agent', 'AGENTS.md'), 'utf8');
     expect(agentsMd).toContain('E2E 追記');
@@ -144,17 +158,22 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
     await page.getByTestId('popup-name').fill('Bad_Name');
     await page.getByTestId('popup-desc').fill('不正');
     await page.getByTestId('popup-ok').click();
-    await expect(page.getByTestId('config-error')).toBeVisible();
+    await expect(page.getByTestId('popup-error')).toContainText('小文字の英数字');
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
 
-    await treeMenu(page, '.agents/skills', 'new-skill');
+    // 入力欄の誤りを直すと、そのまま作れる(保存するまでは未保存の変更)
     await page.getByTestId('popup-name').fill('e2e-skill');
     await page.getByTestId('popup-desc').fill('E2E 用のスキル');
     await page.getByTestId('popup-ok').click();
-    await expect(treeItem(page, '.agents/skills/e2e-skill')).toHaveAttribute('title', 'E2E 用のスキル');
     // 作った SKILL の SKILL.md を開く
     await expect(page.getByTestId('editor-path')).toHaveText('.agents/skills/e2e-skill/SKILL.md');
     await expect(page.getByTestId('config-content')).toHaveValue(/name: e2e-skill/);
+    await expect(page.getByTestId('draft-toggle')).toHaveText(/1 件/);
     const skillDir = path.join(WORK_DIR, 'data', 'agent', 'skills', 'e2e-skill');
+    expect(fs.existsSync(skillDir)).toBe(false);
+    await saveDraft(page);
+    await expect(page.getByTestId('config-message')).toContainText('1 件の変更を保存しました');
+    await expect(treeItem(page, '.agents/skills/e2e-skill')).toHaveAttribute('title', 'E2E 用のスキル');
     expect(fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8')).toMatch(/^---\nname: e2e-skill\ndescription: E2E 用のスキル/);
     // Codex 用に同期されている
     const synced = path.join(WORK_DIR, 'data', 'agent', 'codex-home', 'skills', 'e2e-skill', 'SKILL.md');
@@ -162,15 +181,17 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
 
     // 編集
     await page.getByTestId('config-content').fill('---\nname: e2e-skill\ndescription: 更新後\n---\n\n# 更新\n');
-    await page.getByTestId('config-save').click();
-    await expect(page.getByTestId('config-message')).toHaveText('.agents/skills/e2e-skill/SKILL.md を保存しました');
+    await saveDraft(page);
+    await expect(page.getByTestId('config-message')).toContainText('1 件の変更を保存しました');
     expect(fs.readFileSync(synced, 'utf8')).toContain('# 更新');
 
     // 「新しいファイル」で既にあるパス(SKILL.md)を入れても上書きしない
     await treeMenu(page, '.agents/skills/e2e-skill', 'new-file');
     await page.getByTestId('popup-name').fill('SKILL.md');
     await page.getByTestId('popup-name').press('Enter');
-    await expect(page.getByTestId('config-error')).toContainText('既にあります');
+    await expect(page.getByTestId('popup-error')).toContainText('既にあります');
+    await page.getByTestId('popup-name').press('Escape');
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
     expect(fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8')).toContain('# 更新');
 
     // 不正なファイルパスは API で拒否
@@ -182,8 +203,11 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
 
     // 削除
     await treeMenu(page, '.agents/skills/e2e-skill', 'delete');
-    await expect(treeItem(page, '.agents/skills/e2e-skill')).toHaveCount(0);
     await expect(page.getByTestId('editor-empty')).toBeVisible();
+    // 保存するまでは、ファイルは残る(取り消し線で出る)
+    expect(fs.existsSync(skillDir)).toBe(true);
+    await saveDraft(page);
+    await expect(treeItem(page, '.agents/skills/e2e-skill')).toHaveCount(0);
     expect(fs.existsSync(skillDir)).toBe(false);
     expect(fs.existsSync(synced)).toBe(false);
   });

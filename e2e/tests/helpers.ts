@@ -158,6 +158,17 @@ export async function treeMenu(page: Page, path: string, item: 'new-skill' | 'ne
 }
 
 /**
+ * AGENT 設定の未保存の変更を、メモを添えてまとめて保存する(帯の「変更を保存」)。
+ *
+ * @param page - ページ
+ * @param note - 版のメモ(省略すると書かない)
+ */
+export async function saveDraft(page: Page, note?: string): Promise<void> {
+  if (note !== undefined) await page.getByTestId('draft-note').fill(note);
+  await page.getByTestId('draft-save').click();
+}
+
+/**
  * 「新しいチャット」を押して空の画面にする(セッションは最初の送信・添付時に作成される)。
  *
  * @param page - 操作するページ

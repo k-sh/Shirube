@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, loginApi, loginUi, openConfigFile, openHarness, treeItem, treeMenu } from './helpers';
+import { ADMIN, loginApi, loginUi, openConfigFile, openHarness, treeItem, treeMenu, saveDraft } from './helpers';
 
 // プロジェクト multi: サンプルのナレッジを system1 と system2 に分けたサーバ(KNOWLEDGE_DIR1 / KNOWLEDGE_DIR2)で動かす
 
@@ -49,7 +49,7 @@ test.describe('admin-view: 複数のナレッジ', () => {
     expect(await saved()).toBe(original);
 
     try {
-      await page.getByTestId('config-save').click();
+      await saveDraft(page);
       await expect(page.getByTestId('config-message')).toContainText('保存しました');
       expect(await saved()).toBe(generated);
     } finally {
@@ -69,17 +69,16 @@ test.describe('admin-view: 複数のナレッジ', () => {
     await page.getByTestId('popup-name').fill('e2e-multi');
     await page.getByTestId('popup-name').press('Enter');
     await expect(page.getByTestId('editor-path')).toHaveText('.agents/skills/e2e-multi/SKILL.md');
-    await expect(page.getByTestId('skill-knowledge')).toHaveText('SKILL「e2e-multi」の参照するナレッジ: なし');
     await expect(page.getByTestId('config-content')).toHaveValue(/name: e2e-multi/);
 
     // 設定されていない番号はエラーになり、内容は残る
     await page.getByTestId('config-content').fill('rg x {{KNOWLEDGE_DIR3}}');
-    await page.getByTestId('config-save').click();
-    await expect(page.getByTestId('config-error')).toContainText('KNOWLEDGE_DIR3');
+    await saveDraft(page);
+    await expect(page.getByTestId('draft-error')).toContainText('KNOWLEDGE_DIR3');
     await expect(page.getByTestId('config-content')).toHaveValue('rg x {{KNOWLEDGE_DIR3}}');
 
     await page.getByTestId('config-content').fill('---\nname: e2e-multi\ndescription: d\n---\nrg x {{KNOWLEDGE_DIR2}}');
-    await page.getByTestId('config-save').click();
+    await saveDraft(page);
     await expect(page.getByTestId('config-message')).toContainText('保存しました');
     await expect(page.getByTestId('skill-knowledge')).toHaveText('SKILL「e2e-multi」の参照するナレッジ: system2(KNOWLEDGE_DIR2)');
     await loginApi(page.request, ADMIN.username, ADMIN.password);
@@ -92,11 +91,14 @@ test.describe('admin-view: 複数のナレッジ', () => {
     await expect(editor).toHaveValue(/KNOWLEDGE_LIST/);
     const original = await editor.inputValue();
     await editor.fill(`${original}\n{{KNOWLEDGE_DIR5}}`);
-    await page.getByTestId('config-save').click();
-    await expect(page.getByTestId('config-error')).toContainText('KNOWLEDGE_DIR5');
+    await saveDraft(page);
+    await expect(page.getByTestId('draft-error')).toContainText('KNOWLEDGE_DIR5');
 
-    // 保存していない変更を破棄して開き直し、SKILL を削除する
+    // 保存していない変更を破棄して、SKILL を削除する
+    await page.getByTestId('draft-discard').click();
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
     await treeMenu(page, '.agents/skills/e2e-multi', 'delete');
+    await saveDraft(page);
     await expect(treeItem(page, '.agents/skills/e2e-multi')).toHaveCount(0);
   });
 
