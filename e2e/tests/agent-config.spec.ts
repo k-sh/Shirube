@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { ADMIN, BASE_URL, loginApi, loginUi, openConfigFile, openHarness, saveDraft, treeItem, treeMenu, updateSettings, xsrfToken } from './helpers';
+import fs from 'node:fs';
+import { ADMIN, BASE_URL, loginApi, loginUi, openConfigFile, openHarness, saveDraft, treeItem, treeMenu, updateSettings, writeZip, xsrfToken } from './helpers';
 
 /**
  * 最新の版の ID を返す。
@@ -268,6 +269,88 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await expect(page.getByTestId('config-message')).toHaveText(/版 \d+ の状態に戻しました/);
     await expect(rows.nth(0).getByTestId('history-action')).toHaveText(/^版 \d+ に戻す$/);
     await expect(treeItem(page, `.agents/skills/${skill}`)).toHaveCount(0);
+  });
+
+  test('19.1〜19.6 SKILL を zip で書き出し、zip の SKILL を確かめて未保存の変更に加え、保存すると 1 つの版になる。置き換えは編集・削除・追加になる', async ({
+    page,
+  }) => {
+    await openHarness(page, 'config');
+    page.on('dialog', (d) => void d.accept());
+
+    // 書き出し(保存済みの内容)。新しい SKILL には出さない
+    const [one] = await Promise.all([page.waitForEvent('download'), treeMenu(page, '.agents/skills/knowledge-search', 'export')]);
+    expect(one.suggestedFilename()).toBe('knowledge-search.zip');
+    expect(
+      fs
+        .readFileSync((await one.path()) as string)
+        .subarray(0, 2)
+        .toString(),
+    ).toBe('PK');
+    const [all] = await Promise.all([page.waitForEvent('download'), treeMenu(page, '.agents/skills', 'export-all')]);
+    expect(all.suggestedFilename()).toBe('skills.zip');
+
+    // 取り込み: 新規の SKILL(取り込まないファイルは理由とともに出る)
+    const skill = `e2e-imp-${Date.now()}`;
+    const zip = writeZip(skill, {
+      [`${skill}/SKILL.md`]: `---\nname: ${skill}\ndescription: 取り込み\n---\n\n手順\n`,
+      [`${skill}/references/a.md`]: '# A\n',
+      '__MACOSX/x': 'x',
+    });
+    await treeItem(page, '.agents/skills').click({ button: 'right' });
+    await page.getByTestId('menu-import').click();
+    await page.getByTestId('import-file').setInputFiles(zip);
+    await expect(page.getByTestId('import-popup')).toContainText(`${skill}.zip から取り込む SKILL`);
+    await expect(page.getByTestId('import-skill')).toHaveText(new RegExp(`${skill}\\s*新規\\s*2 ファイル`));
+    await page.getByTestId('import-skipped').locator('summary').click();
+    await expect(page.getByTestId('import-skipped')).toContainText('__MACOSX/x');
+    await expect(page.getByTestId('import-skipped')).toContainText('不要なファイルです');
+    // 取り消すと何も加わらない
+    await page.getByTestId('import-cancel').click();
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
+    await treeItem(page, '.agents/skills').click({ button: 'right' });
+    await page.getByTestId('menu-import').click();
+    await page.getByTestId('import-file').setInputFiles(zip);
+    const before = await latestVersion(api);
+    await page.getByTestId('import-ok').click();
+    await expect(page.getByTestId('draft-toggle')).toHaveText(/未保存の変更 2 件/);
+    await expect(page.getByTestId('draft-note')).toHaveValue(`取り込み: ${skill}`);
+    await expect(page.getByTestId('editor-path')).toHaveText(`.agents/skills/${skill}/SKILL.md`);
+    await expect(page.getByTestId('config-message')).toContainText('1 個の SKILL を取り込みました');
+    expect(await latestVersion(api)).toBe(before);
+    await saveDraft(page);
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
+    expect(await latestVersion(api)).toBeGreaterThan(before);
+    const skills = ((await (await api.get('/api/admin/skills')).json()).skills as { name: string }[]).map((s) => s.name);
+    expect(skills).toContain(skill);
+
+    // 置き換え: 同じパスは変更、zip にないファイルは削除、ないパスは追加
+    const again = writeZip(skill, {
+      [`${skill}/SKILL.md`]: `---\nname: ${skill}\ndescription: 置き換え\n---\n\n新しい手順\n`,
+      [`${skill}/references/b.md`]: '# B\n',
+    });
+    await treeItem(page, '.agents/skills').click({ button: 'right' });
+    await page.getByTestId('menu-import').click();
+    await page.getByTestId('import-file').setInputFiles(again);
+    await expect(page.getByTestId('import-kind')).toHaveText('置き換え');
+    await page.getByTestId('import-ok').click();
+    await expect(page.getByTestId('draft-toggle')).toHaveText(/未保存の変更 3 件/);
+    await expect(page.getByTestId('draft-row').filter({ hasText: 'references/a.md' })).toContainText('削除');
+    await expect(page.getByTestId('draft-row').filter({ hasText: 'references/b.md' })).toContainText('追加');
+    await expect(page.getByTestId('draft-row').filter({ hasText: 'SKILL.md' })).toContainText('変更');
+    // 書き出しは保存済みの内容(未保存の変更は含まれない)ことを確かめて続ける
+    const [again1] = await Promise.all([page.waitForEvent('download'), treeMenu(page, `.agents/skills/${skill}`, 'export')]);
+    expect(again1.suggestedFilename()).toBe(`${skill}.zip`);
+    await page.getByTestId('draft-discard').click();
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
+
+    // SKILL.md のない zip は、何も加えずにエラー
+    const none = writeZip('none', { 'readme.md': 'x' });
+    await treeItem(page, '.agents/skills').click({ button: 'right' });
+    await page.getByTestId('menu-import').click();
+    await page.getByTestId('import-file').setInputFiles(none);
+    await expect(page.getByTestId('config-error')).toContainText('none.zip を取り込めません: 取り込める SKILL がありません');
+    await expect(page.getByTestId('import-popup')).toHaveCount(0);
+    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
   });
 
   test('16.1〜16.5 履歴で開いた版を別の版と比べ、2 つの版の差分から、そのファイルを開いた版に戻せる', async ({ page }) => {

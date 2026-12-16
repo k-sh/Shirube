@@ -1,6 +1,9 @@
 import { expect, request as pwRequest, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 export const ADMIN = { username: 'admin', password: process.env.E2E_ADMIN_PASSWORD ?? 'AdminPass123' };
 export const WORK_DIR = path.resolve(__dirname, '..', '.work');
@@ -152,7 +155,11 @@ export async function openConfigFile(page: Page, path: string, skillsDir = '.age
  * @param path - 構成のパス
  * @param item - メニューの操作
  */
-export async function treeMenu(page: Page, path: string, item: 'new-skill' | 'new-file' | 'rename' | 'delete'): Promise<void> {
+export async function treeMenu(
+  page: Page,
+  path: string,
+  item: 'new-skill' | 'new-file' | 'rename' | 'delete' | 'import' | 'export-all' | 'export',
+): Promise<void> {
   await treeItem(page, path).click({ button: 'right' });
   await page.getByTestId(`menu-${item}`).click();
 }
@@ -213,4 +220,53 @@ export function openDb(): { prepare(sql: string): { run(...a: unknown[]): unknow
   const req = createRequire(path.resolve(__dirname, '../../backend/package.json'));
   const Database = req('better-sqlite3');
   return new Database(path.join(WORK_DIR, 'data', 'app.db'));
+}
+
+/**
+ * 無圧縮の zip を一時ファイルに作る(取り込みの試験用)。
+ *
+ * @param name - ファイル名(拡張子を除く)
+ * @param entries - zip の中のパス → 内容
+ * @returns 作った zip のパス
+ */
+export function writeZip(name: string, entries: Record<string, string>): string {
+  const parts: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const [path, text] of Object.entries(entries)) {
+    const n = Buffer.from(path, 'utf8');
+    const data = Buffer.from(text, 'utf8');
+    const crc = zlib.crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(n.length, 26);
+    const head = Buffer.alloc(46);
+    head.writeUInt32LE(0x02014b50, 0);
+    head.writeUInt16LE(20, 4);
+    head.writeUInt16LE(20, 6);
+    head.writeUInt16LE(0x0800, 8);
+    head.writeUInt32LE(crc, 16);
+    head.writeUInt32LE(data.length, 20);
+    head.writeUInt32LE(data.length, 24);
+    head.writeUInt16LE(n.length, 28);
+    head.writeUInt32LE(offset, 42);
+    parts.push(local, n, data);
+    central.push(head, n);
+    offset += 30 + n.length + data.length;
+  }
+  const dir = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(entries).length, 8);
+  end.writeUInt16LE(Object.keys(entries).length, 10);
+  end.writeUInt32LE(dir.length, 12);
+  end.writeUInt32LE(offset, 16);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-zip-')), `${name}.zip`);
+  fs.writeFileSync(file, Buffer.concat([...parts, dir, end]));
+  return file;
 }
