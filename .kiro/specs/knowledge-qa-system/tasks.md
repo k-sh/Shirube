@@ -472,9 +472,9 @@
   - _Boundary: AgentWorkspace, agent-config.routes, core/models, core/admin.service_
   - _Requirements: 33.1, 33.2, 33.3, 33.4_
 
-- [ ] 31. AGENT 設定の点検
+- [x] 31. AGENT 設定の点検
   > admin-view のタスク 15(点検の表示)が依存する。
-- [ ] 31.1 指示ファイル・SKILL のファイルを規則で点検する API を加える
+- [x] 31.1 指示ファイル・SKILL のファイルを規則で点検する API を加える
   - `POST /api/admin/agent-config/lint` が設計の表の規則で指摘(重さ・規則・説明・行)を重さと行の順に返し、何も保存しない。不正なパスは 400、管理者以外は 403。フロントエンドの型とサービスが追随する。100% で通る
   - _Boundary: agent-lint, AgentWorkspace, agent-config.routes, core/models, core/admin.service_
   - _Requirements: 34.1, 34.2, 34.3, 34.4, 34.5, 34.6_
