@@ -271,7 +271,7 @@
   - 版の項目にメモと `files_changed` の文言が出て、「メモを書く」/「メモを直す」で保存・取り消し・空で消す・失敗の表示ができ、統計の版ごとの表の操作の列にメモが出る。単体テストが通る
   - _Boundary: ConfigHistoryComponent, AgentConfigComponent, AdminStatsComponent, agent-labels, styles.css_
   - _Requirements: 17.7, 17.8, 17.9_
-- [ ] 19.3 E2E とドキュメントを追随させる
+- [x] 19.3 E2E とドキュメントを追随させる
   - 既存の AGENT 設定の E2E が「変更を保存」で通り、新しい E2E で編集・作成・名前の変更・削除がメモ付きの 1 つの版になること・SKILL の名前の変更だけなら「名前を変更」の版になること・メモを直せること・統計にメモが出ることが確かめられる。管理者ガイド・CHANGELOG・テスト仕様書が追随する
   - _Depends: 19.1, 19.2_
   - _Boundary: e2e, docs_
