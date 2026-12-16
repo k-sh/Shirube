@@ -1,6 +1,7 @@
 import { nowIso } from '../db/database';
 import { AppError, notFound } from '../errors';
 import { contentHash, type AgentHistoryRepository, type AgentVersionListRow, type AgentVersionRow } from '../repositories/agent-history.repository';
+import { toLayoutPath, type AgentConfigLayout } from './agent/agent-layout';
 import { SKILLS_PREFIX, type AgentWorkspace } from './agent/agent-workspace';
 
 /** 残す版の数 */
@@ -51,6 +52,22 @@ export interface AgentVersionSummary {
   latest: boolean;
   /** 直前の版の ID(古い版を消したなどでなければ null) */
   previous: number | null;
+}
+
+/**
+ * 版の対象のパスを、AGENT 設定の構成のパスで表した対象にする。
+ *
+ * @param action - 操作
+ * @param detail - 対象(内部のパス)
+ * @param layout - 構成
+ * @returns 構成のパスにした対象(パスのない操作はそのまま)
+ */
+export function shownDetail(action: string, detail: AgentChangeDetail | null, layout: AgentConfigLayout): AgentChangeDetail | null {
+  // file_restored・renamed の版には必ず対象のパスがある
+  const d = detail as AgentChangeDetail;
+  if (action === 'file_restored') return { ...d, path: toLayoutPath(layout, String(d.path)) };
+  if (action === 'renamed') return { ...d, from: toLayoutPath(layout, String(d.from)), to: toLayoutPath(layout, String(d.to)) };
+  return detail;
 }
 
 /** 起動時に作る版(操作した管理者がいない) */

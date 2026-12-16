@@ -9,6 +9,8 @@ import { toPublicUser } from '../repositories/user.repository';
 import { toFeedbackDetail, toFeedbackSummary } from '../services/feedback.service';
 import { PROPOSAL_MAX_FEEDBACK } from '../services/improvement.service';
 import { resolveModel, validateModel } from '../services/settings.service';
+import { LAYOUTS } from '../services/agent/agent-layout';
+import { shownDetail } from '../services/agent-history.service';
 import { STATS_DAYS, STATS_TZ_MAX, type StatsDays } from '../services/stats.service';
 
 const usernameRe = /^[A-Za-z0-9._@-]{3,50}$/;
@@ -226,7 +228,15 @@ export function adminRoutes(c: Container): Router {
   // ---- stats(利用状況の統計)
   r.get('/stats', (req, res) => {
     const q = parse(statsQuery, req.query);
-    res.json({ stats: c.stats.compute(q.days as StatsDays, q.tz) });
+    const stats = c.stats.compute(q.days as StatsDays, q.tz);
+    const l = c.settings.get().agent.configLayout;
+    res.json({
+      stats: {
+        ...stats,
+        instructions: LAYOUTS[l].instructions,
+        versions: stats.versions.map((v) => ({ ...v, detail: v.action ? shownDetail(v.action, v.detail, l) : null })),
+      },
+    });
   });
 
   // ---- audit / system

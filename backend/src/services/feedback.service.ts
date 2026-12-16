@@ -143,6 +143,7 @@ export class FeedbackService {
       thoughts: m.thoughts,
       routes: m.routes,
       model: m.model,
+      agentVersion: this.repos.answerStats.findByMessage(messageId)?.agent_version ?? null,
     };
     const row = this.repos.feedback.upsert({ messageId, userId, rating, memo: memo.trim(), snapshot });
     return { rating: row.rating, memo: row.memo };

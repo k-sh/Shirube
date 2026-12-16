@@ -150,6 +150,11 @@ const MIGRATIONS: string[] = [
     files TEXT NOT NULL
   );
   `,
+  // v12: 回答・フィードバックを作ったときの AGENT 設定の版の ID(NULL は記録なし。古い版は消えるため外部キーにしない)
+  `
+  ALTER TABLE answer_stats ADD COLUMN agent_version INTEGER;
+  ALTER TABLE feedback ADD COLUMN agent_version INTEGER;
+  `,
 ];
 
 /**

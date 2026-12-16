@@ -2794,6 +2794,19 @@ app-html-view {
 .stats-uses-col {
   width: 30%;
 }
+.stats-version-diff {
+  margin-left: var(--space-1);
+  font-size: var(--text-xs);
+}
+.stats-version-diff.diff-up {
+  color: var(--chart-good);
+}
+.stats-version-diff.diff-down {
+  color: var(--chart-bad);
+}
+.stats-version-diff.diff-same {
+  color: var(--fg-secondary);
+}
 .stats-bar-cell {
   display: flex;
   align-items: center;

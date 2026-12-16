@@ -77,4 +77,46 @@ test.describe('admin-view Requirement 8: 統計タブ', () => {
     await expect(chart.getByTestId('chart-table').locator('tbody tr')).toHaveCount(7);
     await admin.dispose();
   });
+
+  test('14.1〜14.3 AGENT 設定を保存してから質問して評価すると、新しい版の行に回答と評価が数えられ、「記録なし」の行は最後に出る', async ({
+    page,
+    playwright,
+  }) => {
+    const admin = await playwright.request.newContext({ baseURL: BASE_URL });
+    await loginApi(admin, ADMIN.username, ADMIN.password);
+    const headers = { 'X-XSRF-TOKEN': await xsrfToken(admin) };
+    const original = (await (await admin.get('/api/admin/agents-md')).json()).content as string;
+    try {
+      // 版を作る(画面の外から保存した版ではなく、管理画面の保存と同じ操作)
+      expect((await admin.put('/api/admin/agents-md', { data: { content: `${original}\n<!-- e2e versions -->\n` }, headers })).status()).toBe(200);
+      const version = (await (await admin.get('/api/admin/agent-history?limit=1')).json()).items[0].id as number;
+
+      const u = await createUser();
+      await loginUi(page, u.username, u.password);
+      await newChat(page);
+      await ask(page, 'system1 の運用手順を教えて');
+      await page.getByTestId('message-assistant').last().getByTestId('feedback-good').click();
+      await expect(page.getByTestId('message-assistant').last().getByTestId('feedback-good')).toHaveAttribute('aria-pressed', 'true');
+      await page.getByTestId('logout').click();
+
+      await loginUi(page, ADMIN.username, ADMIN.password);
+      await page.goto('/admin');
+      await page.getByTestId('tab-stats').click();
+      await page.getByTestId('stats-days').selectOption({ label: '直近 7 日' });
+      const rows = page.getByTestId('stats-version-row');
+      const row = rows.filter({ hasText: new RegExp(`^版 ${version}`) });
+      await expect(row).toHaveCount(1);
+      await expect(row.locator('td').nth(2)).toHaveText('AGENTS.md を保存');
+      await expect(row.locator('td').nth(3)).toHaveText('1');
+      await expect(row.locator('td').nth(7)).toHaveText('1');
+      await expect(row.locator('td').nth(9)).toContainText('100%');
+      // 新しい版が先頭
+      await expect(rows.first()).toContainText(`版 ${version}`);
+      await expect(page.getByTestId('stats-versions')).toBeVisible();
+      await expect(page.getByText('回答は質問の処理を始めたときの版で、評価はその回答の版で数えます')).toBeVisible();
+    } finally {
+      expect((await admin.put('/api/admin/agents-md', { data: { content: original }, headers })).status()).toBe(200);
+      await admin.dispose();
+    }
+  });
 });

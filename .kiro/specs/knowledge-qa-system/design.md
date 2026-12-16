@@ -553,6 +553,31 @@ class StatsService { compute(days: StatsDays, tzOffsetMinutes: number, now?: Dat
 - システム・モデル(29.7): 経路の `system`(1 回答で重複を除く)、`model`(null は除く)ごとに数え、回数の降順 → 名前
 - 量: 期間の記録をまとめて読み、集計は JS で行う(90 日で数万件程度を想定)。索引 `idx_answer_stats_created(created_at)`
 
+### AGENT 設定の版ごとの評価(要件 35)
+```typescript
+// マイグレーション v12
+//   ALTER TABLE answer_stats ADD COLUMN agent_version INTEGER;   -- 版の ID(外部キーにしない。古い版は消えるため)
+//   ALTER TABLE feedback ADD COLUMN agent_version INTEGER;
+interface VersionStat {
+  id: number | null;                     // null は記録なし(この機能より前)
+  createdAt: string | null;              // 版の日時(削除済み・記録なしは null)
+  action: AgentChangeAction | null;
+  detail: AgentChangeDetail | null;      // パスは構成のパス(版の一覧と同じ変換)
+  deleted: boolean;                      // 古い版を消したために残っていない
+  answers: number;                       // 正常・確認・エラー(遮断は含まない)
+  clarify: number;
+  error: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+// UsageStats に versions: VersionStat[] を加える(新しい版から。記録なしは最後)
+```
+- 版の記録(35.1): `ChatService` は、AI の実行の前(ガードレールを通った後、会話の整理の前)に `repos.agentHistory.latest()?.id ?? null` を 1 回読む。`AnswerStatsRepository.addFromMessage(msg, userId, system, agentVersion)` で残す。遮断は `null`。実行中に設定が保存されても、始めたときの版のまま
+- フィードバック(35.2): `FeedbackService` の保存で、新しく作るときだけ `answerStats.findByMessage(messageId)?.agent_version ?? null` を `feedback.agent_version` に入れる(付け直し・メモの更新では変えない)
+- 集計(35.3〜35.5): `StatsService.compute` で、`answer_stats` の期間の行(遮断を除く)を `agent_version` ごとに、`feedback.listSince` の行(`agent_version` を返すようにする)を `agent_version` ごとに数える。どちらかが 1 件以上ある版だけを出す。版の情報は依存の `versionInfo: (ids: number[]) => Map<number, { createdAt; action; detail }>`(`AgentHistoryService` の行から。ないものは削除済み)で引く。パスの変換は `GET /api/admin/stats` のルートで、版の一覧と同じ規則(`shownDetail`)で行い、操作の文言に使う今の構成の指示ファイルのパスを `instructions` として添える
+- 試し実行(要件 32)は統計に残らないため、版の記録もない
+
 ### AGENT 設定の版の管理(要件 30)
 ```typescript
 // マイグレーション v11
@@ -818,6 +843,7 @@ class ImprovementService {
 | 22.12 | 画面への提供 | admin.routes(system, agents-md), app.ts(/api/config) |
 | 33.1〜33.4 | AI に渡る内容のプレビュー | AgentWorkspace.preview, admin.routes(agent-config/preview) |
 | 34.1〜34.6 | AGENT 設定の点検 | agent-lint(lintConfigFile), AgentWorkspace.lint, admin.routes(agent-config/lint) |
+| 35.1〜35.5 | AGENT 設定の版ごとの評価 | AnswerStatsRepository(`agent_version`), FeedbackRepository(`agent_version`), ChatService(記録), FeedbackService, AgentHistoryService.latestId, StatsService(versions), admin.routes(`/stats`) |
 | 32.1〜32.7 | AGENT 設定の試し実行 | AgentTrialService, AgentWorkspace.prepareTrialRun, CodexRunner(`codexHome`), admin.routes(agent-config/trial) |
 | 14.11、14.12 | AGENTS.md の自動生成 | AgentWorkspace.generateAgentsMd, buildAgentsMd, admin.routes(agents-md/generated) |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
@@ -1038,7 +1064,7 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | POST | /api/auth/password | パスワード変更 | user |
 | GET | /api/config | アプリ名・ウェルカム文(ログイン済みなら `systems` と `knowledge: { names, nested }` も) | - |
 | GET/POST | /api/sessions | 一覧 / 作成 | user |
-| GET | /api/admin/stats | 利用状況の統計(`?days=<7・30・90>&tz=<分>`) | admin |
+| GET | /api/admin/stats | 利用状況の統計(`?days=<7・30・90>&tz=<分>`。版ごとの統計 `versions` を含む) | admin |
 | GET | /api/admin/agent-history | AGENT 設定の版の一覧(`?limit=&offset=&path=`) | admin |
 | GET | /api/admin/agent-config/tree | AGENT 設定のファイルの一覧(構成のパス) | admin |
 | GET/PUT/POST/DELETE | /api/admin/agent-config/file | AGENT 設定のファイルの読み込み・保存・作成・削除(`?path=`) | admin |
@@ -1180,6 +1206,7 @@ erDiagram
   - AGENT 設定のファイルの構成: 3 つの構成のパスの変換と不正なパス、ツリー、ファイルの読み込み・保存・作成・削除、名前の変更(SKILL・フォルダ・ファイル。規則違反・先がある・SKILL.md)、版の API が構成のパスを返すこと、構成を変えても内容と版が保たれること、実行ディレクトリの配置(31.1〜31.6)
   - プレビュー: 指示ファイル・SKILL のファイルの置き換え(単一・複数構成、`{{KNOWLEDGE_LIST}}`、`{{SYSTEMS}}`、`{{OUTPUT_DIR}}`)、渡す・渡さない SKILL、未設定の番号を残して添える、保存しない、構成のパス(Claude Code)、不正なパスの 400、管理者以外は 403(33.1〜33.4)
   - 点検: 規則ごとの指摘と行・重さの順(`agent-lint.test.ts`)、知られたプレースホルダ(指示ファイルの `{{KNOWLEDGE_LIST}}`)、リンクの対象外(URL・ページ内・プレースホルダ)と SKILL の外、ほかの SKILL との description の重複、ない SKILL、保存しない、構成のパス、不正なパスの 400、管理者以外は 403(34.1〜34.6)
+  - 版ごとの評価: 回答の記録の版(正常・確認・エラー。遮断は null。実行中の保存で変わらない)、フィードバックへの写しと付け直しで変えない、マイグレーション(既存は null)、版ごとの数・時間・評価(付けた日で数える)・遮断を数えない・期間外の除外・並び・記録なし・削除済み・構成のパス(35.1〜35.5)
   - 試し実行: 編集中の指示ファイル・SKILL のファイル(既存・新しいパス)が実行ディレクトリの各配置に重なり、保存済みの設定・版・共通の `CODEX_HOME` が変わらないこと、試し実行の `CODEX_HOME` の内容と後片付け、プロンプトに履歴・添付がないこと、ガードレールを呼ばないこと、セッション・メッセージ・統計に残らないこと、イベントの順序と `trial_result`(リンク・経路・確認・出力の名前)、モデル・システムの指定と 400、不正なパス・SKILL の外・未設定の番号の 400、同じ管理者の重複の 409、切断での中止、エラーの `error` イベント、監査ログ、管理者以外は 403(32.1〜32.7)
   - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)
   - ピン留め: 指定・解除の保存、一覧の順(ピン留めした日時の新しい順 → 更新日時の新しい順)、更新日時を変えない、再指定で日時を変えない、真偽値以外は 400(25.1〜25.4)
