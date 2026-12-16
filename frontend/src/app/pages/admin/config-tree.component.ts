@@ -22,9 +22,11 @@ export type TreeAction =
   | { type: 'create-file'; path: string }
   | { type: 'rename'; from: string; to: string }
   | { type: 'delete'; node: TreeNode; files: string[] }
-  | { type: 'undelete'; node: TreeNode; files: string[] };
+  | { type: 'undelete'; node: TreeNode; files: string[] }
+  | { type: 'import'; x: number; y: number }
+  | { type: 'export'; skill: string | null };
 
-type MenuItem = 'new-skill' | 'new-file' | 'rename' | 'delete' | 'undelete';
+type MenuItem = 'new-skill' | 'new-file' | 'rename' | 'delete' | 'undelete' | 'import' | 'export-all' | 'export';
 
 const MENU_LABEL: Record<MenuItem, string> = {
   'new-skill': '新しい SKILL',
@@ -32,6 +34,9 @@ const MENU_LABEL: Record<MenuItem, string> = {
   rename: '名前の変更',
   delete: '削除',
   undelete: '削除を取り消す',
+  import: 'zip から取り込む',
+  'export-all': 'すべての SKILL を zip で書き出す',
+  export: 'zip で書き出す',
 };
 
 /** 変更の種類の印の文字 */
@@ -213,7 +218,7 @@ export class ConfigTreeComponent {
   /** キーボードの操作の対象(Tab で入る項目) */
   readonly focusPath = signal<string | null>(null);
   readonly menu = signal<{ node: TreeNode; items: MenuItem[]; x: number; y: number } | null>(null);
-  readonly popup = signal<{ node: TreeNode; type: Exclude<MenuItem, 'delete'>; x: number; y: number } | null>(null);
+  readonly popup = signal<{ node: TreeNode; type: 'new-skill' | 'new-file' | 'rename'; x: number; y: number } | null>(null);
   readonly popupError = signal('');
   nameInput = '';
   descInput = '';
@@ -383,8 +388,9 @@ export class ConfigTreeComponent {
     if (n.kind !== 'root' && this.isDeleted(n)) return ['undelete'];
     switch (n.kind) {
       case 'root':
-        return ['new-skill'];
+        return ['new-skill', 'import', 'export-all'];
       case 'skill':
+        return this.isSaved(n) ? ['new-file', 'rename', 'delete', 'export'] : ['new-file', 'rename', 'delete'];
       case 'folder':
         return ['new-file', 'rename', 'delete'];
       case 'file':
@@ -392,6 +398,19 @@ export class ConfigTreeComponent {
       default:
         return [];
     }
+  }
+
+  /**
+   * SKILL が保存済みにあるか(保存していない新しい SKILL は、zip で書き出せない)。
+   *
+   * @param n - SKILL の節
+   * @returns 保存済みのファイルが 1 つでもあれば true
+   */
+  private isSaved(n: TreeNode): boolean {
+    return filesUnder(n).some((p) => {
+      const kind = this.draft().get(p)?.kind;
+      return kind === undefined || kind === 'modified';
+    });
   }
 
   private showMenu(n: TreeNode, x: number, y: number): void {
@@ -432,6 +451,11 @@ export class ConfigTreeComponent {
     this.menu.set(null);
     if (item === 'delete' || item === 'undelete') {
       this.action.emit({ type: item, node: m.node, files: filesUnder(m.node) });
+      this.focusItem(m.node.path);
+      return;
+    }
+    if (item === 'import' || item === 'export-all' || item === 'export') {
+      this.action.emit(item === 'import' ? { type: 'import', x: m.x, y: m.y } : { type: 'export', skill: item === 'export' ? m.node.skill : null });
       this.focusItem(m.node.path);
       return;
     }

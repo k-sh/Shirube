@@ -290,7 +290,7 @@
 
 - [ ] 21. SKILL の zip での取り込みと書き出し
   > 前提: `knowledge-qa-system` のタスク 36。
-- [ ] 21.1 ファイルツリーのメニューから SKILL を zip で書き出し、zip の SKILL を確かめて未保存の変更に加える
+- [x] 21.1 ファイルツリーのメニューから SKILL を zip で書き出し、zip の SKILL を確かめて未保存の変更に加える
   - 置き場所のメニューに「zip から取り込む」「すべての SKILL を zip で書き出す」、保存済みの SKILL のメニューに「zip で書き出す」が出て、書き出しは未保存の変更を確かめてからダウンロードする。取り込みは SKILL ごとの新規 / 置き換え・ファイル数・取り込まないファイルを確かめてから未保存の変更に加わり(置き換えは編集・削除・追加)、最初の SKILL.md と一覧が開き、メモが空なら「取り込み: …」が入る。失敗はエラーを出し何も加えない。単体テストが通る
   - _Boundary: ConfigTreeComponent, ConfigImportComponent, AgentConfigComponent, AdminService, styles.css_
   - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5, 19.6_

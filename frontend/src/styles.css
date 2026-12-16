@@ -553,6 +553,10 @@ tr[data-status='missing'] .provider-model-status {
   background: var(--wine-50);
   color: var(--wine-800);
 }
+.chip.warn {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
 a.chip:hover {
   text-decoration: none;
   background: var(--wine-100);
@@ -3615,4 +3619,23 @@ button.config-lint-item:hover {
 .history-compare-title {
   margin: var(--space-2) 0 0;
   font-weight: 600;
+}
+.archive-popup {
+  width: 380px;
+}
+.archive-skills,
+.archive-skipped {
+  list-style: none;
+  margin: var(--space-2) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.archive-skill {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.archive-skipped li {
+  overflow-wrap: anywhere;
 }
