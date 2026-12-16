@@ -515,17 +515,17 @@
 - [ ] 35.1 版のメモを加え、あとから保存できるようにする
   - マイグレーション v14 で `agent_versions.note` を加え、`record` がメモを付けられ、`PUT /api/admin/agent-history/:id/note` で前後の空白を除いたメモ(空なら消す)を保存すると、版の一覧と統計の `versions` に `note` が出る。200 文字超・改行は 400、版がなければ 404、監査ログが残り、版と AGENT 設定は変わらない。100% で通る
   - _Boundary: database(v14), AgentHistoryRepository, AgentHistoryService, StatsService, container(versionInfo), agent-config.routes_
-  - _Requirements: 38.4, 38.5, 38.6_
+  - _Requirements: 38.5, 38.6, 38.7_
 - [ ] 35.2 複数のファイルの変更をまとめて 1 つの版として保存する API を加える
-  - `POST /api/admin/agent-config/commit` で書き込み・削除・新しい SKILL がまとめて反映されて 1 つの版(1 件なら既存の操作、2 件以上なら `files_saved`)とメモになり、検証違反・`base` の競合では何も書かれず、書き込みの途中の失敗では元に戻る。監査ログが残る。100% で通る
+  - `POST /api/admin/agent-config/commit` で書き込み・写し(名前の変更)・削除・新しい SKILL・SKILL ごとの削除がまとめて反映されて 1 つの版(中身から決めた操作。当てはまらなければ `files_changed`)とメモになり、検証違反・`base` の競合では何も書かれず、書き込みの途中の失敗では元に戻る。監査ログが残る。100% で通る
   - _Depends: 35.1_
-  - _Boundary: AgentWorkspace(checkConfigChanges), AgentHistoryService, agent-config.routes_
-  - _Requirements: 38.1, 38.2, 38.3, 38.6_
+  - _Boundary: AgentWorkspace(planConfigChanges), commitAction, AgentHistoryService, agent-config.routes_
+  - _Requirements: 38.1, 38.2, 38.3, 38.4, 38.7_
 - [ ] 35.3 試し実行に複数の変更を重ねられるようにし、フロントエンドの型とサービスを追随させる
-  - 試し実行の本文の `changes` で、書き込み・削除・新しい SKILL を保存済みの設定に重ねて実行でき、結果に重ねた件数が出る。`AdminService` に `commitAgentConfig`・`setAgentVersionNote` が加わり、型に `note`・`files_saved` が加わる。100% で通る
+  - 試し実行の本文の `changes` で、書き込み・写し・削除・新しい SKILL を保存済みの設定に重ねて実行でき、結果に重ねた件数が出る。`AdminService` に `commitAgentConfig`・`setAgentVersionNote` が加わり、型に `note`・`files_changed` が加わる。100% で通る
   - _Depends: 35.2_
   - _Boundary: AgentTrialService, AgentWorkspace(prepareTrialRun), agent-config.routes, core/models, core/admin.service_
-  - _Requirements: 38.7_
+  - _Requirements: 38.8_
 
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
