@@ -61,8 +61,13 @@ describe('試し実行の欄', () => {
 
   it('モデルを読めなければエラーを出す', async () => {
     chat.models.mockRejectedValueOnce(new HttpErrorResponse({ status: 500, error: { error: { message: 'モデルの失敗' } } }));
-    const { q } = await create();
+    const { q, type } = await create();
     expect(q('[data-testid=trial-error]').textContent).toContain('モデルの失敗');
+    // モデルを選べなければ既定のモデルで(null を送る)
+    await type('q');
+    q('[data-testid=trial-run]').click();
+    await tick();
+    expect(sent()).toMatchObject({ model: null });
   });
 
   it('「編集中の内容で試す」は保存していない変更があるときだけ選べ、既定で選ぶ。選べば編集中の内容を送る', async () => {

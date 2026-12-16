@@ -212,4 +212,42 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
       await updateSettings({ agent: { configLayout: 'codex' } });
     }
   });
+
+  test('11.1〜11.5 試し実行: 編集中の AGENTS.md で質問でき、保存済みの設定・版・会話は変わらない', async ({ page }) => {
+    const sessionsBefore = (await (await api.get('/api/sessions')).json()).sessions.length as number;
+    await openHarness(page, 'config');
+    await page.getByTestId('trial-toggle').click();
+    await expect(page.getByTestId('config-trial')).toContainText('結果は会話・統計・フィードバックに残りません');
+    // ファイルを開いていなければ保存済みの設定で
+    await expect(page.getByTestId('trial-use-draft')).toBeDisabled();
+
+    await openConfigFile(page, 'AGENTS.md');
+    await page.getByTestId('config-content').fill(`# 試し実行の見出し\n${original}`);
+    await expect(page.getByTestId('trial-use-draft')).toBeChecked();
+    await page.getByTestId('trial-question').fill('手順を教えて');
+    await page.getByTestId('trial-question').press('Control+Enter');
+    await expect(page.getByTestId('trial-used')).toHaveText('AGENTS.md の編集中の内容で実行');
+    const result = page.getByTestId('trial-result');
+    await expect(result).toContainText('AGENTS.md 先頭: # 試し実行の見出し');
+    await expect(result).toContainText('履歴メッセージ数: 0');
+    await expect(page.getByTestId('trial-meta')).toContainText('秒・');
+    await expect(page.getByTestId('trial-run')).toBeEnabled();
+
+    // 保存済みの設定・版・会話は変わらない
+    expect((await (await api.get('/api/admin/agent-config/file?path=AGENTS.md')).json()).content).toBe(original);
+    expect(await latestVersion(api)).toBe(baseline);
+    expect((await (await api.get('/api/sessions')).json()).sessions).toHaveLength(sessionsBefore);
+    await expect(page.getByTestId('editor-dirty')).toBeVisible();
+
+    // チェックを外すと保存済みの内容で
+    await page.getByTestId('trial-use-draft').uncheck();
+    await page.getByTestId('trial-run').click();
+    await expect(page.getByTestId('trial-used')).toHaveText('保存済みの設定で実行');
+    await expect(result).toContainText(`AGENTS.md 先頭: ${original.split('\n')[0]}`);
+
+    // 閉じると欄がなくなり、編集欄の内容は残る
+    await page.getByTestId('trial-toggle').click();
+    await expect(page.getByTestId('config-trial')).toHaveCount(0);
+    await expect(page.getByTestId('config-content')).toHaveValue(/^# 試し実行の見出し/);
+  });
 });
