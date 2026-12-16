@@ -184,6 +184,16 @@ describe('AdminService', () => {
         expect(p.toString()).toBe('limit=50&offset=0&path=skills%2Fa%2Fb%2Bc.md'),
       ),
     ).toEqual(page);
+    const cmp = { from: 2, to: 4, changes: [{ path: 'AGENTS.md', kind: 'modified' }] };
+    expect(await call(svc.agentHistoryCompare(4, 2), 'GET', '/api/admin/agent-history/compare', cmp, (_b, p) => expect(p.toString()).toBe('a=4&b=2'))).toEqual(
+      cmp,
+    );
+    const cmpFile = { path: 'x', from: 2, to: 4, before: 'A', after: null };
+    expect(
+      await call(svc.agentHistoryCompareFile(4, 2, 'skills/a/b+c.md'), 'GET', '/api/admin/agent-history/compare/file', cmpFile, (_b, p) =>
+        expect(p.toString()).toBe('a=4&b=2&path=skills%2Fa%2Fb%2Bc.md'),
+      ),
+    ).toEqual(cmpFile);
     expect(
       await call(svc.agentHistoryFile(3, 'skills/a/b+c.md'), 'GET', '/api/admin/agent-history/3/file', { path: 'x', before: null, after: 'A' }, (_b, p) =>
         expect(p.toString()).toBe('path=skills%2Fa%2Fb%2Bc.md'),

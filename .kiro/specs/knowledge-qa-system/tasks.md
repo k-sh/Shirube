@@ -503,9 +503,9 @@
   - _Boundary: AgentTrialService, EvalService, EvalRepository, admin.routes, index.ts, core/models, core/admin.service_
   - _Requirements: 36.2, 36.3, 36.4, 36.5, 36.6, 36.7_
 
-- [ ] 34. 任意の 2 つの版の比較
+- [x] 34. 任意の 2 つの版の比較
   > admin-view のタスク 18(比べる画面)が依存する。
-- [ ] 34.1 2 つの版の間に変わったファイルと、ファイルの内容を返す API を加える
+- [x] 34.1 2 つの版の間に変わったファイルと、ファイルの内容を返す API を加える
   - `GET /api/admin/agent-history/compare` と `…/compare/file` で、指定の順によらない古い版から新しい版への違いと、そのファイルの内容が構成のパスで返り、版・ファイルがなければ 404 になる。フロントエンドの型とサービスが追随する。100% で通る
   - _Boundary: AgentHistoryService, agent-config.routes, core/models, core/admin.service_
   - _Requirements: 37.1, 37.2, 37.3, 37.4_

@@ -198,6 +198,56 @@ export class AgentHistoryService {
   }
 
   /**
+   * 2 つの版の間に変わったファイル(ID の小さい版から大きい版への違い)。
+   *
+   * @param a - 版の ID
+   * @param b - もう 1 つの版の ID
+   * @returns 古い版・新しい版の ID と、追加・変更・削除されたファイル(同じ版なら空)
+   * @throws AppError(NOT_FOUND) どちらかの版がないとき
+   */
+  compare(a: number, b: number): { from: number; to: number; changes: AgentFileChange[] } {
+    const [older, newer] = this.pair(a, b);
+    return { from: older.id, to: newer.id, changes: diffManifests(manifest(older), manifest(newer)) };
+  }
+
+  /**
+   * 2 つの版のファイルの内容(ID の小さい版が before、大きい版が after)。
+   *
+   * @param a - 版の ID
+   * @param b - もう 1 つの版の ID
+   * @param path - ファイルのパス(内部のパス)
+   * @returns 古い版・新しい版の ID と、それぞれの内容(ないほうは null)
+   * @throws AppError(NOT_FOUND) どちらかの版がないとき、どちらの版にもそのファイルがないとき
+   */
+  compareFile(a: number, b: number, path: string): { from: number; to: number; before: string | null; after: string | null } {
+    const [older, newer] = this.pair(a, b);
+    const before = manifest(older)[path];
+    const after = manifest(newer)[path];
+    if (before === undefined && after === undefined) throw notFound('ファイル');
+    return {
+      from: older.id,
+      to: newer.id,
+      before: before === undefined ? null : this.content(before),
+      after: after === undefined ? null : this.content(after),
+    };
+  }
+
+  /**
+   * 2 つの版を読み、ID の小さい順に返す。
+   *
+   * @param a - 版の ID
+   * @param b - もう 1 つの版の ID
+   * @returns 古い版と新しい版(同じ ID なら同じ版)
+   * @throws AppError(NOT_FOUND) どちらかの版がないとき
+   */
+  private pair(a: number, b: number): [AgentVersionRow, AgentVersionRow] {
+    const x = this.repo.find(Math.min(a, b));
+    const y = this.repo.find(Math.max(a, b));
+    if (!x || !y) throw notFound('版');
+    return [x, y];
+  }
+
+  /**
    * AGENT 設定の全体、1 つのファイル、または 1 つの SKILL を版の内容に戻し、戻したことを版として残す。
    *
    * @param id - 戻す版の ID

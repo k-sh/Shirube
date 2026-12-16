@@ -6,6 +6,8 @@ import { readCookie } from './util';
 import type { FetchFn } from './chat.service';
 import { STRICT_CODEC } from './knowledge.service';
 import type {
+  AgentVersionComparison,
+  AgentVersionFileComparison,
   AgentConfigTree,
   AgentPreview,
   AgentLint,
@@ -164,6 +166,29 @@ export class AdminService {
   async agentHistoryFile(id: number, path: string): Promise<{ before: string | null; after: string | null }> {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
     return firstValueFrom(this.http.get<{ path: string; before: string | null; after: string | null }>(`/api/admin/agent-history/${id}/file`, { params }));
+  }
+  /**
+   * 2 つの版の間に変わったファイルを取得する(ID の小さい版から大きい版への違い)。
+   *
+   * @param a - 版の ID
+   * @param b - もう 1 つの版の ID
+   * @returns 古い版・新しい版の ID と、追加・変更・削除されたファイル
+   */
+  async agentHistoryCompare(a: number, b: number): Promise<AgentVersionComparison> {
+    const params = new HttpParams().set('a', a).set('b', b);
+    return firstValueFrom(this.http.get<AgentVersionComparison>('/api/admin/agent-history/compare', { params }));
+  }
+  /**
+   * 2 つの版のファイルの内容を取得する。
+   *
+   * @param a - 版の ID
+   * @param b - もう 1 つの版の ID
+   * @param path - ファイルのパス
+   * @returns 古い版・新しい版の ID と、それぞれの内容(ないほうは null)
+   */
+  async agentHistoryCompareFile(a: number, b: number, path: string): Promise<AgentVersionFileComparison> {
+    const params = new HttpParams({ encoder: STRICT_CODEC }).set('a', a).set('b', b).set('path', path);
+    return firstValueFrom(this.http.get<AgentVersionFileComparison>('/api/admin/agent-history/compare/file', { params }));
   }
   /**
    * AGENT 設定の全体、1 つのファイル、または 1 つの SKILL を版の内容に戻す。
