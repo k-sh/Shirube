@@ -726,7 +726,7 @@ interface AgentLint { findings: LintFinding[] }                 // エラー →
 ### 確認用の質問集(要件 36)
 ```typescript
 // マイグレーション v13
-//   eval_cases(id, position, question, system, skills, phrases, memo, created_at, updated_at)   -- skills・phrases は string[] の JSON
+//   eval_cases(id, question, system, skills, phrases, memo, created_at, updated_at)   -- skills・phrases は string[] の JSON
 //   eval_runs(id, created_at, finished_at, user_id → users ON DELETE SET NULL, agent_version, model,
 //             status CHECK IN ('running','done','aborted','interrupted'), total, passed)
 //   eval_results(id, run_id → eval_runs ON DELETE CASCADE, case_id(外部キーにしない。質問を消しても結果は残す), position,

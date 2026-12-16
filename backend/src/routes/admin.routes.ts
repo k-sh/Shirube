@@ -5,6 +5,7 @@ import { AppError } from '../errors';
 import { requireAdmin } from '../middleware/auth';
 import { parse } from '../middleware/validate';
 import { registerAgentConfigRoutes } from './agent-config.routes';
+import { registerEvalRoutes } from './eval.routes';
 import { toPublicUser } from '../repositories/user.repository';
 import { toFeedbackDetail, toFeedbackSummary } from '../services/feedback.service';
 import { PROPOSAL_MAX_FEEDBACK } from '../services/improvement.service';
@@ -193,6 +194,9 @@ export function adminRoutes(c: Container): Router {
 
   // ---- AGENT 設定のファイル(構成のパス)と版
   registerAgentConfigRoutes(r, c, actor, resync);
+
+  // ---- 確認用の質問集
+  registerEvalRoutes(r, c, actor);
 
   // ---- feedback(利用者のフィードバックと写し)
   r.get('/feedback', (req, res) => {

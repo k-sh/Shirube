@@ -27,6 +27,8 @@ import type {
   SystemInfo,
   UsageStats,
   User,
+  EvalCase,
+  EvalCaseInput,
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -269,6 +271,22 @@ export class AdminService {
    */
   async renameAgentConfig(from: string, to: string): Promise<void> {
     await firstValueFrom(this.http.post('/api/admin/agent-config/rename', { from, to }));
+  }
+
+  async evalCases(): Promise<EvalCase[]> {
+    return (await firstValueFrom(this.http.get<{ cases: EvalCase[] }>('/api/admin/eval/cases'))).cases;
+  }
+
+  async createEvalCase(input: EvalCaseInput): Promise<EvalCase> {
+    return (await firstValueFrom(this.http.post<{ case: EvalCase }>('/api/admin/eval/cases', input))).case;
+  }
+
+  async updateEvalCase(id: number, input: EvalCaseInput): Promise<EvalCase> {
+    return (await firstValueFrom(this.http.put<{ case: EvalCase }>(`/api/admin/eval/cases/${id}`, input))).case;
+  }
+
+  async deleteEvalCase(id: number): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/admin/eval/cases/${id}`));
   }
   /**
    * 利用状況の統計を取得する。

@@ -202,6 +202,15 @@ describe('AdminService', () => {
     );
   });
 
+  it('確認用の質問の一覧・登録・変更・削除', async () => {
+    const c = { id: 3, question: 'q', system: null, skills: [], phrases: ['p'], memo: '', createdAt: 't', updatedAt: 't' };
+    const input = { question: 'q', system: null, skills: [], phrases: ['p'], memo: '' };
+    expect(await call(svc.evalCases(), 'GET', '/api/admin/eval/cases', { cases: [c] })).toEqual([c]);
+    expect(await call(svc.createEvalCase(input), 'POST', '/api/admin/eval/cases', { case: c }, (b) => expect(b).toEqual(input))).toEqual(c);
+    expect(await call(svc.updateEvalCase(3, input), 'PUT', '/api/admin/eval/cases/3', { case: c }, (b) => expect(b).toEqual(input))).toEqual(c);
+    await call(svc.deleteEvalCase(3), 'DELETE', '/api/admin/eval/cases/3', {});
+  });
+
   it('AGENT 設定のファイルの一覧・読み書き・名前の変更', async () => {
     const tree = { layout: 'codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills', files: [], skills: [], instructionsMissingVars: [] };
     expect(await call(svc.agentConfigTree(), 'GET', '/api/admin/agent-config/tree', tree)).toEqual(tree);

@@ -645,3 +645,27 @@ export interface LintFinding {
 export interface AgentLint {
   findings: LintFinding[];
 }
+
+/** 確認用の質問(AGENT 設定を変えたあとに回答を確かめる質問) */
+export interface EvalCase {
+  id: number;
+  question: string;
+  /** 対象システム。null は指定なし */
+  system: string | null;
+  /** 回答で使われるはずの SKILL */
+  skills: string[];
+  /** 回答に含まれるはずの語句 */
+  phrases: string[];
+  memo: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 確認用の質問の入力 */
+export interface EvalCaseInput {
+  question: string;
+  system: string | null;
+  skills: string[];
+  phrases: string[];
+  memo: string;
+}
