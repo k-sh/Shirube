@@ -311,6 +311,13 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | AV 9.5〜9.9 | 版の一覧・変わったファイル・編集エリアの差分(編集欄の内容を保つ)、ファイル・削除前・全体・SKILL を戻す、確認・409・400 | E2E + UT(F) | agent-config.spec.ts「9.5〜9.9」、agent-config.spec.ts(F) |
 | AV 10.1〜10.3 | ハーネス設計タブのサブタブ(AGENT 設定・フィードバック・改善案)、開いたときの読み込み、改善案のパスを構成のパスで出す | E2E + UT(F) | agent-config.spec.ts「9.1〜9.4」、feedback.spec.ts「6.1 / 6.4」、admin.spec.ts、admin-feedback.spec.ts |
 
+### AI に渡る内容のプレビュー(knowledge-qa-system 33 / admin-view 12)
+
+| AC | 内容 | 検証 | 該当テスト |
+|---|---|---|---|
+| 33.1〜33.4 | 編集中の内容のプレースホルダの置換(保存しない)、指示ファイルで渡す / 渡さない SKILL、置き換えられないプレースホルダの一覧、不正なパスの拒否 | E2E + UT(B) | agent-config.spec.ts「12.1〜12.4」、agent-config.test.ts、knowledge-multi.test.ts |
+| AV 12.1〜12.5 | 「編集」/「AI に渡る内容」の切り替え、保存していない変更を含むプレビュー、渡す / 渡さない SKILL と警告、編集に戻すと続きを編集できる、ファイルを開き直すと編集に戻る | E2E + UT(F) | agent-config.spec.ts「12.1〜12.4」、agent-config.spec.ts(F)、knowledge-admin.service.spec.ts |
+
 ### AGENT 設定の試し実行(knowledge-qa-system 32 / admin-view 11)
 
 | AC | 内容 | 検証 | 該当テスト |
@@ -340,7 +347,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 項目 | 結果 |
 |---|---|
 | 実施日 | 2026-12-16 |
-| テストケース | 124 件中 124 件合格 |
+| テストケース | 125 件中 125 件合格 |
 | 所要時間 | 約 3 分(フロントエンドのビルドを含む) |
 
 ### E2E で見つかり修正した不具合
@@ -376,106 +383,107 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 19 | agent-config.spec.ts | admin-view Requirement 9 / 10: AGENT 設定の画面 › 9.5〜9.9 版の変わったファイルの差分を編集エリアに出し、ファイル・削除前・全体・SKILL を戻せる | 合格 |
 | 20 | agent-config.spec.ts | admin-view Requirement 9 / 10: AGENT 設定の画面 › 2.17 / 9.2 構成を Claude Code に変えると、ツリー・履歴のパスが .claude/skills と CLAUDE.md になる | 合格 |
 | 21 | agent-config.spec.ts | admin-view Requirement 9 / 10: AGENT 設定の画面 › 11.1〜11.5 試し実行: 編集中の AGENTS.md で質問でき、保存済みの設定・版・会話は変わらない | 合格 |
-| 22 | auth.spec.ts | Requirement 1: 認証 › 1.1 正しい資格情報でログインすると HttpOnly Cookie が発行されチャット画面へ遷移する | 合格 |
-| 23 | auth.spec.ts | Requirement 1: 認証 › 1.2 誤ったパスワード・存在しないユーザは同一メッセージで拒否される | 合格 |
-| 24 | auth.spec.ts | Requirement 1: 認証 › 1.3 未ログインでは画面はログインへリダイレクト、API は 401 | 合格 |
-| 25 | auth.spec.ts | Requirement 1: 認証 › 1.4 ログアウトで Cookie が無効化されログイン画面へ遷移する | 合格 |
-| 26 | auth.spec.ts | Requirement 1: 認証 › 1.5 停止されたアカウントはログインも API も拒否される | 合格 |
-| 27 | auth.spec.ts | Requirement 1: 認証 › 1.6 パスワード変更後は新しいパスワードでのみログインできる | 合格 |
-| 28 | auth.spec.ts | Requirement 1: 認証 › 1.7 ログイン API にレート制限が適用されている(閾値超過の 429 はバックエンド単体テストで検証) | 合格 |
-| 29 | auth.spec.ts | Requirement 1: 認証 › 1.8 パスワードは bcrypt ハッシュで保存される | 合格 |
-| 30 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.1〜3.5 / 3.7 セッションの作成・自動タイトル・選択・改名・削除・永続化 | 合格 |
-| 31 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.6 他ユーザのセッションは 404 で内容を開示しない | 合格 |
-| 32 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.1 / 4.3 / 4.5 同一セッションの履歴のみを渡して回答し、保存・表示する | 合格 |
-| 33 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中は進捗を表示し、重複送信できない | 合格 |
-| 34 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中に上部の「チャット」で移っても、その回答は移った先に出ず、元のセッションに戻ると表示される | 合格 |
-| 35 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 9.1〜9.3・knowledge-qa-system 23 思考の過程を生成中に出し、回答では折りたたんで残す | 合格 |
-| 36 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 2.8 / 2.9・knowledge-qa-system 3.7 質問の日時と回答時間を表示し、再読み込み後も同じく表示する | 合格 |
-| 37 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.4 AI 実行エラー時はエラー状態のメッセージとして保存される | 合格 |
-| 38 | chat.spec.ts | Requirement 5: 会話履歴の圧縮 › 5.1〜5.4 / 5.6 閾値を超えると古い履歴を要約し、要約は上限文字数以内で更新される | 合格 |
-| 39 | chat.spec.ts | chat-view Requirement 11: セッションのピン留め › 11.1〜11.5 ピン留めすると「ピン留め」の欄に移って再読み込み後も残り、外すと「最近」に戻る | 合格 |
-| 40 | chat.spec.ts | chat-view Requirement 13: 質問履歴の検索 › 13.2〜13.6 検索で一致したセッションと質問が強調付きで出て、質問を選ぶとその質問が見え、クリアで一覧に戻る | 合格 |
-| 41 | feedback.spec.ts | chat-view Requirement 12: 回答へのフィードバック › 12.2 / 12.4 / 12.7 「役に立たなかった」とメモを保存し、再読み込み後も出て、取り消せる | 合格 |
-| 42 | feedback.spec.ts | admin-view Requirement 6 / 7: フィードバックタブと改善案 › 6.1 / 6.4 / 7.3 / 7.4 / 7.6 付けたフィードバックが一覧と詳細に出て、改善案を適用でき、対応済みにすると一覧から消える | 合格 |
-| 43 | files.spec.ts | Requirement 9: ファイル添付とダウンロード › 9.1 / 9.3 / 9.5 添付ファイルを AI が参照し、生成ファイルをダウンロードできる | 合格 |
-| 44 | files.spec.ts | Requirement 9: ファイル添付とダウンロード › 9.2 許可されていない拡張子・上限超過のファイルは拒否される | 合格 |
-| 45 | files.spec.ts | Requirement 9: ファイル添付とダウンロード › 9.4 所有者以外はダウンロードできない(404) | 合格 |
-| 46 | files.spec.ts | Requirement 10: 一時ファイルの期限削除 › 10.3 / 10.1 期限切れは画面で「期限切れ」と表示され 404、クリーンアップでディスクと DB から削除される | 合格 |
-| 47 | files.spec.ts | Requirement 10: 一時ファイルの期限削除 › 10.4 保持日数を管理画面から変更すると以降のファイルに適用される | 合格 |
-| 48 | guardrail.spec.ts | Requirement 6: ガードレール › 6.1 / 6.2 / 6.6 禁止パターンに一致する質問は AI を呼ばずに遮断し、監査ログに記録する | 合格 |
-| 49 | guardrail.spec.ts | Requirement 6: ガードレール › 6.4 最大文字数を超える質問は遮断する | 合格 |
-| 50 | guardrail.spec.ts | Requirement 6: ガードレール › 6.5 Embedding サービス利用不可時は fail-open なら通過、fail-closed なら遮断 | 合格 |
-| 51 | knowledge-view.spec.ts | knowledge-view Requirement 3: Excel 表示の再現性 › 3.1 画像を配置されたセルの位置と大きさで表に重ねる(2px 以内) | 合格 |
-| 52 | knowledge-view.spec.ts | knowledge-view Requirement 3: Excel 表示の再現性 › 3.2 / 3.3 列幅・行の高さを反映し、非表示の行・列は表示しない | 合格 |
-| 53 | knowledge-view.spec.ts | knowledge-view Requirement 3: Excel 表示の再現性 › 3.4 / 3.5 結合セルを 1 つのセルとして表示し、太字・背景色を反映する | 合格 |
-| 54 | knowledge-view.spec.ts | knowledge-view Requirement 3: Excel 表示の再現性 › 3.6 表示できない形式(EMF)の画像は枠を出し、表の表示は続く | 合格 |
-| 55 | knowledge-view.spec.ts | knowledge-view Requirement 4 / 2.10: 章への移動とエラー表示 › 4.1 / 4.2 / 4.6 / 4.8 同じファイル内の章へスクロールし、URL に章が残り、再読込でも同じ章を表示する | 合格 |
-| 56 | knowledge-view.spec.ts | knowledge-view Requirement 4 / 2.10: 章への移動とエラー表示 › 4.3 / 4.4 / 4.7 別ファイルは先頭、別ファイルの章はその章、存在しない章は先頭を表示する | 合格 |
-| 57 | knowledge-view.spec.ts | knowledge-view Requirement 4 / 2.10: 章への移動とエラー表示 › 4.5 チャットの回答中の章付きの根拠リンク([x](knowledge/a.md#章))から、その章を表示する | 合格 |
-| 58 | knowledge-view.spec.ts | knowledge-view Requirement 4 / 2.10: 章への移動とエラー表示 › 2.10 存在しないファイル・ルート外の指定では「ファイルが見つかりません」と表示する | 合格 |
-| 59 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › 5.1 / 19.1 コード形式は行番号付きで色分けし、表示形式名を出す | 合格 |
-| 60 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › 5.2 / 19.4 拡張子なし・独自拡張子の読めるテキストはプレーンテキスト、読めないものはその他 | 合格 |
-| 61 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › 5.3 / 5.4 CSV は先頭行を見出しにした表で表示し、引用符内のカンマ・改行・"" を 1 つのセルにする。テキストに切り替えられる | 合格 |
-| 62 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › 5.3 TSV はタブ区切りの表で表示する | 合格 |
-| 63 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › 19.2 / 19.3 / 19.6 管理設定の規則(独自拡張子・ディレクトリ・ファイル名)が一覧と表示に反映される | 合格 |
-| 64 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › knowledge-qa-system 9.8 / 9.9 チャットの回答の言語名付きコードブロックを色分けし、対応外の言語はそのまま表示する | 合格 |
-| 65 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 5.1 XML は行番号付きで色分けする | 合格 |
-| 66 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 6.1 / 6.2 / 6.4 / 20.1 / 20.2 HTML を隔離した枠にレンダリングし、相対パスの画像・CSS を反映し、スクリプト・外部画像・フォームを止める | 合格 |
-| 67 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 6.3 HTML のソースを行番号付きで色分けして表示する | 合格 |
-| 68 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 20.1 HTML の配信口はスクリプトを止めるヘッダを付け、直接開いてもスクリプトは動かない | 合格 |
-| 69 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 7.1 / 7.3 / 7.6 Word をページの体裁で表示し、見出し・表・画像を反映して横にはみ出さない | 合格 |
-| 70 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 7.2 / 7.3 / 7.6 PowerPoint のスライドを順に並べ、番号・図形・表を表示して横にはみ出さない | 合格 |
-| 71 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 2.6 / 7.5 旧形式・壊れたファイルは表示できない旨とダウンロードを案内する | 合格 |
-| 72 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.1 / 8.2 / 8.5 / 21.3 全文検索はテキスト系のファイルだけから一致した行を返し、一致部分を強調する | 合格 |
-| 73 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 21.4 / 8.9 正規表現・大文字小文字の区別、0 件の表示 | 合格 |
-| 74 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.1 / 21.5 ディレクトリの絞り込み(部分一致・正規表現、上位のいずれかが一致) | 合格 |
-| 75 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.4 / 21.2 ファイル名検索は名前の一致部分とディレクトリを表示する(種類を問わない) | 合格 |
-| 76 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.7 一致した行を押すと、コードはその行を強調して表示位置まで移動する | 合格 |
-| 77 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.7 同じ行を選び直すと、スクロールした後でももう一度その行へ移動する | 合格 |
-| 78 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.7 CSV を「表」に切り替えた後に同じ行を選び直すと、テキストに戻してその行へ移動する | 合格 |
-| 79 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.7 長い行の帯は、横にスクロールしても行に付いて動く | 合格 |
-| 80 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.7 Markdown は一致した行の直前の見出しまで移動する | 合格 |
-| 81 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.6 / 8.3 ファイルを開いても結果は残り、クリアで開いていた状態のツリーに戻る | 合格 |
-| 82 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.8 / 21.8 サイズの上限を超えるファイルは検索せず、その数を表示する | 合格 |
-| 83 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 21 / knowledge-qa-system 15 隠しファイルとナレッジ外を指すリンクの中身は検索されない | 合格 |
-| 84 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.10 / 21.6 正規表現の誤りは誤りのある欄の近くに表示する | 合格 |
-| 85 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.1〜11.3 / 12.1 作業ディレクトリからの相対パスの Markdown リンクの根拠はリンク化され、内容と原本 Excel(フロントマター指定)をシート指定で表示できる | 合格 |
-| 86 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.3 原本ディレクトリ内の同名 Excel も原本として見つかる | 合格 |
-| 87 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.4 / 12.2 存在しない・ナレッジ外のパスはリンク化しない | 合格 |
-| 88 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.1 ツリー表示(ディレクトリ優先・隠しファイル除外) | 合格 |
-| 89 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.2 Markdown は表・mermaid・相対パス画像を含めてレンダリングする | 合格 |
-| 90 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.3〜12.6 画像・テキスト・Excel(参照専用)・非対応形式 | 合格 |
-| 91 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.x URL 直接指定でツリーが展開され選択状態になる | 合格 |
-| 92 | models.spec.ts | Requirement 16: モデルの選択 › 16.1〜16.4 利用者がモデルを選び、セッションに保存され、回答に使ったモデルが表示される | 合格 |
-| 93 | models.spec.ts | Requirement 16: モデルの選択 › 16.5 管理者が選択肢から外したモデルのセッションは既定のモデルで回答する | 合格 |
-| 94 | models.spec.ts | Requirement 13 / 7: LLM 接続設定 › 13.8 接続先種別を選ぶと API 形式(とベース URL)が自動入力され、同時接続数・タイムアウトを設定できる | 合格 |
-| 95 | models.spec.ts | Requirement 13 / 7: LLM 接続設定 › 7.6 同時接続数はシステム全体(全アカウント合計)で制限され、超えた質問は順番待ちになる | 合格 |
-| 96 | models.spec.ts | admin-view Requirement 2.12〜2.16: 接続先のモデル一覧からの選択 › 2.12〜2.15 モデルの表で保存済みの行を確かめ、接続先から取得した行から選んで保存すると利用者の選択肢に反映される | 合格 |
-| 97 | models.spec.ts | admin-view Requirement 2.12〜2.16: 接続先のモデル一覧からの選択 › 2.14 / 2.16 取得できないときは理由を表示し、行を追加して保存できる | 合格 |
-| 98 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.1 / 8.2 / 8.3 Markdown・mermaid・画像をレンダリングする | 合格 |
-| 99 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 回答の本文を Markdown のままクリップボードへコピーできる | 合格 |
-| 100 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 HTTP(Clipboard API が使えない環境)でもコピーできる | 合格 |
-| 101 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.4 危険な HTML はサニタイズされスクリプトが実行されない | 合格 |
-| 102 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.5 不正な mermaid は元のコードを表示し画面を壊さない | 合格 |
-| 103 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.1 / 7.2 / 7.3 / 7.5 / 7.6 生成中は途中の経路、完了後は確定した経路と選んだ理由を表示する | 合格 |
-| 104 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.4 経路を取り出せなかった回答には経路を出さない | 合格 |
-| 105 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.1 / 8.2 / 8.4 / 8.5 確認の選択肢を押すと質問として送られ、回答済みになる | 合格 |
-| 106 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.3 確認中も入力欄から自由に質問できる(回答済みにはならない) | 合格 |
-| 107 | routes.spec.ts | chat-view Requirement 2.7: ウェルカムの案内できるシステム › 案内できるシステムを設定するとウェルカムに一覧が出る | 合格 |
-| 108 | routes.spec.ts | chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定 › 10.1 / 10.3 / 10.6 / 24.3 対象システムを選んで送ると AI に指定が渡り、質問に名前が出て、再読み込み後も残る | 合格 |
-| 109 | routes.spec.ts | chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定 › 10.7 ウェルカムのシステムを押すと対象システムに選ばれる | 合格 |
-| 110 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
-| 111 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
-| 112 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
-| 113 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
-| 114 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |
-| 115 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.4 / 4.10 指示ファイル・SKILL の編集エリアにプレースホルダと環境変数の表を出す | 合格 |
-| 116 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.6 / 3.7 AGENTS.md を設定から自動生成し、保存するまで反映しない | 合格 |
-| 117 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 4.8 / 4.9 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない | 合格 |
-| 118 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 5.1 システム情報にナレッジごとの番号と環境変数の名前・値を表示する | 合格 |
-| 119 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.1 / 9.3 / 9.9 最初のナレッジを表示し、選択欄で切り替えるとツリーが替わり、開いていたファイルが閉じる | 合格 |
-| 120 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.3 / 9.4 検索は選択中のナレッジの中だけで行い、切り替えると結果を閉じる | 合格 |
-| 121 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 / 9.6 チャットの根拠リンクから別のナレッジのファイルを開くと、そのナレッジを選び、名前を表示する(再読込でも同じ) | 合格 |
-| 122 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 原本 Excel もナレッジパスで開き、そのナレッジを選ぶ | 合格 |
-| 123 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.7 Markdown の相対リンクは同じナレッジの中のファイルとして開く(別のナレッジへは出ない) | 合格 |
-| 124 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.8 URL のナレッジが登録されていなければ「ナレッジが見つかりません」と表示し、選択欄で選び直せる | 合格 |
+| 22 | agent-config.spec.ts | admin-view Requirement 9 / 10: AGENT 設定の画面 › 12.1〜12.4 AI に渡る内容: 保存していない AGENTS.md のプレースホルダを置き換えた姿と渡す SKILL が出て、編集に戻ると内容が残る | 合格 |
+| 23 | auth.spec.ts | Requirement 1: 認証 › 1.1 正しい資格情報でログインすると HttpOnly Cookie が発行されチャット画面へ遷移する | 合格 |
+| 24 | auth.spec.ts | Requirement 1: 認証 › 1.2 誤ったパスワード・存在しないユーザは同一メッセージで拒否される | 合格 |
+| 25 | auth.spec.ts | Requirement 1: 認証 › 1.3 未ログインでは画面はログインへリダイレクト、API は 401 | 合格 |
+| 26 | auth.spec.ts | Requirement 1: 認証 › 1.4 ログアウトで Cookie が無効化されログイン画面へ遷移する | 合格 |
+| 27 | auth.spec.ts | Requirement 1: 認証 › 1.5 停止されたアカウントはログインも API も拒否される | 合格 |
+| 28 | auth.spec.ts | Requirement 1: 認証 › 1.6 パスワード変更後は新しいパスワードでのみログインできる | 合格 |
+| 29 | auth.spec.ts | Requirement 1: 認証 › 1.7 ログイン API にレート制限が適用されている(閾値超過の 429 はバックエンド単体テストで検証) | 合格 |
+| 30 | auth.spec.ts | Requirement 1: 認証 › 1.8 パスワードは bcrypt ハッシュで保存される | 合格 |
+| 31 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.1〜3.5 / 3.7 セッションの作成・自動タイトル・選択・改名・削除・永続化 | 合格 |
+| 32 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.6 他ユーザのセッションは 404 で内容を開示しない | 合格 |
+| 33 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.1 / 4.3 / 4.5 同一セッションの履歴のみを渡して回答し、保存・表示する | 合格 |
+| 34 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中は進捗を表示し、重複送信できない | 合格 |
+| 35 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中に上部の「チャット」で移っても、その回答は移った先に出ず、元のセッションに戻ると表示される | 合格 |
+| 36 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 9.1〜9.3・knowledge-qa-system 23 思考の過程を生成中に出し、回答では折りたたんで残す | 合格 |
+| 37 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 2.8 / 2.9・knowledge-qa-system 3.7 質問の日時と回答時間を表示し、再読み込み後も同じく表示する | 合格 |
+| 38 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.4 AI 実行エラー時はエラー状態のメッセージとして保存される | 合格 |
+| 39 | chat.spec.ts | Requirement 5: 会話履歴の圧縮 › 5.1〜5.4 / 5.6 閾値を超えると古い履歴を要約し、要約は上限文字数以内で更新される | 合格 |
+| 40 | chat.spec.ts | chat-view Requirement 11: セッションのピン留め › 11.1〜11.5 ピン留めすると「ピン留め」の欄に移って再読み込み後も残り、外すと「最近」に戻る | 合格 |
+| 41 | chat.spec.ts | chat-view Requirement 13: 質問履歴の検索 › 13.2〜13.6 検索で一致したセッションと質問が強調付きで出て、質問を選ぶとその質問が見え、クリアで一覧に戻る | 合格 |
+| 42 | feedback.spec.ts | chat-view Requirement 12: 回答へのフィードバック › 12.2 / 12.4 / 12.7 「役に立たなかった」とメモを保存し、再読み込み後も出て、取り消せる | 合格 |
+| 43 | feedback.spec.ts | admin-view Requirement 6 / 7: フィードバックタブと改善案 › 6.1 / 6.4 / 7.3 / 7.4 / 7.6 付けたフィードバックが一覧と詳細に出て、改善案を適用でき、対応済みにすると一覧から消える | 合格 |
+| 44 | files.spec.ts | Requirement 9: ファイル添付とダウンロード › 9.1 / 9.3 / 9.5 添付ファイルを AI が参照し、生成ファイルをダウンロードできる | 合格 |
+| 45 | files.spec.ts | Requirement 9: ファイル添付とダウンロード › 9.2 許可されていない拡張子・上限超過のファイルは拒否される | 合格 |
+| 46 | files.spec.ts | Requirement 9: ファイル添付とダウンロード › 9.4 所有者以外はダウンロードできない(404) | 合格 |
+| 47 | files.spec.ts | Requirement 10: 一時ファイルの期限削除 › 10.3 / 10.1 期限切れは画面で「期限切れ」と表示され 404、クリーンアップでディスクと DB から削除される | 合格 |
+| 48 | files.spec.ts | Requirement 10: 一時ファイルの期限削除 › 10.4 保持日数を管理画面から変更すると以降のファイルに適用される | 合格 |
+| 49 | guardrail.spec.ts | Requirement 6: ガードレール › 6.1 / 6.2 / 6.6 禁止パターンに一致する質問は AI を呼ばずに遮断し、監査ログに記録する | 合格 |
+| 50 | guardrail.spec.ts | Requirement 6: ガードレール › 6.4 最大文字数を超える質問は遮断する | 合格 |
+| 51 | guardrail.spec.ts | Requirement 6: ガードレール › 6.5 Embedding サービス利用不可時は fail-open なら通過、fail-closed なら遮断 | 合格 |
+| 52 | knowledge-view.spec.ts | knowledge-view Requirement 3: Excel 表示の再現性 › 3.1 画像を配置されたセルの位置と大きさで表に重ねる(2px 以内) | 合格 |
+| 53 | knowledge-view.spec.ts | knowledge-view Requirement 3: Excel 表示の再現性 › 3.2 / 3.3 列幅・行の高さを反映し、非表示の行・列は表示しない | 合格 |
+| 54 | knowledge-view.spec.ts | knowledge-view Requirement 3: Excel 表示の再現性 › 3.4 / 3.5 結合セルを 1 つのセルとして表示し、太字・背景色を反映する | 合格 |
+| 55 | knowledge-view.spec.ts | knowledge-view Requirement 3: Excel 表示の再現性 › 3.6 表示できない形式(EMF)の画像は枠を出し、表の表示は続く | 合格 |
+| 56 | knowledge-view.spec.ts | knowledge-view Requirement 4 / 2.10: 章への移動とエラー表示 › 4.1 / 4.2 / 4.6 / 4.8 同じファイル内の章へスクロールし、URL に章が残り、再読込でも同じ章を表示する | 合格 |
+| 57 | knowledge-view.spec.ts | knowledge-view Requirement 4 / 2.10: 章への移動とエラー表示 › 4.3 / 4.4 / 4.7 別ファイルは先頭、別ファイルの章はその章、存在しない章は先頭を表示する | 合格 |
+| 58 | knowledge-view.spec.ts | knowledge-view Requirement 4 / 2.10: 章への移動とエラー表示 › 4.5 チャットの回答中の章付きの根拠リンク([x](knowledge/a.md#章))から、その章を表示する | 合格 |
+| 59 | knowledge-view.spec.ts | knowledge-view Requirement 4 / 2.10: 章への移動とエラー表示 › 2.10 存在しないファイル・ルート外の指定では「ファイルが見つかりません」と表示する | 合格 |
+| 60 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › 5.1 / 19.1 コード形式は行番号付きで色分けし、表示形式名を出す | 合格 |
+| 61 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › 5.2 / 19.4 拡張子なし・独自拡張子の読めるテキストはプレーンテキスト、読めないものはその他 | 合格 |
+| 62 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › 5.3 / 5.4 CSV は先頭行を見出しにした表で表示し、引用符内のカンマ・改行・"" を 1 つのセルにする。テキストに切り替えられる | 合格 |
+| 63 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › 5.3 TSV はタブ区切りの表で表示する | 合格 |
+| 64 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › 19.2 / 19.3 / 19.6 管理設定の規則(独自拡張子・ディレクトリ・ファイル名)が一覧と表示に反映される | 合格 |
+| 65 | knowledge-view.spec.ts | knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示 › knowledge-qa-system 9.8 / 9.9 チャットの回答の言語名付きコードブロックを色分けし、対応外の言語はそのまま表示する | 合格 |
+| 66 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 5.1 XML は行番号付きで色分けする | 合格 |
+| 67 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 6.1 / 6.2 / 6.4 / 20.1 / 20.2 HTML を隔離した枠にレンダリングし、相対パスの画像・CSS を反映し、スクリプト・外部画像・フォームを止める | 合格 |
+| 68 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 6.3 HTML のソースを行番号付きで色分けして表示する | 合格 |
+| 69 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 20.1 HTML の配信口はスクリプトを止めるヘッダを付け、直接開いてもスクリプトは動かない | 合格 |
+| 70 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 7.1 / 7.3 / 7.6 Word をページの体裁で表示し、見出し・表・画像を反映して横にはみ出さない | 合格 |
+| 71 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 7.2 / 7.3 / 7.6 PowerPoint のスライドを順に並べ、番号・図形・表を表示して横にはみ出さない | 合格 |
+| 72 | knowledge-view.spec.ts | knowledge-view Requirement 6 / 7 / knowledge-qa-system Requirement 20: HTML・Word・PowerPoint の表示 › 2.6 / 7.5 旧形式・壊れたファイルは表示できない旨とダウンロードを案内する | 合格 |
+| 73 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.1 / 8.2 / 8.5 / 21.3 全文検索はテキスト系のファイルだけから一致した行を返し、一致部分を強調する | 合格 |
+| 74 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 21.4 / 8.9 正規表現・大文字小文字の区別、0 件の表示 | 合格 |
+| 75 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.1 / 21.5 ディレクトリの絞り込み(部分一致・正規表現、上位のいずれかが一致) | 合格 |
+| 76 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.4 / 21.2 ファイル名検索は名前の一致部分とディレクトリを表示する(種類を問わない) | 合格 |
+| 77 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.7 一致した行を押すと、コードはその行を強調して表示位置まで移動する | 合格 |
+| 78 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.7 同じ行を選び直すと、スクロールした後でももう一度その行へ移動する | 合格 |
+| 79 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.7 CSV を「表」に切り替えた後に同じ行を選び直すと、テキストに戻してその行へ移動する | 合格 |
+| 80 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.7 長い行の帯は、横にスクロールしても行に付いて動く | 合格 |
+| 81 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.7 Markdown は一致した行の直前の見出しまで移動する | 合格 |
+| 82 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.6 / 8.3 ファイルを開いても結果は残り、クリアで開いていた状態のツリーに戻る | 合格 |
+| 83 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.8 / 21.8 サイズの上限を超えるファイルは検索せず、その数を表示する | 合格 |
+| 84 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 21 / knowledge-qa-system 15 隠しファイルとナレッジ外を指すリンクの中身は検索されない | 合格 |
+| 85 | knowledge-view.spec.ts | knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索 › 8.10 / 21.6 正規表現の誤りは誤りのある欄の近くに表示する | 合格 |
+| 86 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.1〜11.3 / 12.1 作業ディレクトリからの相対パスの Markdown リンクの根拠はリンク化され、内容と原本 Excel(フロントマター指定)をシート指定で表示できる | 合格 |
+| 87 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.3 原本ディレクトリ内の同名 Excel も原本として見つかる | 合格 |
+| 88 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 Excel › 11.4 / 12.2 存在しない・ナレッジ外のパスはリンク化しない | 合格 |
+| 89 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.1 ツリー表示(ディレクトリ優先・隠しファイル除外) | 合格 |
+| 90 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.2 Markdown は表・mermaid・相対パス画像を含めてレンダリングする | 合格 |
+| 91 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.3〜12.6 画像・テキスト・Excel(参照専用)・非対応形式 | 合格 |
+| 92 | knowledge.spec.ts | Requirement 12: ナレッジブラウザ › 12.x URL 直接指定でツリーが展開され選択状態になる | 合格 |
+| 93 | models.spec.ts | Requirement 16: モデルの選択 › 16.1〜16.4 利用者がモデルを選び、セッションに保存され、回答に使ったモデルが表示される | 合格 |
+| 94 | models.spec.ts | Requirement 16: モデルの選択 › 16.5 管理者が選択肢から外したモデルのセッションは既定のモデルで回答する | 合格 |
+| 95 | models.spec.ts | Requirement 13 / 7: LLM 接続設定 › 13.8 接続先種別を選ぶと API 形式(とベース URL)が自動入力され、同時接続数・タイムアウトを設定できる | 合格 |
+| 96 | models.spec.ts | Requirement 13 / 7: LLM 接続設定 › 7.6 同時接続数はシステム全体(全アカウント合計)で制限され、超えた質問は順番待ちになる | 合格 |
+| 97 | models.spec.ts | admin-view Requirement 2.12〜2.16: 接続先のモデル一覧からの選択 › 2.12〜2.15 モデルの表で保存済みの行を確かめ、接続先から取得した行から選んで保存すると利用者の選択肢に反映される | 合格 |
+| 98 | models.spec.ts | admin-view Requirement 2.12〜2.16: 接続先のモデル一覧からの選択 › 2.14 / 2.16 取得できないときは理由を表示し、行を追加して保存できる | 合格 |
+| 99 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.1 / 8.2 / 8.3 Markdown・mermaid・画像をレンダリングする | 合格 |
+| 100 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 回答の本文を Markdown のままクリップボードへコピーできる | 合格 |
+| 101 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 HTTP(Clipboard API が使えない環境)でもコピーできる | 合格 |
+| 102 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.4 危険な HTML はサニタイズされスクリプトが実行されない | 合格 |
+| 103 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.5 不正な mermaid は元のコードを表示し画面を壊さない | 合格 |
+| 104 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.1 / 7.2 / 7.3 / 7.5 / 7.6 生成中は途中の経路、完了後は確定した経路と選んだ理由を表示する | 合格 |
+| 105 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.4 経路を取り出せなかった回答には経路を出さない | 合格 |
+| 106 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.1 / 8.2 / 8.4 / 8.5 確認の選択肢を押すと質問として送られ、回答済みになる | 合格 |
+| 107 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.3 確認中も入力欄から自由に質問できる(回答済みにはならない) | 合格 |
+| 108 | routes.spec.ts | chat-view Requirement 2.7: ウェルカムの案内できるシステム › 案内できるシステムを設定するとウェルカムに一覧が出る | 合格 |
+| 109 | routes.spec.ts | chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定 › 10.1 / 10.3 / 10.6 / 24.3 対象システムを選んで送ると AI に指定が渡り、質問に名前が出て、再読み込み後も残る | 合格 |
+| 110 | routes.spec.ts | chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定 › 10.7 ウェルカムのシステムを押すと対象システムに選ばれる | 合格 |
+| 111 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
+| 112 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
+| 113 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
+| 114 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
+| 115 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |
+| 116 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.4 / 4.10 指示ファイル・SKILL の編集エリアにプレースホルダと環境変数の表を出す | 合格 |
+| 117 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.6 / 3.7 AGENTS.md を設定から自動生成し、保存するまで反映しない | 合格 |
+| 118 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 4.8 / 4.9 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない | 合格 |
+| 119 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 5.1 システム情報にナレッジごとの番号と環境変数の名前・値を表示する | 合格 |
+| 120 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.1 / 9.3 / 9.9 最初のナレッジを表示し、選択欄で切り替えるとツリーが替わり、開いていたファイルが閉じる | 合格 |
+| 121 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.3 / 9.4 検索は選択中のナレッジの中だけで行い、切り替えると結果を閉じる | 合格 |
+| 122 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 / 9.6 チャットの根拠リンクから別のナレッジのファイルを開くと、そのナレッジを選び、名前を表示する(再読込でも同じ) | 合格 |
+| 123 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 原本 Excel もナレッジパスで開き、そのナレッジを選ぶ | 合格 |
+| 124 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.7 Markdown の相対リンクは同じナレッジの中のファイルとして開く(別のナレッジへは出ない) | 合格 |
+| 125 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.8 URL のナレッジが登録されていなければ「ナレッジが見つかりません」と表示し、選択欄で選び直せる | 合格 |
