@@ -106,6 +106,7 @@ frontend/src/app/pages/admin/
 | 10.1〜10.3 | ハーネス設計タブ | AdminPage(タブ)、AdminHarnessComponent(サブタブ)、AdminFeedbackComponent(構成のパスの表示) |
 | 12.1〜12.5 | AI に渡る内容のプレビュー | ConfigEditorComponent(切り替え・プレビューの表示)、AgentConfigComponent(`view`・preview の読み込み)、AdminService.agentPreview |
 | 13.1〜13.5 | AGENT 設定の点検 | ConfigEditorComponent(点検の欄・行へ移る)、AgentConfigComponent(`lint`・点検の読み込み)、AdminService.agentLint |
+| 14.1〜14.5 | AGENT 設定の版ごとの評価 | AdminStatsComponent(版ごとの表・差・注記)、actionLabel |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -200,6 +201,13 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - 操作の文言(`agent-labels.ts`): `initial` 最初の版 / `external` 画面の外での変更 / `agents_md_saved` <指示ファイル> を保存 / `skill_created` SKILL「<名前>」を作成 / `skill_deleted` SKILL「<名前>」を削除 / `skill_file_saved` <パス> を保存 / `skill_file_deleted` <パス> を削除 / `renamed` <前> を <後> に名前を変更 / `restored` 版 <n> に戻す / `file_restored` 版 <n> の <パス> に戻す / `skill_restored` 版 <n> の SKILL「<名前>」に戻す。パスは構成のパス
 - これまでの AGENTS.md・SKILL・変更履歴のコンポーネント(`AdminAgentsComponent`・`AdminSkillsComponent`・`AdminHistoryComponent`・`FileHistoryComponent`)は除く
 
+### AGENT 設定の版ごとの評価(要件 14)
+- 置き場所(14.1): `AdminStatsComponent` の「SKILL ごと」の表の後に、見出し「AGENT 設定の版ごと」と表(`data-testid="stats-versions"`、行は `stats-version-row`)。列は 版・日時・操作・回答・確認・エラー・平均応答時間・役に立った・役に立たなかった・役に立った率。日時は `MM-dd HH:mm`(履歴と同じ書式)、操作は `agent-labels.ts` の `actionLabel`、時間は `formatDuration`、率は整数の %(評価がなければ「—」)
+- 差(14.2): 行の役に立った率の後に、表の下の方(古い方)へ見て最初の、評価のある行(記録なしの行も含む)との差を「+5 pt」「−3 pt」「±0 pt」で小さく添える(`stats-version-diff`)。上がったら `--chart-good`、下がったら `--chart-bad` の色に加えて符号で示す
+- 削除済み・記録なし(14.3): `deleted` は「版 <番号>(削除済み)」で日時・操作は「—」。`id: null` は「記録なし(この機能より前)」で日時・操作は「—」
+- 注記(14.4): タブの説明の末尾に「AGENT 設定の版ごとの表は、回答は質問の処理を始めたときの版で、評価はその回答の版で数えます(遮断した回答は数えません)。」
+- 空(14.5): `versions` が空なら表の代わりに「この期間の記録はありません」(`stats-versions-empty`)
+
 ### AI に渡る内容のプレビュー(要件 12)
 - 切り替え(12.1、12.5): `ConfigEditorComponent` の見出しの行(パスと「未保存」の右、保存ボタンの左)に、`role="radiogroup"` の小さな切り替え「編集」/「AI に渡る内容」(`data-testid="view-edit"` / `"view-preview"`)。状態は親の `AgentConfigComponent.view`(`'edit' | 'preview'`)。ファイルを開く・差分を出す・ファイルを閉じるときに `'edit'` に戻す
 - 表示(12.2〜12.4): `'preview'` を選ぶたびに `AdminService.agentPreview(path, content)`(`POST /api/admin/agent-config/preview`)を呼ぶ(連番で古い応答を捨てる)。編集欄を `hidden` で隠し(内容は保つ)、`<pre class="config-preview">`(`data-testid="config-preview"`。テキストとして表示し、Markdown として解釈しない)を出す。上に「編集中の内容のプレースホルダを置き換えた姿です(保存していない変更を含みます)」。
@@ -242,3 +250,5 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - E2E: `admin-users.spec.ts`(1.x)、`admin-settings.spec.ts`(2.x〜5.x。2.10 は保存後に `/api/config` の `systems` を確認。2.11 は規則を保存し、ナレッジ画面の表示形式が変わることを確認)、`models.spec.ts`(2.4、2.5、2.12〜2.16。テスト用の OpenAI 互換のモデル一覧を返す口に向け、表で選んで保存した結果が利用者のモデルの選択肢に反映されること、取得できないときに行を追加して保存できることを確認)、`admin-settings.spec.ts` の AGENTS.md の自動生成(3.6、3.7。生成した内容が編集欄に入り、保存するまで `GET /api/admin/agents-md` が変わらず、保存後に反映されること)。4.8〜4.11・3.4 は複数構成のプロジェクト `multi` で、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表を確認する
 - Unit(`agent-config.spec.ts`): 点検の呼び出し(開いた直後・編集から 400ms 後・古い応答の破棄・送る内容)、欄の表示(件数・重さの印と読み上げ・行・指摘なし・失敗)、行へ移る(選択範囲・プレビューから編集に戻る)、別のファイルを開くと前の指摘が消える、保存が止まらない(13.1〜13.5)。`AdminService.agentLint` の送る内容
 - E2E: `agent-config.spec.ts` の点検(SKILL.md の `name` を書き換えると保存せずにエラーが出て、指摘を押すとその行が選ばれる。`{{SYSTEM}}` で警告、直すと指摘が消える)
+- Unit(`admin-stats.spec.ts`): 版ごとの表の列と並び・操作の文言・時間・率と「—」、次に古い評価のある版との差(上がる・下がる・同じ・比べる版なし・評価のない版を飛ばす)、削除済み・記録なしの行、注記、空(14.1〜14.5)
+- E2E: `admin-stats.spec.ts` の版ごとの表(質問して評価を付けると最新の版の行に回答と評価が数えられ、AGENT 設定を保存してから質問すると新しい版の行ができる)
