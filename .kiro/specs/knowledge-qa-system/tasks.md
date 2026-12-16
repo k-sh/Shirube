@@ -479,13 +479,13 @@
   - _Boundary: agent-lint, AgentWorkspace, agent-config.routes, core/models, core/admin.service_
   - _Requirements: 34.1, 34.2, 34.3, 34.4, 34.5, 34.6_
 
-- [ ] 32. AGENT 設定の版ごとの評価
+- [x] 32. AGENT 設定の版ごとの評価
   > admin-view のタスク 16(版ごとの表)が依存する。
 - [x] 32.1 回答とフィードバックに AGENT 設定の版を記録する
   - マイグレーション v12 で `answer_stats`・`feedback` に `agent_version` が加わり、回答(遮断を除く)には実行を始めたときの最新の版、フィードバックには回答の版が残る。付け直しで変わらない。100% で通る
   - _Boundary: database, AnswerStatsRepository, FeedbackRepository, ChatService, FeedbackService, AgentHistoryService, container_
   - _Requirements: 35.1, 35.2_
-- [ ] 32.2 統計に版ごとの集計を加える
+- [x] 32.2 統計に版ごとの集計を加える
   - `GET /api/admin/stats` の `versions` に、期間中に回答かフィードバックのある版の数・時間・評価と、版の日時・操作・対象(構成のパス)・削除済み、記録なしの行が新しい版から並ぶ。フロントエンドの型が追随する。100% で通る
   - _Depends: 32.1_
   - _Boundary: StatsService, admin.routes, container, core/models_

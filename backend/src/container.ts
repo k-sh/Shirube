@@ -21,7 +21,7 @@ import { KnowledgeService } from './services/knowledge.service';
 import { SearchService } from './services/search/search.service';
 import { LlmClient } from './services/llm-client';
 import { SettingsService, type AppSettings } from './services/settings.service';
-import { AgentHistoryService } from './services/agent-history.service';
+import { AgentHistoryService, type AgentChangeAction, type AgentChangeDetail } from './services/agent-history.service';
 import { StatsService } from './services/stats.service';
 import { Summarizer } from './services/summarizer.service';
 
@@ -99,6 +99,19 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     answerStats: repos.answerStats,
     feedback: repos.feedback,
     skillNames: () => workspace.listSkills().map((s) => s.name),
+    versionInfo: (ids) => {
+      const out = new Map<number, { createdAt: string; action: AgentChangeAction; detail: AgentChangeDetail | null }>();
+      for (const id of ids) {
+        const row = repos.agentHistory.find(id);
+        if (row)
+          out.set(id, {
+            createdAt: row.created_at,
+            action: row.action as AgentChangeAction,
+            detail: row.detail ? (JSON.parse(row.detail) as AgentChangeDetail) : null,
+          });
+      }
+      return out;
+    },
     now: overrides.now ?? (() => new Date()),
   });
   const agentHistory = new AgentHistoryService(repos.agentHistory, workspace);

@@ -499,6 +499,37 @@ export interface UsageStats {
   noRoute: { uses: number; good: number; bad: number };
   systems: Array<{ name: string; uses: number }>;
   models: Array<{ name: string; uses: number; avgDurationMs: number | null }>;
+  /** AGENT 設定の版ごと(新しい版から。記録なしは最後) */
+  versions: VersionStat[];
+  /** 今の構成での指示ファイルのパス(版の操作の文言に使う) */
+  instructions: string;
+}
+
+/** AGENT 設定の版ごとの統計(id が null の行は版の記録がないもの) */
+export interface VersionStat {
+  id: number | null;
+  /** 版の日時(削除済み・記録なしは null) */
+  createdAt: string | null;
+  action: AgentChangeAction | null;
+  /** 対象(構成のパス) */
+  detail: AgentChangeDetail | null;
+  /** 古い版を消したために残っていない */
+  deleted: boolean;
+  /** 回答の数(正常・確認・エラー。遮断は含まない) */
+  answers: number;
+  clarify: number;
+  error: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+
+/** AGENT 設定の版の対象(スキル名・パス・戻した版・名前の変更の前後) */
+export interface AgentChangeDetail {
+  name?: string;
+  path?: string;
+  from?: number | string;
+  to?: string;
 }
 
 /** AGENT 設定の版を作った操作 */
@@ -531,7 +562,7 @@ export interface AgentVersionSummary {
   userDeleted: boolean;
   action: AgentChangeAction;
   /** 対象。`path` は skill_file_* では SKILL の中の相対パス、file_restored では構成のパス。`from`・`to` は renamed では構成のパス、戻した版では版の ID */
-  detail: { name?: string; path?: string; from?: number | string; to?: string } | null;
+  detail: AgentChangeDetail | null;
   changes: AgentFileChange[];
   latest: boolean;
   /** 直前の版の ID(なければ null) */

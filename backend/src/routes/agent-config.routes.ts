@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Container } from '../container';
 import { AppError } from '../errors';
 import { parse } from '../middleware/validate';
-import type { AgentChangeDetail, AgentVersionSummary } from '../services/agent-history.service';
+import { shownDetail, type AgentVersionSummary } from '../services/agent-history.service';
 import type { AgentTrialEvent } from '../services/agent-trial.service';
 import { fromLayoutPath, LAYOUTS, toLayoutPath, type AgentConfigLayout } from '../services/agent/agent-layout';
 import { AGENTS_MD_PATH, SKILLS_PREFIX } from '../services/agent/agent-workspace';
@@ -74,12 +74,7 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     return t;
   };
   const shownSummary = (v: AgentVersionSummary, l: AgentConfigLayout): AgentVersionSummary => {
-    // file_restored・renamed の版には必ず対象のパスがある
-    const d = v.detail as AgentChangeDetail;
-    let detail = v.detail;
-    if (v.action === 'file_restored') detail = { ...d, path: toLayoutPath(l, String(d.path)) };
-    if (v.action === 'renamed') detail = { ...d, from: toLayoutPath(l, String(d.from)), to: toLayoutPath(l, String(d.to)) };
-    return { ...v, detail, changes: v.changes.map((ch) => ({ ...ch, path: toLayoutPath(l, ch.path) })) };
+    return { ...v, detail: shownDetail(v.action, v.detail, l), changes: v.changes.map((ch) => ({ ...ch, path: toLayoutPath(l, ch.path) })) };
   };
 
   // ---- ファイル(構成のパス)

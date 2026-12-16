@@ -575,7 +575,7 @@ interface VersionStat {
 ```
 - 版の記録(35.1): `ChatService` は、AI の実行の前(ガードレールを通った後、会話の整理の前)に `repos.agentHistory.latest()?.id ?? null` を 1 回読む。`AnswerStatsRepository.addFromMessage(msg, userId, system, agentVersion)` で残す。遮断は `null`。実行中に設定が保存されても、始めたときの版のまま
 - フィードバック(35.2): `FeedbackService` の保存で、新しく作るときだけ `answerStats.findByMessage(messageId)?.agent_version ?? null` を `feedback.agent_version` に入れる(付け直し・メモの更新では変えない)
-- 集計(35.3〜35.5): `StatsService.compute` で、`answer_stats` の期間の行(遮断を除く)を `agent_version` ごとに、`feedback.listSince` の行(`agent_version` を返すようにする)を `agent_version` ごとに数える。どちらかが 1 件以上ある版だけを出す。版の情報は依存の `versionInfo: (ids: number[]) => Map<number, { createdAt; action; detail }>`(`AgentHistoryService` の行から。ないものは削除済み)で引く。パスの変換は `GET /api/admin/stats` のルートで、版の一覧(`shownSummary`)と同じ規則で行う
+- 集計(35.3〜35.5): `StatsService.compute` で、`answer_stats` の期間の行(遮断を除く)を `agent_version` ごとに、`feedback.listSince` の行(`agent_version` を返すようにする)を `agent_version` ごとに数える。どちらかが 1 件以上ある版だけを出す。版の情報は依存の `versionInfo: (ids: number[]) => Map<number, { createdAt; action; detail }>`(`AgentHistoryService` の行から。ないものは削除済み)で引く。パスの変換は `GET /api/admin/stats` のルートで、版の一覧と同じ規則(`shownDetail`)で行い、操作の文言に使う今の構成の指示ファイルのパスを `instructions` として添える
 - 試し実行(要件 32)は統計に残らないため、版の記録もない
 
 ### AGENT 設定の版の管理(要件 30)
