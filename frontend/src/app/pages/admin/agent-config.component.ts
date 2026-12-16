@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AdminService } from '../../core/admin.service';
-import type { AgentConfigTree, AgentFileChange, AgentVersionSummary, KnowledgeBaseInfo } from '../../core/models';
+import type { AgentConfigTree, AgentFileChange, AgentPreview, AgentVersionSummary, KnowledgeBaseInfo } from '../../core/models';
 import { errorMessage } from '../../core/util';
 import { actionLabel, HISTORY_PAGE } from './agent-labels';
 import { ConfigEditorComponent, type ConfigDiff } from './config-editor.component';
@@ -71,6 +71,9 @@ import { ConfigTrialComponent } from './config-trial.component';
           [skill]="openSkill()"
           [bases]="bases()"
           [diff]="diff()"
+          [view]="view()"
+          [preview]="preview()"
+          (changeView)="view.set($event)"
           (save)="save()"
           (generate)="generate()"
           (restoreFile)="restoreDiffFile()"
@@ -102,6 +105,11 @@ export class AgentConfigComponent {
   readonly missingVars = signal<string[]>([]);
   readonly bases = signal<KnowledgeBaseInfo[]>([]);
   readonly diff = signal<ConfigDiff | null>(null);
+  /** 編集エリアに出すのは編集欄か、AI に渡る内容のプレビューか */
+  readonly view = signal<'edit' | 'preview'>('edit');
+  /** プレビュー(読み込み中は data が null) */
+  readonly preview = signal<{ data: AgentPreview | null; error: string }>({ data: null, error: '' });
+  private previewSeq = 0;
   /** 試し実行の欄を開いているか */
   readonly trialOpen = signal(false);
   /** ファイルを開く・差分を読む要求の連番(遅れて返った前の応答を捨てる) */
@@ -124,8 +132,38 @@ export class AgentConfigComponent {
   });
 
   constructor() {
+    // 別のファイルを開いた・差分を出した(閉じた)ら編集欄に戻す
+    effect(() => {
+      this.open();
+      this.diff();
+      untracked(() => this.view.set('edit'));
+    });
+    // プレビュー中は、開いているファイルの今の内容で読み直す
+    effect(() => {
+      const path = this.open();
+      const content = this.content();
+      if (this.view() === 'preview' && path !== null) untracked(() => void this.loadPreview(path, content));
+    });
     void this.reload();
     void this.loadBases();
+  }
+
+  /**
+   * AI に渡る内容のプレビューを読む。遅れて返った前の応答は捨てる。
+   *
+   * @param path - 構成のパス
+   * @param content - 編集欄の内容
+   * @returns 読み込みの完了
+   */
+  private async loadPreview(path: string, content: string): Promise<void> {
+    const seq = ++this.previewSeq;
+    this.preview.set({ data: null, error: '' });
+    try {
+      const data = await this.admin.agentPreview(path, content);
+      if (seq === this.previewSeq) this.preview.set({ data, error: '' });
+    } catch (e) {
+      if (seq === this.previewSeq) this.preview.set({ data: null, error: errorMessage(e) });
+    }
   }
 
   private async loadBases(): Promise<void> {

@@ -125,6 +125,7 @@ describe('AGENT 設定の画面', () => {
       restoreAgentVersion: vi.fn().mockResolvedValue(4),
       system: vi.fn().mockResolvedValue({ knowledgeBases: [kb] }),
       agentTrial: vi.fn().mockResolvedValue(undefined),
+      agentPreview: vi.fn(async (_p: string, c: string) => ({ content: `置換後 ${c}`, missingVars: [] })),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -169,6 +170,84 @@ describe('AGENT 設定の画面', () => {
     expect(qa('[data-testid=history-row]').length).toBe(3);
     expect(q('[data-testid=history-latest]')).not.toBeNull();
     expect(q('[data-testid=history-note]').textContent).toContain('最新の 100 個まで');
+  });
+
+  it('AI に渡る内容: 編集中の内容のプレビューを出し、編集に戻すと内容が残る。渡す / 渡さない SKILL と未設定の警告', async () => {
+    const { q, item, settle, c } = await create(AgentConfigComponent);
+    expect(q('[data-testid=view-preview]')).toBeNull();
+    item('AGENTS.md').click();
+    await settle();
+    c.content.set('# 編集中');
+    await settle();
+    admin['agentPreview'].mockResolvedValueOnce({ content: '<b>置換後</b>', missingVars: ['KNOWLEDGE_DIR9'], skills: { passed: ['faq'], skipped: ['api'] } });
+    q('[data-testid=view-preview]').click();
+    await settle();
+    expect(admin['agentPreview']).toHaveBeenCalledWith('AGENTS.md', '# 編集中');
+    expect(q('[data-testid=config-preview]').textContent).toBe('<b>置換後</b>');
+    expect(q('[data-testid=config-preview] b')).toBeNull();
+    expect(q('[data-testid=preview-skills]').textContent).toContain('AI に渡す SKILL: faq');
+    expect(q('[data-testid=preview-skills]').textContent).toContain('渡さない SKILL: api');
+    expect(q('[data-testid=preview-missing]').textContent).toContain('KNOWLEDGE_DIR9');
+    expect(q<HTMLTextAreaElement>('[data-testid=config-content]').hidden).toBe(true);
+    expect(q<HTMLInputElement>('[data-testid=view-preview]').checked).toBe(true);
+    // 保存はプレビュー中も編集欄の内容で
+    q('[data-testid=config-save]').click();
+    await settle();
+    expect(admin['saveAgentConfigFile']).toHaveBeenCalledWith('AGENTS.md', '# 編集中');
+    q('[data-testid=view-edit]').click();
+    await settle();
+    expect(q('[data-testid=config-preview-wrap]')).toBeNull();
+    expect(q<HTMLTextAreaElement>('[data-testid=config-content]').hidden).toBe(false);
+    expect(q<HTMLTextAreaElement>('[data-testid=config-content]').value).toBe('# 編集中');
+  });
+
+  it('AI に渡る内容: SKILL のファイル・渡す SKILL なし・読み込み中・失敗・古い応答の破棄、ファイルを開く・差分で編集に戻る', async () => {
+    const { q, item, settle, c } = await create(AgentConfigComponent);
+    item('AGENTS.md').click();
+    await settle();
+    let resolve!: (v: unknown) => void;
+    admin['agentPreview'].mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    q('[data-testid=view-preview]').click();
+    await settle();
+    expect(q('[data-testid=config-preview-wrap]').textContent).toContain('読み込み中');
+    // 読み込み中に内容が変わったら、前の応答は捨てる
+    c.content.set('# 新しい');
+    await settle();
+    resolve({ content: '古い', missingVars: [], skills: { passed: [], skipped: [] } });
+    await settle();
+    expect(q('[data-testid=config-preview]').textContent).toBe('置換後 # 新しい');
+    admin['agentPreview'].mockResolvedValueOnce({ content: 'x', missingVars: [], skills: { passed: [], skipped: [] } });
+    c.content.set('# 3');
+    await settle();
+    expect(q('[data-testid=preview-skills]').textContent).toContain('AI に渡す SKILL: なし');
+    expect(q('[data-testid=preview-skills]').textContent).not.toContain('渡さない');
+    admin['agentPreview'].mockRejectedValueOnce(new HttpErrorResponse({ status: 400, error: { error: { message: '不正なパスです' } } }));
+    c.content.set('# 4');
+    await settle();
+    expect(q('[data-testid=preview-error]').textContent).toContain('不正なパスです');
+    let reject!: (e: unknown) => void;
+    admin['agentPreview'].mockImplementationOnce(() => new Promise((_r, rej) => (reject = rej)));
+    c.content.set('# 5');
+    await settle();
+    c.content.set('# 6');
+    reject(new Error('古いエラー'));
+    await settle();
+    expect(q('[data-testid=preview-error]')).toBeNull();
+    // 別のファイルを開くと編集に戻り、SKILL のファイルには SKILL の一覧を出さない
+    item('.agents/skills/api').click();
+    await settle();
+    item('.agents/skills/api/SKILL.md').click();
+    await settle();
+    expect(q<HTMLInputElement>('[data-testid=view-edit]').checked).toBe(true);
+    q('[data-testid=view-preview]').click();
+    await settle();
+    expect(admin['agentPreview']).toHaveBeenLastCalledWith('.agents/skills/api/SKILL.md', '内容 .agents/skills/api/SKILL.md');
+    expect(q('[data-testid=preview-skills]')).toBeNull();
+    expect(q('[data-testid=preview-missing]')).toBeNull();
+    // 差分を出すと編集に戻る
+    await c.openDiff(v(2), v(2).changes[0]);
+    await settle();
+    expect(c.view()).toBe('edit');
   });
 
   it('試し実行の欄を履歴の下で開閉し、開いているファイルと編集中の内容を渡し、別のファイルを開いても結果を保つ', async () => {

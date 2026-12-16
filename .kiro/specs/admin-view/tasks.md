@@ -198,7 +198,7 @@
 
 - [ ] 14. AI に渡る内容のプレビュー
   > 前提: `knowledge-qa-system` のタスク 30。
-- [ ] 14.1 編集エリアに「編集」/「AI に渡る内容」の切り替えとプレビューを加える
+- [x] 14.1 編集エリアに「編集」/「AI に渡る内容」の切り替えとプレビューを加える
   - 切り替えでプレースホルダを置き換えた姿が読み取り専用で出て、指示ファイルでは渡す / 渡さない SKILL、未設定の番号の警告が出る。編集に戻すと内容が残り、ファイルを開く・差分で編集に戻る。単体テストが通る
   - _Boundary: AgentConfigComponent, ConfigEditorComponent, core/admin.service, styles.css_
   - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5_
