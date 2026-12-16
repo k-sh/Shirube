@@ -1,14 +1,24 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { AdminService } from '../../core/admin.service';
 import { AgentConfigDraftService, type DraftChange } from '../../core/agent-config-draft.service';
-import type { AgentConfigTree, AgentFileChange, AgentLint, AgentPreview, AgentVersionSummary, KnowledgeBaseInfo } from '../../core/models';
+import type {
+  AgentConfigTree,
+  AgentFileChange,
+  AgentLint,
+  AgentPreview,
+  AgentVersionSummary,
+  ArchiveSkill,
+  ArchiveSkipped,
+  KnowledgeBaseInfo,
+} from '../../core/models';
 import { errorMessage } from '../../core/util';
 import { actionLabel, HISTORY_PAGE } from './agent-labels';
 import { checkMove, checkNewFile, checkNewSkill } from './config-draft-rules';
 import { ConfigDraftBarComponent } from './config-draft-bar.component';
 import { ConfigEditorComponent, DRAFT_VERSION, type ConfigDiff } from './config-editor.component';
 import { ConfigHistoryComponent, type HistoryComparison } from './config-history.component';
+import { ConfigImportComponent, type ImportRow } from './config-import.component';
 import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
 import { ConfigTrialComponent } from './config-trial.component';
 
@@ -21,7 +31,7 @@ const LINT_DELAY_MS = 400;
  */
 @Component({
   selector: 'app-agent-config',
-  imports: [ConfigTreeComponent, ConfigHistoryComponent, ConfigEditorComponent, ConfigTrialComponent, ConfigDraftBarComponent],
+  imports: [ConfigTreeComponent, ConfigHistoryComponent, ConfigEditorComponent, ConfigTrialComponent, ConfigDraftBarComponent, ConfigImportComponent],
   template: `
     @if (error()) {
       <p class="error" role="alert" data-testid="config-error">{{ error() }}</p>
@@ -41,6 +51,10 @@ const LINT_DELAY_MS = 400;
       (diff)="openDraftDiff($event)"
       (revert)="revert($event)"
     />
+    <input #zipInput type="file" accept=".zip,application/zip" hidden aria-label="取り込む zip" (change)="onImportFile($event)" data-testid="import-file" />
+    @if (importing(); as im) {
+      <app-config-import [fileName]="im.fileName" [rows]="im.rows" [skipped]="im.skipped" [x]="im.x" [y]="im.y" (confirm)="applyImport()" (dismiss)="importing.set(null)" />
+    }
     <div class="config-layout" [class.trial-open]="trialOpen()" data-testid="agent-config">
       <section class="config-tree card" aria-label="ファイルツリー">
         @if (workTree(); as t) {
@@ -115,6 +129,11 @@ export class AgentConfigComponent {
   readonly historyLoading = signal(false);
   readonly error = signal('');
   readonly message = signal('');
+  private readonly zipInput = viewChild.required<ElementRef<HTMLInputElement>>('zipInput');
+  /** 取り込む SKILL の確かめ(zip を読んだ後、「未保存の変更に加える」までの間) */
+  readonly importing = signal<{ fileName: string; x: number; y: number; rows: ImportRow[]; skipped: ArchiveSkipped[]; skills: ArchiveSkill[] } | null>(null);
+  /** zip を選んだときのポップアップの位置 */
+  private importAt = { x: 0, y: 0 };
   /** 未保存の変更の一覧を開いているか */
   readonly draftListOpen = signal(false);
   /** 開いているファイルのパス(構成のパス) */
@@ -467,6 +486,14 @@ export class AgentConfigComponent {
         if (p && !this.draft.entry(p)) this.close();
         break;
       }
+      case 'import':
+        this.importAt = { x: a.x, y: a.y };
+        this.importing.set(null);
+        this.zipInput().nativeElement.click();
+        break;
+      case 'export':
+        this.exportZip(a.skill);
+        break;
       case 'undelete':
         for (const f of a.files) {
           const c = this.draft.marks().get(f);
@@ -474,6 +501,94 @@ export class AgentConfigComponent {
         }
         break;
     }
+  }
+
+  /**
+   * SKILL を zip でダウンロードする(保存済みの内容)。未保存の変更があれば、含まれないことを確かめる。
+   *
+   * @param skill - SKILL の名前(null ですべて)
+   */
+  private exportZip(skill: string | null): void {
+    const dir = `${(this.tree() as AgentConfigTree).skillsDir}/${skill ?? ''}`;
+    const touched = [...this.draft.marks().keys()].some((p) => p.startsWith(skill === null ? dir : `${dir}/`));
+    if (touched && !confirm('未保存の変更は書き出しに含まれません。保存済みの内容を書き出しますか?')) return;
+    const a = document.createElement('a');
+    a.href = this.admin.agentConfigExportUrl(skill ?? undefined);
+    a.download = '';
+    a.click();
+  }
+
+  /**
+   * 選んだ zip を読み、取り込む SKILL を確かめるポップアップを出す(何も加えない)。
+   *
+   * @param e - ファイルの選択
+   * @returns 完了
+   */
+  async onImportFile(e: Event): Promise<void> {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.error.set('');
+    this.message.set('');
+    try {
+      const r = await this.admin.importSkills(file);
+      const dir = (this.tree() as AgentConfigTree).skillsDir;
+      const files = this.draft.files();
+      this.importing.set({
+        fileName: file.name,
+        ...this.importAt,
+        rows: r.skills.map((s) => ({ name: s.name, replace: files.some((p) => p.startsWith(`${dir}/${s.name}/`)), files: s.files.length })),
+        skipped: r.skipped,
+        skills: r.skills,
+      });
+    } catch (err) {
+      this.error.set(`${file.name} を取り込めません: ${errorMessage(err)}`);
+    }
+  }
+
+  /**
+   * 確かめた SKILL を未保存の変更に加える。置き換えは、同じパスを編集し、zip にないファイルを削除し、ないパスを追加する。
+   * 未保存の変更がある SKILL は、確かめてから置き換える。
+   *
+   * @returns 完了
+   */
+  async applyImport(): Promise<void> {
+    const im = this.importing() as NonNullable<ReturnType<typeof this.importing>>;
+    const dir = (this.tree() as AgentConfigTree).skillsDir;
+    const touched = im.rows.filter((r) => r.replace && [...this.draft.marks().keys()].some((p) => p.startsWith(`${dir}/${r.name}/`))).map((r) => r.name);
+    if (touched.length && !confirm(`次の SKILL には未保存の変更があります。取り込む内容で置き換えますか?\n${touched.map((n) => `・${n}`).join('\n')}`)) return;
+    this.importing.set(null);
+    try {
+      // 先に保存済みの内容をすべて読み、途中で失敗したら何も加えない
+      const saved = new Map<string, string>();
+      for (const s of im.skills) {
+        for (const f of s.files) {
+          const p = `${dir}/${s.name}/${f.path}`;
+          const from = this.draft.entry(p)?.from;
+          if (from) saved.set(p, (await this.admin.agentConfigFile(from)).content);
+        }
+      }
+      for (const s of im.skills) {
+        const prefix = `${dir}/${s.name}/`;
+        const incoming = new Set(s.files.map((f) => prefix + f.path));
+        for (const p of this.draft.files()) if (p.startsWith(prefix) && !incoming.has(p)) this.draft.remove(p);
+        for (const f of s.files) {
+          const p = prefix + f.path;
+          if (this.draft.entry(p)) this.draft.edit(p, f.content, saved.get(p) ?? null);
+          else this.draft.add(p, f.content);
+        }
+      }
+    } catch (err) {
+      this.error.set(`${im.fileName} を取り込めません: ${errorMessage(err)}`);
+      return;
+    }
+    if (!this.draft.note()) this.draft.note.set(`取り込み: ${im.skills.map((s) => s.name).join(', ')}`.slice(0, 200));
+    this.draft.focus.set({
+      path: `${dir}/${im.skills[0].name}/SKILL.md`,
+      message: `${im.skills.length} 個の SKILL を取り込みました。確かめて「変更を保存」を押してください`,
+    });
+    await this.applyFocus();
   }
 
   /**

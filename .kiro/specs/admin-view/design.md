@@ -111,6 +111,7 @@ frontend/src/app/pages/admin/
 | 16.1〜16.5 | 任意の 2 つの版の比較 | ConfigHistoryComponent(比べる版・一覧)、AgentConfigComponent(比べる一覧と差分の読み込み・戻す)、ConfigEditorComponent(比べた差分の見出し・戻す)、AdminService(`agentHistoryCompare*`) |
 | 17.1〜17.9 | 変更のまとめての保存と版へのメモ | AgentConfigDraftService(作業中のファイル群と変更)、ConfigDraftBarComponent(帯・一覧・メモ・保存)、ConfigTreeComponent(印・削除の取り消し)、AgentConfigComponent(操作を溜める・保存・戻すとの関係)、ConfigTrialComponent(未保存の変更を重ねる)、ConfigHistoryComponent(メモの表示・入力欄)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`commitAgentConfig`・`setAgentVersionNote`) |
 | 18.1〜18.6 | 改善案の仮適用 | AdminFeedbackComponent(ボタン・仮適用)、AdminHarnessComponent(切り替え)、AgentConfigDraftService(`focus`・`feedbackIds`)、AgentConfigComponent(開くファイル・保存後の対応済み)、ConfigDraftBarComponent(一覧を開く) |
+| 19.1〜19.6 | SKILL の zip での取り込みと書き出し | ConfigTreeComponent(メニュー)、ConfigImportComponent(確かめ)、AgentConfigComponent(書き出しの確認・取り込み・未保存の変更に加える)、AdminService(`agentConfigExportUrl`・`importSkills`) |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -269,6 +270,23 @@ feedbackIds: WritableSignal<number[]>;      // 仮適用した改善案に使っ
 - 保存の後(18.3): `commit()` が成功したら、`draft.feedbackIds` が空でなければ `PATCH /api/admin/feedback`(`status: 'done'`)を呼び、完了のメッセージに「フィードバック <N> 件を対応済みにしました」を足す。失敗したら(版は保存済み)エラーを出す。`clear()`(保存の成功・すべて破棄・版を戻す)で `feedbackIds` を空にする
 - 対応完了(18.4): 既存の `markDone()`(名前だけ変える)
 
+### SKILL の zip での取り込みと書き出し(要件 19)
+- 画面イメージ案: [`mockups/skill-archive.html`](mockups/skill-archive.html)(画面 1〜5: 置き場所のメニュー・SKILL のメニュー・取り込む SKILL の確かめ・未保存の変更に加えた後・エラー)
+- API は `knowledge-qa-system` 39(`GET /api/admin/agent-config/export`・`POST /api/admin/agent-config/import`)
+```typescript
+// AdminService に加える
+agentConfigExportUrl(skill?: string): string;                         // ダウンロードのリンク(GET。Cookie で認証)
+importSkills(file: File): Promise<{ skills: ArchiveSkill[]; skipped: ArchiveSkipped[] }>;
+// ConfigTreeComponent の MenuItem に 'import' | 'export-all'(置き場所)・'export'(SKILL)を加え、出力 archive: { type: 'import' | 'export'; skill?: string } で知らせる
+// ConfigImportComponent(新規): 取り込む SKILL の確かめ(入力 preview・出力 confirm / cancel)
+```
+- メニュー(19.1): 置き場所(`root`)は「新しい SKILL」「zip から取り込む」「すべての SKILL を zip で書き出す」。SKILL のフォルダは既存の 3 つの後に「zip で書き出す」(作業中にあって保存済みにない SKILL、削除した SKILL には出さない)
+- 書き出し(19.2): `AgentConfigComponent` が受け、書き出す SKILL(すべてなら全体)の下に `draft.marks()` があれば `confirm`(「未保存の変更は書き出しに含まれません。保存済みの内容を書き出しますか?」)。`agentConfigExportUrl` の `<a href download>` を作って押し、ダウンロードはブラウザに任せる(メニューは保存済みの SKILL にだけ出すため、ない SKILL の 404 にはならない)
+- 取り込み(19.3): `AgentConfigComponent` の隠した `<input type="file" accept=".zip,application/zip">` を開き、選んだら `importSkills`。成功したら、SKILL ごとに `${skillsDir}/<名前>` が作業中にあれば「置き換え」、なければ「新規」とし、`ConfigImportComponent` をファイルツリーの上(`context-popup`。メニューを開いた場所)に出す: 見出し「<ファイル名> から取り込む SKILL」、SKILL ごとに名前・chip(「新規」/「置き換え」は `warn`)・「<N> ファイル」、`skipped` があれば `<details>`「取り込まないファイル <N> 件」(パスと理由)、「未保存の変更に加える」(primary)・「取り消し」。Esc・外のクリックで閉じる
+- 加える(19.4・19.6): 「置き換え」の SKILL の下に `draft.marks()` があれば、名前を並べて `confirm`(「次の SKILL には未保存の変更があります。取り込む内容で置き換えますか?」)。取り消したら何もしない。SKILL ごとに、作業中のその SKILL の下のパスのうち zip にないものは `draft.remove`、あるものは保存済みの内容を `GET /agent-config/file` で読んで `draft.edit(path, content, saved)`(作業中で追加したファイルは `saved` を null)、ないパスは `draft.add`。メモが空なら「取り込み: <名前>, …」(200 文字で切る)。`draft.focus` に最初の SKILL の SKILL.md と「<N> 個の SKILL を取り込みました。確かめて「変更を保存」を押してください」を置き、改善案の仮適用と同じ `applyFocus` で開く。読み込みに失敗したら(途中まで加えない。先にすべて読んでから加える)エラー
+- エラー(19.5): `importSkills` の失敗は「<ファイル名> を取り込めません: <API のメッセージ>」を画面の上のエラーに出す
+- スタイル: `.archive-popup`(幅 380px)・`.archive-skills`・`.archive-skill`・`.archive-skipped` を `styles.css` に加える(モックの「提案するスタイル」)
+
 ### 確認用の質問集(要件 15)
 - 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
 - 質問の一覧(15.2、15.6): 表(`eval-cases`、行 `eval-case-row`)。列は 質問(2 行で切り詰め、`title` に全文)・システム(なしは「—」)・SKILL(`<code>`)・語句(「」で囲んで並べる)・メモ・最新の結果(合格 / 不合格 / 未実行。最新の実行にその質問の結果があれば)・操作(編集・削除)。空なら「確認用の質問はまだありません。「質問を追加」から、AGENT 設定を変えても答えられるべき質問を登録してください。」
@@ -335,3 +353,5 @@ feedbackIds: WritableSignal<number[]>;      // 仮適用した改善案に使っ
 - Unit(`agent-config-draft.spec.ts`): 編集・元の内容に戻すと変更なし・追加・名前の変更(ファイル・フォルダ・SKILL、編集した後の名前の変更、追加したファイルの名前の変更、名前を変えて元に戻す)・削除(ファイル・フォルダ・SKILL、追加したファイルの削除)・変更の求め方と種類・元に戻す・`toChanges` の形(書き込み・写し・削除)・パスの順・空にする(17.1、17.3)。`agent-config.spec.ts`: 操作が溜まり API を呼ばない・別のファイルを開いても保つ・確認が出ない、作業中の内容と元の保存済みの内容の読み込み、ツリーの印と取り消し線と削除の取り消し、名前の変更・作成の先の検証、帯の件数・一覧・開く・差分・元に戻す・すべて破棄の確認、保存(送る base・changes・note・空にする・読み直し・名前を変えた開いているファイル・同じ内容・失敗で保つ・409 の案内と読み直し・Enter)、戻すの確認文と破棄、beforeunload、試し実行の changes と表示、版の項目のメモと `title`・`files_changed` の文言、メモを書く・直す(Enter・Esc・IME・保存と置き換え・空で消す・保存中・失敗・閉じる)(17.1〜17.8)。`admin-stats.spec.ts`: 版ごとの表のメモ(17.9)
 - E2E: `agent-config.spec.ts`(AGENTS.md の編集・新しいファイル・ファイルの名前の変更・削除を溜め、ツリーの印と帯の一覧を確かめてから、メモを添えて「変更を保存」すると 1 つの版になり、履歴にメモが出る。履歴で直す・消すができる。SKILL の名前の変更だけを保存すると「名前を変更」の版になる。すべて破棄で元に戻る)、`admin-stats.spec.ts`(メモを付けた版で質問すると、統計の版ごとの表にメモが出る)。既存の AGENT 設定の E2E は「変更を保存」で保存するように直す
 - E2E: `admin-eval.spec.ts`(質問を 2 件登録し、1 件は満たせない語句にしてすべて実行すると「合格 1 / 2」になり、不合格の行に含まれない語句が出る。編集・削除ができる)
+- Unit(`agent-config.spec.ts`・`config-import.spec.ts`): メニューの項目(置き場所・保存済みの SKILL・新しい SKILL と削除した SKILL には出さない)、書き出しのリンクと未保存の変更の確認、取り込み(ファイルの選択・新規 / 置き換え・取り込まないファイル・取り消し・未保存の変更の確認・新規は追加・置き換えは編集と削除と追加・メモ・開くファイルと一覧・失敗)(19.1〜19.6)。`AdminService` の送る内容
+- E2E: `agent-config.spec.ts`(SKILL を zip で書き出し、名前を変えた zip を取り込むと新しい SKILL として未保存の変更に加わり、保存すると 1 つの版になる。既にある SKILL の zip を取り込むと置き換えになり、zip にないファイルが削除になる。SKILL.md のない zip はエラー)

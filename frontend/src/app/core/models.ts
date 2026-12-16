@@ -579,6 +579,22 @@ export interface AgentVersionSummary {
 /** まとめての保存・試し実行の変更(構成のパス)。書き込み・保存済みの `from` の内容の写し(名前の変更)・削除 */
 export type ConfigChange = { path: string; content: string } | { path: string; from: string } | { path: string; deleted: true };
 
+/** zip から読んだ SKILL(`POST /api/admin/agent-config/import`) */
+export interface ArchiveSkill {
+  /** SKILL の名前 */
+  name: string;
+  /** SKILL のフォルダからの相対パスと内容 */
+  files: { path: string; content: string }[];
+}
+
+/** zip から取り込まないもの */
+export interface ArchiveSkipped {
+  /** zip の中のパス(SKILL ごと除くときは SKILL のフォルダ) */
+  path: string;
+  /** 取り込まない理由 */
+  reason: string;
+}
+
 /** AGENT 設定のディレクトリ構成 */
 export type AgentConfigLayout = 'codex' | 'claude-code' | 'copilot';
 

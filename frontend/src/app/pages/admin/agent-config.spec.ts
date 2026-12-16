@@ -624,6 +624,186 @@ describe('AGENT 設定の画面', () => {
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
+  describe('SKILL の zip の取り込みと書き出し', () => {
+    const rightClick = async (r: Awaited<ReturnType<typeof create>>, path: string, item: string) => {
+      r.item(path).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 30, clientY: 40 }));
+      await r.settle();
+      r.q<HTMLButtonElement>(`[data-testid=menu-${item}]`).click();
+      await r.settle();
+    };
+    const pick = async (r: Awaited<ReturnType<typeof create>>, name = 'skills.zip') => {
+      const input = r.q<HTMLInputElement>('[data-testid=import-file]');
+      Object.defineProperty(input, 'files', { value: [new File(['z'], name)], configurable: true });
+      input.dispatchEvent(new Event('change'));
+      await r.settle();
+    };
+    const importReply = {
+      skills: [
+        {
+          name: 'faq',
+          files: [
+            { path: 'SKILL.md', content: '新しい SKILL' },
+            { path: 'z.md', content: 'Z' },
+            { path: 'new.md', content: 'N' },
+          ],
+        },
+        { name: 'fresh', files: [{ path: 'SKILL.md', content: 'F' }] },
+      ],
+      skipped: [{ path: '__MACOSX/x', reason: '不要なファイルです' }],
+    };
+
+    it('書き出し: 保存済みの SKILL だけに出し、ダウンロードのリンクを押す。未保存の変更があれば確かめる', async () => {
+      admin['agentConfigExportUrl'] = vi.fn((s?: string) => `/x/${s ?? 'all'}`);
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+      const r = await create(AgentConfigComponent);
+      await rightClick(r, '.agents/skills/faq', 'export');
+      expect(admin['agentConfigExportUrl']).toHaveBeenLastCalledWith('faq');
+      expect(click).toHaveBeenCalledTimes(1);
+      await rightClick(r, '.agents/skills', 'export-all');
+      expect(admin['agentConfigExportUrl']).toHaveBeenLastCalledWith(undefined);
+      // 未保存の変更は含まれない
+      await r.c.openFile('.agents/skills/faq/z.md');
+      r.c.onEdit('変えた');
+      await r.settle();
+      confirmSpy.mockReturnValueOnce(false);
+      await rightClick(r, '.agents/skills/faq', 'export');
+      expect(confirmSpy).toHaveBeenLastCalledWith('未保存の変更は書き出しに含まれません。保存済みの内容を書き出しますか?');
+      expect(click).toHaveBeenCalledTimes(2);
+      await rightClick(r, '.agents/skills/faq', 'export');
+      expect(click).toHaveBeenCalledTimes(3);
+      // 別の SKILL の変更は、その SKILL の書き出しに関係しない
+      confirmSpy.mockClear();
+      await rightClick(r, '.agents/skills/api', 'export');
+      expect(confirmSpy).not.toHaveBeenCalled();
+      // 保存していない新しい SKILL には出さない
+      await r.c.onAction({ type: 'create-skill', name: 'brand-new', description: '' });
+      await r.settle();
+      r.item('.agents/skills/brand-new').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      await r.settle();
+      expect(r.qa('[role=menuitem]').map((b) => b.textContent?.trim())).toEqual(['新しいファイル', '名前の変更', '削除']);
+      click.mockRestore();
+    });
+
+    it('取り込み: zip を選ぶと SKILL ごとの新規・置き換えと取り込まないファイルを出し、取り消せる', async () => {
+      admin['importSkills'] = vi.fn().mockResolvedValue(importReply);
+      const r = await create(AgentConfigComponent);
+      const click = vi.spyOn(r.q<HTMLInputElement>('[data-testid=import-file]'), 'click').mockImplementation(() => undefined);
+      await rightClick(r, '.agents/skills', 'import');
+      expect(click).toHaveBeenCalled();
+      await pick(r);
+      expect(admin['importSkills']).toHaveBeenCalledTimes(1);
+      expect((admin['importSkills'].mock.calls[0][0] as File).name).toBe('skills.zip');
+      expect(r.q('[data-testid=import-popup]').textContent).toContain('skills.zip から取り込む SKILL');
+      expect(r.q('[data-testid=import-popup]').style.left).toBe('30px');
+      expect(r.qa('[data-testid=import-skill]').map((x) => x.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+        'faq置き換え3 ファイル',
+        'fresh新規1 ファイル',
+      ]);
+      expect(r.q('[data-testid=import-skipped]').textContent).toContain('__MACOSX/x');
+      expect(r.c.draft.changes()).toEqual([]);
+      r.q<HTMLButtonElement>('[data-testid=import-cancel]').click();
+      await r.settle();
+      expect(r.q('[data-testid=import-popup]')).toBeNull();
+      // Esc・外のクリックでも閉じる
+      await pick(r);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await r.settle();
+      expect(r.q('[data-testid=import-popup]')).toBeNull();
+      await pick(r);
+      r.q('[data-testid=import-popup]').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await r.settle();
+      expect(r.q('[data-testid=import-popup]')).not.toBeNull();
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await r.settle();
+      expect(r.q('[data-testid=import-popup]')).toBeNull();
+      // ファイルを選ばなかったとき(キャンセル)は何もしない
+      admin['importSkills'].mockClear();
+      Object.defineProperty(r.q<HTMLInputElement>('[data-testid=import-file]'), 'files', { value: [], configurable: true });
+      r.q('[data-testid=import-file]').dispatchEvent(new Event('change'));
+      await r.settle();
+      expect(admin['importSkills']).not.toHaveBeenCalled();
+    });
+
+    it('取り込み: 失敗はエラーに出して何も加えない', async () => {
+      admin['importSkills'] = vi
+        .fn()
+        .mockRejectedValue(new HttpErrorResponse({ status: 400, error: { error: { code: 'VALIDATION', message: '取り込める SKILL がありません' } } }));
+      const r = await create(AgentConfigComponent);
+      await pick(r, 'bad.zip');
+      expect(r.q('[data-testid=config-error]').textContent).toContain('bad.zip を取り込めません: 取り込める SKILL がありません');
+      expect(r.q('[data-testid=import-popup]')).toBeNull();
+      expect(r.c.draft.changes()).toEqual([]);
+    });
+
+    it('取り込み: 「未保存の変更に加える」で置き換えは編集・削除・追加、新規は追加にし、メモと開くファイルを設定する', async () => {
+      admin['importSkills'] = vi.fn().mockResolvedValue(importReply);
+      const r = await create(AgentConfigComponent);
+      await pick(r);
+      r.q<HTMLButtonElement>('[data-testid=import-ok]').click();
+      await r.settle();
+      const kinds = Object.fromEntries(r.c.draft.changes().map((c) => [c.path, c.kind]));
+      expect(kinds).toEqual({
+        '.agents/skills/faq/SKILL.md': 'modified',
+        '.agents/skills/faq/z.md': 'modified',
+        '.agents/skills/faq/new.md': 'added',
+        '.agents/skills/faq/references/a.md': 'deleted',
+        '.agents/skills/faq/references/b.md': 'deleted',
+        '.agents/skills/fresh/SKILL.md': 'added',
+      });
+      expect(r.c.draft.note()).toBe('取り込み: faq, fresh');
+      expect(r.c.open()).toBe('.agents/skills/faq/SKILL.md');
+      expect(r.q('[data-testid=config-message]').textContent).toBe('2 個の SKILL を取り込みました。確かめて「変更を保存」を押してください');
+      expect(r.q('[data-testid=draft-list]')).not.toBeNull();
+      expect(admin['commitAgentConfig']).not.toHaveBeenCalled();
+    });
+
+    it('取り込み: 保存済みと同じ内容なら変更なし。メモが入っていれば残す。未保存の変更がある SKILL は確かめ、取り消したら何も加えない', async () => {
+      admin['importSkills'] = vi
+        .fn()
+        .mockResolvedValue({ skills: [{ name: 'faq', files: [{ path: 'SKILL.md', content: '内容 .agents/skills/faq/SKILL.md' }] }], skipped: [] });
+      const r = await create(AgentConfigComponent);
+      await r.c.openFile('.agents/skills/faq/z.md');
+      r.c.onEdit('手で変えた');
+      r.c.draft.note.set('手書きのメモ');
+      await r.settle();
+      confirmSpy.mockReturnValueOnce(false);
+      await pick(r);
+      r.q<HTMLButtonElement>('[data-testid=import-ok]').click();
+      await r.settle();
+      expect(confirmSpy).toHaveBeenLastCalledWith(expect.stringContaining('・faq'));
+      expect(r.c.draft.changes().map((c) => c.path)).toEqual(['.agents/skills/faq/z.md']);
+      expect(r.q('[data-testid=import-popup]')).not.toBeNull();
+      r.q<HTMLButtonElement>('[data-testid=import-ok]').click();
+      await r.settle();
+      // z.md の変更は(zip にないため)削除に置き換わり、SKILL.md は同じ内容なので変更なし
+      expect(Object.fromEntries(r.c.draft.changes().map((c) => [c.path, c.kind]))).toEqual({
+        '.agents/skills/faq/z.md': 'deleted',
+        '.agents/skills/faq/references/a.md': 'deleted',
+        '.agents/skills/faq/references/b.md': 'deleted',
+      });
+      expect(r.c.draft.note()).toBe('手書きのメモ');
+    });
+
+    it('取り込み: 保存済みの内容を読めなければ、何も加えずエラー。削除した SKILL は、同じパスの置き換えとして戻る', async () => {
+      admin['importSkills'] = vi.fn().mockResolvedValue({ skills: [{ name: 'faq', files: [{ path: 'SKILL.md', content: 'x' }] }], skipped: [] });
+      const r = await create(AgentConfigComponent);
+      admin['agentConfigFile'].mockRejectedValueOnce(new HttpErrorResponse({ status: 500, error: { error: { code: 'X', message: '読めません' } } }));
+      await pick(r);
+      r.q<HTMLButtonElement>('[data-testid=import-ok]').click();
+      await r.settle();
+      expect(r.q('[data-testid=config-error]').textContent).toContain('skills.zip を取り込めません: 読めません');
+      expect(r.c.draft.changes()).toEqual([]);
+      // 削除した SKILL(作業中にない)は新規になり、保存済みのパスは置き換えとして戻る
+      r.c.draft.remove('.agents/skills/api');
+      admin['importSkills'].mockResolvedValue({ skills: [{ name: 'api', files: [{ path: 'SKILL.md', content: '新' }] }], skipped: [] });
+      await pick(r);
+      expect(r.q('[data-testid=import-kind]').textContent).toBe('新規');
+      r.q<HTMLButtonElement>('[data-testid=import-ok]').click();
+      await r.settle();
+      expect(r.c.draft.changes()).toEqual([{ kind: 'modified', path: '.agents/skills/api/SKILL.md', from: '.agents/skills/api/SKILL.md', edited: true }]);
+    });
+  });
+
   describe('右クリックのメニュー', () => {
     it('場所に応じた項目を出す。指示ファイル・SKILL.md には出さない', async () => {
       const { q, qa, item, settle, c } = await create(AgentConfigComponent);
@@ -635,9 +815,9 @@ describe('AGENT 設定の画面', () => {
         return qa('[role=menuitem]').map((b) => b.textContent?.trim());
       };
       expect(await menuOf('AGENTS.md')).toEqual([]);
-      expect(await menuOf('.agents/skills')).toEqual(['新しい SKILL']);
+      expect(await menuOf('.agents/skills')).toEqual(['新しい SKILL', 'zip から取り込む', 'すべての SKILL を zip で書き出す']);
       expect(q('[data-testid=context-menu]').style.left).toBe('10px');
-      expect(await menuOf('.agents/skills/faq')).toEqual(['新しいファイル', '名前の変更', '削除']);
+      expect(await menuOf('.agents/skills/faq')).toEqual(['新しいファイル', '名前の変更', '削除', 'zip で書き出す']);
       expect(await menuOf('.agents/skills/faq/references')).toEqual(['新しいファイル', '名前の変更', '削除']);
       expect(await menuOf('.agents/skills/faq/SKILL.md')).toEqual([]);
       expect(await menuOf('.agents/skills/faq/references/a.md')).toEqual(['名前の変更', '削除']);
@@ -660,8 +840,8 @@ describe('AGENT 設定の画面', () => {
       expect(document.activeElement).toBe(items[1]);
       key(items[1], 'ArrowUp');
       key(items[0], 'ArrowUp');
-      expect(document.activeElement).toBe(items[2]);
-      key(items[2], 'x');
+      expect(document.activeElement).toBe(items[3]);
+      key(items[3], 'x');
       expect(q('[data-testid=context-menu]')).not.toBeNull();
       q('[role=menuitem]').dispatchEvent(new Event('pointerdown', { bubbles: true }));
       await settle();

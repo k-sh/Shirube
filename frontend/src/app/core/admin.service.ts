@@ -13,6 +13,8 @@ import type {
   AgentLint,
   AgentTrialEvent,
   AgentTrialRequest,
+  ArchiveSkill,
+  ArchiveSkipped,
   ConfigChange,
   AgentVersionSummary,
   AgentsMd,
@@ -216,6 +218,26 @@ export class AdminService {
   async commitAgentConfig(base: number, changes: ConfigChange[], note: string): Promise<number | null> {
     const body = { base, changes, ...(note.trim() ? { note } : {}) };
     return (await firstValueFrom(this.http.post<{ version: number | null }>('/api/admin/agent-config/commit', body))).version;
+  }
+  /**
+   * SKILL の zip をダウンロードするリンク(保存済みの内容)。
+   *
+   * @param skill - SKILL の名前(省略ですべて)
+   * @returns リンク
+   */
+  agentConfigExportUrl(skill?: string): string {
+    return skill ? `/api/admin/agent-config/export?skill=${encodeURIComponent(skill)}` : '/api/admin/agent-config/export';
+  }
+  /**
+   * zip の SKILL を読む(何も保存しない)。
+   *
+   * @param file - zip のファイル
+   * @returns 取り込む SKILL と、取り込まないもの
+   */
+  async importSkills(file: File): Promise<{ skills: ArchiveSkill[]; skipped: ArchiveSkipped[] }> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return firstValueFrom(this.http.post<{ skills: ArchiveSkill[]; skipped: ArchiveSkipped[] }>('/api/admin/agent-config/import', form));
   }
   /**
    * 版のメモを保存する(空なら消す)。

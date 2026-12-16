@@ -527,6 +527,13 @@
   - _Boundary: AgentTrialService, AgentWorkspace(prepareTrialRun), agent-config.routes, core/models, core/admin.service_
   - _Requirements: 38.8_
 
+- [x] 36. SKILL の zip での取り込みと書き出し
+  > admin-view のタスク 21(画面)が依存する。
+- [x] 36.1 SKILL を zip で書き出す API と、zip の SKILL を読んで返す API を加える
+  - `GET /api/admin/agent-config/export` で 1 つ・すべての SKILL の保存済みの内容が zip で返り、`POST /api/admin/agent-config/import` で zip の SKILL(フォルダ・一番上の SKILL.md・ほかの構成のパス)と取り込まないファイルの理由が返り、AGENT 設定は変わらない。上限・zip でない・SKILL なしはエラーになり、書き出しは監査ログに残る。フロントエンドの型とサービスが追随する。100% で通る
+  - _Boundary: skill-archive, agent-config.routes, core/models, core/admin.service_
+  - _Requirements: 39.1, 39.2, 39.3, 39.4, 39.5, 39.6_
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る

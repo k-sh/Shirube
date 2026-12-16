@@ -1,4 +1,5 @@
 import type { Request, Router } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 import type { Container } from '../container';
 import { AppError } from '../errors';
@@ -7,6 +8,7 @@ import { shownDetail, type AgentVersionSummary } from '../services/agent-history
 import type { AgentTrialEvent } from '../services/agent-trial.service';
 import { fromLayoutPath, LAYOUTS, toLayoutPath, type AgentConfigLayout } from '../services/agent/agent-layout';
 import { AGENTS_MD_PATH, SKILLS_PREFIX, type InternalChange } from '../services/agent/agent-workspace';
+import { ARCHIVE_MAX_BYTES, exportSkills, readSkillArchive } from '../services/agent/skill-archive';
 
 const idParam = z.coerce.number().int().positive();
 const pathSchema = z.string().min(1).max(600);
@@ -50,6 +52,7 @@ const trialSchema = z
     changes: z.array(changeSchema).max(2000).optional(),
   })
   .strict();
+const exportQuery = z.object({ skill: z.string().min(1).max(64).optional() });
 const renameSchema = z.object({ from: pathSchema, to: pathSchema }).strict();
 const restoreSchema = z
   .object({ base: z.number().int().positive(), path: pathSchema.optional(), skill: z.string().min(1).max(64).optional() })
@@ -207,6 +210,26 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     c.repos.audit.log(actor(req), 'agent_config_renamed', { from: fromInternal, to: toInternal });
     res.json({ ok: true });
   });
+
+  // ---- SKILL の zip
+  r.get('/agent-config/export', async (req, res) => {
+    const { skill } = parse(exportQuery, req.query);
+    const zip = await exportSkills(c.workspace.readConfigFiles(), skill);
+    c.repos.audit.log(actor(req), 'agent_config_exported', skill ? { skill } : {});
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${skill ?? 'skills'}.zip"`);
+    res.send(zip);
+  });
+  r.post(
+    '/agent-config/import',
+    multer({ storage: multer.memoryStorage(), limits: { fileSize: ARCHIVE_MAX_BYTES, files: 1 } }).single('file'),
+    async (req, res) => {
+      if (!req.file) throw new AppError('VALIDATION', 'zip ファイルを指定してください');
+      // multer は latin1 でファイル名を解釈するため UTF-8 に戻す
+      const name = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
+      res.json(await readSkillArchive(req.file.buffer, name));
+    },
+  );
 
   // ---- 版(パスは構成のパス)
   r.get('/agent-history', (req, res) => {
