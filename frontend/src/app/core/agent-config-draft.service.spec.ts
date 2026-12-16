@@ -57,6 +57,14 @@ describe('AgentConfigDraftService', () => {
     expect(d.marks().get('.agents/skills/a/SKILL.md')?.kind).toBe('added');
   });
 
+  it('仮適用の目印: focus と feedbackIds は clear で feedbackIds だけ空にする', () => {
+    d.focus.set({ path: 'AGENTS.md', message: 'm' });
+    d.feedbackIds.set([1, 2]);
+    d.clear();
+    expect(d.feedbackIds()).toEqual([]);
+    expect(d.focus()).toEqual({ path: 'AGENTS.md', message: 'm' });
+  });
+
   it('元に戻す: 追加・変更・名前の変更・削除。元のパスが塞がっていれば戻せない', () => {
     d.add('n.md', '1');
     d.edit('AGENTS.md', 'x', '# A');

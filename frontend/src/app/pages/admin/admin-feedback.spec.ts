@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
+import { AgentConfigDraftService } from '../../core/agent-config-draft.service';
 import { ChatService } from '../../core/chat.service';
 import type { FeedbackDetail, FeedbackSummary, ProposalResult } from '../../core/models';
 import { AdminFeedbackComponent, FEEDBACK_PAGE, PROPOSAL_MAX } from './admin-feedback.component';
@@ -285,9 +286,9 @@ describe('AdminFeedbackComponent', () => {
     expect(r.c.shown('skills/ks/SKILL.md')).toBe('.agents/skills/ks/SKILL.md');
   });
 
-  it('改善案: 差分と理由を出し、確認のうえ適用する(AGENTS.md・スキルのファイル)。失敗はカードに出す。使ったものを対応済みにする', async () => {
+  it('改善案: 差分と理由を出し、「修整を仮適用」で未保存の変更に加える。使ったものは「修整を取り入れず対応完了」で対応済みにする', async () => {
     const proposal: ProposalResult = {
-      summary: 's',
+      summary: '要約\n二行目',
       ignored: 0,
       changes: [
         { path: 'AGENTS.md', action: 'update', reason: '補足', before: 'a\nb\n', after: 'a\nc\n' },
@@ -295,7 +296,14 @@ describe('AdminFeedbackComponent', () => {
       ],
     };
     admin['proposals'].mockResolvedValue(proposal);
+    admin['agentConfigFile'] = vi.fn(async (path: string) => {
+      if (path === 'AGENTS.md') return { content: 'a\nb\n', missingVars: [] };
+      throw new HttpErrorResponse({ status: 404 });
+    });
     const { f, c, el } = await create();
+    const draft = TestBed.inject(AgentConfigDraftService);
+    const opened = vi.fn();
+    c.openInConfig.subscribe(opened);
     c.toggle(1, true);
     c.toggle(2, true);
     await c.propose();
@@ -305,56 +313,55 @@ describe('AdminFeedbackComponent', () => {
     expect(cards[0].querySelector('[data-testid=change-action]')!.textContent).toBe('更新');
     expect(cards[1].querySelector('[data-testid=change-action]')!.textContent).toBe('新規');
     expect(cards[0].textContent).toContain('補足');
+    expect(cards[0].querySelector('button')).toBeNull();
     expect([...cards[0].querySelectorAll('.diff-line')].map((l) => l.getAttribute('data-kind'))).toEqual(['same', 'del', 'add']);
 
+    // 改善案を作った後に保存済みの内容が変わっていたら、何も加えない
+    admin['agentConfigFile'].mockResolvedValueOnce({ content: 'edited', missingVars: [] });
+    await c.stage();
+    await f.whenStable();
+    expect(draft.marks().size).toBe(0);
+    expect(opened).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid=proposal-error]')!.textContent).toContain('AGENTS.md');
+    // 新規のはずのファイルができていた場合も同じ
+    admin['agentConfigFile'].mockResolvedValueOnce({ content: 'a\nb\n', missingVars: [] }).mockResolvedValueOnce({ content: '別', missingVars: [] });
+    await c.stage();
+    expect(c.stageError()).toContain('.agents/skills/ks/references/notes.md');
+    // 読めないときはエラー
+    admin['agentConfigFile'].mockRejectedValueOnce(httpError('読めません', 500));
+    await c.stage();
+    expect(c.stageError()).toContain('読めません');
+    expect(draft.marks().size).toBe(0);
+
+    // 仮適用
+    await c.stage();
+    await f.whenStable();
+    expect(c.stageError()).toBe('');
+    expect(draft.marks().size).toBe(2);
+    expect(draft.note()).toBe('改善案: 要約 二行目');
+    expect(draft.feedbackIds()).toEqual([1, 2]);
+    expect(draft.focus()).toMatchObject({ path: 'AGENTS.md', message: expect.stringContaining('2 件') });
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
+
+    // 未保存の変更があるファイルは、確認してから置き換える。やめたら加えない
+    draft.focus.set(null);
+    draft.note.set('手で書いた');
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    await c.apply(proposal.changes[0]);
-    expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
-    expect(confirmSpy).toHaveBeenCalledWith('AGENTS.md を上書きします。よろしいですか?');
+    await c.stage();
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('・AGENTS.md'));
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(draft.focus()).toBeNull();
     confirmSpy.mockReturnValue(true);
-    // 改善案を作った後に変わっていたら上書きしない
-    admin['agentsMd'].mockResolvedValueOnce({ content: 'edited', missingVars: [] });
-    await c.apply(proposal.changes[0]);
-    expect(admin['saveAgentsMd']).not.toHaveBeenCalled();
-    expect(c.applyState()['AGENTS.md']).toMatchObject({ state: 'error', message: expect.stringContaining('変更されています') });
-    (cards[0].querySelector('[data-testid=apply-change]') as HTMLButtonElement).click();
+    el.querySelector<HTMLElement>('[data-testid=proposal-stage]')!.click();
     await tick();
     await f.whenStable();
-    expect(admin['saveAgentsMd']).toHaveBeenCalledWith('a\nc\n');
-    expect(cards[0].querySelector('[data-testid=change-applied]')).not.toBeNull();
-    expect((cards[0].querySelector('[data-testid=apply-change]') as HTMLButtonElement).disabled).toBe(true);
-    expect(c.proposal()!.changes[0].before).toBe('a\nc\n');
-    // 新規のスキルのファイル。失敗はカードに出す
-    admin['saveSkillFile'].mockRejectedValueOnce(httpError('未設定のプレースホルダ', 400));
-    await c.apply(c.proposal()!.changes[1]);
-    expect(confirmSpy).toHaveBeenLastCalledWith('.agents/skills/ks/references/notes.md を新規作成します。よろしいですか?');
-    expect(admin['saveSkillFile']).toHaveBeenCalledWith('ks', 'references/notes.md', '# メモ\n');
-    await f.whenStable();
-    expect(all(el, 'proposal-change')[1].querySelector('[data-testid=change-error]')!.textContent).toContain('未設定のプレースホルダ');
-    // 新規のはずのファイルができていたら上書きしない。読めないときはエラー
-    admin['skillFile'].mockResolvedValueOnce('別の内容');
-    await c.apply(c.proposal()!.changes[1]);
-    expect(c.applyState()['skills/ks/references/notes.md'].message).toContain('変更されています');
-    admin['skillFile'].mockRejectedValueOnce(httpError('読めません', 500));
-    await c.apply(c.proposal()!.changes[1]);
-    expect(c.applyState()['skills/ks/references/notes.md'].message).toContain('読めません');
-    await c.apply(c.proposal()!.changes[1]);
-    expect(c.applyState()['skills/ks/references/notes.md'].state).toBe('applied');
+    expect(opened).toHaveBeenCalledTimes(2);
+    expect(draft.note()).toBe('手で書いた');
+    expect(draft.feedbackIds()).toEqual([1, 2]);
     confirmSpy.mockRestore();
 
-    // コピー
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    await c.copy(proposal.changes[1]);
-    expect(writeText).toHaveBeenCalledWith('# メモ\n');
-    await f.whenStable();
-    expect(all(el, 'copy-change')[1].textContent).toBe('コピーしました');
-    writeText.mockRejectedValueOnce(new Error('x'));
-    c.copiedPath.set(null);
-    await c.copy(proposal.changes[0]);
-
-    // 対応済み(失敗したら選択を残す)
+    // 取り入れずに対応済み(失敗したら選択を残す)
     admin['setFeedbackStatus'].mockRejectedValueOnce(httpError('更新できません', 500));
     await c.markDone();
     expect(c.selected().size).toBe(2);

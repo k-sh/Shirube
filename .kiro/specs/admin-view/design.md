@@ -110,6 +110,7 @@ frontend/src/app/pages/admin/
 | 15.1〜15.6 | 確認用の質問集 | AdminHarnessComponent(`eval`)、AdminEvalComponent(一覧・入力欄・実行・結果・過去の実行)、AdminService(`eval*`) |
 | 16.1〜16.5 | 任意の 2 つの版の比較 | ConfigHistoryComponent(比べる版・一覧)、AgentConfigComponent(比べる一覧と差分の読み込み・戻す)、ConfigEditorComponent(比べた差分の見出し・戻す)、AdminService(`agentHistoryCompare*`) |
 | 17.1〜17.9 | 変更のまとめての保存と版へのメモ | AgentConfigDraftService(作業中のファイル群と変更)、ConfigDraftBarComponent(帯・一覧・メモ・保存)、ConfigTreeComponent(印・削除の取り消し)、AgentConfigComponent(操作を溜める・保存・戻すとの関係)、ConfigTrialComponent(未保存の変更を重ねる)、ConfigHistoryComponent(メモの表示・入力欄)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`commitAgentConfig`・`setAgentVersionNote`) |
+| 18.1〜18.6 | 改善案の仮適用 | AdminFeedbackComponent(ボタン・仮適用)、AdminHarnessComponent(切り替え)、AgentConfigDraftService(`focus`・`feedbackIds`)、AgentConfigComponent(開くファイル・保存後の対応済み)、ConfigDraftBarComponent(一覧を開く) |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -251,6 +252,22 @@ class AgentConfigDraftService {
 - 統計(17.9): `AdminStatsComponent` の版ごとの表の「操作」のセルで、操作の文言の下にメモ(`stats-version-note`、`muted small`)
 - `AdminService`: `commitAgentConfig(base, changes, note)`、`setAgentVersionNote(id, note)`、`agentTrial` の本文を `changes` に。`AgentVersionSummary` と `VersionStat` に `note: string | null`、`AgentChangeAction` に `'files_changed'`
 - 既存の E2E は、ファイルの保存・作成・削除・名前の変更の後に「変更を保存」を押すように直す(ヘルパーに `saveDraft(page, note?)` を加える)
+
+### 改善案の仮適用(要件 18)
+- 画面イメージ案: [`mockups/proposal-edit.html`](mockups/proposal-edit.html)(画面 1〜3: 改善案の結果・仮適用した後の AGENT 設定・保存した後)
+- フロントエンドだけの変更(API は既存の `GET /agent-config/file`・`POST /agent-config/commit`・`PATCH /feedback` を使う)
+```typescript
+// AgentConfigDraftService に加える
+interface DraftFocus { path: string; message: string }
+focus: WritableSignal<DraftFocus | null>;   // AGENT 設定の画面が次に開くファイルとメッセージ(開いたら null に戻す)
+feedbackIds: WritableSignal<number[]>;      // 仮適用した改善案に使ったフィードバック。保存が成功したら対応済みにする。clear() で空に戻す
+// AdminHarnessComponent: AdminFeedbackComponent の出力 openInConfig で tab を 'config' にする
+```
+- 改善案の結果(18.1): 結果の上の注意を「AI による提案です。仮適用して確かめてから保存してください。フィードバックの内容は利用者の入力です」に変える。要約の下の行に「修整を仮適用」(`proposal-stage`、primary)と「修整を取り入れず対応完了」(`mark-done`)。変更がなければ「修整を仮適用」は無効。カードから「適用」「内容をコピー」を除き、`applyState` と `apply`・`copy` はなくす
+- 仮適用(18.2・18.5・18.6): 変更ごとに、パスを構成のパスにし(`shown`)、保存済みの内容を `GET /agent-config/file?path=` で読む(404 は `null`)。1 つでも `before` と違えば何も加えず、結果の上に「改善案を作った後に、次のファイルが変更されています: <パス>。改善案を作り直してください」(`proposal-error`)。`draft.marks()` にあるパスがあれば、並べて `confirm`(「次のファイルには未保存の変更があります。改善案の内容で置き換えますか?」)。加えるときは、作業中にそのパスがあれば `draft.edit(path, after, before)`、なければ `draft.add(path, after)`。メモが空なら `改善案: <要約>`(改行は空白、200 文字で切る)。`draft.feedbackIds` に改善案のフィードバックを足し、`draft.focus` に最初のパスと「改善案の <N> 件を仮適用しました。確かめて「変更を保存」を押すと、フィードバックも対応済みになります」を置いて、`openInConfig` を出す
+- AGENT 設定の画面: `loadTree` の後に `draft.focus` があれば、そのファイルを開き、帯の一覧を開き(`ConfigDraftBarComponent` の `listOpen` を開く入力を加える)、メッセージを出して `focus` を null に戻す
+- 保存の後(18.3): `commit()` が成功したら、`draft.feedbackIds` が空でなければ `PATCH /api/admin/feedback`(`status: 'done'`)を呼び、完了のメッセージに「フィードバック <N> 件を対応済みにしました」を足す。失敗したら(版は保存済み)エラーを出す。`clear()`(保存の成功・すべて破棄・版を戻す)で `feedbackIds` を空にする
+- 対応完了(18.4): 既存の `markDone()`(名前だけ変える)
 
 ### 確認用の質問集(要件 15)
 - 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
