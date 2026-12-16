@@ -465,9 +465,9 @@
   - _Boundary: AgentTrialService, container, admin.routes, core/models, core/admin.service_
   - _Requirements: 32.1, 32.2, 32.3, 32.4, 32.6, 32.7_
 
-- [ ] 30. AI に渡る内容のプレビュー
+- [x] 30. AI に渡る内容のプレビュー
   > admin-view のタスク 14(プレビューの表示)が依存する。
-- [ ] 30.1 プレースホルダを置き換えた内容を返す API を加える
+- [x] 30.1 プレースホルダを置き換えた内容を返す API を加える
   - `POST /api/admin/agent-config/preview` が指示ファイル・SKILL のファイルの置き換え後の内容と、未設定の番号・渡す / 渡さない SKILL を返し、何も保存しない。不正なパスは 400、管理者以外は 403。フロントエンドの型とサービスが追随する。100% で通る
   - _Boundary: AgentWorkspace, agent-config.routes, core/models, core/admin.service_
   - _Requirements: 33.1, 33.2, 33.3, 33.4_

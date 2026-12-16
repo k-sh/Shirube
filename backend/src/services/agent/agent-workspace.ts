@@ -218,7 +218,46 @@ export class AgentWorkspace {
     if (missing.length) {
       throw new AppError('VALIDATION', `AGENTS.md に設定されていない環境変数(${missing.join('、')})のプレースホルダがあります。管理者に連絡してください`);
     }
-    return this.renderPlaceholders(md, outputDir).replaceAll('{{KNOWLEDGE_LIST}}', this.knowledgeList(skills ?? this.listSkills()));
+    return this.renderInstructions(md, outputDir, skills ?? this.listSkills());
+  }
+
+  /**
+   * 指示ファイルのプレースホルダ(`{{KNOWLEDGE_LIST}}` を含む)を置換する。設定されていない番号はそのまま残す。
+   *
+   * @param md - 指示ファイルの内容
+   * @param outputDir - `{{OUTPUT_DIR}}` に入れる生成ファイルの出力先
+   * @param skills - `{{KNOWLEDGE_LIST}}` に使うスキルの一覧
+   * @returns 置換後の内容
+   */
+  private renderInstructions(md: string, outputDir: string, skills: SkillSummary[]): string {
+    return this.renderPlaceholders(md, outputDir).replaceAll('{{KNOWLEDGE_LIST}}', this.knowledgeList(skills));
+  }
+
+  /**
+   * 編集中の AGENT 設定のファイルを、実行ディレクトリに置くときと同じ規則で置換した姿を返す(保存しない)。
+   *
+   * @param internal - 内部のパス(`AGENTS.md` か `skills/<名前>/<相対パス>`)
+   * @param content - 編集中の内容
+   * @returns 置換後の内容、設定されていない番号の環境変数の名前、指示ファイルでは AI に渡す・渡さない SKILL の名前
+   * @throws AppError(BAD_PATH) 指示ファイルでも SKILL の中のファイルでもないとき
+   */
+  preview(internal: string, content: string): { content: string; missingVars: string[]; skills?: { passed: string[]; skipped: string[] } } {
+    const missingVars = this.missingVars(content);
+    if (internal === AGENTS_MD_PATH) {
+      const all = this.listSkills();
+      return {
+        content: this.renderInstructions(content, 'outputs/', all),
+        missingVars,
+        skills: {
+          passed: all.filter((s) => s.missingVars.length === 0).map((s) => s.name),
+          skipped: all.filter((s) => s.missingVars.length).map((s) => s.name),
+        },
+      };
+    }
+    const rest = internal.startsWith(SKILLS_PREFIX) ? internal.slice(SKILLS_PREFIX.length) : '';
+    const slash = rest.indexOf('/');
+    if (slash < 1 || !SKILL_NAME_RE.test(rest.slice(0, slash)) || !rest.slice(slash + 1)) throw new AppError('BAD_PATH', `不正なパスです: ${internal}`);
+    return { content: this.renderPlaceholders(content, 'outputs/'), missingVars };
   }
 
   /**

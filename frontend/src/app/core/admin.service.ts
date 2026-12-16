@@ -7,6 +7,7 @@ import type { FetchFn } from './chat.service';
 import { STRICT_CODEC } from './knowledge.service';
 import type {
   AgentConfigTree,
+  AgentPreview,
   AgentTrialEvent,
   AgentTrialRequest,
   AgentVersionSummary,
@@ -201,6 +202,17 @@ export class AdminService {
     await readSse(res.body, (event, data) => {
       if (event !== 'done') onEvent(data as AgentTrialEvent);
     });
+  }
+
+  /**
+   * 編集中の AGENT 設定のファイルを、AI に渡るときの姿(プレースホルダを置き換えたもの)にする。保存はしない。
+   *
+   * @param path - 構成のパス
+   * @param content - 編集欄の内容
+   * @returns 置き換えた内容と、置き換えられなかった番号・渡す / 渡さない SKILL
+   */
+  async agentPreview(path: string, content: string): Promise<AgentPreview> {
+    return firstValueFrom(this.http.post<AgentPreview>('/api/admin/agent-config/preview', { path, content }));
   }
 
   async agentConfigTree(): Promise<AgentConfigTree> {

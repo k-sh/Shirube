@@ -34,6 +34,29 @@ describe('AGENT 設定のファイルの API', () => {
   const rename = (from: string, to: string) => a.agent.post('/api/admin/agent-config/rename').set('x-xsrf-token', x()).send({ from, to });
   const latest = () => t.c.agentHistory.list(1, 0).items[0];
 
+  it('プレビュー: 構成のパスで置き換えた内容を返し、保存・版・監査ログに残さない。不正なパスは 400、管理者以外は 403', async () => {
+    const preview = (body: object) => a.agent.post('/api/admin/agent-config/preview').set('x-xsrf-token', x()).send(body);
+    const versions = t.c.agentHistory.list(100, 0).total;
+    const saved = t.c.workspace.getAgentsMd();
+    const r = await preview({ path: 'AGENTS.md', content: 'K={{KNOWLEDGE_DIR}} {{KNOWLEDGE_LIST}}' }).expect(200);
+    expect(r.body).toEqual({
+      content: 'K=knowledge/ - `knowledge/`: すべてのスキルが参照する',
+      missingVars: [],
+      skills: { passed: ['knowledge-search'], skipped: [] },
+    });
+    t.c.settings.update({ agent: { configLayout: 'claude-code' } });
+    const s = await preview({ path: '.claude/skills/knowledge-search/SKILL.md', content: '{{OUTPUT_DIR}} {{KNOWLEDGE_DIR3}}' }).expect(200);
+    expect(s.body).toEqual({ content: 'outputs/ {{KNOWLEDGE_DIR3}}', missingVars: ['KNOWLEDGE_DIR3'] });
+    expect((await preview({ path: 'AGENTS.md', content: 'x' })).body.error.code).toBe('BAD_PATH');
+    expect((await preview({ path: '.claude/skills/knowledge-search', content: 'x' })).body.error.code).toBe('BAD_PATH');
+    expect((await preview({ path: 'CLAUDE.md' })).status).toBe(400);
+    expect(t.c.workspace.getAgentsMd()).toBe(saved);
+    expect(t.c.agentHistory.list(100, 0).total).toBe(versions);
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const u = await login(t.app, 'bob', 'password1');
+    await u.agent.post('/api/admin/agent-config/preview').set('x-xsrf-token', u.xsrf).send({ path: 'CLAUDE.md', content: '' }).expect(403);
+  });
+
   it('ツリー: 構成のパスで指示ファイルと SKILL のファイルを返し、構成を変えてもファイルと版はそのまま', async () => {
     await a.agent.post(file('.agents/skills/knowledge-search/references/a.md')).set('x-xsrf-token', x()).expect(201);
     const codex = (await a.agent.get('/api/admin/agent-config/tree').expect(200)).body;
