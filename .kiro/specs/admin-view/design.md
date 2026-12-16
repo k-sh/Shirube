@@ -105,6 +105,7 @@ frontend/src/app/pages/admin/
 | 9.1〜9.10 | AGENT 設定の画面 | AgentConfigComponent、ConfigTreeComponent、ConfigHistoryComponent、ConfigEditorComponent、DiffViewComponent、AdminService(`agentConfig*`・`agentHistory*`) |
 | 10.1〜10.3 | ハーネス設計タブ | AdminPage(タブ)、AdminHarnessComponent(サブタブ)、AdminFeedbackComponent(構成のパスの表示) |
 | 12.1〜12.5 | AI に渡る内容のプレビュー | ConfigEditorComponent(切り替え・プレビューの表示)、AgentConfigComponent(`view`・preview の読み込み)、AdminService.agentPreview |
+| 13.1〜13.5 | AGENT 設定の点検 | ConfigEditorComponent(点検の欄・行へ移る)、AgentConfigComponent(`lint`・点検の読み込み)、AdminService.agentLint |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -207,6 +208,12 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
   - 読み込み中は「読み込み中…」、失敗は `errorMessage` を欄の中に
 - 保存・自動生成のボタンはプレビュー中も使える(保存するのは編集欄の内容)
 
+### AGENT 設定の点検(要件 13)
+- 置き場所(13.2): `ConfigEditorComponent` の編集欄(またはプレビュー)の下に `.config-lint`(`data-testid="config-lint"`)。見出し「点検」と件数「エラー n・警告 n・情報 n」(0 の重さは出さない。`lint-counts`)。一覧は `<ul>` で、各行に重さの印(`app-icon`。エラーは `circle-x`、警告は `warning`、情報は `info`。`circle-x`・`info` は lucide の `CircleX`・`Info` を `IconComponent` に加える。色だけに頼らず `aria-label` で「エラー」などを読む)、「<行> 行」(行がなければ出さない)、説明。指摘がなければ「指摘はありません」。高さは最大で 6 行ほどにしてスクロールする
+- 実行(13.1、13.5): 状態は親の `AgentConfigComponent.lint`(`{ data: AgentLint | null; error: string }`)。開いているファイルの `content` が変わってから 400ms 後に `AdminService.agentLint(path, content)`(`POST /api/admin/agent-config/lint`)を呼ぶ(連番で古い応答を捨てる)。ファイルを開いた直後はすぐ呼ぶ。ファイルを開く・閉じるときに前の結果を消す。読み込み中は前の結果を出したままにする(初回だけ「点検中…」)
+- 行へ移る(13.3): 行のある指摘はボタン(`lint-item`)。押すと `view` を `'edit'` にし、編集欄の `selectionStart` / `selectionEnd` をその行の先頭と末尾にして `focus()` し、その行が見えるようにスクロールする(行の高さ × (行 − 1))。出力 `goToLine` ではなく `ConfigEditorComponent` の中で完結させる
+- 失敗(13.4): `errorMessage` を欄の中に(`role="alert"`、`lint-error`)。保存ボタンの有効・無効は点検と関係しない
+
 ### 試し実行(要件 11)
 - 置き場所(11.1、11.7): `AgentConfigComponent` に `trialOpen` の状態と、左の列の履歴の下のカード `.config-trial-card`(grid の領域 `trial`。`grid-template-areas` は `tree editor` / `history editor` / `trial editor`)を置く。見出し「試し実行」と開閉のボタン(「開く」/「閉じる」、`aria-expanded`・`aria-controls`、`data-testid="trial-toggle"`)。閉じている間は見出しだけ(行の高さは `auto`)。開いている間は `.config-layout.trial-open` で左の列を 380px に広げ、行の高さを 1fr・1fr・2fr にして、それぞれの中でスクロールする。幅 900px 未満では tree・editor・history・trial の順に縦に並べる。`ConfigTrialComponent` は開いている間だけ作り、閉じると実行中なら止める。別のファイルを開く・差分を出すときもコンポーネントは作り直さない(11.7)
 - 入力(`ConfigTrialComponent`。入力: `file`(開いているファイルの構成のパスか null)・`content`・`dirty`。出力: なし。API は `AdminService.agentTrial` を自分で呼ぶ):
@@ -233,3 +240,5 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - Unit(`admin-feedback.spec.ts`): 一覧と絞り込み・さらに読み込む・詳細・状態・削除(6.1〜6.5)、選択の上限・作成中・結果の表示・差分・適用(新規・更新・失敗)・対応済み・失敗の表示(7.1〜7.7)。DiffViewComponent の追加・削除・畳み込み
 - E2E: `feedback.spec.ts`(chat-view 12 で付けたフィードバックが一覧に出て、詳細に質問・思考の過程・回答・メモが出る。モックの改善案を作って AGENTS.md と references を適用し、AGENT 設定の画面で開くと反映されている。対応済みにすると未対応の一覧から消える)
 - E2E: `admin-users.spec.ts`(1.x)、`admin-settings.spec.ts`(2.x〜5.x。2.10 は保存後に `/api/config` の `systems` を確認。2.11 は規則を保存し、ナレッジ画面の表示形式が変わることを確認)、`models.spec.ts`(2.4、2.5、2.12〜2.16。テスト用の OpenAI 互換のモデル一覧を返す口に向け、表で選んで保存した結果が利用者のモデルの選択肢に反映されること、取得できないときに行を追加して保存できることを確認)、`admin-settings.spec.ts` の AGENTS.md の自動生成(3.6、3.7。生成した内容が編集欄に入り、保存するまで `GET /api/admin/agents-md` が変わらず、保存後に反映されること)。4.8〜4.11・3.4 は複数構成のプロジェクト `multi` で、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表を確認する
+- Unit(`agent-config.spec.ts`): 点検の呼び出し(開いた直後・編集から 400ms 後・古い応答の破棄・送る内容)、欄の表示(件数・重さの印と読み上げ・行・指摘なし・失敗)、行へ移る(選択範囲・プレビューから編集に戻る)、別のファイルを開くと前の指摘が消える、保存が止まらない(13.1〜13.5)。`AdminService.agentLint` の送る内容
+- E2E: `agent-config.spec.ts` の点検(SKILL.md の `name` を書き換えると保存せずにエラーが出て、指摘を押すとその行が選ばれる。`{{SYSTEM}}` で警告、直すと指摘が消える)
