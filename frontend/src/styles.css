@@ -2421,6 +2421,7 @@ app-html-view {
   align-items: center;
   gap: var(--space-2);
   margin: 0;
+  white-space: nowrap;
 }
 .feedback-filters label > select,
 .proposal-bar label > select {
@@ -2432,6 +2433,7 @@ app-html-view {
   align-items: center;
   gap: var(--space-2);
   margin: 0;
+  white-space: nowrap;
 }
 .feedback-warning {
   margin: var(--space-1) 0 0;
@@ -2750,6 +2752,7 @@ app-html-view {
   align-items: center;
   gap: var(--space-2);
   margin: 0;
+  white-space: nowrap;
 }
 .stats-filters label > select {
   width: auto;
@@ -3471,4 +3474,16 @@ button.config-lint-item:hover {
 .eval-result-question {
   flex: 1;
   overflow-wrap: anywhere;
+}
+
+.eval-inline {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  white-space: nowrap;
+}
+.eval-inline > select {
+  margin-top: 0;
 }

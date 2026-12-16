@@ -194,7 +194,7 @@ export function splitPhrases(text: string): string[] {
     <section class="eval-section">
       <h3>実行</h3>
       <div class="row">
-        <label
+        <label class="eval-inline"
           >モデル
           <select [ngModel]="model()" (ngModelChange)="model.set($event)" data-testid="eval-model">
             @for (m of models(); track m) {
