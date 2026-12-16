@@ -7,6 +7,7 @@ import type { AppSettings } from '../settings.service';
 import { resolveWithin } from '../safe-path';
 import { buildAgentsMd } from './agents-md-template';
 import type { PathMask } from './thoughts';
+import { lintConfigFile, type LintFinding } from './agent-lint';
 
 export const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MAX_SKILL_FILE_BYTES = 1024 * 1024;
@@ -258,6 +259,36 @@ export class AgentWorkspace {
     const slash = rest.indexOf('/');
     if (slash < 1 || !SKILL_NAME_RE.test(rest.slice(0, slash)) || !rest.slice(slash + 1)) throw new AppError('BAD_PATH', `不正なパスです: ${internal}`);
     return { content: this.renderPlaceholders(content, 'outputs/'), missingVars };
+  }
+
+  /**
+   * 編集中の AGENT 設定のファイルを規則に照らして点検する(保存しない)。
+   *
+   * @param internal - 内部のパス(`AGENTS.md` か `skills/<名前>/<相対パス>`)
+   * @param content - 編集中の内容
+   * @returns 指摘(エラー → 警告 → 情報、同じ重さは行の順)
+   * @throws AppError(BAD_PATH) 指示ファイルでも SKILL の中のファイルでもないとき
+   */
+  lint(internal: string, content: string): { findings: LintFinding[] } {
+    const knownIndex = (digits: string): boolean => !!this.placeholderBase(digits);
+    if (internal === AGENTS_MD_PATH) {
+      return { findings: lintConfigFile({ kind: 'instructions', content, knownIndex, skillFiles: [], otherDescriptions: [] }) };
+    }
+    const rest = internal.startsWith(SKILLS_PREFIX) ? internal.slice(SKILLS_PREFIX.length) : '';
+    const slash = rest.indexOf('/');
+    const skill = rest.slice(0, slash);
+    const rel = rest.slice(slash + 1);
+    if (slash < 1 || !SKILL_NAME_RE.test(skill) || !rel) throw new AppError('BAD_PATH', `不正なパスです: ${internal}`);
+    const exists = fs.existsSync(path.join(this.skillsDir, skill));
+    const skillFiles = exists ? this.listSkillFiles(skill) : [];
+    const otherDescriptions =
+      rel === 'SKILL.md'
+        ? this.listSkills()
+            .filter((s) => s.name !== skill)
+            .map((s) => s.description)
+        : [];
+    const kind = rel === 'SKILL.md' ? 'skill-md' : 'skill-file';
+    return { findings: lintConfigFile({ kind, skill, rel, content, knownIndex, skillFiles, otherDescriptions }) };
   }
 
   /**

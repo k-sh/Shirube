@@ -57,6 +57,41 @@ describe('AGENT 設定のファイルの API', () => {
     await u.agent.post('/api/admin/agent-config/preview').set('x-xsrf-token', u.xsrf).send({ path: 'CLAUDE.md', content: '' }).expect(403);
   });
 
+  it('点検: 構成のパスで指摘を返し、保存・版に残さない。ない SKILL も点検でき、不正なパスは 400、管理者以外は 403', async () => {
+    const lint = (body: object) => a.agent.post('/api/admin/agent-config/lint').set('x-xsrf-token', x()).send(body);
+    await a.agent.post(file('.agents/skills/knowledge-search/references/a.md')).set('x-xsrf-token', x()).expect(201);
+    t.c.workspace.createSkill('other', 'ほかの説明');
+    const versions = t.c.agentHistory.list(100, 0).total;
+    const saved = t.c.workspace.getAgentsMd();
+    expect((await lint({ path: 'AGENTS.md', content: '{{KNOWLEDGE_LIST}} {{SYSTEM}}' }).expect(200)).body).toEqual({
+      findings: [{ level: 'warning', rule: 'unknown-placeholder', message: expect.stringContaining('{{SYSTEM}}'), line: 1 }],
+    });
+    const md = (
+      await lint({
+        path: '.agents/skills/knowledge-search/SKILL.md',
+        content: '---\nname: knowledge-search\ndescription: ほかの説明\n---\n本文 [a](references/a.md) [b](references/b.md)\n',
+      }).expect(200)
+    ).body;
+    expect(md.findings.map((f: { rule: string; line: number | null }) => [f.rule, f.line])).toEqual([
+      ['description-duplicate', 3],
+      ['broken-link', 5],
+    ]);
+    const none = (await lint({ path: '.agents/skills/new-one/SKILL.md', content: '---\nname: new-one\ndescription: 新しい\n---\n[x](a.md)\n' }).expect(200))
+      .body;
+    expect(none.findings.map((f: { rule: string }) => f.rule)).toEqual(['broken-link']);
+    const ref = (await lint({ path: '.agents/skills/knowledge-search/references/a.md', content: '[s](../SKILL.md) {{KNOWLEDGE_DIR3}}' }).expect(200)).body;
+    expect(ref.findings.map((f: { rule: string }) => f.rule)).toEqual(['missing-var']);
+    expect((await lint({ path: '.agents/skills/knowledge-search', content: 'x' })).body.error.code).toBe('BAD_PATH');
+    expect((await lint({ path: 'CLAUDE.md', content: 'x' })).body.error.code).toBe('BAD_PATH');
+    expect((await lint({ path: 'AGENTS.md' })).status).toBe(400);
+    expect(() => t.c.workspace.lint('other.md', '')).toThrow(expect.objectContaining({ code: 'BAD_PATH' }));
+    expect(t.c.workspace.getAgentsMd()).toBe(saved);
+    expect(t.c.agentHistory.list(100, 0).total).toBe(versions);
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const u = await login(t.app, 'bob', 'password1');
+    await u.agent.post('/api/admin/agent-config/lint').set('x-xsrf-token', u.xsrf).send({ path: 'AGENTS.md', content: '' }).expect(403);
+  });
+
   it('ツリー: 構成のパスで指示ファイルと SKILL のファイルを返し、構成を変えてもファイルと版はそのまま', async () => {
     await a.agent.post(file('.agents/skills/knowledge-search/references/a.md')).set('x-xsrf-token', x()).expect(201);
     const codex = (await a.agent.get('/api/admin/agent-config/tree').expect(200)).body;

@@ -595,3 +595,22 @@ export interface AgentPreview {
   /** 指示ファイルのときだけ。AI に渡す SKILL と、設定されていない番号のため渡さない SKILL */
   skills?: { passed: string[]; skipped: string[] };
 }
+
+/** AGENT 設定の点検の指摘の重さ */
+export type LintLevel = 'error' | 'warning' | 'info';
+
+/** AGENT 設定の点検の指摘 */
+export interface LintFinding {
+  level: LintLevel;
+  /** 規則の名前 */
+  rule: string;
+  /** 説明 */
+  message: string;
+  /** 1 から数える行。ファイル全体の指摘は null */
+  line: number | null;
+}
+
+/** AGENT 設定の点検の結果(エラー → 警告 → 情報、同じ重さは行の順) */
+export interface AgentLint {
+  findings: LintFinding[];
+}

@@ -211,6 +211,12 @@ describe('AdminService', () => {
         expect(b).toEqual({ path: 'AGENTS.md', content: '{{X}}' }),
       ),
     ).toEqual(pv);
+    const lint = { findings: [{ level: 'error', rule: 'missing-var', message: 'M', line: 1 }] };
+    expect(
+      await call(svc.agentLint('AGENTS.md', '{{X}}'), 'POST', '/api/admin/agent-config/lint', lint, (b) =>
+        expect(b).toEqual({ path: 'AGENTS.md', content: '{{X}}' }),
+      ),
+    ).toEqual(lint);
     const q = (_b: unknown, p: URLSearchParams) => expect(p.toString()).toBe('path=.agents%2Fskills%2Fa%2Bb.md');
     expect(await call(svc.agentConfigFile('.agents/skills/a+b.md'), 'GET', '/api/admin/agent-config/file', { content: 'X' }, q)).toEqual({ content: 'X' });
     await call(svc.saveAgentConfigFile('.agents/skills/a+b.md', 'Y'), 'PUT', '/api/admin/agent-config/file', {}, (b, p) => {

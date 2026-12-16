@@ -148,6 +148,11 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     const body = parse(previewSchema, req.body);
     res.json(c.workspace.preview(fromLayoutPath(layout(), body.path), body.content));
   });
+  // AGENT 設定の点検。読み取りだけなので版・監査ログには残さない
+  r.post('/agent-config/lint', (req, res) => {
+    const body = parse(previewSchema, req.body);
+    res.json(c.workspace.lint(fromLayoutPath(layout(), body.path), body.content));
+  });
   // 試し実行。応答は SSE(text/event-stream)。保存済みの設定・会話・統計には何も残さない
   r.post('/agent-config/trial', async (req, res) => {
     const body = parse(trialSchema, req.body);

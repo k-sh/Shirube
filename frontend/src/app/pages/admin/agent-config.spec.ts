@@ -126,6 +126,7 @@ describe('AGENT 設定の画面', () => {
       system: vi.fn().mockResolvedValue({ knowledgeBases: [kb] }),
       agentTrial: vi.fn().mockResolvedValue(undefined),
       agentPreview: vi.fn(async (_p: string, c: string) => ({ content: `置換後 ${c}`, missingVars: [] })),
+      agentLint: vi.fn().mockResolvedValue({ findings: [] }),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -170,6 +171,89 @@ describe('AGENT 設定の画面', () => {
     expect(qa('[data-testid=history-row]').length).toBe(3);
     expect(q('[data-testid=history-latest]')).not.toBeNull();
     expect(q('[data-testid=history-note]').textContent).toContain('最新の 100 個まで');
+  });
+
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('点検: 開いた直後に点検し、編集が止まってから送り直す。件数・重さの印・行、指摘を押すとその行を選ぶ(プレビューからは編集に戻る)', async () => {
+    const { q, qa, item, settle, c, f } = await create(AgentConfigComponent);
+    expect(admin['agentLint']).not.toHaveBeenCalled();
+    item('AGENTS.md').click();
+    await settle();
+    expect(admin['agentLint']).toHaveBeenCalledExactlyOnceWith('AGENTS.md', '# AGENTS');
+    expect(q('[data-testid=lint-none]').textContent).toContain('指摘はありません');
+    expect(q('[data-testid=lint-counts]').textContent?.trim()).toBe('');
+    admin['agentLint'].mockResolvedValueOnce({
+      findings: [
+        { level: 'error', rule: 'missing-var', message: 'エラーの説明', line: 2 },
+        { level: 'warning', rule: 'body-empty', message: '警告の説明', line: null },
+        { level: 'info', rule: 'body-template', message: '情報の説明', line: 9 },
+      ],
+    });
+    c.content.set('a\nbcd\ne');
+    await settle();
+    // 編集が止まるまでは送らず、前の結果を出したまま
+    expect(admin['agentLint']).toHaveBeenCalledTimes(1);
+    expect(q('[data-testid=lint-none]')).not.toBeNull();
+    await wait(450);
+    await settle();
+    expect(admin['agentLint']).toHaveBeenLastCalledWith('AGENTS.md', 'a\nbcd\ne');
+    expect(q('[data-testid=lint-counts]').textContent).toContain('エラー 1・警告 1・情報 1');
+    const items = qa('[data-testid=lint-item]');
+    expect(items.map((x) => x.tagName)).toEqual(['BUTTON', 'DIV', 'BUTTON']);
+    expect(items[0].textContent).toContain('2 行');
+    expect(items[0].textContent).toContain('エラーの説明');
+    expect(items.map((x) => x.querySelector('[role=img]')?.getAttribute('aria-label'))).toEqual(['エラー', '警告', '情報']);
+    expect(items[1].textContent).not.toContain('行');
+    const ta = q<HTMLTextAreaElement>('[data-testid=config-content]');
+    items[0].click();
+    expect(document.activeElement).toBe(ta);
+    expect([ta.selectionStart, ta.selectionEnd]).toEqual([2, 5]);
+    // プレビュー中は編集に戻してから選ぶ。ない行は最後の行にする
+    q('[data-testid=view-preview]').click();
+    await settle();
+    ta.style.lineHeight = '18px';
+    qa('[data-testid=lint-item]')[2].click();
+    await settle();
+    expect(c.view()).toBe('edit');
+    expect(ta.hidden).toBe(false);
+    expect(document.activeElement).toBe(ta);
+    expect([ta.selectionStart, ta.selectionEnd]).toEqual([6, 7]);
+    // 予約した点検は画面を閉じると取り消す
+    c.content.set('x');
+    await settle();
+    f.destroy();
+    await wait(450);
+    expect(admin['agentLint']).toHaveBeenCalledTimes(2);
+  });
+
+  it('点検: 失敗しても保存でき、別のファイルを開くと前の指摘を消して新しいファイルを点検する(遅れた応答は捨てる)', async () => {
+    const { q, qa, item, settle } = await create(AgentConfigComponent);
+    admin['agentLint'].mockRejectedValueOnce(new HttpErrorResponse({ status: 400, error: { error: { message: '点検できません' } } }));
+    item('AGENTS.md').click();
+    await settle();
+    expect(q('[data-testid=lint-error]').textContent).toContain('点検できません');
+    expect(q<HTMLButtonElement>('[data-testid=config-save]').disabled).toBe(false);
+    q('[data-testid=config-save]').click();
+    await settle();
+    expect(admin['saveAgentConfigFile']).toHaveBeenCalledWith('AGENTS.md', '# AGENTS');
+    let resolve!: (v: unknown) => void;
+    admin['agentLint'].mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    item('.agents/skills/api').click();
+    await settle();
+    item('.agents/skills/api/SKILL.md').click();
+    await settle();
+    expect(q('[data-testid=config-lint]').textContent).toContain('点検中');
+    expect(q('[data-testid=lint-error]')).toBeNull();
+    item('.agents/skills/faq').click();
+    await settle();
+    item('.agents/skills/faq/SKILL.md').click();
+    await settle();
+    resolve({ findings: [{ level: 'error', rule: 'name-mismatch', message: '古い', line: 1 }] });
+    await settle();
+    expect(admin['agentLint']).toHaveBeenLastCalledWith('.agents/skills/faq/SKILL.md', '内容 .agents/skills/faq/SKILL.md');
+    expect(q('[data-testid=lint-none]')).not.toBeNull();
+    expect(qa('[data-testid=lint-item]').length).toBe(0);
   });
 
   it('AI に渡る内容: 編集中の内容のプレビューを出し、編集に戻すと内容が残る。渡す / 渡さない SKILL と未設定の警告', async () => {

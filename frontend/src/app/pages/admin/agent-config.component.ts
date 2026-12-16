@@ -1,13 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AdminService } from '../../core/admin.service';
-import type { AgentConfigTree, AgentFileChange, AgentPreview, AgentVersionSummary, KnowledgeBaseInfo } from '../../core/models';
+import type { AgentConfigTree, AgentFileChange, AgentLint, AgentPreview, AgentVersionSummary, KnowledgeBaseInfo } from '../../core/models';
 import { errorMessage } from '../../core/util';
 import { actionLabel, HISTORY_PAGE } from './agent-labels';
 import { ConfigEditorComponent, type ConfigDiff } from './config-editor.component';
 import { ConfigHistoryComponent } from './config-history.component';
 import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
 import { ConfigTrialComponent } from './config-trial.component';
+
+/** 編集が止まってから点検するまでの時間(ミリ秒) */
+const LINT_DELAY_MS = 400;
 
 /**
  * AGENT 設定の画面。左上にファイルツリー、左下に版の履歴、右に編集エリアを出す。
@@ -73,6 +76,7 @@ import { ConfigTrialComponent } from './config-trial.component';
           [diff]="diff()"
           [view]="view()"
           [preview]="preview()"
+          [lint]="lint()"
           (changeView)="view.set($event)"
           (save)="save()"
           (generate)="generate()"
@@ -110,6 +114,14 @@ export class AgentConfigComponent {
   /** プレビュー(読み込み中は data が null) */
   readonly preview = signal<{ data: AgentPreview | null; error: string }>({ data: null, error: '' });
   private previewSeq = 0;
+  /** 開いているファイルの点検の結果(読み込み前は data が null) */
+  readonly lint = signal<{ data: AgentLint | null; error: string }>({ data: null, error: '' });
+  private lintSeq = 0;
+  /** 点検の結果を出しているファイル */
+  private lintPath: string | null = null;
+  /** そのファイルをまだ一度も点検していないか(開いた直後はすぐ点検する) */
+  private lintFirst = true;
+  private lintTimer: ReturnType<typeof setTimeout> | undefined;
   /** 試し実行の欄を開いているか */
   readonly trialOpen = signal(false);
   /** ファイルを開く・差分を読む要求の連番(遅れて返った前の応答を捨てる) */
@@ -144,8 +156,57 @@ export class AgentConfigComponent {
       const content = this.content();
       if (this.view() === 'preview' && path !== null) untracked(() => void this.loadPreview(path, content));
     });
+    // 開いているファイルの今の内容を点検する(開いた直後はすぐ、編集中は止まってから)
+    effect(() => {
+      const path = this.open();
+      const loaded = this.loaded();
+      const content = this.content();
+      untracked(() => this.scheduleLint(path, loaded, content));
+    });
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.lintTimer));
     void this.reload();
     void this.loadBases();
+  }
+
+  /**
+   * 点検を予約する。別のファイルになったら前の結果を消す。
+   *
+   * @param path - 開いているファイルの構成のパス
+   * @param loaded - 内容を読み込めたか
+   * @param content - 編集欄の内容
+   */
+  private scheduleLint(path: string | null, loaded: boolean, content: string): void {
+    clearTimeout(this.lintTimer);
+    if (path !== this.lintPath) {
+      this.lintPath = path;
+      this.lintFirst = true;
+      this.lintSeq++;
+      this.lint.set({ data: null, error: '' });
+    }
+    if (path === null || !loaded) return;
+    if (this.lintFirst) {
+      this.lintFirst = false;
+      void this.loadLint(path, content);
+    } else {
+      this.lintTimer = setTimeout(() => void this.loadLint(path, content), LINT_DELAY_MS);
+    }
+  }
+
+  /**
+   * 点検の結果を読む。遅れて返った前の応答は捨てる。読み込み中は前の結果を出したままにする。
+   *
+   * @param path - 構成のパス
+   * @param content - 編集欄の内容
+   * @returns 読み込みの完了
+   */
+  private async loadLint(path: string, content: string): Promise<void> {
+    const seq = ++this.lintSeq;
+    try {
+      const data = await this.admin.agentLint(path, content);
+      if (seq === this.lintSeq) this.lint.set({ data, error: '' });
+    } catch (e) {
+      if (seq === this.lintSeq) this.lint.set({ data: null, error: errorMessage(e) });
+    }
   }
 
   /**

@@ -472,6 +472,13 @@
   - _Boundary: AgentWorkspace, agent-config.routes, core/models, core/admin.service_
   - _Requirements: 33.1, 33.2, 33.3, 33.4_
 
+- [x] 31. AGENT 設定の点検
+  > admin-view のタスク 15(点検の表示)が依存する。
+- [x] 31.1 指示ファイル・SKILL のファイルを規則で点検する API を加える
+  - `POST /api/admin/agent-config/lint` が設計の表の規則で指摘(重さ・規則・説明・行)を重さと行の順に返し、何も保存しない。不正なパスは 400、管理者以外は 403。フロントエンドの型とサービスが追随する。100% で通る
+  - _Boundary: agent-lint, AgentWorkspace, agent-config.routes, core/models, core/admin.service_
+  - _Requirements: 34.1, 34.2, 34.3, 34.4, 34.5, 34.6_
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る

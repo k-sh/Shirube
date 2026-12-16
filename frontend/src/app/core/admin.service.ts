@@ -8,6 +8,7 @@ import { STRICT_CODEC } from './knowledge.service';
 import type {
   AgentConfigTree,
   AgentPreview,
+  AgentLint,
   AgentTrialEvent,
   AgentTrialRequest,
   AgentVersionSummary,
@@ -213,6 +214,10 @@ export class AdminService {
    */
   async agentPreview(path: string, content: string): Promise<AgentPreview> {
     return firstValueFrom(this.http.post<AgentPreview>('/api/admin/agent-config/preview', { path, content }));
+  }
+
+  async agentLint(path: string, content: string): Promise<AgentLint> {
+    return firstValueFrom(this.http.post<AgentLint>('/api/admin/agent-config/lint', { path, content }));
   }
 
   async agentConfigTree(): Promise<AgentConfigTree> {
