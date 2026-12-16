@@ -491,6 +491,18 @@
   - _Boundary: StatsService, admin.routes, container, core/models_
   - _Requirements: 35.3, 35.4, 35.5_
 
+- [ ] 33. 確認用の質問集
+  > admin-view のタスク 17(質問集の画面)が依存する。
+- [ ] 33.1 確認用の質問を登録・変更・削除する API を加える
+  - マイグレーション v13 で `eval_cases`・`eval_runs`・`eval_results` ができ、質問の一覧・登録・変更・削除が検証つきで使え、監査ログに残る。フロントエンドの型とサービスが追随する。100% で通る
+  - _Boundary: database, EvalRepository, EvalService, admin.routes, container, core/models, core/admin.service_
+  - _Requirements: 36.1, 36.7_
+- [ ] 33.2 確認用の質問をまとめて実行し、合否と結果を残す
+  - 試し実行の実行部分を `execute` に切り出し、実行の開始・経過・結果・止める・一覧が API で使え、合否の規則・20 回の上限・重複の拒否・起動時の中断・監査ログが働く。既存の試し実行のテストが通り、100% で通る
+  - _Depends: 33.1_
+  - _Boundary: AgentTrialService, EvalService, EvalRepository, admin.routes, index.ts, core/models, core/admin.service_
+  - _Requirements: 36.2, 36.3, 36.4, 36.5, 36.6, 36.7_
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る

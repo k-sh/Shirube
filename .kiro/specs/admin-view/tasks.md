@@ -231,3 +231,20 @@
   - _Depends: 16.1_
   - _Boundary: e2e, docs_
   - _Requirements: 14.1, 14.2_
+
+- [ ] 17. 確認用の質問集
+  > 前提: `knowledge-qa-system` のタスク 33。
+- [ ] 17.1 ハーネス設計タブに確認用の質問集の切り替えと、質問の一覧・入力欄を加える
+  - 3 つ目の切り替えで質問の一覧が出て、追加・編集・削除ができる(SKILL の選択・語句の行分け・400 の表示・空の案内)。単体テストが通る
+  - _Boundary: AdminHarnessComponent, AdminEvalComponent, core/admin.service, styles.css_
+  - _Requirements: 15.1, 15.2, 15.6_
+- [ ] 17.2 まとめて実行し、経過・結果・過去の実行を表示する
+  - 「すべて実行」で経過が更新され、止められ、合否・足りない SKILL・語句・経路・時間・エラー・回答が出る。過去の実行を選べる。単体テストが通る
+  - _Depends: 17.1_
+  - _Boundary: AdminEvalComponent, styles.css_
+  - _Requirements: 15.3, 15.4, 15.5, 15.6_
+- [ ] 17.3 E2E とドキュメントを追随させる
+  - E2E で登録・実行・合否・編集・削除が確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 17.2_
+  - _Boundary: e2e, docs_
+  - _Requirements: 15.2, 15.3, 15.4_

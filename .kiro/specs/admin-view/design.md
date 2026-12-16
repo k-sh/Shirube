@@ -107,6 +107,7 @@ frontend/src/app/pages/admin/
 | 12.1〜12.5 | AI に渡る内容のプレビュー | ConfigEditorComponent(切り替え・プレビューの表示)、AgentConfigComponent(`view`・preview の読み込み)、AdminService.agentPreview |
 | 13.1〜13.5 | AGENT 設定の点検 | ConfigEditorComponent(点検の欄・行へ移る)、AgentConfigComponent(`lint`・点検の読み込み)、AdminService.agentLint |
 | 14.1〜14.5 | AGENT 設定の版ごとの評価 | AdminStatsComponent(版ごとの表・差・注記)、actionLabel |
+| 15.1〜15.6 | 確認用の質問集 | AdminHarnessComponent(`eval`)、AdminEvalComponent(一覧・入力欄・実行・結果・過去の実行)、AdminService(`eval*`) |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -201,6 +202,15 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - 操作の文言(`agent-labels.ts`): `initial` 最初の版 / `external` 画面の外での変更 / `agents_md_saved` <指示ファイル> を保存 / `skill_created` SKILL「<名前>」を作成 / `skill_deleted` SKILL「<名前>」を削除 / `skill_file_saved` <パス> を保存 / `skill_file_deleted` <パス> を削除 / `renamed` <前> を <後> に名前を変更 / `restored` 版 <n> に戻す / `file_restored` 版 <n> の <パス> に戻す / `skill_restored` 版 <n> の SKILL「<名前>」に戻す。パスは構成のパス
 - これまでの AGENTS.md・SKILL・変更履歴のコンポーネント(`AdminAgentsComponent`・`AdminSkillsComponent`・`AdminHistoryComponent`・`FileHistoryComponent`)は除く
 
+### 確認用の質問集(要件 15)
+- 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
+- 質問の一覧(15.2、15.6): 表(`eval-cases`、行 `eval-case-row`)。列は 質問(2 行で切り詰め、`title` に全文)・システム(なしは「—」)・SKILL(`<code>`)・語句(「」で囲んで並べる)・メモ・最新の結果(合格 / 不合格 / 未実行。最新の実行にその質問の結果があれば)・操作(編集・削除)。空なら「確認用の質問はまだありません。「質問を追加」から、AGENT 設定を変えても答えられるべき質問を登録してください。」
+- 入力欄(15.2): 「質問を追加」・「編集」で一覧の上にフォーム(`eval-form`)。質問(`<textarea>`)、対象システム(`<select>`。案内できるシステムがなければ出さない)、選ばれるはずの SKILL(登録済みの SKILL のチェックボックス。登録されていない名前が既にあれば「(削除済み)」を付けて残す)、含まれるはずの語句(`<textarea>`。1 行に 1 つ)、メモ。保存・取り消し。400 は `errorMessage` をフォームに
+- 実行(15.3): モデルの `<select>`(`ChatService.models()`)と「すべて実行」(`eval-run`)。開始したら `GET /api/admin/eval/runs/:id` を 2 秒ごとに読み直し、`status !== 'running'` になったら止める(コンポーネントの破棄でも止める)。経過「n / m 件目: <質問>」(`eval-progress`)と「止める」(`eval-stop`)。開いたときに実行中の実行があれば、その経過から表示する
+- 結果(15.4): 見出しに「<日時>・版 <n>・<モデル>・<状態>」と「合格 n / m」(`eval-summary`)。状態は 実行中 / 完了 / 中止 / 中断。質問ごとの行(`eval-result-row`)に 合否の印(✓ / ✗ のアイコンと文言。色だけに頼らない)・質問・足りない SKILL・含まれない語句・経路(`RouteTrailComponent` 相当の名前の並び)・時間・エラー。`<details>`「回答を見る」で本文を `MarkdownComponent`、確認なら問いと選択肢
+- 過去の実行(15.5): 結果の上に `<select>`(`eval-runs`)で「<日時>・版 <n>・合格 n / m(<状態>)」を新しい順に。選ぶと `GET /api/admin/eval/runs/:id`。開いたときは最新の実行
+- `AdminService`: `evalCases()` / `createEvalCase` / `updateEvalCase` / `deleteEvalCase` / `evalRuns()` / `evalRun(id)` / `startEvalRun(model)` / `stopEvalRun(id)`
+
 ### AGENT 設定の版ごとの評価(要件 14)
 - 置き場所(14.1): `AdminStatsComponent` の「SKILL ごと」の表の後に、見出し「AGENT 設定の版ごと」と表(`data-testid="stats-versions"`、行は `stats-version-row`)。列は 版・日時・操作・回答・確認・エラー・平均応答時間・役に立った・役に立たなかった・役に立った率。日時は `MM-dd HH:mm`(履歴と同じ書式)、操作は `agent-labels.ts` の `actionLabel`、時間は `formatDuration`、率は整数の %(評価がなければ「—」)
 - 差(14.2): 行の役に立った率の後に、表の下の方(古い方)へ見て最初の、評価のある行(記録なしの行も含む)との差を「+5 pt」「−3 pt」「±0 pt」で小さく添える(`stats-version-diff`)。上がったら `--chart-good`、下がったら `--chart-bad` の色に加えて符号で示す
@@ -252,3 +262,5 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - E2E: `agent-config.spec.ts` の点検(SKILL.md の `name` を書き換えると保存せずにエラーが出て、指摘を押すとその行が選ばれる。`{{SYSTEM}}` で警告、直すと指摘が消える)
 - Unit(`admin-stats.spec.ts`): 版ごとの表の列と並び・操作の文言・時間・率と「—」、次に古い評価のある版との差(上がる・下がる・同じ・比べる版なし・評価のない版を飛ばす)、削除済み・記録なしの行、注記、空(14.1〜14.5)
 - E2E: `admin-stats.spec.ts` の版ごとの表(質問して評価を付けると最新の版の行に回答と評価が数えられ、AGENT 設定を保存してから質問すると新しい版の行ができる)
+- Unit(`admin-eval.spec.ts`): 質問の一覧(列・最新の結果・空)、追加・編集・削除(確認・送る内容・SKILL の選択と削除済みの名前・語句の行分け・400)、実行(モデル・開始・2 秒ごとの読み直しと終わり・止める・開いたときの実行中・破棄で止める・409)、結果(合否の印・足りない SKILL・語句・経路・時間・エラー・回答・確認)、過去の実行の選択(15.1〜15.6)
+- E2E: `admin-eval.spec.ts`(質問を 2 件登録し、1 件は満たせない語句にしてすべて実行すると「合格 1 / 2」になり、不合格の行に含まれない語句が出る。編集・削除ができる)
