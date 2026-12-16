@@ -109,7 +109,7 @@ frontend/src/app/pages/admin/
 | 14.1〜14.5 | AGENT 設定の版ごとの評価 | AdminStatsComponent(版ごとの表・差・注記)、actionLabel |
 | 15.1〜15.6 | 確認用の質問集 | AdminHarnessComponent(`eval`)、AdminEvalComponent(一覧・入力欄・実行・結果・過去の実行)、AdminService(`eval*`) |
 | 16.1〜16.5 | 任意の 2 つの版の比較 | ConfigHistoryComponent(比べる版・一覧)、AgentConfigComponent(比べる一覧と差分の読み込み・戻す)、ConfigEditorComponent(比べた差分の見出し・戻す)、AdminService(`agentHistoryCompare*`) |
-| 17.1〜17.5 | 版へのメモ | ConfigEditorComponent(保存と一緒のメモ)、ConfigHistoryComponent(メモの表示・入力欄)、AgentConfigComponent(保存と一覧の置き換え)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`setAgentVersionNote`) |
+| 17.1〜17.9 | 変更のまとめての保存と版へのメモ | AgentConfigDraftService(未保存の変更)、ConfigDraftBarComponent(帯・一覧・メモ・保存)、ConfigTreeComponent(印)、AgentConfigComponent(溜める・保存・制限)、ConfigTrialComponent(未保存の変更を重ねる)、ConfigHistoryComponent(メモの表示・入力欄)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`commitAgentConfig`・`setAgentVersionNote`) |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
 | 3.6〜3.8 | 指示ファイルの自動生成 | ConfigEditorComponent(generate)、AdminService.generatedAgentsMd() |
@@ -213,14 +213,34 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - 戻る(16.5): 「直前の版」を選び直すと、これまでの直前の版との違いの表示に戻す(比べた差分を出していれば閉じる)。失敗は親の `error` に `errorMessage` を出し、選択を「直前の版」に戻す
 - `AdminService`: `agentHistoryCompare(a, b)` / `agentHistoryCompareFile(a, b, path)`(`path` は `STRICT_CODEC` で送る)
 
-### 版へのメモ(要件 17)
-- 画面イメージ案: [`mockups/version-note.html`](mockups/version-note.html)(画面 1〜5: 保存と一緒のメモ・履歴のメモ・メモを直す・保存の失敗・統計の版ごとの表)
-- 保存と一緒に(17.1): `ConfigEditorComponent` の編集の見出しの行で、「保存」の左に `<input maxlength="200">`(`config-note`、`aria-label`「変更のメモ」、placeholder「変更のメモ(任意)」)。値は親の `AgentConfigComponent.note` シグナル(入力 `note` と出力 `noteChange`)。保存すると `AdminService.saveAgentConfigFile(path, content, note)` で送り、成功したら空にする(版ができなかったときも空にする)。失敗したら残す。メモの入力欄の Enter で保存(IME の変換中の Enter は除く)。別のファイルを開く・ファイルがなくなると空にする。保存前の「未保存」の印にはメモを含めない
-- 表示(17.2): `ConfigHistoryComponent` の版の項目(`history-open` のボタンの中)で、操作の下にメモ(`history-note-text`、`.config-version-note`。2 行で切り詰め)。ボタンの `title` にメモの全文を入れる(切り詰めても読める)。版の項目のボタンは `white-space: normal` にして中で折り返す(長い操作名が枠からはみ出ていたのも併せて直す)
-- あとから(17.3): 開いた版の詳細の「比べる版」の下に「メモを書く」/「メモを直す」(`history-note-edit`)。押すと、ボタンの代わりに `<input maxlength="200">`(`history-note-input`、ラベル「版 <n> のメモ」、今のメモを入れて選択した状態)と「保存」(`history-note-save`)「取り消し」(`history-note-cancel`)。Enter で保存、Esc で取り消し(IME の変換中の Enter は除く)。版を閉じる・別の版を開くと入力欄も閉じる
-- 保存(17.4): 出力 `saveNote`(`{ version, note }`)で親の `AgentConfigComponent` が `AdminService.setAgentVersionNote(id, note)`(`PUT /api/admin/agent-history/:id/note`)を呼び、返った `note` で `history` の該当の版を置き換える(一覧は読み直さない)。成功したら入力欄を閉じ、失敗したら入力欄の下に `errorMessage`(`history-note-error`)を出して入力を保つ。保存中は「保存」を無効にする
-- 統計(17.5): `AdminStatsComponent` の版ごとの表の「操作」のセルで、操作の文言の下にメモ(`stats-version-note`、`muted small`)
-- `AdminService`: `saveAgentConfigFile(path, content, note?)`(`note` が空なら送らない)、`setAgentVersionNote(id, note)`。`AgentVersionSummary` と `VersionStat` に `note: string | null`
+### 変更のまとめての保存と版へのメモ(要件 17)
+- 画面イメージ案: [`mockups/version-note.html`](mockups/version-note.html)(画面 1〜7: 未保存の変更の帯とツリーの印・変更の一覧と差分・保存の後の履歴・メモを直す・保存の失敗・未保存の変更があるときのメニュー・統計の版ごとの表)
+```typescript
+// core: ルートに置き、AGENT 設定の画面を離れても保つ
+interface DraftChange { path: string; kind: 'added' | 'modified' | 'deleted'; content: string | null; saved: string | null }  // 構成のパス。content は削除なら null、saved は保存済みの内容(追加なら null)
+@Injectable({ providedIn: 'root' })
+class AgentConfigDraftService {
+  readonly changes: Signal<DraftChange[]>;                     // パスの順
+  readonly note: WritableSignal<string>;
+  get(path: string): DraftChange | undefined;
+  edit(path: string, content: string, saved: string): void;    // saved と同じなら一覧から除く
+  add(path: string, content: string): void;                    // 新しいファイル・新しい SKILL の SKILL.md
+  remove(path: string, saved: string | null): void;            // 追加したファイルなら一覧から除くだけ
+  revert(path: string): void;
+  clear(): void;                                               // 変更とメモを空にする
+}
+```
+- 溜める(17.1): `AgentConfigComponent` は、編集欄の内容の変更を `draft.edit`、新しいファイル(右クリックの「新しいファイル」)を空の内容で `draft.add`、新しい SKILL を SKILL.md(既存の `createSkill` と同じ雛形 `---\nname: <名前>\ndescription: <説明>\n---\n\n# <名前>\n\n手順を記述してください。\n`)で `draft.add`、ファイル・フォルダ(中のファイル)の削除を `draft.remove` にし、API は呼ばない。ファイルを開くと、`draft.get(path)` があればその内容を、なければサーバの内容を編集欄に入れ、保存済みの内容(`saved`)はサーバの内容とする(追加なら空)。別のファイルを開くときの破棄の確認(9.3)はなくす。「未保存」の印は `draft.get(open)` の有無で出す
+- ツリー(17.2): `ConfigTreeComponent` の入力 `draft`(パス → 種類)。サーバのツリーに追加のファイル(と、そのフォルダ。新しい SKILL を含む)を足し、ファイルの行に印(`tree-change`。「変更」M・「追加」A・「削除」D の文字とチップ。読み上げは「変更」など)を付ける。削除の行は取り消し線(`.config-tree-item.deleted`)で、左クリックしても開かない(メニューに「削除を取り消す」)
+- 帯(17.3): 新しい `ConfigDraftBarComponent` を `config-layout` の上に置く(`config-draft`)。件数(「未保存の変更 <N> 件」。0 件は「未保存の変更はありません」)、`<details>` の一覧(`draft-row`: 種類のチップ・パスのボタン(開く。削除は開かない)・「差分」(`draft-diff`)・「元に戻す」(`draft-revert`))、メモの `<input maxlength="200">`(`draft-note`、`aria-label`「変更のメモ」、placeholder「変更のメモ(任意)」)、「変更を保存」(`draft-save`、primary)、「すべて破棄」(`draft-discard`、確認「未保存の変更 <N> 件と、メモを破棄します。」)。0 件・保存中は保存と破棄を無効にする。「差分」は編集エリアに `ConfigDiff`(`draft: true`、見出し「<パス> の未保存の変更」、`before` = `saved`、`after` = `content`)を出す
+- 保存(17.4): `AdminService.commitAgentConfig(base, changes, note)`(`POST /api/admin/agent-config/commit`)。`base` は読み込んだ履歴の最新の版の ID。成功したら `draft.clear()`、完了のメッセージ(「<N> 個のファイルを保存しました」、版ができなければ「今の内容と同じため、変更はありません」)、ツリー・開いているファイル(なくなったら閉じる)・履歴を読み直す。失敗したら帯の下に `errorMessage`(`draft-error`)を出し、変更とメモを保つ。409 は履歴とツリーを読み直し、「ほかの管理者の変更が先に保存されています。履歴で確かめてから、もう一度保存してください」と出す(次の保存は新しい最新の版を `base` にする)。メモの入力欄の Enter で保存(IME の変換中を除く)
+- 制限(17.5): `draft.changes().length > 0` の間、右クリックのメニューの「名前の変更」と SKILL の「削除」を無効にし、`title`・読み上げに「未保存の変更を保存するか破棄してから使えます」。戻す操作の確認文に「未保存の変更 <N> 件は破棄されます。」を加え、戻したら `draft.clear()`。`window:beforeunload` で未保存の変更があれば `preventDefault()`
+- 試し実行(17.6): `ConfigTrialComponent` の入力を `changes`(`DraftChange[]`)に替え、「編集中の内容で試す」は未保存の変更があるときに選べて既定で選ぶ。送るのは `changes`(`{ path, content }`。削除は `content: null`)。結果は「未保存の変更(<N> 件)で実行」/「保存済みの設定で実行」。プレビュー・点検は開いているファイルの編集欄の内容のまま(他の未保存の変更は含めない)
+- 履歴のメモ(17.7): `ConfigHistoryComponent` の版の項目(`history-open` のボタンの中)で、操作の下にメモ(`history-note-text`、`.config-version-note`。2 行で切り詰め)。ボタンの `title` にメモの全文。版の項目のボタンは `white-space: normal` にして中で折り返す(長い操作名が枠からはみ出ていたのも併せて直す)。`files_saved` の操作は「<N> 個のファイルを保存」
+- メモを書く・直す(17.8): 開いた版の詳細の「比べる版」の下に「メモを書く」/「メモを直す」(`history-note-edit`)。押すと `<input maxlength="200">`(`history-note-input`、ラベル「版 <n> のメモ」、今のメモを入れて選択した状態)と「保存」(`history-note-save`)「取り消し」(`history-note-cancel`)。Enter で保存、Esc で取り消し(IME の変換中を除く)。出力 `saveNote`(`{ version, note }`)で親が `AdminService.setAgentVersionNote(id, note)` を呼び、返った `note` で `history` の該当の版を置き換える(読み直さない)。成功したら閉じ、失敗したら入力欄の下に `errorMessage`(`history-note-error`)を出して入力を保つ。保存中は「保存」を無効にする。版を閉じる・別の版を開くと入力欄も閉じる
+- 統計(17.9): `AdminStatsComponent` の版ごとの表の「操作」のセルで、操作の文言の下にメモ(`stats-version-note`、`muted small`)
+- `AdminService`: `commitAgentConfig(base, changes, note)`、`setAgentVersionNote(id, note)`、`agentTrial` の本文を `changes` に。`AgentVersionSummary` と `VersionStat` に `note: string | null`、`AgentChangeAction` に `'files_saved'`
+- 既存の E2E は、ファイルの保存・作成・削除の後に「変更を保存」を押すように直す(ヘルパーに `saveDraft(page, note?)` を加える)
 
 ### 確認用の質問集(要件 15)
 - 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
@@ -285,6 +305,6 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - Unit(`admin-eval.spec.ts`): 質問の一覧(列・最新の結果・空)、追加・編集・削除(確認・送る内容・SKILL の選択と削除済みの名前・語句の行分け・400)、実行(モデル・開始・2 秒ごとの読み直しと終わり・止める・開いたときの実行中・破棄で止める・409)、結果(合否の印・足りない SKILL・語句・経路・時間・エラー・回答・確認)、過去の実行の選択(15.1〜15.6)
 - Unit(`agent-config.spec.ts`): 比べる版の選択肢(直前の版・現在・開いた版を除く)、選ぶと比べた一覧と見出し・違いなし・読み込み中、ファイルを押すと比べた差分と見出し、戻すの表示の条件と確認、直前の版に戻す・版を開き直すと戻る、失敗の表示、古い応答を捨てる(16.1〜16.5)
 - E2E: `agent-config.spec.ts`(AGENTS.md を 2 回保存して、最初の版を開いて「現在」と比べると 2 回分の違いが 1 つの差分に出て、このファイルを最初の版に戻せる)
-- Unit(`agent-config.spec.ts`): 保存と一緒のメモ(送る内容・空なら送らない・成功で空にする・失敗で残す・Enter で保存・別のファイルで空にする・未保存の印に含めない)、版の項目のメモと `title`、「メモを書く」/「メモを直す」、入力欄(今のメモ・Enter・Esc・IME の変換中)、保存と一覧の置き換え・空で消す・保存中・失敗の表示と入力を保つ、版を閉じると入力欄も閉じる(17.1〜17.4)。`admin-stats.spec.ts`: 版ごとの表のメモ(17.5)
-- E2E: `agent-config.spec.ts`(メモを添えて AGENTS.md を保存すると、できた版の履歴にメモが出る。履歴で直す・消すができる)、`admin-stats.spec.ts`(メモを付けた版で質問すると、統計の版ごとの表にメモが出る)
+- Unit(`agent-config-draft.spec.ts`): 編集・追加・削除・元に戻す・保存済みと同じなら除く・追加したファイルの削除・パスの順・空にする(17.1)。`agent-config.spec.ts`: 編集が溜まり別のファイルを開いても保つ・確認が出ない、新しいファイル・SKILL・削除が API を呼ばない、ツリーの印と取り消し線と削除の行を開かない、帯の件数・一覧・開く・差分・元に戻す・すべて破棄の確認、保存(送る base・changes・note・空にする・読み直し・同じ内容・失敗で保つ・409 の案内と読み直し・Enter)、名前の変更・SKILL の削除の無効と理由、戻すの確認文と破棄、beforeunload、試し実行の changes と表示、版の項目のメモと `title`・`files_saved` の文言、メモを書く・直す(Enter・Esc・IME・保存と置き換え・空で消す・保存中・失敗・閉じる)(17.1〜17.8)。`admin-stats.spec.ts`: 版ごとの表のメモ(17.9)
+- E2E: `agent-config.spec.ts`(AGENTS.md の編集・新しいファイル・ファイルの削除を溜め、ツリーの印と帯の一覧を確かめてから、メモを添えて「変更を保存」すると 1 つの版になり、履歴にメモが出る。履歴で直す・消すができる。すべて破棄で元に戻る。未保存の変更があると名前の変更が選べない)、`admin-stats.spec.ts`(メモを付けた版で質問すると、統計の版ごとの表にメモが出る)。既存の AGENT 設定の E2E は「変更を保存」で保存するように直す
 - E2E: `admin-eval.spec.ts`(質問を 2 件登録し、1 件は満たせない語句にしてすべて実行すると「合格 1 / 2」になり、不合格の行に含まれない語句が出る。編集・削除ができる)

@@ -261,14 +261,18 @@
   - _Boundary: e2e, docs_
   - _Requirements: 16.1, 16.2, 16.3, 16.4_
 
-- [ ] 19. 版へのメモ
+- [ ] 19. 変更のまとめての保存と版へのメモ
   > 前提: `knowledge-qa-system` のタスク 35。
-- [ ] 19.1 保存と一緒に、また履歴で版にメモを書き、履歴と統計に表示する
-  - 編集エリアの「保存」の横のメモが保存でできた版に付き、版の項目にメモが出て、開いた版の「メモを書く」/「メモを直す」で入力欄を開き、保存・取り消し・空で消す・失敗の表示ができる。統計の版ごとの表の操作の列にメモが出る。単体テストが通る
-  - _Boundary: ConfigEditorComponent, ConfigHistoryComponent, AgentConfigComponent, AdminStatsComponent, core/admin.service, styles.css_
-  - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5_
-- [ ] 19.2 E2E とドキュメントを追随させる
-  - E2E でメモを添えて保存すると履歴に出て、履歴で直す・消すができ、統計の版ごとの表にも出て、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
-  - _Depends: 19.1_
+- [ ] 19.1 編集・作成・削除を未保存の変更として溜め、帯からメモを添えてまとめて保存する
+  - 編集・新しいファイル・新しい SKILL・削除が API を呼ばずに溜まり、ツリーの印と帯の一覧に出て、差分・元に戻す・すべて破棄ができ、「変更を保存」でメモとともに 1 つの版になる。失敗・競合で変更が保たれ、未保存の変更がある間は名前の変更と SKILL の削除が選べず、戻すと破棄される。試し実行が未保存の変更を重ねる。単体テストが通る
+  - _Boundary: AgentConfigDraftService, ConfigDraftBarComponent, ConfigTreeComponent, AgentConfigComponent, ConfigEditorComponent, ConfigTrialComponent, styles.css_
+  - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6_
+- [ ] 19.2 履歴で版のメモを表示・編集し、統計の版ごとの表に出す
+  - 版の項目にメモと `files_saved` の文言が出て、「メモを書く」/「メモを直す」で保存・取り消し・空で消す・失敗の表示ができ、統計の版ごとの表の操作の列にメモが出る。単体テストが通る
+  - _Boundary: ConfigHistoryComponent, AgentConfigComponent, AdminStatsComponent, agent-labels, styles.css_
+  - _Requirements: 17.7, 17.8, 17.9_
+- [ ] 19.3 E2E とドキュメントを追随させる
+  - 既存の AGENT 設定の E2E が「変更を保存」で通り、新しい E2E で複数の変更がメモ付きの 1 つの版になること・メモを直せること・統計にメモが出ることが確かめられる。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 19.1, 19.2_
   - _Boundary: e2e, docs_
-  - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5_
+  - _Requirements: 17.1, 17.3, 17.4, 17.5, 17.7, 17.8, 17.9_
