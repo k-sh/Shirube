@@ -21,6 +21,8 @@ export interface AgentRunInput {
   onThought?: (step: ThoughtStep) => void;
   /** 登録済みのスキル名(途中通知の照合に使う) */
   skills?: string[];
+  /** Codex の CODEX_HOME(試し実行で差し替える。省略時は共通の CODEX_HOME) */
+  codexHome?: string;
 }
 
 export interface AgentRunResult {

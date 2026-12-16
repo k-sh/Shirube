@@ -7,6 +7,7 @@ import { actionLabel, HISTORY_PAGE } from './agent-labels';
 import { ConfigEditorComponent, type ConfigDiff } from './config-editor.component';
 import { ConfigHistoryComponent } from './config-history.component';
 import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
+import { ConfigTrialComponent } from './config-trial.component';
 
 /**
  * AGENT 設定の画面。左上にファイルツリー、左下に版の履歴、右に編集エリアを出す。
@@ -14,7 +15,7 @@ import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
  */
 @Component({
   selector: 'app-agent-config',
-  imports: [ConfigTreeComponent, ConfigHistoryComponent, ConfigEditorComponent],
+  imports: [ConfigTreeComponent, ConfigHistoryComponent, ConfigEditorComponent, ConfigTrialComponent],
   template: `
     @if (error()) {
       <p class="error" role="alert" data-testid="config-error">{{ error() }}</p>
@@ -22,7 +23,7 @@ import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
     @if (message()) {
       <p class="success small" role="status" data-testid="config-message">{{ message() }}</p>
     }
-    <div class="config-layout" data-testid="agent-config">
+    <div class="config-layout" [class.trial-open]="trialOpen()" data-testid="agent-config">
       <section class="config-tree card" aria-label="ファイルツリー">
         @if (tree(); as t) {
           <app-config-tree [tree]="t" [open]="open()" (openFile)="openFile($event)" (action)="onAction($event)" />
@@ -43,6 +44,19 @@ import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
           (restoreAll)="restoreAll($event)"
           (restoreSkill)="restoreSkill($event)"
         />
+      </section>
+      <section class="config-trial-card card" aria-labelledby="config-trial-title">
+        <div class="config-trial-head">
+          <h3 class="config-pane-title" id="config-trial-title">試し実行</h3>
+          <button type="button" (click)="trialOpen.set(!trialOpen())" [attr.aria-expanded]="trialOpen()" aria-controls="config-trial-body" data-testid="trial-toggle">
+            {{ trialOpen() ? '閉じる' : '開く' }}
+          </button>
+        </div>
+        @if (trialOpen()) {
+          <div id="config-trial-body">
+            <app-config-trial [file]="loaded() ? open() : null" [content]="content()" [dirty]="dirty()" />
+          </div>
+        }
       </section>
       <section class="config-editor card" aria-label="編集エリア">
         <app-config-editor
@@ -88,6 +102,8 @@ export class AgentConfigComponent {
   readonly missingVars = signal<string[]>([]);
   readonly bases = signal<KnowledgeBaseInfo[]>([]);
   readonly diff = signal<ConfigDiff | null>(null);
+  /** 試し実行の欄を開いているか */
+  readonly trialOpen = signal(false);
   /** ファイルを開く・差分を読む要求の連番(遅れて返った前の応答を捨てる) */
   private openSeq = 0;
   private diffSeq = 0;

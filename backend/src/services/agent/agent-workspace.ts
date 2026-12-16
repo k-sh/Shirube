@@ -629,4 +629,65 @@ export class AgentWorkspace {
     }
     return { outputDir, attachmentsDir, skills: usable.map((s) => s.name) };
   }
+
+  /**
+   * 試し実行用の実行ディレクトリを準備する。
+   * 保存済みの AGENTS.md と SKILL を `homeBase` の下に写し、編集中のファイルを重ねてから、`prepareRun` と同じ配置を作る。
+   * 写しの CODEX_HOME には config.toml と、写しから置換した SKILL を置く。保存済みの設定と共通の CODEX_HOME は読むだけにする。
+   *
+   * @param runDir - 作る実行ディレクトリ
+   * @param homeBase - 写しと試し実行用の CODEX_HOME を置くディレクトリ(終わったら呼び出し側で消す)
+   * @param layout - AGENT 設定のディレクトリ構成
+   * @param settings - 現在の設定(config.toml に使う)
+   * @param override - 重ねる編集中のファイル(内部のパス `AGENTS.md` か `skills/<名前>/<相対パス>` と内容)。null なら保存済みのまま
+   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、試し実行用の CODEX_HOME、思考の過程から取り除くパス
+   * @throws AppError(BAD_PATH) 重ねるファイルのパスが AGENTS.md でも SKILL の中でもないとき
+   * @throws AppError(NOT_FOUND) 重ねるファイルの SKILL がないとき
+   * @throws AppError(VALIDATION) 重ねるファイル・写しの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
+   */
+  prepareTrialRun(
+    runDir: string,
+    homeBase: string,
+    layout: AgentConfigLayout,
+    settings: AppSettings,
+    override: { path: string; content: string } | null,
+  ): { outputDir: string; attachmentsDir: string; skills: string[]; codexHome: string; masks: PathMask[] } {
+    if (override) this.checkTrialOverride(override);
+    const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems);
+    if (fs.existsSync(this.agentsMdPath)) fs.copyFileSync(this.agentsMdPath, shadow.agentsMdPath);
+    fs.cpSync(this.skillsDir, shadow.skillsDir, { recursive: true });
+    if (override) shadow.writeConfigFiles(new Map([[override.path, override.content]]), []);
+    const run = shadow.prepareRun(runDir, layout);
+    shadow.sync(settings);
+    const masks = shadow.pathMasks(runDir);
+    masks.push({ from: this.homeDir, to: '~' });
+    return { ...run, codexHome: shadow.codexHome, masks };
+  }
+
+  /**
+   * 試し実行で重ねるファイルのパスと内容を確かめる。
+   *
+   * @param override - 重ねるファイル(内部のパスと内容)
+   * @throws AppError(BAD_PATH) AGENTS.md でも SKILL の中でもないとき
+   * @throws AppError(NOT_FOUND) SKILL がないとき
+   * @throws AppError(VALIDATION) 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
+   */
+  checkTrialOverride(override: { path: string; content: string }): void {
+    if (override.path !== AGENTS_MD_PATH) {
+      const rest = override.path.startsWith(SKILLS_PREFIX) ? override.path.slice(SKILLS_PREFIX.length) : '';
+      const slash = rest.indexOf('/');
+      const name = rest.slice(0, slash);
+      if (slash < 1 || !SKILL_NAME_RE.test(name)) throw new AppError('BAD_PATH', `不正なパスです: ${override.path}`);
+      // SKILL の中のファイルであること(`..` で別の SKILL に出ない・フォルダでない)を確かめる
+      const full = resolveWithin(this.skillDir(name), rest.slice(slash + 1), { mustExist: false });
+      if (full === fs.realpathSync(this.skillDir(name)) || (fs.existsSync(full) && fs.statSync(full).isDirectory())) {
+        throw new AppError('BAD_PATH', `不正なパスです: ${override.path}`);
+      }
+    }
+    const missing = this.missingVars(override.content);
+    if (missing.length) {
+      const message = `設定されていない環境変数のプレースホルダがあります: ${missing.join('、')}`;
+      throw new AppError('VALIDATION', message, [{ path: 'file.content', message }]);
+    }
+  }
 }

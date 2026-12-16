@@ -1,0 +1,223 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { AgentError, Semaphore } from '../src/services/agent/agent-runner';
+import { AgentTrialService, type AgentTrialEvent } from '../src/services/agent-trial.service';
+import { defaultSettings } from '../src/services/settings.service';
+import { login, parseSse, setup, type TestCtx } from './helpers';
+
+type Agent = Awaited<ReturnType<typeof login>>;
+const block = (o: unknown) => '```shirube\n' + JSON.stringify(o) + '\n```';
+
+describe('AGENT 設定の試し実行 API', () => {
+  let t: TestCtx;
+  let a: Agent;
+  beforeEach(async () => {
+    t = await setup();
+    a = await login(t.app);
+  });
+  const trial = async (body: object) => {
+    const r = await a.agent.post('/api/admin/agent-config/trial').set('x-xsrf-token', a.xsrf).send(body);
+    return { status: r.status, body: r.body, events: r.status === 200 ? parseSse(r.text) : [] };
+  };
+  const audits = () =>
+    t.c.repos.audit
+      .list(50)
+      .filter((l) => l.action === 'agent_trial')
+      .map((l) => JSON.parse(l.detail!));
+
+  it('編集中の指示ファイルを重ねて実行し、経過と結果を返す。設定・版・会話・統計は変えない', async () => {
+    t.c.workspace.sync(t.c.settings.get());
+    const savedMd = t.c.workspace.getAgentsMd();
+    const versions = t.c.agentHistory.list(100, 0).total;
+    const sharedSkill = fs.readFileSync(path.join(t.c.workspace.codexHome, 'skills/knowledge-search/SKILL.md'), 'utf8');
+    let seen: { md: string; codexHome: string; prompt: string; runDir: string } | undefined;
+    t.runner.impl = async (input) => {
+      seen = {
+        md: fs.readFileSync(path.join(input.runDir, 'AGENTS.md'), 'utf8'),
+        codexHome: input.codexHome!,
+        prompt: input.prompt,
+        runDir: input.runDir,
+      };
+      input.onProgress('検索中');
+      input.onRoute!('knowledge-search');
+      input.onThought!({ kind: 'reasoning', text: `考え中 ${input.runDir}/x` });
+      input.onThought!({ kind: 'reasoning', text: '   ' });
+      fs.writeFileSync(path.join(input.outputDir, 'b.csv'), 'b');
+      fs.writeFileSync(path.join(input.outputDir, 'a.txt'), 'a');
+      fs.writeFileSync(path.join(input.outputDir, '.hidden'), 'h');
+      fs.mkdirSync(path.join(input.outputDir, 'dir'));
+      return { text: `答え [手順](knowledge/sys/手順.md)\n${block({ routes: [{ system: 'sys', agent: 'knowledge-search' }] })}` };
+    };
+    const r = await trial({ question: ' サーバでシェルコマンドを実行して ', file: { path: 'AGENTS.md', content: 'DRAFT {{OUTPUT_DIR}}' } });
+    expect(r.status).toBe(200);
+    expect(seen!.md).toBe('DRAFT outputs/');
+    expect(seen!.codexHome).not.toBe(t.c.workspace.codexHome);
+    expect(seen!.prompt).toBe('## 今回の質問\nサーバでシェルコマンドを実行して');
+    expect(r.events.map((e) => e.event)).toEqual(['progress', 'progress', 'route', 'thought', 'trial_result', 'done']);
+    expect(r.events[3].data.step).toEqual({ kind: 'reasoning', text: '考え中 ./x' });
+    const result = r.events[4].data;
+    expect(result).toMatchObject({
+      routes: [{ system: 'sys', agent: 'knowledge-search' }],
+      clarify: null,
+      model: t.c.settings.get().llm.model,
+      outputs: ['a.txt', 'b.csv'],
+      file: 'AGENTS.md',
+      durationMs: expect.any(Number),
+    });
+    expect(result.content).toContain('(knowledge://sys/');
+    // 後片付けと、本番に何も残さないこと
+    expect(fs.existsSync(seen!.runDir)).toBe(false);
+    expect(fs.existsSync(seen!.codexHome)).toBe(false);
+    expect(t.c.workspace.getAgentsMd()).toBe(savedMd);
+    expect(t.c.agentHistory.list(100, 0).total).toBe(versions);
+    expect(fs.readFileSync(path.join(t.c.workspace.codexHome, 'skills/knowledge-search/SKILL.md'), 'utf8')).toBe(sharedSkill);
+    expect((await a.agent.get('/api/sessions')).body.sessions).toEqual([]);
+    expect(t.c.db.prepare('SELECT COUNT(*) AS n FROM answer_stats').get()).toEqual({ n: 0 });
+    expect(t.c.repos.audit.list(50).some((l) => l.action === 'guardrail_blocked')).toBe(false);
+    expect(audits()).toEqual([
+      { length: 'サーバでシェルコマンドを実行して'.length, file: 'AGENTS.md', model: result.model, system: null, result: 'ok', durationMs: expect.any(Number) },
+    ]);
+    expect(t.llm.embedCalls).toEqual([]);
+  });
+
+  it('確認・モデル・システムの指定、構成のパスの SKILL のファイル、保存済みのまま', async () => {
+    t.c.settings.update({ llm: { model: 'base', models: ['fast'] }, app: { systems: ['sys1', 'sys2'] }, agent: { configLayout: 'claude-code' } });
+    let skill = '';
+    t.runner.impl = async (input) => {
+      skill = fs.readFileSync(path.join(input.runDir, '.claude/skills/knowledge-search/SKILL.md'), 'utf8');
+      return { text: block({ clarify: { question: 'どちら?', options: ['sys1', 'sys2'] } }) };
+    };
+    const r = await trial({ question: 'q', model: 'fast', system: 'sys2', file: { path: '.claude/skills/knowledge-search/SKILL.md', content: 'SKILL DRAFT' } });
+    expect(skill).toBe('SKILL DRAFT');
+    expect(t.runner.inputs[0].model).toBe('fast');
+    expect(t.runner.inputs[0].prompt).toContain('「sys2」を指定');
+    expect(r.events.find((e) => e.event === 'trial_result')!.data).toMatchObject({
+      clarify: { question: 'どちら?', options: ['sys1', 'sys2'] },
+      model: 'fast',
+      file: '.claude/skills/knowledge-search/SKILL.md',
+      outputs: [],
+    });
+    expect(audits()[0]).toMatchObject({ result: 'clarify', system: 'sys2', file: '.claude/skills/knowledge-search/SKILL.md' });
+    // 重ねない場合は保存済みの内容と既定のモデル
+    t.runner.impl = async (input) => {
+      skill = fs.readFileSync(path.join(input.runDir, 'CLAUDE.md'), 'utf8');
+      fs.rmSync(input.outputDir, { recursive: true });
+      return { text: 'ok' };
+    };
+    const r2 = await trial({ question: 'q', file: null, model: null });
+    expect(skill).toBe(t.c.workspace.renderAgentsMd());
+    expect(r2.events.find((e) => e.event === 'trial_result')!.data).toMatchObject({ model: 'base', file: null, outputs: [] });
+  });
+
+  it('入力の誤り・不正なパス・未設定の番号・ない SKILL は SSE の前に 400 / 404', async () => {
+    t.c.settings.update({ llm: { model: 'base', models: [] }, app: { systems: ['sys1'] } });
+    expect((await trial({ question: '   ' })).status).toBe(400);
+    expect((await trial({ question: '' })).status).toBe(400);
+    expect((await trial({ question: 'q', extra: 1 })).status).toBe(400);
+    expect((await trial({ question: 'q', model: 'none' })).body.error.code).toBe('VALIDATION');
+    expect((await trial({ question: 'q', system: 'none' })).body.error.code).toBe('VALIDATION');
+    expect((await trial({ question: 'q', file: { path: 'CLAUDE.md', content: 'x' } })).body.error.code).toBe('BAD_PATH');
+    expect((await trial({ question: 'q', file: { path: '.agents/skills/knowledge-search', content: 'x' } })).body.error.code).toBe('BAD_PATH');
+    expect((await trial({ question: 'q', file: { path: '.agents/skills/none/SKILL.md', content: 'x' } })).status).toBe(404);
+    const missing = await trial({ question: 'q', file: { path: 'AGENTS.md', content: '{{KNOWLEDGE_DIR2}}' } });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.details).toEqual([{ path: 'file.content', message: expect.stringContaining('KNOWLEDGE_DIR2') }]);
+    expect(t.runner.inputs).toHaveLength(0);
+    expect(audits()).toEqual([]);
+  });
+
+  it('AI のエラー・予期しないエラー・保存済みの AGENTS.md の未設定の番号は error イベント', async () => {
+    t.runner.impl = async () => {
+      throw new AgentError('AI が応答しません');
+    };
+    const r = await trial({ question: 'q' });
+    expect(r.events.map((e) => e.event)).toEqual(['progress', 'error', 'done']);
+    expect(r.events[1].data).toEqual({ type: 'error', message: 'AI が応答しません' });
+    expect(audits()[0]).toMatchObject({ result: 'error' });
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    t.runner.impl = async () => {
+      throw new Error('boom');
+    };
+    expect((await trial({ question: 'q' })).events[1].data.message).toBe('内部エラーが発生しました');
+    spy.mockRestore();
+    fs.writeFileSync(t.c.workspace.agentsMdPath, '{{KNOWLEDGE_DIR3}}');
+    expect((await trial({ question: 'q' })).events[1].data.message).toContain('KNOWLEDGE_DIR3');
+  });
+
+  it('同じ管理者の重複は 409、枠が埋まっていれば順番待ちを知らせる', async () => {
+    t.c.settings.update({ llm: { maxConcurrent: 1 } });
+    const held = await t.c.semaphore.acquire();
+    let finish!: () => void;
+    t.runner.impl = () => new Promise((res) => (finish = () => res({ text: 'done' })));
+    const first = trial({ question: 'q1' });
+    await new Promise((r) => setTimeout(r, 100));
+    const dup = await trial({ question: 'q2' });
+    expect(dup.status).toBe(409);
+    held();
+    await new Promise((r) => setTimeout(r, 50));
+    finish();
+    const r = await first;
+    expect(r.events.some((e) => e.event === 'progress' && String(e.data.text).includes('順番待ち'))).toBe(true);
+    expect(r.events.some((e) => e.event === 'trial_result')).toBe(true);
+    // 終わったら次を受け付ける
+    t.runner.impl = async () => ({ text: 'again' });
+    expect((await trial({ question: 'q3' })).status).toBe(200);
+  });
+
+  it('切断されたら止め、error を送らず中止として記録する', async () => {
+    let aborted = false;
+    t.runner.impl = (input) =>
+      new Promise((_res, rej) => {
+        input.signal.addEventListener('abort', () => {
+          aborted = true;
+          // 切断の後の経過は送らない
+          setTimeout(() => {
+            input.onProgress('late');
+            rej(new AgentError('処理が中断されました'));
+          }, 50);
+        });
+      });
+    const server = t.app.listen(0);
+    const port = (server.address() as { port: number }).port;
+    const cookies = (await a.agent.get('/api/health')).request.cookies;
+    const ac = new AbortController();
+    const res = await fetch(`http://127.0.0.1:${port}/api/admin/agent-config/trial`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-xsrf-token': a.xsrf, cookie: cookies },
+      body: JSON.stringify({ question: 'q' }),
+      signal: ac.signal,
+    });
+    await res.body!.getReader().read();
+    ac.abort();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(aborted).toBe(true);
+    expect(audits()[0]).toMatchObject({ result: 'aborted' });
+    server.close();
+  });
+
+  it('管理者以外は 403', async () => {
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const u = await login(t.app, 'bob', 'password1');
+    await u.agent.post('/api/admin/agent-config/trial').set('x-xsrf-token', u.xsrf).send({ question: 'q' }).expect(403);
+  });
+});
+
+describe('AgentTrialService', () => {
+  it('エージェントが設定されていなければ error イベント', async () => {
+    const t = await setup();
+    const s = defaultSettings();
+    const svc = new AgentTrialService({
+      getSettings: () => s,
+      workspace: t.c.workspace,
+      citation: { linkify: (x: string) => ({ content: x, citations: [] }) } as never,
+      runners: {},
+      semaphore: new Semaphore(() => 1),
+      runsDir: path.join(t.base, 'runs'),
+      audit: t.c.repos.audit,
+    });
+    const events: AgentTrialEvent[] = [];
+    await svc.run(svc.prepare(1, { question: 'q' }), (e) => events.push(e), new AbortController().signal);
+    expect(events.at(-1)).toEqual({ type: 'error', message: 'エージェントが設定されていません' });
+    expect(fs.readdirSync(path.join(t.base, 'runs'))).toEqual([]);
+  });
+});

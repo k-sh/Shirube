@@ -8,6 +8,7 @@ import { CodexRunner } from './services/agent/codex-runner';
 import { DirectRunner } from './services/agent/direct-runner';
 import { MockRunner } from './services/agent/mock-runner';
 import { AuthService, UserAdminService } from './services/auth.service';
+import { AgentTrialService } from './services/agent-trial.service';
 import { ChatService } from './services/chat.service';
 import { FeedbackService } from './services/feedback.service';
 import { ImprovementService } from './services/improvement.service';
@@ -38,6 +39,7 @@ export interface Container {
   workspace: AgentWorkspace;
   semaphore: Semaphore;
   chat: ChatService;
+  agentTrial: AgentTrialService;
   feedback: FeedbackService;
   improvement: ImprovementService;
   stats: StatsService;
@@ -78,6 +80,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     ...(env.allowMockAgent ? { mock: new MockRunner(bases) } : {}),
     ...overrides.runners,
   };
+  const citation = new CitationService(knowledge, absoluteMounts(bases));
   const chat = new ChatService({
     repos,
     getSettings,
@@ -85,10 +88,11 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     contextBuilder: new ContextBuilder(getSettings, repos.sessions, repos.messages, summarizer),
     fileStore,
     workspace,
-    citation: new CitationService(knowledge, absoluteMounts(bases)),
+    citation,
     runners,
     semaphore,
   });
+  const agentTrial = new AgentTrialService({ getSettings, workspace, citation, runners, semaphore, runsDir: fileStore.runsDir, audit: repos.audit });
   const feedback = new FeedbackService(repos);
   const improvement = new ImprovementService({ getSettings, feedback: repos.feedback, workspace, llm, semaphore });
   const stats = new StatsService({
@@ -112,6 +116,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     workspace,
     semaphore,
     chat,
+    agentTrial,
     feedback,
     improvement,
     stats,

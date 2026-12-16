@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { type Type } from '@angular/core';
+import { signal, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
+import { AuthService } from '../../core/auth.service';
+import { ChatService } from '../../core/chat.service';
 import type { AgentConfigTree, AgentVersionSummary, KnowledgeBaseInfo, Skill } from '../../core/models';
 import { AgentConfigComponent } from './agent-config.component';
 import { actionLabel, toLayoutPath, userLabel } from './agent-labels';
@@ -122,8 +124,15 @@ describe('AGENT 設定の画面', () => {
       generatedAgentsMd: vi.fn().mockResolvedValue('# 生成'),
       restoreAgentVersion: vi.fn().mockResolvedValue(4),
       system: vi.fn().mockResolvedValue({ knowledgeBases: [kb] }),
+      agentTrial: vi.fn().mockResolvedValue(undefined),
     };
-    TestBed.configureTestingModule({ providers: [{ provide: AdminService, useValue: admin }] });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AdminService, useValue: admin },
+        { provide: ChatService, useValue: { models: vi.fn().mockResolvedValue({ models: ['base'], defaultModel: 'base' }) } },
+        { provide: AuthService, useValue: { config: signal({}) } },
+      ],
+    });
     confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
   });
   afterEach(() => confirmSpy.mockRestore());
@@ -160,6 +169,47 @@ describe('AGENT 設定の画面', () => {
     expect(qa('[data-testid=history-row]').length).toBe(3);
     expect(q('[data-testid=history-latest]')).not.toBeNull();
     expect(q('[data-testid=history-note]').textContent).toContain('最新の 100 個まで');
+  });
+
+  it('試し実行の欄を履歴の下で開閉し、開いているファイルと編集中の内容を渡し、別のファイルを開いても結果を保つ', async () => {
+    const { q, item, settle, el, c } = await create(AgentConfigComponent);
+    const toggle = q('[data-testid=trial-toggle]');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('開く');
+    expect(q('[data-testid=config-trial]')).toBeNull();
+    toggle.click();
+    await settle();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.textContent).toContain('閉じる');
+    expect(q('[data-testid=agent-config]').classList.contains('trial-open')).toBe(true);
+    // 履歴の下に置く
+    expect(q('.config-history').nextElementSibling?.classList.contains('config-trial-card')).toBe(true);
+    expect(q<HTMLInputElement>('[data-testid=trial-use-draft]').disabled).toBe(true);
+    item('AGENTS.md').click();
+    await settle();
+    c.content.set('# 編集中');
+    await settle();
+    expect(q<HTMLInputElement>('[data-testid=trial-use-draft]').checked).toBe(true);
+    const t = q<HTMLTextAreaElement>('[data-testid=trial-question]');
+    t.value = '質問';
+    t.dispatchEvent(new Event('input'));
+    admin['agentTrial'].mockImplementationOnce(async (_req: unknown, onEvent: (e: unknown) => void) => {
+      onEvent({ type: 'trial_result', content: '答え', routes: [], clarify: null, durationMs: 1, model: 'base', outputs: [], file: 'AGENTS.md' });
+    });
+    await settle();
+    q('[data-testid=trial-run]').click();
+    await settle();
+    expect(admin['agentTrial'].mock.calls[0][0]).toMatchObject({ question: '質問', file: { path: 'AGENTS.md', content: '# 編集中' } });
+    item('.agents/skills/api').click();
+    await settle();
+    item('.agents/skills/api/SKILL.md').click();
+    await settle();
+    expect(q('[data-testid=editor-path]').textContent).toContain('.agents/skills/api/SKILL.md');
+    expect(q('[data-testid=trial-result]').textContent).toContain('答え');
+    toggle.click();
+    await settle();
+    expect(q('[data-testid=config-trial]')).toBeNull();
+    expect(el.querySelector('[data-testid=agent-config]')?.classList.contains('trial-open')).toBe(false);
   });
 
   it('指示ファイルの警告の印と、読み込みの失敗', async () => {

@@ -553,3 +553,35 @@ export interface AgentConfigTree {
   /** 保存済みの指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
   instructionsMissingVars: string[];
 }
+
+/** AGENT 設定の試し実行の要求(`POST /api/admin/agent-config/trial`) */
+export interface AgentTrialRequest {
+  question: string;
+  /** 選択可能なモデル。null なら既定 */
+  model: string | null;
+  /** 対象システム。null なら指定なし */
+  system: string | null;
+  /** 保存済みの設定に重ねる編集中のファイル(構成のパス)。null なら保存済みのまま */
+  file: { path: string; content: string } | null;
+}
+
+/** 試し実行の結果 */
+export interface AgentTrialResult {
+  content: string;
+  routes: RouteStep[];
+  clarify: Clarify | null;
+  durationMs: number;
+  model: string;
+  /** AI が書き出したファイルの名前(保存はしない) */
+  outputs: string[];
+  /** 重ねたファイルの構成のパス。保存済みのままなら null */
+  file: string | null;
+}
+
+/** 試し実行の SSE のイベント */
+export type AgentTrialEvent =
+  | { type: 'progress'; text: string }
+  | { type: 'route'; agent: string }
+  | { type: 'thought'; step: ThoughtStep }
+  | ({ type: 'trial_result' } & AgentTrialResult)
+  | { type: 'error'; message: string };

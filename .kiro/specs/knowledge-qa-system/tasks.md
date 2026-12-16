@@ -453,6 +453,19 @@
   - _Boundary: AgentWorkspace, admin.routes, core/models, core/admin.service_
   - _Requirements: 30.10, 31.3, 31.5_
 
+- [x] 29. AGENT 設定の試し実行
+  > admin-view のタスク 13(試し実行の欄)が依存する。
+- [x] 29.1 編集中のファイルを重ねた実行ディレクトリと、試し実行用の CODEX_HOME を作れるようにする
+  - `prepareTrialRun` が保存済みの設定の写しに編集中のファイルを重ね、チャットと同じ配置を作る。試し実行用の `CODEX_HOME` に `config.toml` と重ねた SKILL が置かれ、`AgentRunInput.codexHome` で Codex に渡る。保存済みの設定・版・共通の `CODEX_HOME` は変わらない。不正なパス・SKILL の外・未設定の番号はエラー。100% で通る
+  - _Boundary: AgentWorkspace, agent-runner, CodexRunner_
+  - _Requirements: 32.1, 32.5_
+- [x] 29.2 試し実行のサービスと SSE の API を加える
+  - `POST /api/admin/agent-config/trial` が経過と `trial_result` を SSE で返し、履歴・添付・ガードレールを使わず、セッション・メッセージ・統計に残さない。モデル・システムの指定、400・409・403、切断での中止、枠の共有、監査ログが動く。フロントエンドの型とサービスが追随する。100% で通る
+  - _Depends: 29.1_
+  - _Boundary: AgentTrialService, container, admin.routes, core/models, core/admin.service_
+  - _Requirements: 32.1, 32.2, 32.3, 32.4, 32.6, 32.7_
+
 ## Implementation Notes
+- 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
 - 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す
