@@ -277,13 +277,13 @@
   - _Boundary: e2e, docs_
   - _Requirements: 17.1, 17.3, 17.4, 17.5, 17.7, 17.8, 17.9_
 
-- [ ] 20. 改善案を AGENT 設定の画面で開いて手直しする
-- [ ] 20.1 改善案を保ち、AGENT 設定の未保存の変更として開く
-  - 改善案の結果に「AGENT 設定で開いて手直し」とカードの「AGENT 設定で開く」が出て、押すと変更が未保存の変更に加わり(更新は編集、新規は追加)、AGENT 設定に切り替わって最初のファイルと変更の一覧が開き、メモが空なら「改善案: <要約>」が入る。改善案の後に保存済みの内容が変わった変更は加えずカードにエラー、未保存の変更と重なれば確認する。開いたカードは「AGENT 設定で開きました」になり、改善案はタブを切り替えても残る。単体テストが通る
-  - _Boundary: ProposalStoreService, AdminFeedbackComponent, AdminHarnessComponent, AgentConfigDraftService, AgentConfigComponent, ConfigDraftBarComponent, styles.css_
+- [ ] 20. 改善案の仮適用
+- [ ] 20.1 改善案を AGENT 設定の未保存の変更として仮適用し、保存したらフィードバックを対応済みにする
+  - 改善案の結果に「修整を仮適用」と「修整を取り入れず対応完了」が並び、カードには差分だけが出る。仮適用すると変更が未保存の変更に加わり、AGENT 設定に切り替わって最初のファイルと一覧が開き、メモが空なら「改善案: <要約>」が入る。保存が成功するとフィードバックが対応済みになり、破棄したらならない。改善案の後に保存済みの内容が変わっていれば仮適用せず、未保存の変更と重なれば確かめる。単体テストが通る
+  - _Boundary: AdminFeedbackComponent, AdminHarnessComponent, AgentConfigDraftService, AgentConfigComponent, ConfigDraftBarComponent, styles.css_
   - _Requirements: 18.1, 18.2, 18.3, 18.4, 18.5, 18.6_
 - [ ] 20.2 E2E とドキュメントを追随させる
-  - E2E で改善案を AGENT 設定で開いて手直しし、メモ付きの 1 つの版として保存でき、フィードバックに戻って対応済みにできることが確かめられ、既存の E2E がすべて通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
+  - E2E で改善案を仮適用して手直しし、メモ付きの 1 つの版として保存するとフィードバックが対応済みになることと、取り入れずに対応完了できることが確かめられ、既存の E2E(改善案の適用を含む)が新しい流れで通る。管理者ガイド・CHANGELOG・テスト仕様書が追随する
   - _Depends: 20.1_
   - _Boundary: e2e, docs_
-  - _Requirements: 18.1, 18.2, 18.3, 18.6_
+  - _Requirements: 18.1, 18.2, 18.3, 18.4_
