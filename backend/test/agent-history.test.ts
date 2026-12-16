@@ -279,3 +279,69 @@ describe('AGENT 設定の版の API', () => {
     expect((await b.agent.post('/api/admin/agent-history/1/restore').set('x-xsrf-token', b.xsrf).send({ base: 1 })).status).toBe(403);
   });
 });
+
+describe('2 つの版の比較', () => {
+  let t: TestCtx;
+  let a: Agent;
+  const put = (content: string) => a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content }).expect(200);
+  const cmp = (q: string) => a.agent.get(`/api/admin/agent-history/compare${q}`);
+  const cmpFile = (q: string) => a.agent.get(`/api/admin/agent-history/compare/file${q}`);
+  const ids = () => versions(t).map((v) => v.id);
+  beforeEach(async () => {
+    t = await setup();
+    a = await login(t.app);
+  });
+
+  it('間の版をまとめた違いを、指定の順によらず古い版から新しい版への違いで返す', async () => {
+    await put('# 2');
+    await a.agent.post('/api/admin/skills').set('x-xsrf-token', a.xsrf).send({ name: 'faq' }).expect(201);
+    await put('# 4');
+    const [v4, , v2, v1] = ids();
+    const r = await cmp(`?a=${v1}&b=${v4}`);
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({
+      from: v1,
+      to: v4,
+      changes: [
+        { path: 'AGENTS.md', kind: 'modified' },
+        { path: '.agents/skills/faq/SKILL.md', kind: 'added' },
+      ],
+    });
+    expect((await cmp(`?a=${v4}&b=${v1}`)).body).toEqual(r.body);
+    // 戻る向きは入れ替えない(古い版から新しい版へ)
+    expect((await cmp(`?a=${v2}&b=${v2}`)).body).toEqual({ from: v2, to: v2, changes: [] });
+    // 版を比べても何も増えない
+    expect(ids()).toHaveLength(4);
+    expect(t.c.repos.audit.list(50).some((l) => l.action.includes('compare'))).toBe(false);
+  });
+
+  it('ファイルの内容は、ない方を null にして返す。構成のパスで指定する', async () => {
+    await a.agent.post('/api/admin/skills').set('x-xsrf-token', a.xsrf).send({ name: 'faq' }).expect(201);
+    await put('# 3');
+    const [v3, v2, v1] = ids();
+    expect((await cmpFile(`?a=${v3}&b=${v1}&path=AGENTS.md`)).body).toEqual({ path: 'AGENTS.md', from: v1, to: v3, before: expect.any(String), after: '# 3' });
+    const added = await cmpFile(`?a=${v1}&b=${v2}&path=${encodeURIComponent('.agents/skills/faq/SKILL.md')}`);
+    expect(added.body).toMatchObject({ from: v1, to: v2, before: null, after: expect.stringContaining('faq') });
+    // 古い版にあって新しい版にないファイルは after が null
+    await a.agent.delete('/api/admin/skills/faq').set('x-xsrf-token', a.xsrf).expect(200);
+    const [v4] = ids();
+    const removed = await cmpFile(`?a=${v2}&b=${v4}&path=${encodeURIComponent('.agents/skills/faq/SKILL.md')}`);
+    expect(removed.body).toMatchObject({ from: v2, to: v4, before: expect.stringContaining('faq'), after: null });
+  });
+
+  it('入力の誤りは 400、ない版・ファイルは 404、管理者以外は 403', async () => {
+    const [v1] = ids();
+    expect((await cmp('?a=1')).status).toBe(400);
+    expect((await cmp(`?a=x&b=${v1}`)).status).toBe(400);
+    expect((await cmp(`?a=0&b=${v1}`)).status).toBe(400);
+    expect((await cmp(`?a=${v1}&b=999`)).body.error).toMatchObject({ code: 'NOT_FOUND' });
+    expect((await cmp(`?a=999&b=${v1}`)).status).toBe(404);
+    expect((await cmpFile(`?a=${v1}&b=${v1}`)).status).toBe(400);
+    expect((await cmpFile(`?a=${v1}&b=999&path=AGENTS.md`)).status).toBe(404);
+    expect((await cmpFile(`?a=${v1}&b=${v1}&path=${encodeURIComponent('.agents/skills/none/SKILL.md')}`)).body.error).toMatchObject({ code: 'NOT_FOUND' });
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const b = await login(t.app, 'bob', 'password1');
+    expect((await b.agent.get(`/api/admin/agent-history/compare?a=${v1}&b=${v1}`)).status).toBe(403);
+    expect((await b.agent.get(`/api/admin/agent-history/compare/file?a=${v1}&b=${v1}&path=AGENTS.md`)).status).toBe(403);
+  });
+});

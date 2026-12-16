@@ -16,6 +16,7 @@ const historyQuery = z.object({
   path: pathSchema.optional(),
 });
 const pathQuery = z.object({ path: pathSchema });
+const compareQuery = z.object({ a: idParam, b: idParam });
 const contentSchema = z.object({ content: z.string().max(1024 * 1024) });
 const previewSchema = z.object({ path: pathSchema, content: z.string().max(1024 * 1024) }).strict();
 const trialSchema = z
@@ -193,6 +194,16 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     const l = layout();
     const { items, total } = c.agentHistory.list(q.limit, q.offset, q.path === undefined ? undefined : fromLayoutPath(l, q.path));
     res.json({ items: items.map((v) => shownSummary(v, l)), total, layout: l });
+  });
+  r.get('/agent-history/compare', (req, res) => {
+    const q = parse(compareQuery, req.query);
+    const l = layout();
+    const { from, to, changes } = c.agentHistory.compare(q.a, q.b);
+    res.json({ from, to, changes: changes.map((ch) => ({ ...ch, path: toLayoutPath(l, ch.path) })) });
+  });
+  r.get('/agent-history/compare/file', (req, res) => {
+    const q = parse(compareQuery.extend({ path: pathSchema }), req.query);
+    res.json({ path: q.path, ...c.agentHistory.compareFile(q.a, q.b, fromLayoutPath(layout(), q.path)) });
   });
   r.get('/agent-history/:id/file', (req, res) => {
     const id = parse(idParam, req.params.id);

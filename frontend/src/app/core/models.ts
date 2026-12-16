@@ -713,3 +713,18 @@ export interface EvalRun extends EvalRunSummary {
   current: { index: number; question: string } | null;
   results: EvalResult[];
 }
+
+/** 2 つの版の間に変わったファイル(`GET /api/admin/agent-history/compare`)。from は古い版、to は新しい版 */
+export interface AgentVersionComparison {
+  from: number;
+  to: number;
+  changes: AgentFileChange[];
+}
+
+/** 2 つの版のファイルの内容(`GET /api/admin/agent-history/compare/file`)。before は古い版、after は新しい版 */
+export interface AgentVersionFileComparison {
+  from: number;
+  to: number;
+  before: string | null;
+  after: string | null;
+}

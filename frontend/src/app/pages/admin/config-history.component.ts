@@ -1,6 +1,15 @@
 import { DatePipe } from '@angular/common';
 import { Component, input, output, signal } from '@angular/core';
 import type { AgentFileChange, AgentVersionSummary } from '../../core/models';
+
+/** 開いた版と比べている版(changes は読み込み中は null) */
+export interface HistoryComparison {
+  version: number;
+  other: number;
+  from: number;
+  to: number;
+  changes: AgentFileChange[] | null;
+}
 import { actionLabel, CHANGE_KIND_LABEL, userLabel } from './agent-labels';
 
 /**
@@ -28,11 +37,29 @@ import { actionLabel, CHANGE_KIND_LABEL, userLabel } from './agent-labels';
           </button>
           @if (expanded() === v.id) {
             <div class="config-version-detail" data-testid="history-detail">
-              @if (!v.changes.length) {
-                <p class="muted">変わったファイルはありません</p>
+              <label class="history-compare">
+                比べる版
+                <select (change)="chooseOther(v, $any($event.target).value)" data-testid="history-compare">
+                  <option value="" [selected]="!comparisonOf(v)">直前の版</option>
+                  @for (o of items(); track o.id) {
+                    @if (o.id !== v.id) {
+                      <option [value]="o.id" [selected]="comparisonOf(v)?.other === o.id">版 {{ o.id }}({{ o.latest ? '現在' : (o.createdAt | date: 'MM-dd HH:mm') }})</option>
+                    }
+                  }
+                </select>
+              </label>
+              @if (comparisonOf(v); as cmp) {
+                <p class="history-compare-title" data-testid="history-compare-title">版 {{ cmp.from }} → 版 {{ cmp.to }} で変わったファイル</p>
+              }
+              @if (!shownChanges(v)) {
+                <p class="muted small" role="status">読み込み中…</p>
+              } @else if (!shownChanges(v)!.length) {
+                <p class="muted" [attr.data-testid]="comparisonOf(v) ? 'history-compare-empty' : null">
+                  {{ comparisonOf(v) ? '違いはありません' : '変わったファイルはありません' }}
+                </p>
               }
               <ul class="history-files">
-                @for (c of v.changes; track c.path) {
+                @for (c of shownChanges(v) ?? []; track c.path) {
                   <li>
                     <span class="chip" data-testid="history-kind">{{ kindLabel[c.kind] }}</span>
                     <button
@@ -40,7 +67,7 @@ import { actionLabel, CHANGE_KIND_LABEL, userLabel } from './agent-labels';
                       class="link"
                       [class.active]="selected()?.version === v.id && selected()?.path === c.path"
                       [attr.aria-current]="selected()?.version === v.id && selected()?.path === c.path ? 'true' : null"
-                      (click)="openDiff.emit({ version: v, change: c })"
+                      (click)="openFile(v, c)"
                       data-testid="history-file"
                     >
                       {{ c.path }}
@@ -76,7 +103,12 @@ export class ConfigHistoryComponent {
   readonly instructions = input('AGENTS.md');
   /** 編集エリアに差分を出しているファイル */
   readonly selected = input<{ version: number; path: string } | null>(null);
+  /** 開いた版と別の版を比べている状態(比べていなければ null) */
+  readonly comparison = input<HistoryComparison | null>(null);
   readonly more = output<void>();
+  /** 比べる版を選んだ(other が null なら直前の版) */
+  readonly compare = output<{ version: AgentVersionSummary; other: number | null }>();
+  readonly openCompared = output<{ version: AgentVersionSummary; comparison: HistoryComparison; change: AgentFileChange }>();
   readonly openDiff = output<{ version: AgentVersionSummary; change: AgentFileChange }>();
   readonly restoreAll = output<AgentVersionSummary>();
   readonly restoreSkill = output<AgentVersionSummary>();
@@ -102,6 +134,53 @@ export class ConfigHistoryComponent {
    * @param v - 版
    */
   toggle(v: AgentVersionSummary): void {
-    this.expanded.update((id) => (id === v.id ? null : v.id));
+    const closing = this.expanded() === v.id;
+    // 版を開き直す・閉じると、比べていた状態は「直前の版」に戻す
+    if (this.comparison()) this.compare.emit({ version: v, other: null });
+    this.expanded.set(closing ? null : v.id);
+  }
+
+  /**
+   * 開いた版を比べているときの状態。
+   *
+   * @param v - 版
+   * @returns 比べているとき、その状態
+   */
+  comparisonOf(v: AgentVersionSummary): HistoryComparison | null {
+    const c = this.comparison();
+    return c && c.version === v.id ? c : null;
+  }
+
+  /**
+   * 詳細に出す変わったファイル(比べているときは 2 つの版の間のもの。読み込み中は null)。
+   *
+   * @param v - 版
+   * @returns 変わったファイル
+   */
+  shownChanges(v: AgentVersionSummary): AgentFileChange[] | null {
+    const c = this.comparisonOf(v);
+    return c ? c.changes : v.changes;
+  }
+
+  /**
+   * 比べる版を選ぶ。
+   *
+   * @param v - 開いている版
+   * @param value - 選択欄の値(空は直前の版)
+   */
+  chooseOther(v: AgentVersionSummary, value: string): void {
+    this.compare.emit({ version: v, other: value === '' ? null : Number(value) });
+  }
+
+  /**
+   * ファイルの差分を開く(比べているときは 2 つの版の差分)。
+   *
+   * @param v - 開いている版
+   * @param c - 変わったファイル
+   */
+  openFile(v: AgentVersionSummary, c: AgentFileChange): void {
+    const cmp = this.comparisonOf(v);
+    if (cmp) this.openCompared.emit({ version: v, comparison: cmp, change: c });
+    else this.openDiff.emit({ version: v, change: c });
   }
 }

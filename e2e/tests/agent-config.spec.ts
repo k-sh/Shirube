@@ -185,6 +185,49 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await expect(treeItem(page, `.agents/skills/${skill}`)).toHaveCount(0);
   });
 
+  test('16.1〜16.5 履歴で開いた版を別の版と比べ、2 つの版の差分から、そのファイルを開いた版に戻せる', async ({ page }) => {
+    await openHarness(page, 'config');
+    page.on('dialog', (d) => void d.accept());
+    // 版を 2 つ作る(A → B)
+    const rows = page.getByTestId('history-row');
+    for (const text of ['e2e 比較 A', 'e2e 比較 B']) {
+      const count = await rows.count();
+      const last = await latestVersion(api);
+      await openConfigFile(page, 'AGENTS.md');
+      await page.getByTestId('config-content').fill(`${original}\n<!-- ${text} -->\n`);
+      await page.getByTestId('config-save').click();
+      // 履歴に新しい版が出るまで待つ(一覧の読み直しで行がずれるため)
+      await expect.poll(() => latestVersion(api)).toBeGreaterThan(last);
+      await expect(rows.first().getByTestId('history-action')).toHaveText('AGENTS.md を保存');
+      await expect(rows.first().getByTestId('history-latest')).toHaveText('現在');
+      if (count < 100) await expect(rows).toHaveCount(count + 1);
+    }
+    // 1 つ前の版(A)を開き、現在の版と比べる
+    await rows.nth(1).getByTestId('history-open').click();
+    const select = rows.nth(1).getByTestId('history-compare');
+    await expect(select).toHaveValue('');
+    await expect(select.locator('option').first()).toHaveText('直前の版');
+    await expect(select.locator('option', { hasText: /\(現在\)$/ })).toHaveCount(1);
+    await select.selectOption({ label: (await select.locator('option', { hasText: /\(現在\)$/ }).textContent())!.trim() });
+    await expect(rows.nth(1).getByTestId('history-compare-title')).toHaveText(/^版 \d+ → 版 \d+ で変わったファイル$/);
+    await expect(rows.nth(1).getByTestId('history-file')).toHaveText(['AGENTS.md']);
+    // 2 つの版の差分
+    await rows.nth(1).getByTestId('history-file').click();
+    const diff = page.getByTestId('config-diff');
+    await expect(diff.getByTestId('diff-title')).toHaveText(/^版 \d+ → 版 \d+ の AGENTS\.md$/);
+    await expect(diff.getByTestId('diff-compare-note')).toContainText('を開いて比べています');
+    await expect(diff.locator('.diff-text', { hasText: 'e2e 比較 A' })).toBeVisible();
+    await expect(diff.locator('.diff-text', { hasText: 'e2e 比較 B' })).toBeVisible();
+    // 開いた版(A)に戻す
+    await expect(diff.getByTestId('diff-restore')).toHaveText(/^このファイルを版 \d+ に戻す$/);
+    await diff.getByTestId('diff-restore').click();
+    await expect(page.getByTestId('config-message')).toHaveText(/AGENTS\.md を版 \d+ の内容に戻しました/);
+    expect((await (await api.get('/api/admin/agents-md')).json()).content).toContain('e2e 比較 A');
+    // 戻すと比べていた状態は解ける
+    await expect(page.getByTestId('config-diff')).toBeHidden();
+    await expect(page.getByTestId('history-compare-title')).toHaveCount(0);
+  });
+
   test('2.17 / 9.2 構成を Claude Code に変えると、ツリー・履歴のパスが .claude/skills と CLAUDE.md になる', async ({ page }) => {
     try {
       await page.getByTestId('tab-settings').click();

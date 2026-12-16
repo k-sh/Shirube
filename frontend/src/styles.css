@@ -3487,3 +3487,21 @@ button.config-lint-item:hover {
 .eval-inline > select {
   margin-top: 0;
 }
+
+/* 履歴で開いた版と別の版を比べる */
+.history-compare {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  white-space: nowrap;
+}
+.history-compare select {
+  margin-top: 0;
+  min-width: 0;
+  flex: 1;
+}
+.history-compare-title {
+  margin: var(--space-2) 0 0;
+  font-weight: 600;
+}
