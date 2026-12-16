@@ -26,7 +26,8 @@ Shirube の変更をバージョンごとに記録します。
 - 管理画面: AGENT 設定の編集エリアの下に「点検」を加えました。編集中の指示ファイル・SKILL のファイルの書き方の誤り(フロントマターの抜け、`name` とフォルダ名の食い違い、プレースホルダの書き間違い、リンク切れなど)を、重さと行とともに表示し、指摘を押すとその行に移ります
 - 管理画面: AGENT 設定の編集エリアに「編集」/「AI に渡る内容」の切り替えを加えました。編集中の指示ファイル・SKILL のファイルを、プレースホルダを置き換えて AI に渡るときの姿で確かめられます(指示ファイルでは AI に渡す・渡さない SKILL も表示)
 - 管理画面: AGENT 設定の編集エリアに「試し実行」を加えました。保存済みの設定に編集中のファイルを重ねて、チャットと同じように 1 回だけ質問し、思考の過程・選んだ SKILL・回答を確かめられます。保存済みの設定・版・会話・統計は変わりません
-- API: `GET /api/admin/agent-config/tree`、`GET/PUT/POST/DELETE /api/admin/agent-config/file`、`POST /api/admin/agent-config/rename`、`GET /api/admin/agent-history`、`GET /api/admin/agent-history/:id/file`、`POST /api/admin/agent-history/:id/restore`(パスは構成のパス)、`POST /api/admin/agent-config/trial`(試し実行。SSE)、`POST /api/admin/agent-config/preview`(AI に渡る内容のプレビュー)、`POST /api/admin/agent-config/lint`(AGENT 設定の点検)
+- 管理画面: ハーネス設計タブに「確認用の質問集」を加えました。AGENT 設定を変えても答えられるべき質問を、選ばれるはずの SKILL・回答に含まれるはずの語句とともに登録しておき(100 件まで)、保存済みの設定でまとめて実行して、質問ごとの合否・足りない SKILL・含まれなかった語句・経路・回答を確かめられます。実行は版・モデルとともに最新の 20 回まで残り、過去の実行と比べられます。結果は会話・統計・フィードバックに残りません(DB マイグレーション v13)
+- API: `GET /api/admin/agent-config/tree`、`GET/PUT/POST/DELETE /api/admin/agent-config/file`、`POST /api/admin/agent-config/rename`、`GET /api/admin/agent-history`、`GET /api/admin/agent-history/:id/file`、`POST /api/admin/agent-history/:id/restore`(パスは構成のパス)、`POST /api/admin/agent-config/trial`(試し実行。SSE)、`POST /api/admin/agent-config/preview`(AI に渡る内容のプレビュー)、`POST /api/admin/agent-config/lint`(AGENT 設定の点検)、`GET/POST /api/admin/eval/cases`・`PUT/DELETE /api/admin/eval/cases/:id`(確認用の質問)、`GET/POST /api/admin/eval/runs`・`GET /api/admin/eval/runs/:id`・`POST /api/admin/eval/runs/:id/stop`(確認用の質問集の実行)
 
 ### 更新時の作業
 

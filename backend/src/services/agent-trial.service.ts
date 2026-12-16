@@ -40,6 +40,24 @@ export type AgentTrialEvent =
     }
   | { type: 'error'; message: string };
 
+/** 試し実行の経過 */
+export type TrialProgressEvent = Extract<AgentTrialEvent, { type: 'progress' | 'route' | 'thought' }>;
+
+/** 1 回の実行の結果 */
+export type TrialOutcome = Omit<Extract<AgentTrialEvent, { type: 'trial_result' }>, 'type' | 'file'>;
+
+/**
+ * 実行のエラーを画面に出す文にする(想定外のエラーは中身を出さず、ログに残す)。
+ *
+ * @param e - エラー
+ * @returns 画面に出す文
+ */
+export function trialErrorMessage(e: unknown): string {
+  if (e instanceof AgentError || e instanceof AppError) return e.message;
+  console.error('[trial] unexpected error', e);
+  return '内部エラーが発生しました';
+}
+
 /** 試し実行で返す出力ファイルの名前の数の上限 */
 const MAX_OUTPUT_NAMES = 20;
 
@@ -102,19 +120,59 @@ export class AgentTrialService {
    */
   async run(t: PreparedTrial, emit: (e: AgentTrialEvent) => void, signal: AbortSignal): Promise<void> {
     const startedAt = performance.now();
-    const elapsed = (): number => Math.round(performance.now() - startedAt);
-    const id = crypto.randomUUID();
-    const runDir = path.join(this.d.runsDir, `trial-${id}`);
-    const homeBase = path.join(this.d.runsDir, `trial-${id}-home`);
     this.running.add(t.userId);
     let result: 'ok' | 'clarify' | 'error' | 'aborted' = 'error';
     try {
-      const s = this.d.getSettings();
       emit({ type: 'progress', text: '試し実行の準備をしています…' });
       const override = t.file ? { path: t.file.path, content: t.file.content } : null;
+      const outcome = await this.execute(t.question, t.model, t.system, override, emit, signal);
+      result = outcome.clarify ? 'clarify' : 'ok';
+      emit({ type: 'trial_result', ...outcome, file: t.file?.shown ?? null });
+    } catch (e) {
+      if (signal.aborted) result = 'aborted';
+      else emit({ type: 'error', message: trialErrorMessage(e) });
+    } finally {
+      this.running.delete(t.userId);
+      this.d.audit.log(t.userId, 'agent_trial', {
+        length: t.question.length,
+        file: t.file?.shown ?? null,
+        model: t.model,
+        system: t.system,
+        result,
+        durationMs: Math.round(performance.now() - startedAt),
+      });
+    }
+  }
+
+  /**
+   * 保存済みの設定(と重ねるファイル)の写しで 1 回だけ実行する。会話・統計・監査ログには何も残さない。
+   *
+   * @param question - 質問(前後の空白を除いたもの)
+   * @param model - 使うモデル(検証済み)
+   * @param system - 対象システム(検証済み。null は指定なし)
+   * @param override - 保存済みの設定に重ねるファイル(内部のパス)。null は保存済みのまま
+   * @param emit - 経過を送る関数
+   * @param signal - 中止の合図
+   * @returns 回答・経路・確認・所要時間・モデル・出力ファイルの名前
+   * @throws AgentError エージェントが設定されていない、または実行に失敗したとき
+   */
+  async execute(
+    question: string,
+    model: string,
+    system: string | null,
+    override: { path: string; content: string } | null,
+    emit: (e: TrialProgressEvent) => void,
+    signal: AbortSignal,
+  ): Promise<TrialOutcome> {
+    const startedAt = performance.now();
+    const id = crypto.randomUUID();
+    const runDir = path.join(this.d.runsDir, `trial-${id}`);
+    const homeBase = path.join(this.d.runsDir, `trial-${id}-home`);
+    try {
+      const s = this.d.getSettings();
       const run = this.d.workspace.prepareTrialRun(runDir, homeBase, s.agent.configLayout, s, override);
       const thoughts = new ThoughtCollector(run.masks);
-      const prompt = renderPrompt({ summary: null, recent: [], compressed: false }, t.question, [], t.system);
+      const prompt = renderPrompt({ summary: null, recent: [], compressed: false }, question, [], system);
       const runner = this.d.runners[s.agent.runner];
       if (!runner) throw new AgentError('エージェントが設定されていません');
       if (this.d.semaphore.running >= s.llm.maxConcurrent) {
@@ -125,7 +183,7 @@ export class AgentTrialService {
       try {
         ({ text } = await runner.run({
           prompt,
-          model: t.model,
+          model,
           runDir,
           outputDir: run.outputDir,
           attachments: [],
@@ -144,37 +202,17 @@ export class AgentTrialService {
       }
       const route = extractRoute(text, { skills: run.skills, systems: s.app.systems });
       const { content } = this.d.citation.linkify(route.content, new Map());
-      result = route.clarify ? 'clarify' : 'ok';
-      emit({
-        type: 'trial_result',
+      return {
         content,
         routes: route.routes,
         clarify: route.clarify ?? null,
-        durationMs: elapsed(),
-        model: t.model,
+        durationMs: Math.round(performance.now() - startedAt),
+        model,
         outputs: this.outputNames(run.outputDir),
-        file: t.file?.shown ?? null,
-      });
-    } catch (e) {
-      if (signal.aborted) {
-        result = 'aborted';
-      } else {
-        const known = e instanceof AgentError || e instanceof AppError;
-        if (!known) console.error('[trial] unexpected error', e);
-        emit({ type: 'error', message: known ? (e as Error).message : '内部エラーが発生しました' });
-      }
+      };
     } finally {
-      this.running.delete(t.userId);
       fs.rmSync(runDir, { recursive: true, force: true });
       fs.rmSync(homeBase, { recursive: true, force: true });
-      this.d.audit.log(t.userId, 'agent_trial', {
-        length: t.question.length,
-        file: t.file?.shown ?? null,
-        model: t.model,
-        system: t.system,
-        result,
-        durationMs: elapsed(),
-      });
     }
   }
 

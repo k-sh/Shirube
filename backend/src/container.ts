@@ -10,6 +10,7 @@ import { MockRunner } from './services/agent/mock-runner';
 import { AuthService, UserAdminService } from './services/auth.service';
 import { AgentTrialService } from './services/agent-trial.service';
 import { ChatService } from './services/chat.service';
+import { EvalService } from './services/eval.service';
 import { FeedbackService } from './services/feedback.service';
 import { ImprovementService } from './services/improvement.service';
 import { absoluteMounts, CitationService } from './services/citation.service';
@@ -44,6 +45,7 @@ export interface Container {
   improvement: ImprovementService;
   stats: StatsService;
   agentHistory: AgentHistoryService;
+  evals: EvalService;
 }
 
 export interface ContainerOverrides {
@@ -134,5 +136,12 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     improvement,
     stats,
     agentHistory,
+    evals: new EvalService({
+      repo: repos.evals,
+      audit: repos.audit,
+      getSettings,
+      trial: agentTrial,
+      latestVersion: () => repos.agentHistory.latest()?.id ?? null,
+    }),
   };
 }

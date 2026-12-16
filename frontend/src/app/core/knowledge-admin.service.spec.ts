@@ -202,6 +202,20 @@ describe('AdminService', () => {
     );
   });
 
+  it('確認用の質問の一覧・登録・変更・削除と、実行', async () => {
+    const c = { id: 3, question: 'q', system: null, skills: [], phrases: ['p'], memo: '', createdAt: 't', updatedAt: 't' };
+    const input = { question: 'q', system: null, skills: [], phrases: ['p'], memo: '' };
+    expect(await call(svc.evalCases(), 'GET', '/api/admin/eval/cases', { cases: [c] })).toEqual([c]);
+    expect(await call(svc.createEvalCase(input), 'POST', '/api/admin/eval/cases', { case: c }, (b) => expect(b).toEqual(input))).toEqual(c);
+    expect(await call(svc.updateEvalCase(3, input), 'PUT', '/api/admin/eval/cases/3', { case: c }, (b) => expect(b).toEqual(input))).toEqual(c);
+    await call(svc.deleteEvalCase(3), 'DELETE', '/api/admin/eval/cases/3', {});
+    const run = { id: 5, status: 'running' };
+    expect(await call(svc.evalRuns(), 'GET', '/api/admin/eval/runs', { runs: [run] })).toEqual([run]);
+    expect(await call(svc.evalRun(5), 'GET', '/api/admin/eval/runs/5', { run })).toEqual(run);
+    expect(await call(svc.startEvalRun('fast'), 'POST', '/api/admin/eval/runs', { run }, (b) => expect(b).toEqual({ model: 'fast' }))).toEqual(run);
+    expect(await call(svc.stopEvalRun(5), 'POST', '/api/admin/eval/runs/5/stop', { run })).toEqual(run);
+  });
+
   it('AGENT 設定のファイルの一覧・読み書き・名前の変更', async () => {
     const tree = { layout: 'codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills', files: [], skills: [], instructionsMissingVars: [] };
     expect(await call(svc.agentConfigTree(), 'GET', '/api/admin/agent-config/tree', tree)).toEqual(tree);

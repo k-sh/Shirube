@@ -27,6 +27,10 @@ import type {
   SystemInfo,
   UsageStats,
   User,
+  EvalCase,
+  EvalCaseInput,
+  EvalRun,
+  EvalRunSummary,
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -269,6 +273,44 @@ export class AdminService {
    */
   async renameAgentConfig(from: string, to: string): Promise<void> {
     await firstValueFrom(this.http.post('/api/admin/agent-config/rename', { from, to }));
+  }
+
+  async evalCases(): Promise<EvalCase[]> {
+    return (await firstValueFrom(this.http.get<{ cases: EvalCase[] }>('/api/admin/eval/cases'))).cases;
+  }
+
+  async createEvalCase(input: EvalCaseInput): Promise<EvalCase> {
+    return (await firstValueFrom(this.http.post<{ case: EvalCase }>('/api/admin/eval/cases', input))).case;
+  }
+
+  async updateEvalCase(id: number, input: EvalCaseInput): Promise<EvalCase> {
+    return (await firstValueFrom(this.http.put<{ case: EvalCase }>(`/api/admin/eval/cases/${id}`, input))).case;
+  }
+
+  async deleteEvalCase(id: number): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/admin/eval/cases/${id}`));
+  }
+
+  async evalRuns(): Promise<EvalRunSummary[]> {
+    return (await firstValueFrom(this.http.get<{ runs: EvalRunSummary[] }>('/api/admin/eval/runs'))).runs;
+  }
+
+  async evalRun(id: number): Promise<EvalRun> {
+    return (await firstValueFrom(this.http.get<{ run: EvalRun }>(`/api/admin/eval/runs/${id}`))).run;
+  }
+
+  /**
+   * 確認用の質問をまとめて実行し始める(実行は応答の後も続く)。
+   *
+   * @param model - 選択可能なモデル。null は既定
+   * @returns 作った実行の概要
+   */
+  async startEvalRun(model: string | null): Promise<EvalRunSummary> {
+    return (await firstValueFrom(this.http.post<{ run: EvalRunSummary }>('/api/admin/eval/runs', { model }))).run;
+  }
+
+  async stopEvalRun(id: number): Promise<EvalRunSummary> {
+    return (await firstValueFrom(this.http.post<{ run: EvalRunSummary }>(`/api/admin/eval/runs/${id}/stop`, {}))).run;
   }
   /**
    * 利用状況の統計を取得する。

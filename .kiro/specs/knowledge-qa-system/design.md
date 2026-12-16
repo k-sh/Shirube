@@ -723,6 +723,40 @@ interface AgentLint { findings: LintFinding[] }                 // エラー →
 - フロントマターの読み取りは今の `frontMatterField` と同じ規則(1 行の `key: value`、前後の引用符を除く)。行番号は `\n` で数える(`\r\n` も可)
 - 設定されていない番号は今の `missingVars` と同じ判定。preview・試し実行・保存の検証は変えない(点検は保存を止めない)
 
+### 確認用の質問集(要件 36)
+```typescript
+// マイグレーション v13
+//   eval_cases(id, question, system, skills, phrases, memo, created_at, updated_at)   -- skills・phrases は string[] の JSON
+//   eval_runs(id, created_at, finished_at, user_id → users ON DELETE SET NULL, agent_version, model,
+//             status CHECK IN ('running','done','aborted','interrupted'), total, passed)
+//   eval_results(id, run_id → eval_runs ON DELETE CASCADE, case_id(外部キーにしない。質問を消しても結果は残す), position,
+//                question, system, skills, phrases,               -- 実行したときの写し
+//                passed, missing_skills, missing_phrases,           -- JSON
+//                content, routes, clarify, duration_ms, error)
+interface EvalCase { id: number; question: string; system: string | null; skills: string[]; phrases: string[]; memo: string; createdAt: string; updatedAt: string }
+interface EvalCaseInput { question: string; system?: string | null; skills?: string[]; phrases?: string[]; memo?: string }
+interface EvalResult {
+  caseId: number; question: string; system: string | null; skills: string[]; phrases: string[];
+  passed: boolean; missingSkills: string[]; missingPhrases: string[];
+  content: string; routes: RouteStep[]; clarify: Clarify | null; durationMs: number; error: string | null;
+}
+interface EvalRunSummary {
+  id: number; createdAt: string; finishedAt: string | null; userName: string | null;
+  agentVersion: number | null; model: string; status: 'running' | 'done' | 'aborted' | 'interrupted';
+  total: number; passed: number; done: number;      // done は結果のある質問の数
+}
+interface EvalRun extends EvalRunSummary { current: { index: number; question: string } | null; results: EvalResult[] }
+```
+- API(管理者のみ):
+  - `GET /api/admin/eval/cases`(登録順)、`POST /api/admin/eval/cases`、`PUT /api/admin/eval/cases/:id`、`DELETE /api/admin/eval/cases/:id`
+  - 入力の検証(36.1): 質問 1〜10000 文字(前後の空白を除く)、`system` は案内できるシステム(省略・null は指定なし)、`skills` は SKILL の名前の規則(`SKILL_NAME_RE`)で 10 個まで(登録されていなくてもよい。消した SKILL を期待するのも誤りとして見つけられるため)、`phrases` は 1〜200 文字で 10 個まで(空と重複は除く)、`memo` は 1000 文字まで。101 件目は 400
+  - `GET /api/admin/eval/runs`(新しい順。`EvalRunSummary[]`)、`GET /api/admin/eval/runs/:id`(`EvalRun`)、`POST /api/admin/eval/runs`(`{ model?: string | null }` → `{ run: EvalRunSummary }`。実行は応答の後も続く)、`POST /api/admin/eval/runs/:id/stop`
+- 実行(36.2、36.5、36.6): `EvalService`。実行中は 1 つだけ(なければ `CONFLICT`。質問がなければ `VALIDATION`)。始めるときに版(`agentHistory.latest()`)・モデル(`resolveModel(validateModel)`)を決め、`eval_runs` を `running` で作る。質問の一覧を写してから、1 件ずつ `AgentTrialService.execute`(下記)を呼び、終わるたびに `eval_results` に書く。`AbortController` を実行ごとに持ち、stop で `abort()`。中止で止まった質問の結果は残さず、状態を `aborted` にする。起動時に `running` の実行を `interrupted` にする
+- 試し実行の共有: `AgentTrialService.run` の中身(写しの作成・プロンプト・枠・実行・経路・リンク・後片付け)を `execute(question, model, system, override, emit, signal): Promise<TrialOutcome>` に切り出し、`run` は検証済みの要求・重複の印・監査ログ・`trial_result` / `error` の送信を担う。確認用の質問は `override: null` で呼ぶ(保存済みの設定のまま)
+- 合否(36.3): `judgeEval(caseRow, outcome)`。エラーなら不合格。`missingSkills` は期待する SKILL のうち経路の `agent` にないもの。`missingPhrases` は期待する語句のうち、本文(確認なら本文の後に問いと選択肢を改行でつないだもの)を `toLowerCase()` した中に、語句の `trim().toLowerCase()` がないもの。両方が空なら合格
+- 残す数(36.4): 実行を作るとき、新しいものから 20 回を残して古い実行を消す(結果も消える。実行中のものは消さない)
+- 監査ログ(36.7): `eval_case_created` / `eval_case_updated` / `eval_case_deleted`(`{ id }`。本文は残さない)、`eval_run_started`(`{ id, model, total, agentVersion }`)、`eval_run_finished`(`{ id, status, passed, total }`)
+
 ### 回答へのフィードバック(要件 26)
 ```typescript
 type FeedbackRating = 'good' | 'bad';
@@ -844,6 +878,7 @@ class ImprovementService {
 | 33.1〜33.4 | AI に渡る内容のプレビュー | AgentWorkspace.preview, admin.routes(agent-config/preview) |
 | 34.1〜34.6 | AGENT 設定の点検 | agent-lint(lintConfigFile), AgentWorkspace.lint, admin.routes(agent-config/lint) |
 | 35.1〜35.5 | AGENT 設定の版ごとの評価 | AnswerStatsRepository(`agent_version`), FeedbackRepository(`agent_version`), ChatService(記録), FeedbackService, AgentHistoryService.latestId, StatsService(versions), admin.routes(`/stats`) |
+| 36.1〜36.7 | 確認用の質問集 | EvalService, EvalRepository(`eval_cases`・`eval_runs`・`eval_results`), judgeEval, AgentTrialService.execute, admin.routes(`/eval/*`) |
 | 32.1〜32.7 | AGENT 設定の試し実行 | AgentTrialService, AgentWorkspace.prepareTrialRun, CodexRunner(`codexHome`), admin.routes(agent-config/trial) |
 | 14.11、14.12 | AGENTS.md の自動生成 | AgentWorkspace.generateAgentsMd, buildAgentsMd, admin.routes(agents-md/generated) |
 | 17.1〜17.5 | モデル選択の規則 | SettingsService.availableModels/validateModel/resolveModel, sessions.routes, GET /api/models |
@@ -1069,6 +1104,11 @@ function readImage(file: string, sheetIndex: number, imageIndex: number): Promis
 | GET | /api/admin/agent-config/tree | AGENT 設定のファイルの一覧(構成のパス) | admin |
 | GET/PUT/POST/DELETE | /api/admin/agent-config/file | AGENT 設定のファイルの読み込み・保存・作成・削除(`?path=`) | admin |
 | POST | /api/admin/agent-config/preview | AI に渡る内容のプレビュー(`{ path, content }` → `AgentPreview`。保存しない) | admin |
+| GET/POST | /api/admin/eval/cases | 確認用の質問の一覧・登録 | admin |
+| PUT/DELETE | /api/admin/eval/cases/:id | 確認用の質問の変更・削除 | admin |
+| GET/POST | /api/admin/eval/runs | 実行の一覧・開始(`{ model? }`。応答の後もサーバで続く) | admin |
+| GET | /api/admin/eval/runs/:id | 実行の経過と結果 | admin |
+| POST | /api/admin/eval/runs/:id/stop | 実行を止める | admin |
 | POST | /api/admin/agent-config/lint | AGENT 設定の点検(`{ path, content }` → `AgentLint`。保存しない) | admin |
 | POST | /api/admin/agent-config/trial | 試し実行(`AgentTrialRequest`。SSE: progress / route / thought / trial_result / error) | admin |
 | POST | /api/admin/agent-config/rename | SKILL・フォルダ・ファイルの名前の変更(`{ from, to }`) | admin |
@@ -1206,6 +1246,7 @@ erDiagram
   - AGENT 設定のファイルの構成: 3 つの構成のパスの変換と不正なパス、ツリー、ファイルの読み込み・保存・作成・削除、名前の変更(SKILL・フォルダ・ファイル。規則違反・先がある・SKILL.md)、版の API が構成のパスを返すこと、構成を変えても内容と版が保たれること、実行ディレクトリの配置(31.1〜31.6)
   - プレビュー: 指示ファイル・SKILL のファイルの置き換え(単一・複数構成、`{{KNOWLEDGE_LIST}}`、`{{SYSTEMS}}`、`{{OUTPUT_DIR}}`)、渡す・渡さない SKILL、未設定の番号を残して添える、保存しない、構成のパス(Claude Code)、不正なパスの 400、管理者以外は 403(33.1〜33.4)
   - 点検: 規則ごとの指摘と行・重さの順(`agent-lint.test.ts`)、知られたプレースホルダ(指示ファイルの `{{KNOWLEDGE_LIST}}`)、リンクの対象外(URL・ページ内・プレースホルダ)と SKILL の外、ほかの SKILL との description の重複、ない SKILL、保存しない、構成のパス、不正なパスの 400、管理者以外は 403(34.1〜34.6)
+  - 確認用の質問集: 登録・変更・削除と検証(文字数・システム・SKILL の名前・語句の空と重複・100 件)、合否(エラー・足りない SKILL・語句の大文字小文字と空白・確認の問いと選択肢)、実行(登録順・保存済みの設定・版とモデル・記録を残さない・結果の写し・質問を消しても結果が残る)、実行中の重複と質問なしの拒否、止める(それまでの結果)、起動時の中断、20 回の上限、監査ログ、管理者以外は 403(36.1〜36.7)
   - 版ごとの評価: 回答の記録の版(正常・確認・エラー。遮断は null。実行中の保存で変わらない)、フィードバックへの写しと付け直しで変えない、マイグレーション(既存は null)、版ごとの数・時間・評価(付けた日で数える)・遮断を数えない・期間外の除外・並び・記録なし・削除済み・構成のパス(35.1〜35.5)
   - 試し実行: 編集中の指示ファイル・SKILL のファイル(既存・新しいパス)が実行ディレクトリの各配置に重なり、保存済みの設定・版・共通の `CODEX_HOME` が変わらないこと、試し実行の `CODEX_HOME` の内容と後片付け、プロンプトに履歴・添付がないこと、ガードレールを呼ばないこと、セッション・メッセージ・統計に残らないこと、イベントの順序と `trial_result`(リンク・経路・確認・出力の名前)、モデル・システムの指定と 400、不正なパス・SKILL の外・未設定の番号の 400、同じ管理者の重複の 409、切断での中止、エラーの `error` イベント、監査ログ、管理者以外は 403(32.1〜32.7)
   - 質問履歴の検索: 自分のセッションだけ・質問だけ(回答は対象外)、複数の語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッション名だけの一致、セッションごとのまとめと 3 件・件数、並び、30 件の打ち切り、周辺の本文の切り詰め・改行・一致位置・サロゲートペア、検索語の 400、未ログイン 401(28.1〜28.7)

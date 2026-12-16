@@ -2,6 +2,7 @@ import type { Db } from '../db/database';
 import { AgentHistoryRepository } from './agent-history.repository';
 import { AnswerStatsRepository } from './answer-stats.repository';
 import { AuditRepository } from './audit.repository';
+import { EvalRepository } from './eval.repository';
 import { FeedbackRepository } from './feedback.repository';
 import { FileRepository } from './file.repository';
 import { MessageRepository } from './message.repository';
@@ -19,6 +20,7 @@ export interface Repositories {
   feedback: FeedbackRepository;
   answerStats: AnswerStatsRepository;
   agentHistory: AgentHistoryRepository;
+  evals: EvalRepository;
 }
 
 export function createRepositories(db: Db): Repositories {
@@ -32,5 +34,6 @@ export function createRepositories(db: Db): Repositories {
     feedback: new FeedbackRepository(db),
     answerStats: new AnswerStatsRepository(db),
     agentHistory: new AgentHistoryRepository(db),
+    evals: new EvalRepository(db),
   };
 }
