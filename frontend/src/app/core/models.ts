@@ -669,3 +669,47 @@ export interface EvalCaseInput {
   phrases: string[];
   memo: string;
 }
+
+/** 確認用の質問の結果(質問は実行したときの写し) */
+export interface EvalResult {
+  caseId: number;
+  question: string;
+  system: string | null;
+  skills: string[];
+  phrases: string[];
+  passed: boolean;
+  /** 期待したのに経路にない SKILL */
+  missingSkills: string[];
+  /** 期待したのに回答にない語句 */
+  missingPhrases: string[];
+  content: string;
+  routes: RouteStep[];
+  clarify: Clarify | null;
+  durationMs: number;
+  /** 実行のエラー(なければ null) */
+  error: string | null;
+}
+
+export type EvalRunStatus = 'running' | 'done' | 'aborted' | 'interrupted';
+
+/** 確認用の質問集の実行の概要 */
+export interface EvalRunSummary {
+  id: number;
+  createdAt: string;
+  finishedAt: string | null;
+  userName: string | null;
+  /** 実行を始めたときの AGENT 設定の版(記録がなければ null) */
+  agentVersion: number | null;
+  model: string;
+  status: EvalRunStatus;
+  total: number;
+  passed: number;
+  /** 結果のある質問の数 */
+  done: number;
+}
+
+/** 確認用の質問集の実行(実行中なら今の質問を添える) */
+export interface EvalRun extends EvalRunSummary {
+  current: { index: number; question: string } | null;
+  results: EvalResult[];
+}

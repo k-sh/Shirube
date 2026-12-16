@@ -14,6 +14,7 @@ const caseSchema = z
     memo: z.string().max(1000).optional(),
   })
   .strict();
+const runSchema = z.object({ model: z.string().max(200).nullish() }).strict();
 
 /**
  * 確認用の質問集の管理 API を登録する(管理者だけの Router に登録する)。
@@ -35,5 +36,17 @@ export function registerEvalRoutes(r: Router, c: Container, actor: (req: Request
   r.delete('/eval/cases/:id', (req, res) => {
     c.evals.deleteCase(actor(req), parse(idParam, req.params.id));
     res.json({ ok: true });
+  });
+  r.get('/eval/runs', (_req, res) => {
+    res.json({ runs: c.evals.listRuns() });
+  });
+  r.post('/eval/runs', (req, res) => {
+    res.status(201).json({ run: c.evals.startRun(actor(req), parse(runSchema, req.body).model) });
+  });
+  r.get('/eval/runs/:id', (req, res) => {
+    res.json({ run: c.evals.getRun(parse(idParam, req.params.id)) });
+  });
+  r.post('/eval/runs/:id/stop', (req, res) => {
+    res.json({ run: c.evals.stopRun(parse(idParam, req.params.id)) });
   });
 }

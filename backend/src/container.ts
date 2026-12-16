@@ -136,6 +136,12 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     improvement,
     stats,
     agentHistory,
-    evals: new EvalService({ repo: repos.evals, audit: repos.audit, getSettings }),
+    evals: new EvalService({
+      repo: repos.evals,
+      audit: repos.audit,
+      getSettings,
+      trial: agentTrial,
+      latestVersion: () => repos.agentHistory.latest()?.id ?? null,
+    }),
   };
 }

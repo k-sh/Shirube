@@ -497,7 +497,7 @@
   - マイグレーション v13 で `eval_cases`・`eval_runs`・`eval_results` ができ、質問の一覧・登録・変更・削除が検証つきで使え、監査ログに残る。フロントエンドの型とサービスが追随する。100% で通る
   - _Boundary: database, EvalRepository, EvalService, admin.routes, container, core/models, core/admin.service_
   - _Requirements: 36.1, 36.7_
-- [ ] 33.2 確認用の質問をまとめて実行し、合否と結果を残す
+- [x] 33.2 確認用の質問をまとめて実行し、合否と結果を残す
   - 試し実行の実行部分を `execute` に切り出し、実行の開始・経過・結果・止める・一覧が API で使え、合否の規則・20 回の上限・重複の拒否・起動時の中断・監査ログが働く。既存の試し実行のテストが通り、100% で通る
   - _Depends: 33.1_
   - _Boundary: AgentTrialService, EvalService, EvalRepository, admin.routes, index.ts, core/models, core/admin.service_
