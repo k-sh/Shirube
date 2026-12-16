@@ -171,16 +171,19 @@ describe('AGENT 設定の画面', () => {
     expect(q('[data-testid=history-note]').textContent).toContain('最新の 100 個まで');
   });
 
-  it('試し実行の欄を開閉し、開いているファイルと編集中の内容を渡し、別のファイルを開いても結果を保つ', async () => {
+  it('試し実行の欄を履歴の下で開閉し、開いているファイルと編集中の内容を渡し、別のファイルを開いても結果を保つ', async () => {
     const { q, item, settle, el, c } = await create(AgentConfigComponent);
     const toggle = q('[data-testid=trial-toggle]');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('開く');
     expect(q('[data-testid=config-trial]')).toBeNull();
     toggle.click();
     await settle();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(toggle.textContent).toContain('試し実行を閉じる');
-    expect(q('.config-editor').classList.contains('trial-open')).toBe(true);
+    expect(toggle.textContent).toContain('閉じる');
+    expect(q('[data-testid=agent-config]').classList.contains('trial-open')).toBe(true);
+    // 履歴の下に置く
+    expect(q('.config-history').nextElementSibling?.classList.contains('config-trial-card')).toBe(true);
     expect(q<HTMLInputElement>('[data-testid=trial-use-draft]').disabled).toBe(true);
     item('AGENTS.md').click();
     await settle();
@@ -206,7 +209,7 @@ describe('AGENT 設定の画面', () => {
     toggle.click();
     await settle();
     expect(q('[data-testid=config-trial]')).toBeNull();
-    expect(el.querySelector('.config-editor')?.classList.contains('trial-open')).toBe(false);
+    expect(el.querySelector('[data-testid=agent-config]')?.classList.contains('trial-open')).toBe(false);
   });
 
   it('指示ファイルの警告の印と、読み込みの失敗', async () => {

@@ -23,7 +23,7 @@ import { ConfigTrialComponent } from './config-trial.component';
     @if (message()) {
       <p class="success small" role="status" data-testid="config-message">{{ message() }}</p>
     }
-    <div class="config-layout" data-testid="agent-config">
+    <div class="config-layout" [class.trial-open]="trialOpen()" data-testid="agent-config">
       <section class="config-tree card" aria-label="ファイルツリー">
         @if (tree(); as t) {
           <app-config-tree [tree]="t" [open]="open()" (openFile)="openFile($event)" (action)="onAction($event)" />
@@ -45,12 +45,20 @@ import { ConfigTrialComponent } from './config-trial.component';
           (restoreSkill)="restoreSkill($event)"
         />
       </section>
-      <section class="config-editor card" [class.trial-open]="trialOpen()" aria-label="編集エリア">
-        <div class="config-editor-bar">
-          <button type="button" class="small" (click)="trialOpen.set(!trialOpen())" [attr.aria-expanded]="trialOpen()" data-testid="trial-toggle">
-            {{ trialOpen() ? '試し実行を閉じる' : '試し実行' }}
+      <section class="config-trial-card card" aria-labelledby="config-trial-title">
+        <div class="config-trial-head">
+          <h3 class="config-pane-title" id="config-trial-title">試し実行</h3>
+          <button type="button" (click)="trialOpen.set(!trialOpen())" [attr.aria-expanded]="trialOpen()" aria-controls="config-trial-body" data-testid="trial-toggle">
+            {{ trialOpen() ? '閉じる' : '開く' }}
           </button>
         </div>
+        @if (trialOpen()) {
+          <div id="config-trial-body">
+            <app-config-trial [file]="loaded() ? open() : null" [content]="content()" [dirty]="dirty()" />
+          </div>
+        }
+      </section>
+      <section class="config-editor card" aria-label="編集エリア">
         <app-config-editor
           [path]="open()"
           [instructions]="isInstructions()"
@@ -68,11 +76,6 @@ import { ConfigTrialComponent } from './config-trial.component';
           (restoreFile)="restoreDiffFile()"
           (closeDiff)="closeDiff()"
         />
-        @if (trialOpen()) {
-          <section class="config-trial-pane" aria-label="試し実行">
-            <app-config-trial [file]="loaded() ? open() : null" [content]="content()" [dirty]="dirty()" />
-          </section>
-        }
       </section>
     </div>
   `,

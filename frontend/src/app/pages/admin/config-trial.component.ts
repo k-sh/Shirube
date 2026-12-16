@@ -19,7 +19,7 @@ import { ThoughtListComponent } from '../chat/thought-list.component';
   template: `
     <div class="config-trial" data-testid="config-trial">
       <p class="muted small">
-        保存済みの AGENT 設定に、編集中のファイルを重ねて 1 回だけ質問します。会話の履歴・添付は使わず、結果は会話・統計・フィードバックに残りません。
+        保存済みの設定に編集中のファイルを重ねて 1 回だけ質問します。履歴・添付は使わず、結果は会話・統計・フィードバックに残りません。
       </p>
       <label class="config-trial-question">
         <span class="sr-only">試し実行の質問</span>
@@ -32,7 +32,7 @@ import { ThoughtListComponent } from '../chat/thought-list.component';
           data-testid="trial-question"
         ></textarea>
       </label>
-      <div class="row config-trial-options">
+      <div class="config-trial-fields">
         <label
           >モデル
           <select [ngModel]="model()" (ngModelChange)="model.set($event)" data-testid="trial-model">
@@ -52,10 +52,12 @@ import { ThoughtListComponent } from '../chat/thought-list.component';
             </select>
           </label>
         }
-        <label class="checkbox">
-          <input type="checkbox" [ngModel]="useDraft()" (ngModelChange)="useDraft.set($event)" [disabled]="!draftAvailable()" data-testid="trial-use-draft" />
-          編集中の内容で試す
-        </label>
+      </div>
+      <label class="checkbox">
+        <input type="checkbox" [ngModel]="useDraft()" (ngModelChange)="useDraft.set($event)" [disabled]="!draftAvailable()" data-testid="trial-use-draft" />
+        編集中の内容で試す
+      </label>
+      <div class="config-trial-actions">
         <button class="primary" type="button" (click)="run()" [disabled]="running() || !question().trim()" data-testid="trial-run">実行</button>
         <button type="button" (click)="stop()" [disabled]="!running()" data-testid="trial-stop">止める</button>
       </div>

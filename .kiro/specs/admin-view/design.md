@@ -199,7 +199,7 @@ class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmPro
 - これまでの AGENTS.md・SKILL・変更履歴のコンポーネント(`AdminAgentsComponent`・`AdminSkillsComponent`・`AdminHistoryComponent`・`FileHistoryComponent`)は除く
 
 ### 試し実行(要件 11)
-- 置き場所(11.1、11.7): `AgentConfigComponent` に `trialOpen` の状態と `ConfigTrialComponent` を置く。編集エリアの上部(パスとボタンの行。ファイルを開いていないときは「左のファイルを選んでください」の上)に「試し実行」のトグルボタン(`aria-expanded`、`data-testid="trial-toggle"`)。開くと `.config-editor` を上下 2 段(編集欄・差分が上、試し実行の欄が下。`grid-template-rows: minmax(0, 1fr) minmax(0, 1fr)`、それぞれの中でスクロール)にする。`ConfigTrialComponent` は開いている間だけ作り、閉じると実行中なら止める。別のファイルを開く・差分を出すときもコンポーネントは作り直さない(11.7)
+- 置き場所(11.1、11.7): `AgentConfigComponent` に `trialOpen` の状態と、左の列の履歴の下のカード `.config-trial-card`(grid の領域 `trial`。`grid-template-areas` は `tree editor` / `history editor` / `trial editor`)を置く。見出し「試し実行」と開閉のボタン(「開く」/「閉じる」、`aria-expanded`・`aria-controls`、`data-testid="trial-toggle"`)。閉じている間は見出しだけ(行の高さは `auto`)。開いている間は `.config-layout.trial-open` で左の列を 380px に広げ、行の高さを 1fr・1fr・2fr にして、それぞれの中でスクロールする。幅 900px 未満では tree・editor・history・trial の順に縦に並べる。`ConfigTrialComponent` は開いている間だけ作り、閉じると実行中なら止める。別のファイルを開く・差分を出すときもコンポーネントは作り直さない(11.7)
 - 入力(`ConfigTrialComponent`。入力: `file`(開いているファイルの構成のパスか null)・`content`・`dirty`。出力: なし。API は `AdminService.agentTrial` を自分で呼ぶ):
   - 質問の `<textarea>`(`trial-question`)、モデルの `<select>`(`trial-model`。`ChatService.models()` の `models`、既定は `default`)、対象システムの `<select>`(`trial-system`。「指定なし」と `AuthService.config().systems`。空なら出さない)、チェック「編集中の内容で試す」(`trial-use-draft`。`file && dirty` のときだけ有効。`dirty` が false から true になったら選ぶ)、「実行」(`trial-run`)・「止める」(`trial-stop`)
   - 説明: 「保存済みの AGENT 設定に、編集中のファイルを重ねて 1 回だけ質問します。会話の履歴・添付は使わず、結果は会話・統計・フィードバックに残りません。」

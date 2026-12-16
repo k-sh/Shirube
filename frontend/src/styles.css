@@ -2936,10 +2936,11 @@ app-html-view {
 .config-layout {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
   grid-template-areas:
     'tree editor'
-    'history editor';
+    'history editor'
+    'trial editor';
   gap: var(--space-4);
   height: calc(100vh - 290px);
   min-height: 560px;
@@ -2949,6 +2950,11 @@ app-html-view {
   padding: var(--space-3);
   min-height: 0;
   overflow: auto;
+}
+/* 試し実行を開いている間は、左の列を広げ、試し実行に高さを多めに使う */
+.config-layout.trial-open {
+  grid-template-columns: 380px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
 }
 .config-tree {
   grid-area: tree;
@@ -3089,28 +3095,21 @@ app-config-editor {
   flex: 1;
   min-height: 0;
 }
-.config-editor-bar {
+/* 試し実行は左の列の履歴の下。閉じている間は見出しだけ、開いたら残りの高さを多めに使う */
+.config-trial-card {
+  grid-area: trial;
+}
+.config-trial-head {
   display: flex;
-  justify-content: flex-end;
-  margin-bottom: var(--space-1);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
-/* 試し実行の欄を開いたら、編集欄(差分)と試し実行の欄を上下に半分ずつにし、それぞれの中でスクロールする */
-.config-editor.trial-open {
-  overflow: hidden;
+.config-trial-head .config-pane-title {
+  margin: 0;
 }
-.config-editor.trial-open app-config-editor,
-.config-trial-pane {
-  flex: 1 1 0;
-  min-height: 0;
-}
-.config-editor.trial-open app-config-editor {
-  overflow: auto;
-}
-.config-trial-pane {
-  overflow: auto;
-  border-top: 1px solid var(--border);
-  margin-top: var(--space-3);
-  padding-top: var(--space-3);
+#config-trial-body {
+  margin-top: var(--space-2);
 }
 .config-trial {
   display: flex;
@@ -3126,21 +3125,20 @@ app-config-editor {
 .config-trial-question textarea {
   resize: vertical;
 }
-.config-trial-options {
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin: 0;
-}
-.config-trial-options label:not(.checkbox) {
-  display: flex;
-  align-items: center;
+.config-trial-fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
-  white-space: nowrap;
+  align-items: center;
 }
-.config-trial-options select {
-  width: auto;
-  max-width: 220px;
+/* ラベルの文言と選択欄を、表の 2 列に並べる */
+.config-trial-fields label {
+  display: contents;
+}
+.config-trial-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 .config-trial-clarify ul {
   margin: var(--space-1) 0 0;
@@ -3223,11 +3221,16 @@ app-config-editor {
     grid-template-areas:
       'tree'
       'editor'
-      'history';
+      'history'
+      'trial';
     height: auto;
   }
+  .config-layout.trial-open {
+    grid-template-rows: auto;
+  }
   .config-tree,
-  .config-history {
+  .config-history,
+  .config-trial-card {
     max-height: 50vh;
   }
   .config-editor {
