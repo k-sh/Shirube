@@ -16,6 +16,17 @@ const historyQuery = z.object({
   path: pathSchema.optional(),
 });
 const pathQuery = z.object({ path: pathSchema });
+/** 版のメモ(前後の空白を除いて 200 文字まで・改行なし。空なら消す) */
+export const noteSchema = z
+  .string()
+  .transform((v) => v.trim())
+  .pipe(
+    z
+      .string()
+      .max(200, '200 文字以内で入力してください')
+      .regex(/^[^\r\n]*$/, '改行は使えません'),
+  );
+const noteBody = z.object({ note: noteSchema }).strict();
 const compareQuery = z.object({ a: idParam, b: idParam });
 const contentSchema = z.object({ content: z.string().max(1024 * 1024) });
 const previewSchema = z.object({ path: pathSchema, content: z.string().max(1024 * 1024) }).strict();
@@ -209,6 +220,13 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     const id = parse(idParam, req.params.id);
     const { path } = parse(pathQuery, req.query);
     res.json({ path, ...c.agentHistory.fileDiff(id, fromLayoutPath(layout(), path)) });
+  });
+  r.put('/agent-history/:id/note', (req, res) => {
+    const id = parse(idParam, req.params.id);
+    const { note } = parse(noteBody, req.body);
+    c.agentHistory.setNote(id, note || null);
+    c.repos.audit.log(actor(req), 'agent_version_note_updated', { version: id });
+    res.json({ note: note || null });
   });
   r.post('/agent-history/:id/restore', (req, res) => {
     const id = parse(idParam, req.params.id);

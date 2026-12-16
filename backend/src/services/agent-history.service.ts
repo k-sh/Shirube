@@ -52,6 +52,8 @@ export interface AgentVersionSummary {
   latest: boolean;
   /** 直前の版の ID(古い版を消したなどでなければ null) */
   previous: number | null;
+  /** 版のメモ(なければ null) */
+  note: string | null;
 }
 
 /**
@@ -116,9 +118,10 @@ export class AgentHistoryService {
    * @param userId - 操作した管理者(起動時は null)
    * @param action - 操作
    * @param detail - 対象
+   * @param note - メモ(なければ省略か null)
    * @returns 残した版の ID(残さなかったら null)
    */
-  record(userId: number | null, action: AgentChangeAction, detail: AgentChangeDetail | null = null): number | null {
+  record(userId: number | null, action: AgentChangeAction, detail: AgentChangeDetail | null = null, note: string | null = null): number | null {
     const files = this.workspace.readConfigFiles();
     const latest = this.repo.latest();
     if (latest) {
@@ -126,7 +129,7 @@ export class AgentHistoryService {
       for (const [p, content] of files) now[p] = contentHash(content);
       if (diffManifests(manifest(latest), now).length === 0) return null;
     }
-    return this.repo.add({ createdAt: nowIso(), userId, action, detail, files }, AGENT_HISTORY_MAX);
+    return this.repo.add({ createdAt: nowIso(), userId, action, detail, files, note }, AGENT_HISTORY_MAX);
   }
 
   /** 起動時に、版がなければ最初の版を、画面の外で変わっていればその版を残す */
@@ -154,6 +157,7 @@ export class AgentHistoryService {
       changes: diffManifests(this.baseOf(r), manifest(r)),
       latest: r.id === latestId,
       previous: this.repo.previous(r.id)?.id ?? null,
+      note: r.note,
     });
     if (path === undefined) {
       const { rows, total } = this.repo.list(limit, offset);
@@ -165,6 +169,17 @@ export class AgentHistoryService {
       .rows.map(summarize)
       .filter((v) => v.changes.some((ch) => ch.path === path));
     return { items: all.slice(offset, offset + limit), total: all.length };
+  }
+
+  /**
+   * 版のメモを保存する(版も AGENT 設定も変えない)。
+   *
+   * @param id - 版の ID
+   * @param note - メモ(消すなら null)
+   * @throws AppError(NOT_FOUND) 版がないとき
+   */
+  setNote(id: number, note: string | null): void {
+    if (!this.repo.setNote(id, note)) throw notFound('版');
   }
 
   /**

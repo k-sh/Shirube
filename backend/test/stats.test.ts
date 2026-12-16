@@ -307,6 +307,13 @@ describe('AGENT 設定の版ごとの統計', () => {
       good: 1,
       bad: 1,
     });
+    t.c.agentHistory.setNote(v2, '統計に出すメモ');
+    expect(
+      ((await a.agent.get('/api/admin/stats?days=30&tz=0').expect(200)).body.stats.versions as Array<{ id: number; note: string | null }>).find(
+        (v) => v.id === v2,
+      )!.note,
+    ).toBe('統計に出すメモ');
+    expect(by(ghost)).toMatchObject({ note: null });
     expect(by(v1)).toMatchObject({ action: expect.any(String), answers: 1, avgDurationMs: 1000, good: 1, bad: 0 });
     expect(by(v3)).toMatchObject({ action: 'renamed', detail: { from: '.claude/skills/a/x.md', to: '.claude/skills/a/y.md' } });
     expect(by(ghost)).toMatchObject({ createdAt: null, action: null, detail: null, deleted: true, answers: 1, avgDurationMs: 700 });

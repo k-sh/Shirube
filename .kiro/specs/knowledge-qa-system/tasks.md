@@ -512,7 +512,7 @@
 
 - [ ] 35. AGENT 設定の変更のまとめての保存と版へのメモ
   > admin-view のタスク 19(画面)が依存する。
-- [ ] 35.1 版のメモを加え、あとから保存できるようにする
+- [x] 35.1 版のメモを加え、あとから保存できるようにする
   - マイグレーション v14 で `agent_versions.note` を加え、`record` がメモを付けられ、`PUT /api/admin/agent-history/:id/note` で前後の空白を除いたメモ(空なら消す)を保存すると、版の一覧と統計の `versions` に `note` が出る。200 文字超・改行は 400、版がなければ 404、監査ログが残り、版と AGENT 設定は変わらない。100% で通る
   - _Boundary: database(v14), AgentHistoryRepository, AgentHistoryService, StatsService, container(versionInfo), agent-config.routes_
   - _Requirements: 38.5, 38.6, 38.7_

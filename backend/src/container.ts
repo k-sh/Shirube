@@ -102,7 +102,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     feedback: repos.feedback,
     skillNames: () => workspace.listSkills().map((s) => s.name),
     versionInfo: (ids) => {
-      const out = new Map<number, { createdAt: string; action: AgentChangeAction; detail: AgentChangeDetail | null }>();
+      const out = new Map<number, { createdAt: string; action: AgentChangeAction; detail: AgentChangeDetail | null; note: string | null }>();
       for (const id of ids) {
         const row = repos.agentHistory.find(id);
         if (row)
@@ -110,6 +110,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
             createdAt: row.created_at,
             action: row.action as AgentChangeAction,
             detail: row.detail ? (JSON.parse(row.detail) as AgentChangeDetail) : null,
+            note: row.note,
           });
       }
       return out;

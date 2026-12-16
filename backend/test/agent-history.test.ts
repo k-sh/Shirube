@@ -345,3 +345,67 @@ describe('2 つの版の比較', () => {
     expect((await b.agent.get(`/api/admin/agent-history/compare/file?a=${v1}&b=${v1}&path=AGENTS.md`)).status).toBe(403);
   });
 });
+
+describe('版のメモ', () => {
+  let t: TestCtx;
+  let a: Agent;
+  beforeEach(async () => {
+    t = await setup();
+    a = await login(t.app);
+  });
+  const putNote = (id: number, body: object) => a.agent.put(`/api/admin/agent-history/${id}/note`).set('x-xsrf-token', a.xsrf).send(body);
+
+  it('メモは、前後の空白を除いて保存し、版の一覧に出る。空なら消す。版と AGENT 設定は変わらない', async () => {
+    const id = latest(t).id;
+    const before = { count: versions(t).length, agents: t.c.workspace.getAgentsMd() };
+    expect(latest(t).note).toBeNull();
+    const r = await putNote(id, { note: '  環境を確かめる指示を追加\n' }).expect(200);
+    expect(r.body).toEqual({ note: '環境を確かめる指示を追加' });
+    expect(latest(t).note).toBe('環境を確かめる指示を追加');
+    const listed = (await a.agent.get('/api/admin/agent-history').expect(200)).body.items[0];
+    expect(listed.note).toBe('環境を確かめる指示を追加');
+    expect(versions(t).length).toBe(before.count);
+    expect(t.c.workspace.getAgentsMd()).toBe(before.agents);
+    expect((await putNote(id, { note: '   ' }).expect(200)).body).toEqual({ note: null });
+    expect(latest(t).note).toBeNull();
+    const logs = t.c.repos.audit.list(10).filter((l: { action: string }) => l.action === 'agent_version_note_updated');
+    expect(logs).toHaveLength(2);
+  });
+
+  it('200 文字までで、改行は使えず、余計な項目も受け付けない(400)', async () => {
+    const id = latest(t).id;
+    await putNote(id, { note: 'あ'.repeat(200) }).expect(200);
+    expect((await putNote(id, { note: 'あ'.repeat(201) })).status).toBe(400);
+    expect((await putNote(id, { note: '1 行目\n2 行目' })).status).toBe(400);
+    expect((await putNote(id, { note: 'x', extra: 1 })).status).toBe(400);
+    expect((await putNote(id, {})).status).toBe(400);
+    expect(latest(t).note).toBe('あ'.repeat(200));
+  });
+
+  it('版がなければ 404、管理者でなければ 403', async () => {
+    expect((await putNote(9999, { note: 'x' })).status).toBe(404);
+    expect(() => t.c.agentHistory.setNote(9999, null)).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const b = await login(t.app, 'bob', 'password1');
+    expect(
+      (
+        await b.agent
+          .put(`/api/admin/agent-history/${latest(t).id}/note`)
+          .set('x-xsrf-token', b.xsrf)
+          .send({ note: 'x' })
+      ).status,
+    ).toBe(403);
+  });
+
+  it('record でメモを付けて残せる。復元した版には引き継がない', async () => {
+    const first = latest(t);
+    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# memo' }).expect(200);
+    const id = t.c.agentHistory.record(1, 'agents_md_saved', null, '一言')!;
+    expect(id).toBeNull();
+    t.c.workspace.setAgentsMd('# memo2');
+    const id2 = t.c.agentHistory.record(1, 'agents_md_saved', null, '一言')!;
+    expect(versions(t).find((v) => v.id === id2)!.note).toBe('一言');
+    const r = await a.agent.post(`/api/admin/agent-history/${first.id}/restore`).set('x-xsrf-token', a.xsrf).send({ base: id2 }).expect(200);
+    expect(versions(t).find((v) => v.id === r.body.version)!.note).toBeNull();
+  });
+});
