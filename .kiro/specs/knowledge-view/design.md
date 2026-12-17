@@ -12,10 +12,12 @@
 - 既存のツリー・種類別表示・原本への移動を維持する(1.1〜2.9)
 - サイドバーからファイル名・全文で検索し、結果から該当行・章へ移動できる(8.1〜8.11)
 - 複数のナレッジを切り替えて表示・検索でき、ナレッジが 1 つだけのときは選択欄を出さない(9.1〜9.9)
+- PDF をページの体裁で表示し、文字を選択でき、リンクで移動できる(10.1〜10.8)
 
 ### Non-Goals
 - Excel のグラフ・図形・SmartArt・コメント・条件付き書式、編集・再計算
 - Excel のセルからはみ出す文字の隣接セルへの表示(Excel 固有の描画)
+- PDF の拡大・縮小の操作、ページ内の検索、しおり(目次)の一覧、印刷、ページを指定した URL
 
 ## Boundary Commitments
 
@@ -87,6 +89,8 @@ frontend/src/app/
 │   ├── html-view.component.ts  # 新規: HTML の枠表示とソースの切替(要件 6)
 │   ├── office-view.component.ts # 新規: Word・PowerPoint の描画(要件 7)
 │   ├── office-view.spec.ts     # 新規(HTML 表示も含む)
+│   ├── pdf-view.component.ts   # 新規: PDF の描画(要件 10)
+│   ├── pdf-view.spec.ts        # 新規
 │   ├── knowledge-search.component.ts # 新規: 検索欄と結果(要件 8)、splitRanges、headingIndexAt
 │   ├── knowledge-search.spec.ts      # 新規
 │   ├── kind-icon.ts            # 新規: 種類ごとのアイコン(ツリー・検索結果で共通)
@@ -113,6 +117,11 @@ frontend/src/app/
   - `knowledge-search.component.ts` — 入力 `kb`(検索の対象、切替で結果を閉じる)
   - `shared/markdown.component.ts` — 入力 `rootDir`(相対リンクをその中に収める)※`knowledge-qa-system` の部品
   - `e2e/tests/knowledge-multi.spec.ts`(新規)、`e2e/scripts/start-server.sh`、`playwright.config.ts` — 複数構成のシナリオ
+- PDF の表示(要件 10):
+  - `knowledge.page.html` — `@case ('pdf')` で `PdfViewComponent`。`KIND_LABELS` に PDF
+  - `kind-icon.ts` — `pdf: 'book-open-text'`(`shared/icon.component.ts` に lucide の `BookOpenText` を加える)
+  - `styles.css` — `.pdf-view`・`.pdf-page`・テキストの層・リンクの層・ページ番号
+  - `backend/scripts/generate-samples.ts` — サンプル PDF(下記)、`e2e/tests/knowledge.spec.ts` — PDF のシナリオ
 
 ## System Flows
 
@@ -180,6 +189,25 @@ sequenceDiagram
 - リンクの処理: knowledge-qa-system 20.4(描画後の `a[href]` の書き換えとクリックの捕捉)。章の名前のデコードは `safeDecode`(不正な `%` はそのまま使い、例外にしない)
 - 失敗(7.5): 取得・描画の例外は「表示できませんでした。ダウンロードしてご確認ください」を表示し、描画済みの部分は消さない
 - 種類名(7.6): 見出し情報に `KIND_LABELS`(HTML / Word / PowerPoint)を表示形式名と同じ位置に出す。`.doc` / `.ppt` は 2.6 の「プレビューできない」表示
+
+### PDF の表示(要件 10)
+画面イメージ案: [mockups/pdf-view.html](mockups/pdf-view.html)
+
+- `PdfViewComponent`(入力 `file`): `preview.ok === false` なら理由とダウンロードの案内(10.7)。
+  それ以外は「読み込み中…」(10.6)を出して `rawBuffer(rawUrl)` で取得し、ローダ `PDF_LOADER`(`() => import('pdfjs-dist')`。テストで差し替える)で読み込んだ PDF.js で開く(設定は knowledge-qa-system 42)
+- **ページの枠**(10.1、10.4): 開いたら最初のページの大きさ(`getPage(1).getViewport({ scale: 1 })`)をすべてのページの仮の大きさにして、ページごとに `.pdf-page` の枠を縦に並べる(まだ描かない。何百ページもの PDF でも、全ページを読まずに開ける)。ページを描くときに、そのページの実際の大きさへ枠を合わせる。
+  各枠の左上に「n / 総数」(PowerPoint のスライド番号と同じ見た目)を重ねる
+- **描く時機**(10.4): `IntersectionObserver`(`rootMargin: '100% 0px'`。表示領域と上下 1 画面分)で、入った枠から描く。同時に描くのは 2 ページまで。
+  描いたページが 30 を超えたら、表示領域から遠いページの描画を消して枠だけに戻す(メモリを抑える。また入ったら描き直す)
+- **大きさ**(10.2): 倍率 = min(実寸, 表示領域の幅 ÷ ページの幅)。実寸は PDF.js の `PixelsPerInch.PDF_TO_CSS_UNITS`(96 / 72)。
+  `canvas` は `devicePixelRatio` 倍で描き(1 枚 1,600 万画素まで)、CSS で枠の大きさに合わせる。ホストの幅の変化を `ResizeObserver` で受け、150ms 落ち着いたら枠を合わせ直し、描いたページを描き直す
+- **文字の選択**(10.3): ページごとに PDF.js の `TextLayer`(`getTextContent()`)で透明な文字の層を `canvas` に重ねる。選択とコピーはブラウザの機能で行う
+- **リンク**(10.5): `getAnnotations({ intent: 'display' })` の `subtype === 'Link'` を、ページ上の位置(`viewport.convertToViewportPoint` で矩形の 2 点を画面の座標にする)に透明な `<a class="pdf-link">` として重ねる。
+  `url` が `http://` / `https://` で始まるなら `target="_blank" rel="noopener noreferrer"`。`dest`(名前付きなら `getDestination`)は `getPageIndex` でページを求め、押すとそのページの枠へスクロール。それ以外は重ねない
+- **失敗**(10.7): 開くときの `PasswordException` は「パスワード付きの PDF は表示できません。ダウンロードしてご確認ください」、それ以外の例外は「表示できませんでした。ダウンロードしてご確認ください」。
+  ページごとの描画の失敗は、その枠に「このページを表示できませんでした」を出し、ほかのページは続ける
+- **後始末**: ファイルが変わったら連番で古い読み込みを捨て、`loadingTask.destroy()`・Observer の解除・枠の削除をする。画面を離れたときも同じ
+- 種類名(10.8): `KIND_LABELS` に `pdf: 'PDF'`。アイコンは `KIND_ICON.pdf`(ツリーと検索結果で共通)
 
 ### ナレッジの検索(要件 8)
 ```mermaid
@@ -299,6 +327,12 @@ sequenceDiagram
 | 9.6 | ナレッジの名前の表示 | KnowledgePage |
 | 9.7 | 相対リンクを同じナレッジに収める | MarkdownComponent(rootDir)※依存 |
 | 9.8 | 未登録のナレッジ | KnowledgePage |
+| 10.1, 10.4 | ページの枠・番号・見えるところから描く | PdfViewComponent(IntersectionObserver) |
+| 10.2 | 幅合わせ | PdfViewComponent(ResizeObserver) |
+| 10.3 | 文字の選択 | PdfViewComponent(TextLayer) |
+| 10.5 | リンク | PdfViewComponent(getAnnotations, isWebLink) |
+| 10.6, 10.7 | 読み込み中・表示できない場合 | PdfViewComponent |
+| 10.8 | 種類名・アイコン | KnowledgePage(KIND_LABELS), KIND_ICON |
 | 4.8 | パーセントエンコード | MarkdownComponent.findAnchor(デコード後に比較)※依存, KnowledgePage(fragment をデコード) |
 
 ## Components and Interfaces
@@ -362,6 +396,8 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
 | 検索で一致なし | 「見つかりませんでした」(8.9) |
 | URL のナレッジが未登録 | 「ナレッジが見つかりません」と選択欄(9.8) |
 | `line` がファイルの行数を超える・見出しがない | エラーにせず先頭(Markdown)/ 最終行付近(テキスト)を表示 |
+| PDF の上限超過・破損・パスワード付き | 事前確認の理由、または開けなかった理由とダウンロードの案内(10.7) |
+| PDF の一部のページが描けない | そのページの枠に「このページを表示できませんでした」(10.7) |
 | 画像が表示できない形式 | 「表示できない画像」の枠(3.6)。`<img>` の読み込み失敗時も同じ枠に切り替える |
 
 ## Testing Strategy
@@ -393,5 +429,10 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
   - 既存の 11.x / 12.x シナリオ(ツリー・種類別表示・原本・シート指定)は維持。ナレッジが 1 つだけなら選択欄が出ない(9.2)
 - Unit(切替): `splitKnowledgePath`(単一・複数・名前だけ・空)、KnowledgePage(選択欄の有無、`kb` の決め方、切替の移動先、名前の表示、未登録の名前、`rootDir`)、
   KnowledgeSearchComponent(`kb` の送信と変化での clear)、MarkdownComponent(`rootDir` で `..` を止める)(9.1〜9.9)
+- Unit(PDF): `PdfViewComponent`(ローダの差し替えで、事前確認の失敗、読み込み中、枠の数と番号、倍率(縮小・実寸止まり・幅の変化)、見えた枠だけ描く・遠いページの描画を消す、
+  文字の層、リンク(http / https・文書内・それ以外)、パスワード・破損・ページごとの失敗、ファイルを変えたときの古い読み込みの破棄)、KnowledgePage(部品・種類名)、KIND_ICON(10.x)
+- E2E(PDF): サンプル PDF(手で組み立てる 3 ページ。標準フォントの英字、埋め込みなしの日本語(文字の対応表を使う)、画像、1 ページ目に 3 ページ目への文書内リンクと https のリンク)と、
+  壊れた PDF・`%PDF-` のないファイル。3 ページの枠と番号、描かれた canvas、文字の層に英字と日本語、文書内リンクで 3 ページ目へスクロール、外部リンクの `target`、
+  横にはみ出さない、種類名、壊れた PDF の案内、ファイル名の検索に出る(10.1〜10.8、knowledge-qa-system 42)
 - E2E(複数構成、プロジェクト `multi`): 選択欄で切り替えるとツリーが変わる、検索が選択中のナレッジに限られる、根拠リンク(チャット)から別のナレッジのファイルを開くと選択欄もそのナレッジになる、
   URL の再読込、ナレッジの名前の表示、原本 Excel への移動、相対リンクが別のナレッジへ出ない、未登録の名前(9.1、9.3〜9.9)

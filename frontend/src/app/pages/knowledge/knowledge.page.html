@@ -102,6 +102,9 @@
           @case ('powerpoint') {
             <app-office-view [file]="f" />
           }
+          @case ('pdf') {
+            <app-pdf-view [file]="f" />
+          }
           @case ('image') {
             <img class="image-view" [src]="f.rawUrl | appUrl" [alt]="f.name" data-testid="image-view" />
           }

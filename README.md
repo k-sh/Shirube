@@ -28,7 +28,7 @@ AI の実行には **Codex CLI** と **GitHub Copilot 互換の SKILL** を使�
 
 <img src="docs/images/screen-knowledge.png" alt="ナレッジ画面。ツリーで選んだ Markdown の手順書が、表と図つきで表示される" width="720" />
 
-- ナレッジをツリー表示し、Markdown・画像・テキスト(コードは色分け、CSV / TSV は表)・HTML・Excel・Word・PowerPoint を表示します。
+- ナレッジをツリー表示し、Markdown・画像・テキスト(コードは色分け、CSV / TSV は表)・HTML・Excel・Word・PowerPoint・PDF を表示します。
 - 全文検索とファイル名検索ができます(正規表現・ディレクトリでの絞り込み可)。
 
 ### 管理画面
@@ -128,7 +128,7 @@ flowchart LR
 
 | 資料 | 対象 | 内容 |
 |---|---|---|
-| [利用ガイド](docs/user-guide.md) | 利用者 | ファイルの表示形式、HTML・Word・PowerPoint の表示、ナレッジの検索 |
+| [利用ガイド](docs/user-guide.md) | 利用者 | ファイルの表示形式、HTML・Word・PowerPoint・PDF の表示、ナレッジの検索 |
 | [運用・管理ガイド](docs/admin-guide.md) | 管理者 | 環境変数、サービスとしての起動(systemd・launchd)、LLM / Codex の設定、SKILL の登録、原本 Excel の対応付け、セキュリティ、バックアップと更新 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 管理者・開発者 | バージョンごとの変更と、更新時の作業 |
 | [開発者ガイド](docs/development.md) | 開発者 | 開発の進め方(仕様駆動)、ディレクトリ構成、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、バージョンとリリース、ライセンス確認 |

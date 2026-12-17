@@ -557,7 +557,7 @@
   - _Boundary: admin.routes, frontend models, AdminService_
   - _Requirements: 40.6, 40.7_
 
-- [ ] 39. サブパスでの公開
+- [x] 39. サブパスでの公開
 - [x] 39.1 環境変数 `BASE_PATH`・画面の `<base>`・Cookie の Path を加える
   - `BASE_PATH` が検証され(不正なら理由を示して起動しない)、画面と API が `BASE_PATH` の下で待ち受けて外は 404 になり、画面の HTML の `<base href>` が `<BASE_PATH>/` で返り、ログイン・CSRF の Cookie の Path とログアウトの消去が `<BASE_PATH>/`(空なら `/`)になる。空のときはこれまでと同じ。単体テスト(カバレッジ 100%)が通る
   - _Boundary: env, app, auth.routes, auth middleware_
@@ -572,6 +572,19 @@
   - _Depends: 39.2_
   - _Boundary: e2e, docs, deploy_
   - _Requirements: 41.1, 41.4, 41.5, 41.6, 41.8_
+
+- [x] 40. PDF の提供
+- [x] 40.1 PDF を種類として判定し、表示前に確かめる
+  - `.pdf` が種類 `pdf` になり(表示形式の規則の対象外)、`FileView` に `rawUrl` と `preview` が返る。50MB を超える・先頭 1,024 バイトに `%PDF-` がないときは `ok: false` と理由になる。
+    ファイル名の検索に出て、全文検索では読まない。単体テスト(カバレッジ 100%)が通る
+  - _Boundary: text-format, KnowledgeService, office-check_
+  - _Requirements: 42.1, 42.2, 42.6_
+- [x] 40.2 PDF.js を導入し、描画に要るファイルをアプリから配信する
+  - `pdfjs-dist` が frontend の依存に入り、ライセンスの確認が通る。ビルドの `pdfjs/` に Worker・文字の対応表・標準フォント・画像の展開処理が入り、初期表示のバンドルには含まれない。
+    今の CSP のまま、Chromium で日本語・画像入りの PDF が描けることを確かめる(確かめた結果を設計に残す)
+  - _Depends: 40.1_
+  - _Boundary: frontend package.json, angular.json, check-licenses_
+  - _Requirements: 42.3, 42.4, 42.5_
 
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)

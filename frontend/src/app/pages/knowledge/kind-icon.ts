@@ -9,5 +9,6 @@ export const KIND_ICON: Record<string, IconName> = {
   excel: 'file-spreadsheet',
   word: 'file-type',
   powerpoint: 'presentation',
+  pdf: 'book-open-text',
   other: 'file',
 };
