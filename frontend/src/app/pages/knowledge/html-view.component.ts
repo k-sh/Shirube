@@ -1,6 +1,7 @@
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { Router } from '@angular/router';
+import { appUrl, basePath } from '../../core/base-path';
 import type { KnowledgeFile, KnowledgeRoot } from '../../core/models';
 import { knowledgeQuery, safeDecode } from '../../core/util';
 import { TextViewComponent } from './text-view.component';
@@ -15,8 +16,9 @@ export const HTML_URL_PREFIX = '/api/knowledge/html/';
  * @returns ルートとデコードしたパス。表示用配信口の URL でなければ null
  */
 export function parseHtmlUrl(url: URL, origin: string): { root: KnowledgeRoot; path: string } | null {
-  if (url.origin !== origin || !url.pathname.startsWith(HTML_URL_PREFIX)) return null;
-  const [root, ...rest] = url.pathname.slice(HTML_URL_PREFIX.length).split('/');
+  const prefix = basePath() + HTML_URL_PREFIX;
+  if (url.origin !== origin || !url.pathname.startsWith(prefix)) return null;
+  const [root, ...rest] = url.pathname.slice(prefix.length).split('/');
   if ((root !== 'knowledge' && root !== 'originals') || !rest.length) return null;
   try {
     return { root, path: rest.map(decodeURIComponent).join('/') };
@@ -80,7 +82,7 @@ export class HtmlViewComponent {
   /** 表示用 URL(サーバの HTML 配信口のものだけを許す) */
   readonly src = computed<SafeResourceUrl | null>(() => {
     const url = this.file().htmlUrl;
-    return url?.startsWith(HTML_URL_PREFIX) ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : null;
+    return url?.startsWith(HTML_URL_PREFIX) ? this.sanitizer.bypassSecurityTrustResourceUrl(appUrl(url)) : null;
   });
 
   constructor() {

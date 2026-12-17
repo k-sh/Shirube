@@ -1,4 +1,5 @@
 import { Component, computed, input, linkedSignal } from '@angular/core';
+import { AppUrlPipe } from '../core/base-path';
 import type { SheetImage, SheetView } from '../core/models';
 import { buildGrid, COL_HEAD_HEIGHT, ROW_HEAD_WIDTH } from './excel-grid';
 
@@ -26,6 +27,7 @@ export function sheetIndex(sheets: SheetView[], sheet: string | null): number {
  */
 @Component({
   selector: 'app-excel-view',
+  imports: [AppUrlPipe],
   template: `
     @if (sheets().length === 0) {
       <p class="muted">シートがありません</p>
@@ -78,7 +80,7 @@ export function sheetIndex(sheets: SheetView[], sheet: string | null): number {
             @if (img.supported && img.url && !failed().has(imageKey(img))) {
               <img
                 class="sheet-image"
-                [src]="img.url"
+                [src]="img.url | appUrl"
                 [alt]="'シートの画像 ' + (img.index + 1)"
                 [style.left.px]="headWidth + img.left"
                 [style.top.px]="headHeight + img.top"

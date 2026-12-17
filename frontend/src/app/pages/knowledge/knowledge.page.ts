@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { AppUrlPipe, appUrl } from '../../core/base-path';
 import { KnowledgeService } from '../../core/knowledge.service';
 import { IconComponent, type IconName } from '../../shared/icon.component';
 import type { KnowledgeFile, KnowledgeRoot, TreeEntry } from '../../core/models';
@@ -24,6 +25,7 @@ interface TreeNode extends TreeEntry {
 @Component({
   selector: 'app-knowledge-page',
   imports: [
+    AppUrlPipe,
     RouterLink,
     MarkdownComponent,
     ExcelViewComponent,
@@ -353,7 +355,7 @@ export class KnowledgePage {
   }
 
   download(f: KnowledgeFile): string {
-    return this.svc.rawUrl(f.root, f.path, true);
+    return appUrl(this.svc.rawUrl(f.root, f.path, true));
   }
 
   isSelected(n: TreeNode): boolean {

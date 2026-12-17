@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import DOMPurify from 'dompurify';
 import GithubSlugger from 'github-slugger';
 import { marked, type Token } from 'marked';
+import { appUrl, basePath } from '../core/base-path';
 import { safeDecode } from '../core/util';
 import { HighlightService } from './highlight.service';
 import { MermaidService } from './mermaid.service';
@@ -175,6 +176,8 @@ export class MarkdownComponent {
       } else if (baseDir !== null && isRelative(href)) {
         const [path, anchor] = splitFragment(href);
         this.markKnowledge(a, joinPath(baseDir, safeDecode(path), rootDir), anchor);
+      } else if (href.startsWith('/api/')) {
+        a.setAttribute('href', appUrl(href));
       } else if (/^https?:/i.test(href)) {
         a.setAttribute('target', '_blank');
         a.setAttribute('rel', 'noopener noreferrer');
@@ -183,9 +186,12 @@ export class MarkdownComponent {
     host.querySelectorAll('img[src]').forEach((img) => {
       const src = img.getAttribute('src') as string;
       if (src.startsWith('knowledge://')) {
-        img.setAttribute('src', `/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(safeDecode(src.slice(12)))}`);
+        img.setAttribute('src', appUrl(`/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(safeDecode(src.slice(12)))}`));
       } else if (baseDir !== null && isRelative(src)) {
-        img.setAttribute('src', `/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(joinPath(baseDir, safeDecode(src), rootDir))}`);
+        img.setAttribute('src', appUrl(`/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(joinPath(baseDir, safeDecode(src), rootDir))}`));
+      } else if (src.startsWith('/api/')) {
+        // 保存済みの本文の URL(根拠の画像・生成したファイル)は、保存した値を変えずに、表示するときにサブパスの下へ向ける
+        img.setAttribute('src', appUrl(src));
       }
       img.setAttribute('loading', 'lazy');
     });
@@ -272,7 +278,7 @@ export class MarkdownComponent {
   }
 
   private markKnowledge(a: Element, path: string, anchor = ''): void {
-    a.setAttribute('href', `/knowledge?path=${encodeURIComponent(path)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`);
+    a.setAttribute('href', `${basePath()}/knowledge?path=${encodeURIComponent(path)}${anchor ? `#${encodeURIComponent(anchor)}` : ''}`);
     a.setAttribute('data-knowledge-path', path);
     if (anchor) a.setAttribute('data-knowledge-anchor', anchor);
     a.classList.add('knowledge-link');

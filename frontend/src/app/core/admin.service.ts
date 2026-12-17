@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { appUrl } from './base-path';
 import { readSse } from './sse';
 import { readCookie } from './util';
 import type { FetchFn } from './chat.service';
@@ -228,7 +229,7 @@ export class AdminService {
    * @returns リンク
    */
   agentConfigExportUrl(skill?: string): string {
-    return skill ? `/api/admin/agent-config/export?skill=${encodeURIComponent(skill)}` : '/api/admin/agent-config/export';
+    return appUrl(skill ? `/api/admin/agent-config/export?skill=${encodeURIComponent(skill)}` : '/api/admin/agent-config/export');
   }
   /**
    * zip の SKILL を読む(何も保存しない)。
@@ -260,7 +261,7 @@ export class AdminService {
    * @throws Error 実行を始める前に拒否されたとき(入力の誤り・実行中の重複など。サーバのエラーの文言)
    */
   async agentTrial(req: AgentTrialRequest, onEvent: (e: AgentTrialEvent) => void, signal: AbortSignal): Promise<void> {
-    const res = await this.fetchFn('/api/admin/agent-config/trial', {
+    const res = await this.fetchFn(appUrl('/api/admin/agent-config/trial'), {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': readCookie('XSRF-TOKEN') ?? '' },
