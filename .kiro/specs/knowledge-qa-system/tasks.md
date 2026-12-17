@@ -558,7 +558,7 @@
   - _Requirements: 40.6, 40.7_
 
 - [ ] 39. サブパスでの公開
-- [ ] 39.1 環境変数 `BASE_PATH`・画面の `<base>`・Cookie の Path を加える
+- [x] 39.1 環境変数 `BASE_PATH`・画面の `<base>`・Cookie の Path を加える
   - `BASE_PATH` が検証され(不正なら理由を示して起動しない)、画面と API が `BASE_PATH` の下で待ち受けて外は 404 になり、画面の HTML の `<base href>` が `<BASE_PATH>/` で返り、ログイン・CSRF の Cookie の Path とログアウトの消去が `<BASE_PATH>/`(空なら `/`)になる。空のときはこれまでと同じ。単体テスト(カバレッジ 100%)が通る
   - _Boundary: env, app, auth.routes, auth middleware_
   - _Requirements: 41.1, 41.2, 41.3, 41.4, 41.6, 41.7_
