@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Container } from './container';
 import { AppError } from './errors';
-import { attachUser, csrf, requireUser } from './middleware/auth';
+import { attachUser, cookiePath, csrf, requireUser } from './middleware/auth';
 import { errorHandler } from './middleware/error-handler';
 import { adminRoutes } from './routes/admin.routes';
 import { authRoutes } from './routes/auth.routes';
@@ -13,6 +13,9 @@ import { fileRoutes } from './routes/files.routes';
 import { knowledgeRoutes } from './routes/knowledge.routes';
 import { sessionRoutes } from './routes/sessions.routes';
 import { availableModels } from './services/settings.service';
+
+/** 画面の HTML の `<base href>` */
+const BASE_TAG_RE = /<base\s+href="[^"]*"\s*\/?>/;
 
 export function createApp(c: Container): Express {
   const app = express();
@@ -42,7 +45,7 @@ export function createApp(c: Container): Express {
   app.use(express.json({ limit: '2mb' }));
 
   const api = express.Router();
-  api.use(csrf(c.env.secureCookie));
+  api.use(csrf(c.env.secureCookie, cookiePath(c.env.basePath)));
   api.use(attachUser(c.auth));
   api.use((_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -75,16 +78,33 @@ export function createApp(c: Container): Express {
   api.use(() => {
     throw new AppError('NOT_FOUND', 'API が見つかりません');
   });
-  app.use('/api', api);
+  // 画面と API は 1 つのルータにまとめ、公開するサブパス(BASE_PATH。なければルート)の下につなぐ。サブパスの外は 404 になる
+  const root = express.Router();
+  root.use('/api', api);
 
   // 静的配信は Angular のビルド成果物のみ。その他のディレクトリは一切公開しない
+  const base = c.env.basePath;
   const dist = c.env.frontendDist;
-  if (dist && fs.existsSync(path.join(dist, 'index.html'))) {
-    app.use(express.static(dist, { dotfiles: 'deny', index: false, redirect: false }));
-    app.get(/^\/(?!api\/).*/, (_req, res) => {
-      res.sendFile(path.join(dist, 'index.html'), { dotfiles: 'allow' });
+  const indexFile = dist ? path.join(dist, 'index.html') : undefined;
+  if (dist && indexFile && fs.existsSync(indexFile)) {
+    if (base && !BASE_TAG_RE.test(fs.readFileSync(indexFile, 'utf8'))) {
+      throw new Error('画面の index.html に <base href> がないため、BASE_PATH を使えません(画面をビルドし直してください)');
+    }
+    // サブパスの末尾の / がないと、相対パスの JS・CSS を読めない
+    root.get('/', (req, res, next) => {
+      const q = req.originalUrl.indexOf('?');
+      const pathPart = q < 0 ? req.originalUrl : req.originalUrl.slice(0, q);
+      if (!base || pathPart.endsWith('/')) return next();
+      res.redirect(301, `${base}/${q < 0 ? '' : req.originalUrl.slice(q)}`);
+    });
+    root.use(express.static(dist, { dotfiles: 'deny', index: false, redirect: false }));
+    root.get(/^\/(?!api\/).*/, async (_req, res) => {
+      const html = (await fs.promises.readFile(indexFile, 'utf8')).replace(BASE_TAG_RE, `<base href="${base}/">`);
+      res.type('html').setHeader('Cache-Control', 'no-cache');
+      res.send(html);
     });
   }
+  app.use(base || '/', root);
   app.use((_req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not Found' } });
   });

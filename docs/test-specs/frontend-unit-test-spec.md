@@ -56,11 +56,11 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 407 件中 407 件合格 |
-| Statements | 99.5%(6808 / 6842) |
-| Branches | 98.58%(2654 / 2692) |
-| Functions | 98%(1033 / 1054) |
-| Lines | 99.93%(4401 / 4404) |
+| テストケース | 412 件中 412 件合格 |
+| Statements | 99.5%(6822 / 6856) |
+| Branches | 98.59%(2667 / 2705) |
+| Functions | 98.01%(1037 / 1058) |
+| Lines | 99.93%(4413 / 4416) |
 
 ### 5.1 カバレッジ未達箇所と理由
 
@@ -623,3 +623,13 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 8 | config-draft-rules > 新しい SKILL | 合格 |
 | 9 | config-draft-rules > 新しいファイル | 合格 |
 | 10 | config-draft-rules > 名前の変更の移し先 | 合格 |
+
+### core/base-path.spec.ts
+
+| No | テストケース | 結果 |
+|---|---|---|
+| 1 | サブパスでの公開(frontend) > basePath / appUrl: ルートなら何も変えず、サブパスなら /api/ の URL にだけ前置する | 合格 |
+| 2 | サブパスでの公開(frontend) > pipe と interceptor: HttpClient の /api/ の要求にサブパスを前置し、それ以外はそのまま | 合格 |
+| 3 | サブパスでの公開(frontend) > fetch: 質問の送信と試し実行の URL がサブパスの下を向く。書き出しの URL も同じ | 合格 |
+| 4 | サブパスでの公開(frontend) > HTML の表示: 枠の URL にサブパスを前置し、枠の中のリンクからサブパスを除いてナレッジを読み取る | 合格 |
+| 5 | サブパスでの公開(frontend) > Markdown の表示: 保存済みの本文の /api/ のリンクと画像、knowledge:// の画像、ナレッジへのリンクがサブパスの下を向く | 合格 |

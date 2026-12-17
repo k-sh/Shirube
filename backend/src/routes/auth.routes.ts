@@ -2,7 +2,7 @@ import { type Response, Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import type { Container } from '../container';
-import { AUTH_COOKIE, requireUser } from '../middleware/auth';
+import { AUTH_COOKIE, cookiePath, requireUser } from '../middleware/auth';
 import { errorBody } from '../middleware/error-handler';
 import { parse } from '../middleware/validate';
 import { toPublicUser } from '../repositories/user.repository';
@@ -19,7 +19,7 @@ export function authRoutes(c: Container): Router {
       sameSite: 'strict',
       secure: c.env.secureCookie,
       maxAge: TOKEN_TTL_SEC * 1000,
-      path: '/',
+      path: cookiePath(c.env.basePath),
     });
   };
   const limiter = rateLimit({
@@ -54,7 +54,7 @@ export function authRoutes(c: Container): Router {
   });
 
   r.post('/logout', (req, res) => {
-    res.clearCookie(AUTH_COOKIE, { path: '/' });
+    res.clearCookie(AUTH_COOKIE, { path: cookiePath(c.env.basePath) });
     if (req.user) c.repos.audit.log(req.user.id, 'logout');
     res.json({ ok: true });
   });

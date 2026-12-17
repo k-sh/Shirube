@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
+import { appUrl } from './base-path';
 import type { ChatEvent, ChatSession, Feedback, FileInfo, HistorySearchResult, Message, ModelChoices } from './models';
 import { readSse } from './sse';
 import { readCookie } from './util';
@@ -126,7 +127,7 @@ export class ChatService {
    * @param onEvent - イベントを受け取るたびに呼ばれる関数
    */
   async ask(id: string, content: string, fileIds: string[], onEvent: (e: ChatEvent) => void): Promise<void> {
-    const res = await this.fetchFn(`/api/sessions/${id}/messages`, {
+    const res = await this.fetchFn(appUrl(`/api/sessions/${id}/messages`), {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': readCookie('XSRF-TOKEN') ?? '' },

@@ -557,6 +557,22 @@
   - _Boundary: admin.routes, frontend models, AdminService_
   - _Requirements: 40.6, 40.7_
 
+- [ ] 39. サブパスでの公開
+- [x] 39.1 環境変数 `BASE_PATH`・画面の `<base>`・Cookie の Path を加える
+  - `BASE_PATH` が検証され(不正なら理由を示して起動しない)、画面と API が `BASE_PATH` の下で待ち受けて外は 404 になり、画面の HTML の `<base href>` が `<BASE_PATH>/` で返り、ログイン・CSRF の Cookie の Path とログアウトの消去が `<BASE_PATH>/`(空なら `/`)になる。空のときはこれまでと同じ。単体テスト(カバレッジ 100%)が通る
+  - _Boundary: env, app, auth.routes, auth middleware_
+  - _Requirements: 41.1, 41.2, 41.3, 41.4, 41.6, 41.7_
+- [x] 39.2 画面の URL を `BASE_PATH` の下へ向ける
+  - `basePath()`・`appUrl()`・`basePathInterceptor` を加え、`HttpClient`・`fetch`・リンク・画像・iframe・ダウンロード・Markdown の本文中の `/api/…` が `BASE_PATH` の下を向く。空のときは変わらない。単体テストが通る
+  - _Depends: 39.1_
+  - _Boundary: frontend core, MarkdownComponent, HtmlView, AdminService, ChatService, app.config_
+  - _Requirements: 41.4, 41.5, 41.7_
+- [x] 39.3 E2E とドキュメントを追随させる
+  - `BASE_PATH=/knowledge` のサーバ(project `subpath`)で、ログイン・質問・ナレッジの閲覧・再読み込み・Cookie の Path が確かめられる。管理者ガイドに Apache の設定例、環境変数の表・`deploy/shirube.env.example`・CHANGELOG・テスト仕様書が追随する
+  - _Depends: 39.2_
+  - _Boundary: e2e, docs, deploy_
+  - _Requirements: 41.1, 41.4, 41.5, 41.6, 41.8_
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る

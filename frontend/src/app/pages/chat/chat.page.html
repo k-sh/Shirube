@@ -185,7 +185,7 @@
                     @if (f.expired) {
                       <span class="expired" title="保存期限切れ"><app-icon name="paperclip" />{{ f.name }}(期限切れ)</span>
                     } @else {
-                      <a [href]="f.url" download data-testid="file-link"><app-icon name="paperclip" />{{ f.name }}</a>
+                      <a [href]="f.url | appUrl" download data-testid="file-link"><app-icon name="paperclip" />{{ f.name }}</a>
                       <span class="file-size">{{ formatBytes(f.size) }}</span>
                     }
                   </li>

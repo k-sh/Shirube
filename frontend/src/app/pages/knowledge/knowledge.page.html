@@ -103,7 +103,7 @@
             <app-office-view [file]="f" />
           }
           @case ('image') {
-            <img class="image-view" [src]="f.rawUrl" [alt]="f.name" data-testid="image-view" />
+            <img class="image-view" [src]="f.rawUrl | appUrl" [alt]="f.name" data-testid="image-view" />
           }
           @case ('excel') {
             @if (f.sheets) {
