@@ -155,6 +155,37 @@ export class FeedbackRepository {
     return this.db.transaction(() => ids.reduce((n, id) => n + stmt.run(status, now, id).changes, 0))();
   }
 
+  /**
+   * 未対応のフィードバックの ID を古い順に返す。
+   *
+   * @param exclude - 除く ID
+   * @param limit - 件数の上限
+   * @returns ID(作成日時・ID の古い順)
+   */
+  listOpenIds(exclude: ReadonlySet<number>, limit: number): number[] {
+    const rows = this.db.prepare("SELECT id FROM feedback WHERE status = 'open' ORDER BY created_at, id").all() as Array<{ id: number }>;
+    return rows
+      .map((r) => r.id)
+      .filter((id) => !exclude.has(id))
+      .slice(0, limit);
+  }
+
+  /**
+   * フィードバックの状態を返す。
+   *
+   * @param ids - フィードバックの ID
+   * @returns ID → 状態(削除済みは含まない)
+   */
+  statusOf(ids: number[]): Map<number, FeedbackStatus> {
+    const stmt = this.db.prepare('SELECT status FROM feedback WHERE id = ?');
+    const out = new Map<number, FeedbackStatus>();
+    for (const id of ids) {
+      const row = stmt.get(id) as { status: FeedbackStatus } | undefined;
+      if (row) out.set(id, row.status);
+    }
+    return out;
+  }
+
   delete(id: number): boolean {
     return this.db.prepare('DELETE FROM feedback WHERE id = ?').run(id).changes > 0;
   }

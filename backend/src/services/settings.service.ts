@@ -163,6 +163,15 @@ const appSchema = z.object({
   formatRules: z.array(formatRuleSchema).max(100),
 });
 
+const improvementSchema = z.object({
+  /** 毎日、未対応のフィードバックから改善案を自動で作るか */
+  autoEnabled: z.boolean(),
+  /** 自動で作る時刻(サーバの時刻。HH:MM) */
+  autoTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { message: '時刻は HH:MM(00:00〜23:59)で指定してください' }),
+  /** 自動で作るときのモデル(null は既定のモデル) */
+  autoModel: z.string().max(200).nullable(),
+});
+
 export const settingsSchema = z.object({
   llm: llmSchema,
   lightModel: lightModelSchema,
@@ -171,6 +180,7 @@ export const settingsSchema = z.object({
   guardrail: guardrailSchema,
   files: filesSchema,
   app: appSchema,
+  improvement: improvementSchema,
 });
 
 export type AppSettings = z.infer<typeof settingsSchema>;
@@ -207,6 +217,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       allowedExtensions: ['.txt', '.md', '.csv', '.json', '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.xlsx', '.docx', '.pptx', '.log'],
       cleanupIntervalMin: 60,
     },
+    improvement: { autoEnabled: false, autoTime: '03:00', autoModel: null },
     app: {
       title: 'Shirube',
       welcomeMessage: 'ナレッジの AI 司書です。システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選び、根拠の資料まで案内します。',
