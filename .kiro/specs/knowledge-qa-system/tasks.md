@@ -567,7 +567,7 @@
   - _Depends: 39.1_
   - _Boundary: frontend core, MarkdownComponent, HtmlView, AdminService, ChatService, app.config_
   - _Requirements: 41.4, 41.5, 41.7_
-- [ ] 39.3 E2E とドキュメントを追随させる
+- [x] 39.3 E2E とドキュメントを追随させる
   - `BASE_PATH=/knowledge` のサーバ(project `subpath`)で、ログイン・質問・ナレッジの閲覧・再読み込み・Cookie の Path が確かめられる。管理者ガイドに Apache の設定例、環境変数の表・`deploy/shirube.env.example`・CHANGELOG・テスト仕様書が追随する
   - _Depends: 39.2_
   - _Boundary: e2e, docs, deploy_

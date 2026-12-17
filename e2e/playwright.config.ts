@@ -2,10 +2,15 @@ import { defineConfig, devices } from '@playwright/test';
 
 const port = Number(process.env.E2E_PORT ?? 3100);
 const multiPort = Number(process.env.E2E_MULTI_PORT ?? 3101);
-// この実行の識別子(実行ごとに変わる)。2 つのサーバのうち先にロックを取った方だけが画面を再ビルドする(E2E_REBUILD=1 のとき)
+const subpathPort = Number(process.env.E2E_SUBPATH_PORT ?? 3102);
+/** サブパス(BASE_PATH=/knowledge)で公開するサーバ */
+const SUBPATH_BASE = '/knowledge';
+// この実行の識別子(実行ごとに変わる)。複数のサーバのうち先にロックを取った方だけが画面を再ビルドする(E2E_REBUILD=1 のとき)
 const buildEnv = { E2E_BUILD_ID: String(Date.now()) };
 /** 複数のナレッジ(KNOWLEDGE_DIR1 / KNOWLEDGE_DIR2)のサーバで動かすテスト */
 const MULTI = /-multi\.spec\.ts$/;
+/** サブパスで公開するサーバで動かすテスト */
+const SUBPATH = /subpath\.spec\.ts$/;
 
 export default defineConfig({
   testDir: './tests',
@@ -23,8 +28,9 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
   },
   projects: [
-    { name: 'single', testIgnore: MULTI },
+    { name: 'single', testIgnore: [MULTI, SUBPATH] },
     { name: 'multi', testMatch: MULTI, use: { baseURL: `http://127.0.0.1:${multiPort}` } },
+    { name: 'subpath', testMatch: SUBPATH, dependencies: ['single', 'multi'], use: { baseURL: `http://127.0.0.1:${subpathPort}` } },
   ],
   webServer: [
     {
@@ -40,6 +46,15 @@ export default defineConfig({
       command: 'bash scripts/start-server.sh multi',
       env: buildEnv,
       url: `http://127.0.0.1:${multiPort}/api/health`,
+      reuseExistingServer: false,
+      timeout: 240_000,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+    {
+      command: 'bash scripts/start-server.sh subpath',
+      env: buildEnv,
+      url: `http://127.0.0.1:${subpathPort}${SUBPATH_BASE}/api/health`,
       reuseExistingServer: false,
       timeout: 240_000,
       stdout: 'ignore',

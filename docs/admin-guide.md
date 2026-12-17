@@ -13,6 +13,7 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 | `ORIGINALS_DIR<番号>` | なし | 番号のナレッジの原本 Excel ディレクトリ(原本のないナレッジは書かない) |
 | `FRONTEND_DIST` | なし | Angular のビルド成果物。指定時はこのディレクトリのみ静的配信 |
 | `JWT_SECRET` | 自動生成 | 未指定時は `DATA_DIR/.jwt-secret` に生成・保存 |
+| `BASE_PATH` | なし(ルートで公開) | サブパスで公開するときのパス(例 `/knowledge`)。[サブパスで公開する](#サブパスで公開する)を参照 |
 | `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS 運用時は必須) |
 | `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | `admin` / 自動生成 | 初期管理者 |
 | `AGENT_RUNNER` | `codex` | 初期のエージェント方式(`codex` / `direct`)。以降は管理画面で変更 |
@@ -193,6 +194,42 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/local.shirube.plist
 - ナレッジ・原本ディレクトリを、ユーザーの「書類」「デスクトップ」「ダウンロード」や外付けディスクの下に置くと、macOS のプライバシー保護によりデーモンから読めないことがあります。上の例のように、ユーザーのホームディレクトリの外に置いてください。
 - ログファイルは自動では切り詰められません。大きくなったら、`/etc/newsyslog.d/` に設定を置いてローテーションしてください。
 - 設定ファイルの名前(`local.shirube`)は、組織の命名規則(例: `com.<組織のドメイン>.shirube`)に合わせて変えて構いません。その場合は、ファイル名と plist の `Label` の両方を変えます。
+
+## サブパスで公開する
+
+既存のサイトの `https://example.com/knowledge/` のように、サブパスで公開するときは、環境変数 `BASE_PATH` にそのパスを指定し、リバースプロキシからは**パスをそのまま**転送します。
+
+- `BASE_PATH` は `/` で始まり、末尾に `/` を付けません(例 `/knowledge`、`/tools/shirube`)。使えるのは英数字と `-` `_` `.` `~` です。合わない値のときは、理由を表示して起動しません。
+- 指定すると、画面と API は `BASE_PATH` の下(`/knowledge/`、`/knowledge/api/…`)だけで応答します。それ以外のパス(`/` や `/api/…`)は `NOT_FOUND` を返します。
+- 指定しないとき(既定)は、これまでどおりルートで公開します。
+- ログインの Cookie も `BASE_PATH` の下だけに送ります(同じホストの別のアプリには送りません)。
+
+Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジュールを有効にします)。
+
+```apache
+<VirtualHost *:443>
+    ServerName example.com
+
+    SSLEngine on
+    SSLCertificateFile    /path/to/fullchain.pem
+    SSLCertificateKeyFile /path/to/privkey.pem
+
+    ProxyPreserveHost On
+    RequestHeader set X-Forwarded-Proto "https"
+
+    # 回答の生成には時間がかかることがあるので、待ち時間を長めにする(秒)
+    ProxyTimeout 600
+
+    # パスはそのまま(/knowledge を取り除かずに)転送する
+    ProxyPass        /knowledge http://127.0.0.1:3000/knowledge
+    ProxyPassReverse /knowledge http://127.0.0.1:3000/knowledge
+</VirtualHost>
+```
+
+- Shirube 側は `BASE_PATH=/knowledge`、`COOKIE_SECURE=1`(HTTPS のとき)を環境変数に書いて再起動します。`HOST` と `PORT` は変えません。
+- 画面の読み込みが遅いなど、回答が最後にまとめて表示されるときは、`ProxyPass` の行に `flushpackets=on` を付けて試してください。
+- サーバに直接つないで確かめるときも、パスを付けます(例 `curl http://127.0.0.1:3000/knowledge/api/health`)。
+- 接頭辞を取り除いて転送する構成(`ProxyPass /knowledge/ http://127.0.0.1:3000/`)は使えません。
 
 ## LLM / Codex の設定(管理画面 → 設定)
 

@@ -2,6 +2,7 @@
 # E2E 用にサンプルナレッジ・空のデータディレクトリを用意してバックエンドを起動する
 #   bash scripts/start-server.sh        1 つのナレッジ(KNOWLEDGE_DIR1 / KNOWLEDGE_NAME1)。ポート E2E_PORT(既定 3100)
 #   bash scripts/start-server.sh multi  サンプルを 2 つのナレッジに分ける(KNOWLEDGE_DIR1 / KNOWLEDGE_DIR2)。ポート E2E_MULTI_PORT(既定 3101)
+#   bash scripts/start-server.sh subpath  サブパス /knowledge(BASE_PATH)で公開する。ポート E2E_SUBPATH_PORT(既定 3102)
 set -euo pipefail
 MODE="${1:-single}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,6 +10,8 @@ ROOT="$(cd "$HERE/.." && pwd)"
 DIST="$ROOT/frontend/dist/frontend/browser"
 if [ "$MODE" = "multi" ]; then
   WORK="$HERE/.work-multi"
+elif [ "$MODE" = "subpath" ]; then
+  WORK="$HERE/.work-subpath"
 else
   WORK="$HERE/.work"
 fi
@@ -55,6 +58,12 @@ if [ "$MODE" = "multi" ]; then
   export ORIGINALS_DIR1="$WORK/samples/originals"
   export KNOWLEDGE_DIR2="$K/system2"
   export KNOWLEDGE_NAME2=system2
+elif [ "$MODE" = "subpath" ]; then
+  export PORT="${E2E_SUBPATH_PORT:-3102}"
+  export BASE_PATH=/knowledge
+  export KNOWLEDGE_DIR1="$K"
+  export KNOWLEDGE_NAME1=default
+  export ORIGINALS_DIR1="$WORK/samples/originals"
 else
   # ルート外を指すシンボリックリンク(セキュリティテスト用)
   ln -s "$ROOT" "$K/escape-link"
