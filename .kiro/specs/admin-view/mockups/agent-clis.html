@@ -22,21 +22,9 @@
 <div class="mock-static"><header class="topbar"><a class="brand" href="#"><img src="../../../../frontend/public/favicon.svg" alt="" width="24" height="24" class="brand-mark"><span class="brand-name">Shirube</span></a><nav aria-label="画面の切替"><a href="#">チャット</a><a href="#">ナレッジ</a><a href="#" class="active">管理</a></nav><div class="user-menu"><a class="user-name" href="#">管理者</a><button type="button" class="subtle">ログアウト</button></div></header></div>
 
 <section class="mock-screen" id="s1"><h2 class="mock-caption"><span class="mock-no">1</span>Codex CLI + OpenAI(OpenAI の API のモデルを使う)</h2>
-<ul class="mock-notes"><li>接続先種別に「OpenAI」を加えます。今の「OpenAI 互換」はそのまま残します(保存済みの設定の意味は変わりません)</li><li>「OpenAI」を選ぶとベース URL に <code>https://api.openai.com/v1</code> が入ります。中継のプロキシを使うときは書き換えられます。API キーは必須です</li><li>Codex CLI のときだけ、サンドボックスと追加 config.toml を出します(今のまま)</li></ul>
+<ul class="mock-notes"><li>接続先種別に「OpenAI」を加えます。今の「OpenAI 互換」はそのまま残します(保存済みの設定の意味は変わりません)</li><li>「OpenAI」を選ぶとベース URL に <code>https://api.openai.com/v1</code> が入ります。中継のプロキシを使うときは書き換えられます。API キーは必須です</li><li>Codex CLI のときだけ、サンドボックスと追加 config.toml を出します(今のまま)</li><li class="">「エージェント」を「AI 接続先」より上に移します。実行方式を先に選び、その方式で使える接続先を続けて設定します</li></ul>
 <div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" class="tabs"><button type="button" role="tab">アカウント</button><button type="button" role="tab" class="active" aria-selected="true">設定</button><button type="button" role="tab">ハーネス設計</button><button type="button" role="tab">統計</button><button type="button" role="tab">監査ログ / システム</button></nav>
 <form class="settings">
-  <fieldset>
-    <legend class="mock-new">AI 接続先(エージェントが使用)</legend>
-    <label>接続先種別
-      <select class="mock-new"><option>Ollama</option><option>LiteLLM</option><option>OpenAI 互換</option><option selected>OpenAI</option></select>
-    </label>
-    <label>ベース URL <input value="https://api.openai.com/v1"></label>
-    <label>API 形式(実行方式と接続先種別から自動設定)
-      <input class="mock-new" value="Responses API(/v1/responses)" readonly>
-    </label>
-    <label>API キー <input type="password" value="sk-xxxxxxxx" autocomplete="off"></label>
-    <p class="mock-omit">(モデルの表・同時接続数・タイムアウト・接続テストは今のまま)</p>
-  </fieldset>
   <fieldset>
     <legend>エージェント</legend>
     <label>実行方式
@@ -49,6 +37,18 @@
     <label>サンドボックス <select><option>workspace-write(出力ファイル可・ネットワーク無効)</option></select></label>
     <label>追加 config.toml <textarea rows="3"></textarea></label>
   </fieldset>
+  <fieldset>
+    <legend class="mock-new">AI 接続先(エージェントが使用)</legend>
+    <label>接続先種別
+      <select class="mock-new"><option>Ollama</option><option>LiteLLM</option><option>OpenAI 互換</option><option selected>OpenAI</option></select>
+    </label>
+    <label>ベース URL <input value="https://api.openai.com/v1"></label>
+    <label>API 形式(実行方式と接続先種別から自動設定)
+      <input class="mock-new" value="Responses API(/v1/responses)" readonly>
+    </label>
+    <label>API キー <input type="password" value="sk-xxxxxxxx" autocomplete="off"></label>
+    <p class="mock-omit">(モデルの表・同時接続数・タイムアウト・接続テストは今のまま)</p>
+  </fieldset>
   <p class="mock-omit">(以下、今の項目のまま)</p>
   <div class="save-bar"><button class="primary" type="button">保存</button></div>
 </form></main></div></section>
@@ -57,6 +57,15 @@
 <ul class="mock-notes"><li>実行方式を変えると、その方式の実行ファイルの欄だけを出します(サンドボックス・追加 config.toml は Codex CLI だけ)</li><li>API 形式は、Claude Code では Anthropic Messages API になります</li><li>Claude Code は自身のサンドボックス(Linux は bubblewrap)を有効にして起動します。使えない環境では質問がエラーになります</li></ul>
 <div class="mock-frame"><main class="page">
 <form class="settings">
+  <fieldset>
+    <legend>エージェント</legend>
+    <label>実行方式
+      <select><option>Codex CLI(SKILL 使用)</option><option>OpenCode(SKILL 使用)</option><option selected>Claude Code(SKILL 使用)</option><option>Gemini CLI(SKILL 使用)</option><option>直接呼び出し(SKILL なし)</option></select>
+    </label>
+    <p class="muted small runner-info mock-new">指示ファイル <code>CLAUDE.md</code>・SKILL <code>.claude/skills/</code>。コマンドは Claude Code のサンドボックスで制限します(Linux は bubblewrap が必要)</p>
+    <label>AGENT 設定のディレクトリ構成 <select><option>Claude Code(CLAUDE.md・.claude/skills)</option></select></label>
+    <label class="mock-new">Claude Code 実行ファイル <input value="claude"></label>
+  </fieldset>
   <fieldset>
     <legend>AI 接続先(エージェントが使用)</legend>
     <label>接続先種別
@@ -68,15 +77,6 @@
     </label>
     <label>API キー <input type="password" value="" autocomplete="off"></label>
     <p class="mock-omit">(今のまま)</p>
-  </fieldset>
-  <fieldset>
-    <legend>エージェント</legend>
-    <label>実行方式
-      <select><option>Codex CLI(SKILL 使用)</option><option>OpenCode(SKILL 使用)</option><option selected>Claude Code(SKILL 使用)</option><option>Gemini CLI(SKILL 使用)</option><option>直接呼び出し(SKILL なし)</option></select>
-    </label>
-    <p class="muted small runner-info mock-new">指示ファイル <code>CLAUDE.md</code>・SKILL <code>.claude/skills/</code>。コマンドは Claude Code のサンドボックスで制限します(Linux は bubblewrap が必要)</p>
-    <label>AGENT 設定のディレクトリ構成 <select><option>Claude Code(CLAUDE.md・.claude/skills)</option></select></label>
-    <label class="mock-new">Claude Code 実行ファイル <input value="claude"></label>
   </fieldset>
 </form></main></div></section>
 
@@ -101,6 +101,13 @@
 <div class="mock-frame"><main class="page">
 <form class="settings">
   <fieldset>
+    <legend>エージェント</legend>
+    <label>実行方式 <select><option selected>Gemini CLI(SKILL 使用)</option></select></label>
+    <p class="muted small runner-info">指示ファイル <code>GEMINI.md</code>・SKILL <code>.gemini/skills/</code></p>
+    <p class="warning banner" role="note">Gemini CLI はコマンドを OS のサンドボックスで制限しません。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かしてください</p>
+    <label>Gemini CLI 実行ファイル <input value="gemini"></label>
+  </fieldset>
+  <fieldset>
     <legend>AI 接続先(エージェントが使用)</legend>
     <label>接続先種別
       <select aria-invalid="true" class="mock-new"><option selected>Ollama(Gemini CLI では使えません)</option><option>LiteLLM</option><option>OpenAI 互換(Gemini CLI では使えません)</option><option>OpenAI(Gemini CLI では使えません)</option></select>
@@ -108,13 +115,6 @@
     <p class="field-error mock-new" role="alert">Gemini CLI で使える接続先種別は LiteLLM(Gemini API 互換)だけです</p>
     <label>ベース URL <input value="http://127.0.0.1:11434/v1"></label>
     <label>API 形式(実行方式と接続先種別から自動設定) <input value="—" readonly></label>
-  </fieldset>
-  <fieldset>
-    <legend>エージェント</legend>
-    <label>実行方式 <select><option selected>Gemini CLI(SKILL 使用)</option></select></label>
-    <p class="muted small runner-info">指示ファイル <code>GEMINI.md</code>・SKILL <code>.gemini/skills/</code></p>
-    <p class="warning banner" role="note">Gemini CLI はコマンドを OS のサンドボックスで制限しません。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かしてください</p>
-    <label>Gemini CLI 実行ファイル <input value="gemini"></label>
   </fieldset>
   <fieldset>
     <legend>AI 接続先(別の例: OpenAI で API キーが空)</legend>
