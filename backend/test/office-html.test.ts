@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { checkOffice, clearOfficeCache, EXCEL_LIMITS, OFFICE_LIMITS } from '../src/services/office-check';
+import { checkOffice, clearOfficeCache, EXCEL_LIMITS, OFFICE_LIMITS, PDF_LIMITS } from '../src/services/office-check';
 import { htmlUrl, KnowledgeService } from '../src/services/knowledge.service';
 import { HTML_VIEW_CSP } from '../src/routes/knowledge.routes';
 import { formatByName } from '../src/services/text-format';
@@ -58,6 +58,19 @@ describe('checkOffice', () => {
     expect((await checkOffice(write(dir, 'bomb.docx', bomb))).reason).toContain('大きすぎ');
   });
 
+  it('PDF: 先頭 1,024 バイトに %PDF- があれば表示できる。ないもの・大きすぎるものは理由を返す', async () => {
+    expect(await checkOffice(write(dir, 'ok.pdf', '%PDF-1.7\n...'))).toEqual({ ok: true });
+    expect(await checkOffice(write(dir, 'bom.pdf', `${'x'.repeat(1000)}%PDF-1.4`))).toEqual({ ok: true });
+    expect((await checkOffice(write(dir, 'late.pdf', `${'x'.repeat(1030)}%PDF-1.4`))).ok).toBe(false);
+    expect((await checkOffice(write(dir, 'text.pdf', 'ただのテキスト'))).ok).toBe(false);
+    expect((await checkOffice(write(dir, 'empty.pdf', ''))).ok).toBe(false);
+    const big = write(dir, 'big.pdf', '%PDF-1.7');
+    fs.truncateSync(big, PDF_LIMITS.maxBytes + 1);
+    expect(await checkOffice(big)).toEqual({ ok: false, reason: 'ファイルが大きすぎて表示できません' });
+    // 形式は画面に出る名前の拡張子で決める(リンクの名前が .pdf なら PDF として確かめる)
+    expect(await checkOffice(write(dir, 'blob', '%PDF-1.7'), 'manual.pdf')).toEqual({ ok: true });
+  });
+
   it('同じファイルは結果をキャッシュし、更新されたら確認し直す。件数の上限を超えると古いものを捨てる', async () => {
     const f = write(dir, 'a.docx', 'broken');
     expect((await checkOffice(f)).ok).toBe(false);
@@ -93,6 +106,8 @@ describe('KnowledgeService の HTML・Word・PowerPoint', () => {
     write(kd, 'doc/a.docx', await zip({ 'word/document.xml': 'x' }));
     write(kd, 'doc/b.pptx', 'broken');
     write(kd, 'doc/c.ppt', 'x');
+    write(kd, 'doc/d.pdf', '%PDF-1.7');
+    write(kd, 'doc/e.pdf', 'broken');
     k = new KnowledgeService(single(kd), 0, () => [
       { type: 'ext', value: '.xhtml', format: 'html' },
       { type: 'ext', value: '.docx', format: 'plain' },
@@ -104,6 +119,8 @@ describe('KnowledgeService の HTML・Word・PowerPoint', () => {
       ['a.docx', 'word'],
       ['b.pptx', 'powerpoint'],
       ['c.ppt', 'powerpoint'],
+      ['d.pdf', 'pdf'],
+      ['e.pdf', 'pdf'],
     ]);
     expect(await k.read('knowledge', 'default/data/a.xml')).toMatchObject({ kind: 'text', format: 'xml' });
     expect(await k.read('knowledge', 'default/web/index.html')).toMatchObject({
@@ -118,6 +135,12 @@ describe('KnowledgeService の HTML・Word・PowerPoint', () => {
     expect(await k.read('knowledge', 'default/doc/a.docx')).toMatchObject({ kind: 'word', preview: { ok: true } });
     expect((await k.read('knowledge', 'default/doc/b.pptx')).preview?.ok).toBe(false);
     expect((await k.read('knowledge', 'default/doc/c.ppt')).preview?.ok).toBe(false);
+    expect(await k.read('knowledge', 'default/doc/d.pdf')).toMatchObject({
+      kind: 'pdf',
+      preview: { ok: true },
+      rawUrl: '/api/knowledge/raw?root=knowledge&path=default%2Fdoc%2Fd.pdf',
+    });
+    expect((await k.read('knowledge', 'default/doc/e.pdf')).preview?.ok).toBe(false);
   });
 
   it('htmlAsset の Content-Type', () => {

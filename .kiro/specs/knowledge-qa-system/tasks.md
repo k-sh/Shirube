@@ -574,7 +574,7 @@
   - _Requirements: 41.1, 41.4, 41.5, 41.6, 41.8_
 
 - [ ] 40. PDF の提供
-- [ ] 40.1 PDF を種類として判定し、表示前に確かめる
+- [x] 40.1 PDF を種類として判定し、表示前に確かめる
   - `.pdf` が種類 `pdf` になり(表示形式の規則の対象外)、`FileView` に `rawUrl` と `preview` が返る。50MB を超える・先頭 1,024 バイトに `%PDF-` がないときは `ok: false` と理由になる。
     ファイル名の検索に出て、全文検索では読まない。単体テスト(カバレッジ 100%)が通る
   - _Boundary: text-format, KnowledgeService, office-check_

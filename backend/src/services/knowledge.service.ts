@@ -258,7 +258,7 @@ export class KnowledgeService {
       // ソース表示用の内容は上限まで。表示は htmlUrl の枠で行う
       if (size <= MAX_TEXT_BYTES) view.content = fs.readFileSync(full, 'utf8');
       view.htmlUrl = htmlUrl(root, relNorm);
-    } else if (kind === 'word' || kind === 'powerpoint') {
+    } else if (kind === 'word' || kind === 'powerpoint' || kind === 'pdf') {
       view.preview = await checkOffice(full, relNorm);
     } else if (isPreviewableExcel(relNorm)) {
       // 解析の前にサイズ・展開後のサイズ・必須パーツを確かめる(大きいファイルの解析でサーバを止めない)

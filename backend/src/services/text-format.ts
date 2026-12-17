@@ -15,9 +15,9 @@ export interface FormatRule {
 }
 
 /** ファイルの種類(ツリーのアイコン・表示方法の選択に使う) */
-export type FileKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'other';
+export type FileKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'pdf' | 'other';
 
-/** 拡張子で決まる種類(画像・Excel・Word・PowerPoint は表示形式の規則の対象外) */
+/** 拡張子で決まる種類(画像・Excel・Word・PowerPoint・PDF は表示形式の規則の対象外) */
 export const EXT_KIND: Record<string, FileKind> = {
   '.png': 'image',
   '.jpg': 'image',
@@ -33,6 +33,7 @@ export const EXT_KIND: Record<string, FileKind> = {
   '.doc': 'word',
   '.pptx': 'powerpoint',
   '.ppt': 'powerpoint',
+  '.pdf': 'pdf',
 };
 
 /** 種類と表示形式 */
