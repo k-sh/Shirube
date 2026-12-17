@@ -154,6 +154,27 @@ describe('KnowledgeService', () => {
     expect(cached.findOriginal('default/b/名前だけ.txt')).toBeDefined();
   });
 
+  it('findOriginalRef: フロントマターの原本は種類を問わず、sheet は Excel のときだけ返す', async () => {
+    const d = tmpDir();
+    const kd = path.join(d, 'k');
+    const od = path.join(d, 'o');
+    write(kd, 'pdf.md', '---\nsource: docs/手順.pdf\nsheet: 2\n---\n# x');
+    write(kd, 'word.md', '---\noriginal: docs/構成.DOCX\n---\n# x');
+    write(kd, 'xls.md', '---\nsource_excel: docs/表.XLSX\nsheet: 集計\n---\n# x');
+    write(kd, 'docs/手順.md', '# 同じ相対パスの PDF は推定しない');
+    write(od, 'docs/手順.pdf', '%PDF-1.4');
+    write(od, 'docs/構成.DOCX', 'x');
+    write(od, 'docs/表.XLSX', 'x');
+    const ks = new KnowledgeService(single(kd, od), 0);
+    expect(ks.findOriginalRef('default/pdf.md')).toEqual({ path: 'default/docs/手順.pdf' });
+    expect(ks.findOriginalRef('default/word.md')).toEqual({ path: 'default/docs/構成.DOCX' });
+    expect(ks.findOriginalRef('default/xls.md')).toEqual({ path: 'default/docs/表.XLSX', sheet: '集計' });
+    expect(ks.findOriginalRef('default/docs/手順.md')).toBeUndefined();
+    const view = await ks.read('knowledge', 'default/pdf.md');
+    expect(view.original).toBe('default/docs/手順.pdf');
+    expect(view).not.toHaveProperty('originalSheet');
+  });
+
   it('findOriginal: 深すぎる階層は索引しない', () => {
     const d = tmpDir();
     write(d, 'k/x.md', '# x');

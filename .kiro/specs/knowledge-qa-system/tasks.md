@@ -587,7 +587,7 @@
   - _Requirements: 42.3, 42.4, 42.5_
 
 - [ ] 41. 種類を問わない原本の対応付け
-- [ ] 41.1 原本が Excel のときだけシートを返す
+- [x] 41.1 原本が Excel のときだけシートを返す
   - フロントマター(`original` / `source_excel` / `source`)で原本ディレクトリ内の PDF・Word などを指すと、ナレッジ画面の `original` と根拠の `original` にそのパスが返る。原本が Excel でないときは `sheet` があっても `originalSheet` を返さない。
     同一相対パス・同名の推定は Excel だけのまま。単体テスト(カバレッジ 100%)が通る
   - _Boundary: KnowledgeService.findOriginalRef_
