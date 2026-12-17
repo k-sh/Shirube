@@ -262,6 +262,18 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 5. When 改善案を取り入れずに対応完了にした、または仮適用した変更を保存した, the 管理画面 shall 表とサブタブの数を読み直す
 6. If 一覧・改善案を読めなかった, then the 管理画面 shall エラーを表示する
 
+### Requirement 22: エージェント方式と接続先の組み合わせ
+**Objective:** As a 管理者, I want エージェント方式(Codex CLI・OpenCode・Claude Code・Gemini CLI・直接呼び出し)と接続先を、使える組み合わせを確かめながら設定したい, so that 保存してから質問して初めて動かないと分かる、ということをなくせる(`knowledge-qa-system` 43・44)
+#### Acceptance Criteria
+1. The 管理画面 shall 「エージェント」の実行方式の選択肢に、Codex CLI・OpenCode・Claude Code・Gemini CLI(いずれも SKILL 使用)・直接呼び出し(SKILL なし)を出す
+2. The 管理画面 shall 実行方式の下に、選んだ方式の CLI の実行ファイルの入力欄だけを出す。Codex CLI のときだけ、サンドボックスと追加 config.toml を出す
+3. The 管理画面 shall 選んだ方式について、指示ファイルと SKILL を置く場所(例 Claude Code は `CLAUDE.md`・`.claude/skills/`)と、コマンドを OS のサンドボックスで制限するかを 1 行で示す。サンドボックスで制限しない方式では、専用の OS ユーザーで動かすよう注意を出す
+4. The 管理画面 shall 「AI 接続先」の見出しを、Codex に限らない書き方(「AI 接続先(エージェントが使用)」)にし、接続先種別の選択肢に「OpenAI」を加える(「OpenAI 互換」とは別)
+5. The 管理画面 shall 「API 形式」の欄に、選んだ実行方式と接続先種別から決まる API の形式(例 Claude Code + LiteLLM は「Anthropic Messages API(/v1/messages)」)を出す
+6. While 選んだ実行方式で使えない接続先種別が選ばれている, the 管理画面 shall 接続先種別の欄に、その方式で使える接続先種別を示すエラーを出し、保存ボタンを押せないようにする。使えない接続先種別の選択肢には「(<方式> では使えません)」を付ける
+7. While 接続先種別が「OpenAI」で、API キーが空(保存済みのキーもない), the 管理画面 shall API キーの欄に、必須であることを示すエラーを出し、保存ボタンを押せないようにする
+8. The 管理画面 shall システム情報で、CODEX_HOME の代わりに、選んだエージェント方式の設定の場所(例 Claude Code は `CLAUDE_CONFIG_DIR`)の名前と値を出す(要件 5.1)
+
 ## 旧番号との対応
 | 旧(knowledge-qa-system) | 新 |
 |---|---|

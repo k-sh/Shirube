@@ -16,6 +16,14 @@
 - Codex CLI 0.177.1 は `wire_api = "chat"` を「no longer supported」として起動時に拒否する
 - **Implication**: 接続先種別に関わらず `responses` 固定。管理画面の Wire API は接続先種別から自動入力し編集不可にする。Ollama / LiteLLM は Responses API 対応版が前提
 
+### Codex 以外のエージェント CLI(要件 43・44 の追加時に確認。2026-12-17、各 CLI を npm で入れてヘルプと同梱物から確認)
+- 確かめた版: OpenCode 1.19.6(`opencode-ai`)、Claude Code 2.1.352(`@anthropic-ai/claude-code`)、Gemini CLI 0.74.1(`@google/gemini-cli`)、Codex CLI 0.178.0
+- **OpenCode**: `opencode run [message] --format json -m <provider>/<model> --dir <dir>`。JSON は生のイベントの行。接続先は設定ファイル(`OPENCODE_CONFIG` / `OPENCODE_CONFIG_CONTENT`)の `provider` に OpenAI 互換のものを定義する。`OPENCODE_DISABLE_AUTOUPDATE`・`OPENCODE_DISABLE_MODELS_FETCH`・`OPENCODE_DISABLE_EXTERNAL_SKILLS`・`OPENCODE_DISABLE_CLAUDE_CODE`(.claude の読み込み)などで外部通信と外の設定を止められる。権限(`permission`)で確認なし・ウェブ取得の拒否を設定する。コマンドを OS で制限するサンドボックスはない
+- **Claude Code**: `claude -p --output-format stream-json --verbose --model <model> --settings <file> --setting-sources ""`。接続先は `ANTHROPIC_BASE_URL`・`ANTHROPIC_AUTH_TOKEN`(Anthropic Messages API 互換。Ollama・LiteLLM は `/v1/messages` を持つ)。`CLAUDE_CONFIG_DIR` で設定の場所を分け、`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` で不要な通信を止める。設定の `sandbox`(Linux は bubblewrap、macOS は Seatbelt)でコマンドの書き込み・ネットワークを制限でき、`permissions.deny` で WebFetch・WebSearch を拒否できる。SKILL は `.claude/skills/` から読み、Skill ツールの呼び出しとして出力に現れる
+- **Gemini CLI**: `gemini -p <prompt> -o stream-json -m <model> --approval-mode yolo`。接続先は `GOOGLE_GEMINI_BASE_URL`・`GEMINI_API_KEY`(Gemini API の形式)で、Ollama・OpenAI 互換には直接つながらない。LiteLLM の Gemini API 互換のエンドポイントを使う(設計で確認する)。`GEMINI_CLI_HOME` で設定の場所を分ける。SKILL は `.gemini/skills/` と `.agents/skills/`。指示ファイルは既定で `GEMINI.md`。サンドボックスは Docker・Podman(macOS は Seatbelt)が要る
+- **OpenAI の API(Codex)**: Codex の組み込みの接続先 `openai` を使うと、OpenAI に固有の機能(思考の要約など)が既定のまま使える。API キーは環境変数で渡す(設計で、組み込みの接続先が環境変数のキーを読むかを確かめる)
+- **Implication**: 方式ごとに使える API の形式が違うため、接続先種別との組み合わせを検証する(要件 43.3)。指示ファイル・SKILL の置き場所も方式ごとに置く(要件 43.4)。OS のサンドボックスの有無が方式で違うため、画面とドキュメントで示す(要件 43.8)
+
 ### クリップボード(回答のコピー)
 - `navigator.clipboard` は安全なコンテキスト(HTTPS / localhost)でのみ利用可能。HTTP での運用では undefined になる
 - **Implication**: Clipboard API が無い・拒否された場合は一時 textarea + `document.execCommand('copy')` で代替する

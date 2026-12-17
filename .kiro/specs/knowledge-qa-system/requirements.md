@@ -3,8 +3,8 @@
 ## Introduction
 ナレッジを根拠に回答するウェブ QA システム **Shirube**(以下「QA システム」)を構築する。
 システムごとのナレッジ検索エージェント(SKILL)の中から、質問ごとにふさわしいものを見極めて選び取り、根拠の資料まで案内することを目指す。
-ユーザはブラウザからログインし、セッション単位で AI と対話する。AI 推論はバックエンドから Codex CLI を起動し、
-接続先は Ollama もしくは LiteLLM 経由の OpenAI 互換エンドポイントとする。AI は管理者が登録した SKILL
+ユーザはブラウザからログインし、セッション単位で AI と対話する。AI 推論はバックエンドからエージェントの CLI(Codex CLI・OpenCode・Claude Code・Gemini CLI のいずれか)を起動し、
+接続先は Ollama もしくは LiteLLM 経由のエンドポイント、または OpenAI の API とする。AI は管理者が登録した SKILL
 (GitHub Copilot 互換 Agent Skills 形式。主にナレッジ検索スキル)のみを利用する。
 
 本 spec はシステム全体の振る舞い(認証・データ・AI 実行・セキュリティ・品質など、どの画面から使っても変わらない規則)と、
@@ -23,8 +23,9 @@
   - `chat-view`: チャット画面
   - `knowledge-view`: ナレッジ画面(ナレッジブラウザ・根拠ファイル・原本 Excel の表示)
   - `admin-view`: 管理画面(アカウント / 設定 / AGENTS.md / SKILL / 監査ログ・システム情報)
-- **Adjacent expectations**: Codex CLI がサーバにインストール済みであること。Ollama/LiteLLM が OpenAI 互換 API
-  (Codex 用に `/v1/responses`、direct 方式・要約用に `/v1/chat/completions`、`/v1/embeddings`)を提供すること
+- **Adjacent expectations**: 選んだエージェント方式の CLI(Codex CLI・OpenCode・Claude Code・Gemini CLI)がサーバにインストール済みであること。Ollama/LiteLLM が OpenAI 互換 API
+  (Codex 用に `/v1/responses`、OpenCode・direct 方式・要約用に `/v1/chat/completions`、`/v1/embeddings`)を提供すること。
+  Claude Code を使うときは Anthropic Messages API 互換(`/v1/messages`)、Gemini CLI を使うときは Gemini API 互換(LiteLLM)を提供すること
 
 ## Requirements
 
@@ -542,6 +543,36 @@
 4. The QA システム shall PDF の表示に使うライブラリを、画面の初期表示では読み込まず、PDF を開いたときに読み込む
 5. The QA システム shall 画面のセキュリティ設定(CSP)を緩めずに PDF を表示する
 6. The QA システム shall PDF をファイル名の検索の対象とし、全文検索では中身を読まない(これまでの、テキストでないファイルと同じ扱い)
+
+### Requirement 43: Codex 以外のエージェント CLI
+**Objective:** As a 管理者, I want Codex CLI のほかに OpenCode・Claude Code・Gemini CLI でも SKILL を使って回答させたい, so that 閉域の LLM の対応状況や社内の標準に合わせて、同じ AGENT 設定のままエージェントを選べる
+
+**対象外:** 各 CLI の MCP サーバ・プラグイン・拡張機能・フック・サブエージェントの設定、各 CLI のセッションの再開(会話の履歴はこれまでどおりプロンプトに入れる)、各 CLI の追加の設定ファイル(Codex の「追加 config.toml」に当たるもの)、Claude Code・Gemini CLI の公式のクラウド(Anthropic・Google)への接続。
+
+#### Acceptance Criteria
+1. The QA システム shall エージェント方式として、Codex CLI・直接呼び出し(direct)に加えて、OpenCode・Claude Code・Gemini CLI を選べるようにする。環境変数 `AGENT_RUNNER` の初期値にも `opencode`・`claude-code`・`gemini-cli` を受け付ける
+2. The QA システム shall 選んだエージェント方式の CLI を非対話モードで起動し、セッションで選ばれたモデル(未選択時は既定のモデル)と、設定された接続先を使わせる。CLI の実行ファイルのパスは方式ごとに設定でき、既定はそれぞれ `codex`・`opencode`・`claude`・`gemini` とする
+3. The QA システム shall エージェント方式ごとに、使える接続先種別を次のとおりとする。Codex CLI と OpenCode は Ollama・LiteLLM・OpenAI 互換・OpenAI、Claude Code は Ollama・LiteLLM(Anthropic Messages API 互換)、Gemini CLI は LiteLLM(Gemini API 互換)、direct は Ollama・LiteLLM・OpenAI 互換・OpenAI。If 方式と接続先種別の組み合わせが使えない, then the QA システム shall 設定を保存せず、使える接続先種別を示すエラーを返す
+4. The QA システム shall 実行ディレクトリに、エージェント方式が読む場所で指示ファイルと SKILL を置く。Codex CLI と OpenCode は `AGENTS.md`、Claude Code は `CLAUDE.md`、Gemini CLI は `GEMINI.md` を指示ファイルとし、SKILL はそれぞれ `.agents/skills/`(Codex CLI)・`.opencode/skills/`(OpenCode)・`.claude/skills/`(Claude Code)・`.gemini/skills/`(Gemini CLI)に置く。選んだ「AGENT 設定のディレクトリ構成」(要件 31)の配置にも、これまでどおり置く
+5. The QA システム shall 各 CLI を、確認を求めずに実行させ(承認なし)、ウェブの取得・ウェブ検索の機能と MCP サーバを使わせない。CLI の設定・認証情報・SKILL を置く場所は `DATA_DIR/agent/` の下の方式ごとの場所とし、サーバの利用者の HOME や、ホストにある各 CLI の設定・SKILL・指示ファイル(実行ディレクトリの外のもの)を読ませない。自動更新・利用状況の送信・不要な外部通信は、CLI が止める設定を持つものはすべて止める
+6. The QA システム shall 各 CLI の出力から、Codex CLI と同じく、進捗(考えている・スキルやコマンドを実行している・ファイルを作っている)、思考の過程(思考の要約・実行したコマンド。要件 23)、選んだエージェントの途中通知(登録済みの SKILL を読んだ・起動したとき。要件 18.6)、回答の本文を取り出す。CLI が思考の要約を出さないときは、実行したコマンドだけを思考の過程とする
+7. If CLI が起動できない、0 以外で終わった、エラーを出力した、または回答の本文がない, then the QA システム shall CLI の出力から理由を取り出し、Codex CLI と同じ形のエラーにする。時間切れ・中止・同時実行数の制限・環境変数の制限(要件 7.4〜7.6)は、方式によらず同じとする
+8. Where Codex CLI のサンドボックスのように、コマンドの書き込み・ネットワークを OS の機能で制限する仕組みを、その CLI がこの QA システムから使えない, the QA システム shall 管理画面でその旨を示し、ドキュメントで専用の OS ユーザー・コンテナでの実行を求める。Claude Code はサンドボックス(コマンドのファイル書き込みを作業ディレクトリに、ネットワークを無効に制限する)を有効にして起動し、サンドボックスを使えない環境では起動せずにエラーにする
+9. The QA システム shall 試し実行(要件 32)・思考の過程のパスの置き換え(要件 23)・SKILL の同期(要件 7.3)・システム情報の表示を、選んだエージェント方式の設定の場所で行う。試し実行は方式ごとの設定の場所の写しを使い、共通の設定の場所を変えない
+10. When 管理者が接続テストを押した, the QA システム shall 選んだエージェント方式が使う API の形式(Responses API・Chat Completions API・Anthropic Messages API・Gemini API)で、接続先と既定のモデルを確かめた結果を返す
+
+### Requirement 44: OpenAI のモデルの利用
+**Objective:** As a 管理者, I want Codex CLI(と OpenCode・direct)から OpenAI の API のモデルを使いたい, so that 閉域の LLM のほかに、許可された経路で OpenAI のモデルも選べる
+
+**対象外:** ChatGPT のアカウントでのサインイン(Codex のサブスクリプション)、Azure OpenAI。
+
+#### Acceptance Criteria
+1. The QA システム shall 接続先種別に「OpenAI」(OpenAI の API)を加え、今の「OpenAI 互換」と分ける。「OpenAI」の既定のベース URL は `https://api.openai.com/v1` とし、API キーを必須とする
+2. When 接続先種別が「OpenAI」で Codex CLI を使う, the QA システム shall Codex の OpenAI 用の接続先として設定し、OpenAI の API に固有の機能(思考の要約など)が Codex の既定どおりに使えるようにする。API キーは設定ファイルに書かず、Codex のプロセスの環境変数だけで渡す
+3. The QA システム shall 接続先種別が「OpenAI」のとき、ベース URL を変えられるようにする(OpenAI の API を中継するプロキシを指す場合)
+4. Where サーバの環境変数にプロキシの指定(`HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`)と、信頼する証明書の指定(`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS`)がある, the QA システム shall それらをエージェントの CLI のプロセスにも渡す。これら以外のサーバの環境変数は、これまでどおり渡さない
+5. The QA システム shall 保存済みの接続先種別「OpenAI 互換」を、そのまま「OpenAI 互換」として扱う(保存済みの設定の意味を変えない)
+6. If 接続先種別が「OpenAI」で API キーが空, then the QA システム shall 設定を保存せずにエラーを返す
 
 ## 旧番号との対応
 画面ごとの spec へ分割する前の番号(テスト名・テスト仕様書で使用)との対応。「→ 画面 spec」は移した先を示す。
