@@ -900,6 +900,19 @@ class AutoProposalService {
 - 監査ログ(40.8): `feedback_proposal_auto`(`{count, trigger, failed}`)。時刻によるものは `user_id` を NULL にする
 - 安全: 自動作成の改善案も、管理者が差分を確かめて仮適用・保存するまで AGENT 設定に入らない(要件 27 の安全と同じ)。フィードバックの内容は利用者の入力のまま AI に渡る
 
+### サブパスでの公開(要件 41)
+前提: リバースプロキシが `BASE_PATH` を取り除いて転送する(Apache の例: `ProxyPass /knowledge/ http://127.0.0.1:3000/`)。バックエンドのルート(`/api/…`・画面)は変えず、画面が生成する URL だけを `BASE_PATH` の下へ向ける。取り除かずに転送する構成は対象外とする。
+- 設定(41.1、41.2): `EnvConfig.basePath: string`(空か `/seg` `/seg/seg`)。`BASE_PATH` を `^(?:/(?!\.{1,2}(?:/|$))[A-Za-z0-9._~-]+)+$` で検証し、合わなければ `loadEnv` が理由を示して起動しない。末尾の `/` は不正とする(`/knowledge/` は拒否)
+- 画面の配信(41.3、41.4、41.7): SPA の `index.html` は、リクエストごとに読み、`<base href="…">` を `<base href="<basePath>/">`(空なら `/`)に置き換えて返す(`Content-Type: text/html; charset=utf-8`、`Cache-Control: no-cache`)。`<base>` がないビルドは、`BASE_PATH` が設定されているときだけ起動を止める。JS・CSS・画像・遅延読み込みのチャンクは `<base>` からの相対パスなので、ビルドは変えない(`ng build` の `baseHref` は `/` のまま)。静的ファイルの配信とルーティングは従来のまま
+- Cookie(41.6): `cookiePath(env)`(`basePath ? basePath + '/' : '/'`)を、ログイン Cookie の発行・消去と CSRF Cookie の発行に使う
+- フロントエンド(41.4): `core/base-path.ts` に、`basePath()`(`document.baseURI` の path から末尾の `/` を除いたもの。ルートなら空)と `appUrl(url)`(`/api/` で始まる URL に `basePath()` を前置する。ほかはそのまま)を置く。
+  - `HttpClient` の要求は `basePathInterceptor`(`app.config` で `authInterceptor` の後ろに置き、`/api/` で始まる URL に前置する)が変える。呼び出し側の URL は `/api/…` のまま
+  - `fetch`(質問の送信・試し実行)、`<a href>` `<img src>` `<iframe src>` `window.open` に渡す URL(ナレッジの原本・HTML・Excel の画像、添付・生成ファイル、AGENT 設定の書き出し)は `appUrl` を通す。HTML の表示で iframe の URL からナレッジを読み取る処理(`parseHtmlUrl`)は、`basePath()` を除いてから `/api/knowledge/html/` を調べる
+  - Angular のルータは `<base>` から `basePath()` を知るので、`routerLink`・`navigate` は変えない
+- 保存済みの本文(41.5): Markdown の表示(`MarkdownComponent`)の後処理で、`img[src^="/api/"]` と `a[href^="/api/"]` の URL を `appUrl` で書き換える。バックエンドが本文へ入れる URL(`/api/knowledge/raw`・`/api/files/…/content`)と保存済みの値は変えない
+- 安全: `BASE_PATH` は環境変数で、`<base href>` に入れる前に 41.2 の形に限る(引用符・`<`・空白を含められない)。Cookie の Path を絞るので、同じホストの別のアプリに Cookie を送らず、別のアプリの Cookie と衝突しにくい
+- テスト(41.1〜41.7): バックエンドは設定の検証・`<base>` の置き換え・Cookie の Path を supertest で、フロントエンドは `basePath`・`appUrl`・インターセプタ・各 URL を単体で、E2E は `BASE_PATH=/knowledge` のサーバの前に、接頭辞を取り除く小さなプロキシ(`e2e/scripts/strip-proxy.mjs`)を置いて、ログイン・質問(生成中の受信)・ナレッジ(画像・HTML)・再読み込み・Cookie の Path を確かめる(project `subpath`)
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -971,6 +984,7 @@ class AutoProposalService {
 | 36.1〜36.7 | 確認用の質問集 | EvalService, EvalRepository(`eval_cases`・`eval_runs`・`eval_results`), judgeEval, AgentTrialService.execute, admin.routes(`/eval/*`) |
 | 37.1〜37.4 | 任意の 2 つの版の比較 | AgentHistoryService.compare / compareFile, agent-config.routes(`/agent-history/compare*`) |
 | 38.1〜38.8 | AGENT 設定の変更のまとめての保存と版へのメモ | AgentWorkspace(planConfigChanges・writeConfigFiles), commitAction, AgentHistoryRepository(add の note・setNote), AgentHistoryService.record / setNote / list, StatsService(versions の note), AgentTrialService(changes), agent-config.routes(`/agent-config/commit`・`/agent-history/:id/note`・`/agent-config/trial`) |
+| 41.1〜41.7 | サブパスでの公開 | EnvConfig(`basePath`), app.ts(index.html の `<base>`), cookiePath(auth.routes・csrf), frontend core/base-path(basePath・appUrl)・basePathInterceptor・MarkdownComponent・HtmlView・AdminService・ChatService |
 | 40.1〜40.8 | 改善案の自動作成 | AutoProposalService(tick・run・list・get・startScheduler), ImprovementService.propose, FeedbackRepository(listOpenIds・statusOf), SettingsService(`improvement`), DB v15 `improvement_proposals`, admin.routes(`/feedback/auto-proposals`) |
 | 39.1〜39.6 | SKILL の zip での取り込みと書き出し | skill-archive(exportSkills・readSkillArchive), AgentWorkspace.readConfigFiles, agent-config.routes(`/agent-config/export`・`/agent-config/import`) |
 | 32.1〜32.7 | AGENT 設定の試し実行 | AgentTrialService, AgentWorkspace.prepareTrialRun, CodexRunner(`codexHome`), admin.routes(agent-config/trial) |
