@@ -559,7 +559,7 @@
 
 - [ ] 39. サブパスでの公開
 - [ ] 39.1 環境変数 `BASE_PATH`・画面の `<base>`・Cookie の Path を加える
-  - `BASE_PATH` が検証され(不正なら理由を示して起動しない)、画面の HTML の `<base href>` が `<BASE_PATH>/` で返り、ログイン・CSRF の Cookie の Path とログアウトの消去が `<BASE_PATH>/`(空なら `/`)になる。空のときはこれまでと同じ。単体テスト(カバレッジ 100%)が通る
+  - `BASE_PATH` が検証され(不正なら理由を示して起動しない)、画面と API が `BASE_PATH` の下で待ち受けて外は 404 になり、画面の HTML の `<base href>` が `<BASE_PATH>/` で返り、ログイン・CSRF の Cookie の Path とログアウトの消去が `<BASE_PATH>/`(空なら `/`)になる。空のときはこれまでと同じ。単体テスト(カバレッジ 100%)が通る
   - _Boundary: env, app, auth.routes, auth middleware_
   - _Requirements: 41.1, 41.2, 41.3, 41.4, 41.6, 41.7_
 - [ ] 39.2 画面の URL を `BASE_PATH` の下へ向ける
@@ -568,7 +568,7 @@
   - _Boundary: frontend core, MarkdownComponent, HtmlView, AdminService, ChatService, app.config_
   - _Requirements: 41.4, 41.5, 41.7_
 - [ ] 39.3 E2E とドキュメントを追随させる
-  - `BASE_PATH=/knowledge` のサーバと接頭辞を取り除くプロキシで、ログイン・質問・ナレッジの閲覧・再読み込み・Cookie の Path が確かめられる。管理者ガイドに Apache の設定例、環境変数の表・`deploy/shirube.env.example`・CHANGELOG・テスト仕様書が追随する
+  - `BASE_PATH=/knowledge` のサーバ(project `subpath`)で、ログイン・質問・ナレッジの閲覧・再読み込み・Cookie の Path が確かめられる。管理者ガイドに Apache の設定例、環境変数の表・`deploy/shirube.env.example`・CHANGELOG・テスト仕様書が追随する
   - _Depends: 39.2_
   - _Boundary: e2e, docs, deploy_
   - _Requirements: 41.1, 41.4, 41.5, 41.6, 41.8_

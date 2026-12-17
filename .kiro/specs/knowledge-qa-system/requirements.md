@@ -523,12 +523,12 @@
 #### Acceptance Criteria
 1. The QA システム shall 環境変数 `BASE_PATH`(例 `/knowledge`)で、画面と API を公開するサブパスを指定できる。既定は空(ルート)とする
 2. If `BASE_PATH` の値が、`/` で始まり、末尾が `/` でなく、英数字・`-`・`_`・`.`・`~` からなる名前を `/` でつないだ形でない(`.` や `..` だけの名前を含む), then the QA システム shall 理由を示して起動しない
-3. The QA システム shall リバースプロキシが `BASE_PATH` を取り除いて転送する構成を前提とし、サーバが待ち受けるパス(画面・API)は `BASE_PATH` によらず変えない
+3. When `BASE_PATH` が設定されている, the QA システム shall 画面と API を `BASE_PATH` の下(例 `/knowledge/api/…`)で待ち受け、リバースプロキシが接頭辞をそのまま転送する構成を前提とする。`BASE_PATH` の外のパスには、画面の HTML も API も返さず、NOT_FOUND とする
 4. When 画面の HTML を返す, the QA システム shall `<base href>` を `<BASE_PATH>/` にして返し、画面の読み込み(JS・CSS・画像)・画面遷移・API の呼び出し・生成中の回答の受信・リンクと画像・ファイルのダウンロード・HTML の表示のすべてが `BASE_PATH` の下を向くようにする
 5. The QA システム shall 保存済みの会話の本文にある `/api/…` の URL(根拠の画像・生成したファイルのリンク)を、保存した値を変えずに、表示するときに `BASE_PATH` の下へ向け直す。`BASE_PATH` を変えても、過去の会話が壊れない
 6. The QA システム shall ログインと CSRF の Cookie の Path を、`BASE_PATH` が設定されていれば `<BASE_PATH>/`、なければ `/` にし、ログアウトで消すときも同じ Path を使う
 7. While `BASE_PATH` が空, the QA システム shall これまでと同じ動作をする
-8. The ドキュメント shall リバースプロキシ(Apache)の設定例(転送先・待ち時間・ヘッダ)を管理者ガイドに示す
+8. The ドキュメント shall リバースプロキシ(Apache)の設定例(転送先・待ち時間・ヘッダ)と、接頭辞を付けて確かめるときの URL を管理者ガイドに示す
 
 ## 旧番号との対応
 画面ごとの spec へ分割する前の番号(テスト名・テスト仕様書で使用)との対応。「→ 画面 spec」は移した先を示す。
