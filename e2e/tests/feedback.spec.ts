@@ -141,3 +141,49 @@ test.describe('admin-view Requirement 6 / 7: フィードバックタブと改�
     }
   });
 });
+
+test.describe('admin-view Requirement 21: 改善案の自動作成', () => {
+  test('21.1〜21.5 設定を保存でき、今すぐの作成で作った改善案が表とサブタブの数に出て、開いて対応完了にすると対応済みになる', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await newChat(page);
+    await ask(page, `自動の改善案の確認 ${Date.now()}`);
+    await lastAnswer(page).getByTestId('feedback-bad').click();
+    await lastAnswer(page).getByTestId('feedback-memo').fill('自動で改善案を作ってほしい');
+    await lastAnswer(page).getByTestId('feedback-save').click();
+    await expect(lastAnswer(page).getByTestId('feedback-memo-view')).toBeVisible();
+    await page.getByTestId('logout').click();
+
+    await loginUi(page, ADMIN.username, ADMIN.password);
+    const xsrf = await xsrfToken(page.request);
+
+    // 設定タブの欄を保存できる
+    await page.goto('/admin');
+    await page.getByTestId('tab-settings').click();
+    await page.getByTestId('auto-enabled').check();
+    await page.getByTestId('auto-time').fill('04:30');
+    await page.getByTestId('save-settings').click();
+    await expect(page.getByTestId('settings-saved')).toBeVisible();
+    const saved = (await (await page.request.get('/api/admin/settings')).json()).settings.improvement;
+    expect(saved).toEqual({ autoEnabled: true, autoTime: '04:30', autoModel: null });
+    await page.getByTestId('auto-enabled').uncheck();
+    await page.getByTestId('save-settings').click();
+    await expect(page.getByTestId('settings-saved')).toBeVisible();
+
+    // 今すぐ作る(画面のボタンは無い)
+    const run = await page.request.post('/api/admin/feedback/auto-proposals/run', { headers: { 'X-XSRF-TOKEN': xsrf } });
+    expect(run.status(), await run.text()).toBe(200);
+    await page.goto('/admin');
+    await expect(page.getByTestId('tab-harness')).toBeVisible();
+    await page.getByTestId('tab-harness').click();
+    await expect(page.getByTestId('auto-count')).toBeVisible();
+    await page.getByTestId('tab-feedback').click();
+    const row = page.getByTestId('auto-row').first();
+    await expect(row).toContainText('未確認');
+    await row.getByTestId('auto-open').click();
+    await expect(page.getByTestId('proposal-heading')).toContainText('に自動で作成・フィードバック');
+    await expect(page.getByTestId('proposal-change').first()).toBeVisible();
+    await page.getByTestId('mark-done').click();
+    await expect(page.getByTestId('auto-row').first().getByTestId('auto-status')).toHaveText('対応済み');
+  });
+});

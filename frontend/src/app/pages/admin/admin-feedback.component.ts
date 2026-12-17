@@ -5,7 +5,15 @@ import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
 import { AgentConfigDraftService } from '../../core/agent-config-draft.service';
 import { ChatService } from '../../core/chat.service';
-import type { AgentConfigLayout, FeedbackDetail, FeedbackRating, FeedbackStatus, FeedbackSummary, ProposalResult } from '../../core/models';
+import type {
+  AgentConfigLayout,
+  AutoProposalSummary,
+  FeedbackDetail,
+  FeedbackRating,
+  FeedbackStatus,
+  FeedbackSummary,
+  ProposalResult,
+} from '../../core/models';
 import { errorMessage } from '../../core/util';
 import { IconComponent } from '../../shared/icon.component';
 import { MarkdownComponent } from '../../shared/markdown.component';
@@ -60,6 +68,36 @@ function notFound(e: unknown): boolean {
       <button type="button" (click)="load(true)">更新</button>
     </div>
 
+    @if (autoItems().length) {
+      <section class="card auto-proposals" data-testid="auto-proposals">
+        <h3>自動で作った改善案</h3>
+        <table class="grid small">
+          <thead>
+            <tr><th>日時</th><th>フィードバック</th><th>要約</th><th>状態</th><th><span class="sr-only">操作</span></th></tr>
+          </thead>
+          <tbody>
+            @for (a of autoItems(); track a.id) {
+              <tr [class.open]="autoOpen()?.id === a.id" data-testid="auto-row">
+                <td class="nowrap">{{ a.createdAt | date: 'yyyy-MM-dd HH:mm' }}</td>
+                <td class="nowrap">{{ a.feedbackIds.length }} 件</td>
+                @if (a.error) {
+                  <td class="auto-summary error" data-testid="auto-error">{{ a.error }}</td>
+                } @else {
+                  <td class="auto-summary">{{ a.summary }}</td>
+                }
+                <td class="nowrap" data-testid="auto-status">{{ autoStatusLabel(a.status) }}</td>
+                <td>
+                  @if (a.status !== 'failed') {
+                    <button type="button" (click)="toggleAuto(a)" [attr.aria-expanded]="autoOpen()?.id === a.id" data-testid="auto-open">{{ autoOpen()?.id === a.id ? '閉じる' : '開く' }}</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+
     <section class="card proposal-bar">
       <div class="row">
         <button type="button" class="primary" [disabled]="!selected().size || proposing()" (click)="propose()" data-testid="propose">
@@ -88,7 +126,13 @@ function notFound(e: unknown): boolean {
 
     @if (proposal(); as p) {
       <section class="card proposal" data-testid="proposal">
-        <h3>改善案</h3>
+        <h3 data-testid="proposal-heading">
+          @if (autoOpen(); as a) {
+            改善案({{ a.createdAt | date: 'yyyy-MM-dd HH:mm' }} に自動で作成・フィードバック {{ a.feedbackIds.length }} 件)
+          } @else {
+            改善案
+          }
+        </h3>
         <p class="warning banner" role="note"><app-icon name="warning" />AI による提案です。仮適用して確かめてから保存してください。フィードバックの内容は利用者の入力です</p>
         <p class="proposal-summary" data-testid="proposal-summary">{{ p.summary }}</p>
         @if (stageError()) {
@@ -207,6 +251,13 @@ export class AdminFeedbackComponent {
   readonly model = signal('');
   readonly proposing = signal(false);
   readonly proposalError = signal('');
+  /** 自動で作った改善案の一覧 */
+  readonly autoItems = signal<AutoProposalSummary[]>([]);
+  /** 開いている自動の改善案(手で作ったときは null) */
+  readonly autoOpen = signal<AutoProposalSummary | null>(null);
+  /** 自動で作った改善案の表を読み直した(サブタブの数を読み直す) */
+  readonly autoChanged = output<void>();
+  readonly autoStatusLabel = (s: AutoProposalSummary['status']): string => (s === 'open' ? '未確認' : s === 'done' ? '対応済み' : '失敗');
   readonly proposal = signal<ProposalResult | null>(null);
   /** 改善案に使ったフィードバックの ID */
   readonly proposalIds = signal<number[]>([]);
@@ -222,6 +273,7 @@ export class AdminFeedbackComponent {
 
   constructor() {
     void this.load(true);
+    void this.loadAuto();
     void this.loadModels();
     void this.loadLayout();
   }
@@ -270,6 +322,41 @@ export class AdminFeedbackComponent {
       this.error.set('');
     } catch (e) {
       if (seq === this.seq) this.error.set(errorMessage(e));
+    }
+  }
+
+  /** 自動で作った改善案の一覧を読み直す */
+  async loadAuto(): Promise<void> {
+    try {
+      this.autoItems.set(await this.admin.autoProposals());
+    } catch (e) {
+      this.proposalError.set(errorMessage(e));
+    }
+    this.autoChanged.emit();
+  }
+
+  /**
+   * 自動で作った改善案を開く(開いているものを押したら閉じる)。
+   *
+   * @param a - 一覧の行
+   */
+  async toggleAuto(a: AutoProposalSummary): Promise<void> {
+    if (this.autoOpen()?.id === a.id) {
+      this.autoOpen.set(null);
+      this.proposal.set(null);
+      this.proposalIds.set([]);
+      return;
+    }
+    try {
+      const item = await this.admin.autoProposal(a.id);
+      if (!item.proposal) return;
+      this.proposalError.set('');
+      this.stageError.set('');
+      this.proposal.set(item.proposal);
+      this.proposalIds.set(item.feedbackIds);
+      this.autoOpen.set(a);
+    } catch (e) {
+      this.proposalError.set(errorMessage(e));
     }
   }
 
@@ -360,6 +447,7 @@ export class AdminFeedbackComponent {
     this.proposalError.set('');
     try {
       const p = await this.admin.proposals(ids, this.model() || null);
+      this.autoOpen.set(null);
       this.proposal.set(p);
       this.proposalIds.set(ids);
       this.stageError.set('');
@@ -423,6 +511,11 @@ export class AdminFeedbackComponent {
     if (!this.error()) {
       this.selected.set(new Set());
       this.proposalIds.set([]);
+      if (this.autoOpen()) {
+        this.autoOpen.set(null);
+        this.proposal.set(null);
+      }
+      await this.loadAuto();
     }
   }
 }

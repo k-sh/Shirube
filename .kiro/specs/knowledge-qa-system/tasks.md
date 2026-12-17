@@ -551,7 +551,7 @@
   - 管理設定に `improvement`(有効・時刻・モデル)が加わって検証され、マイグレーション v15 で `improvement_proposals` ができる。有効なら時刻を過ぎた最初の確かめで 1 日 1 回、未対応で未使用のフィードバックを古い順に 20 件まで選んで改善案を作って保存し(30 件まで)、対象がなければ作らず、失敗は理由を残す。再起動しても同じ日に 2 回行わない。単体テストが 100% で通る
   - _Boundary: SettingsService, database, FeedbackRepository, AutoProposalService, ImprovementService, container, index_
   - _Requirements: 40.1, 40.2, 40.3, 40.4, 40.5, 40.8_
-- [ ] 38.2 一覧・1 件・今すぐの作成の API と、画面の型とサービスを加える
+- [x] 38.2 一覧・1 件・今すぐの作成の API と、画面の型とサービスを加える
   - `GET /api/admin/feedback/auto-proposals`・`/:id`・`POST …/run` が状態(未確認・対応済み・失敗)付きで返し、管理者以外は使えない。フロントエンドの `AppSettings.improvement`・`AutoProposalSummary`・`AutoProposal` の型と `AdminService` のメソッドが加わる。単体テストが通る
   - _Depends: 38.1_
   - _Boundary: admin.routes, frontend models, AdminService_

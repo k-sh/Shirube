@@ -41,6 +41,7 @@ const settings = (): AppSettings => ({
   },
   files: { retentionDays: 7, maxUploadMb: 20, allowedExtensions: ['.txt'], cleanupIntervalMin: 60 },
   app: { title: 'T', welcomeMessage: 'W', systems: ['sys1', 'sys2'], formatRules: [{ type: 'ext', value: '.ddl', format: 'sql' }] },
+  improvement: { autoEnabled: false, autoTime: '03:00', autoModel: null },
 });
 
 const skill = (name: string, extra: Partial<Skill> = {}): Skill => ({
@@ -79,6 +80,7 @@ describe('管理画面', () => {
       deleteUser: vi.fn().mockResolvedValue(undefined),
       settings: vi.fn().mockResolvedValue({ settings: settings(), allowMockAgent: true }),
       saveSettings: vi.fn(async (s: AppSettings) => s),
+      autoProposals: vi.fn().mockResolvedValue([]),
       testConnection: vi.fn().mockResolvedValue({ ok: true, message: '接続成功' }),
       providerModels: vi.fn().mockResolvedValue({ ok: true, models: ['m', 'm2', 'llama3', 'Qwen2'], truncated: false }),
       agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS', missingVars: [] }),
@@ -156,6 +158,15 @@ describe('管理画面', () => {
       '確認用の質問集',
     ]);
     expect(el.querySelector('app-agent-config')).not.toBeNull();
+    expect(el.querySelector('[data-testid=auto-count]')).toBeNull();
+    admin['autoProposals'].mockResolvedValue([{ status: 'open' }, { status: 'done' }, { status: 'open' }]);
+    await c.refreshAuto();
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=auto-count]')?.textContent?.trim()).toBe('2');
+    admin['autoProposals'].mockRejectedValue(new Error('x'));
+    await c.refreshAuto();
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=auto-count]')).toBeNull();
     (el.querySelector('[data-testid=tab-feedback]') as HTMLButtonElement).click();
     await f.whenStable();
     expect(el.querySelector('app-admin-feedback')).not.toBeNull();
@@ -583,8 +594,16 @@ describe('管理画面', () => {
       c.lists.systems = ' system1 \n\nsystem2\n';
       expect(el.querySelector('[data-testid=app-systems]')).not.toBeNull();
       c.form()!.history.compressThreshold = 20;
+      expect(el.querySelector('[data-testid=auto-enabled]')).not.toBeNull();
+      c.form()!.improvement.autoEnabled = true;
+      c.form()!.improvement.autoTime = '04:30';
+      const sel = el.querySelector<HTMLSelectElement>('[data-testid=auto-model]')!;
+      expect([...sel.options].map((o) => o.value)).toEqual(['', 'm2']);
+      sel.value = 'm2';
+      sel.dispatchEvent(new Event('change'));
       await c.save();
       const patch = admin['saveSettings'].mock.calls[0][0] as AppSettings;
+      expect(patch.improvement).toEqual({ autoEnabled: true, autoTime: '04:30', autoModel: 'm2' });
       expect(patch.guardrail.blockedPatterns).toEqual(['x', 'y']);
       expect(patch.guardrail.blockedExamples).toEqual(['ex']);
       expect(patch.files.allowedExtensions).toEqual(['.md']);

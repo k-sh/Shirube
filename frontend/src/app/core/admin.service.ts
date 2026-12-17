@@ -20,6 +20,8 @@ import type {
   AgentsMd,
   AppSettings,
   AuditLog,
+  AutoProposal,
+  AutoProposalSummary,
   FeedbackDetail,
   FeedbackFilter,
   FeedbackStatus,
@@ -400,6 +402,25 @@ export class AdminService {
    */
   async proposals(ids: number[], model: string | null): Promise<ProposalResult> {
     return (await firstValueFrom(this.http.post<{ proposal: ProposalResult }>('/api/admin/feedback/proposals', { ids, model }))).proposal;
+  }
+
+  /**
+   * 自動で作った改善案を新しい順に取得する。
+   *
+   * @returns 一覧
+   */
+  async autoProposals(): Promise<AutoProposalSummary[]> {
+    return (await firstValueFrom(this.http.get<{ items: AutoProposalSummary[] }>('/api/admin/feedback/auto-proposals'))).items;
+  }
+
+  /**
+   * 自動で作った改善案を 1 件取得する。
+   *
+   * @param id - 改善案の ID
+   * @returns 改善案
+   */
+  async autoProposal(id: number): Promise<AutoProposal> {
+    return (await firstValueFrom(this.http.get<{ item: AutoProposal }>(`/api/admin/feedback/auto-proposals/${id}`))).item;
   }
 
   async auditLogs(limit = 200): Promise<AuditLog[]> {
