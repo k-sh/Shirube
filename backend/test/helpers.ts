@@ -34,14 +34,14 @@ export async function writeXlsx(file: string, rows: (string | number)[][], sheet
 }
 
 /**
- * 単一構成(従来の KNOWLEDGE_DIR / ORIGINALS_DIR)のナレッジを作る。
+ * ナレッジ 1 つ(名前 default)の KnowledgeBases を作る。
  *
  * @param dir - ナレッジディレクトリ
  * @param originalsDir - 原本ディレクトリ(なければ undefined)
  * @returns 名前 default の 1 件だけのナレッジ
  */
 export function single(dir: string, originalsDir?: string): KnowledgeBases {
-  return new KnowledgeBases([{ index: 1, name: 'default', dir, ...(originalsDir ? { originalsDir } : {}) }], false);
+  return new KnowledgeBases([{ index: 1, name: 'default', dir, ...(originalsDir ? { originalsDir } : {}) }]);
 }
 
 /** テスト用ナレッジ・原本ディレクトリを作る */
@@ -81,14 +81,14 @@ export function makeEnv(base: string, extra: TestEnvExtra = {}): EnvConfig {
     loginRateLimit: 100,
     ...rest,
     knowledgeBases: extra.knowledgeBases ?? [{ index: 1, name: 'default', dir: knowledgeDir ?? path.join(base, 'knowledge'), ...originals(extra, base) }],
-    knowledgeNested: extra.knowledgeNested ?? false,
+    ignoredVars: extra.ignoredVars ?? [],
   };
 }
 
-/** makeEnv で単一構成のナレッジを簡単に指定するための項目(knowledgeBases を渡さないときに使う) */
+/** makeEnv でナレッジ 1 つ(名前 default)を簡単に指定するための項目(knowledgeBases を渡さないときに使う) */
 export type TestEnvExtra = Partial<EnvConfig> & { knowledgeDir?: string; originalsDir?: string };
 
-/** makeEnv の単一構成のナレッジの原本(extra で originalsDir が undefined なら原本なし) */
+/** makeEnv のナレッジ 1 つの原本(extra で originalsDir が undefined なら原本なし) */
 function originals(extra: TestEnvExtra, base: string): { originalsDir?: string } {
   const dir = 'originalsDir' in extra ? extra.originalsDir : path.join(base, 'originals');
   return dir ? { originalsDir: dir } : {};

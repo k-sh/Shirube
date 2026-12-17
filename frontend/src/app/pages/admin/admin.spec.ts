@@ -52,16 +52,16 @@ const skill = (name: string, extra: Partial<Skill> = {}): Skill => ({
   ...extra,
 });
 
-const kbInfo = (index: number, name: string | null, originalsDir: string | null): KnowledgeBaseInfo => ({
+const kbInfo = (index: number, name: string, originalsDir: string | null): KnowledgeBaseInfo => ({
   index,
   name,
-  nameVar: name ? `KNOWLEDGE_NAME${index}` : null,
+  nameVar: `KNOWLEDGE_NAME${index}`,
   dir: `/k${index}`,
-  dirVar: name ? `KNOWLEDGE_DIR${index}` : 'KNOWLEDGE_DIR',
+  dirVar: `KNOWLEDGE_DIR${index}`,
   originalsDir,
-  originalsVar: name ? `ORIGINALS_DIR${index}` : 'ORIGINALS_DIR',
+  originalsVar: `ORIGINALS_DIR${index}`,
   placeholder: `{{KNOWLEDGE_DIR${index}}}`,
-  workspacePath: name ? `knowledge/${name}/` : 'knowledge/',
+  workspacePath: `knowledge/${name}/`,
 });
 
 const systemInfo = (knowledgeBases: KnowledgeBaseInfo[]) => ({ knowledgeBases, codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v22' });
@@ -70,7 +70,7 @@ describe('管理画面', () => {
   let admin: Record<string, ReturnType<typeof vi.fn>>;
   let config: ReturnType<typeof signal<AppConfig>>;
   beforeEach(() => {
-    config = signal<AppConfig>({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [], knowledge: { names: ['sys1', 'sys2'], nested: true } });
+    config = signal<AppConfig>({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [], knowledge: { names: ['sys1', 'sys2'] } });
     admin = {
       users: vi.fn().mockResolvedValue([user(1, 'admin', { role: 'admin' }), user(2, 'bob')]),
       createUser: vi.fn().mockResolvedValue({}),
@@ -750,21 +750,6 @@ describe('管理画面', () => {
   });
 
   describe('AdminAuditComponent', () => {
-    it('単一構成ではナレッジの名前の列を出さず、変数名は番号なし', async () => {
-      admin['system'].mockResolvedValue(systemInfo([kbInfo(1, null, null)]));
-      const { el } = await create(AdminAuditComponent);
-      expect([...el.querySelectorAll('[data-testid=sys-knowledge-bases] th')].map((th) => th.textContent)).toEqual([
-        '番号',
-        'ナレッジディレクトリ',
-        '原本ディレクトリ',
-      ]);
-      expect([...el.querySelectorAll('[data-testid=sys-knowledge-bases] td')].map((td) => td.textContent?.trim())).toEqual([
-        '1',
-        'KNOWLEDGE_DIR /k1',
-        'ORIGINALS_DIR なし(未設定)',
-      ]);
-    });
-
     it('監査ログ・システム情報・クリーンアップ', async () => {
       const { c, f, el } = await create(AdminAuditComponent);
       expect(el.querySelectorAll('[data-testid=audit-table] tbody tr').length).toBe(2);

@@ -101,6 +101,7 @@ flowchart LR
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`
   - LiteLLM Proxy … 任意のプロバイダを OpenAI 互換 API として公開
+- 動作環境の目安(CPU・メモリ・ディスクなど)は[運用・管理ガイド](docs/admin-guide.md#動作環境の目安)にあります
 - 軽量モデル(推奨): Embedding モデル(例: Ollama の `nomic-embed-text`)。ガードレールの類似度判定と要約に使います。要約専用の chat モデルも指定できます。
 
 ### インストールと起動
@@ -108,15 +109,21 @@ flowchart LR
 ```bash
 npm install              # 依存をインストール
 npm run build            # frontend をビルドし、backend をコンパイル
+# 動かすだけなら、ビルドのあとで開発用の依存を消すのがおすすめです(約 1GB 減ります)
+npm --prefix backend prune --omit=dev
+rm -rf frontend/node_modules e2e/node_modules node_modules
 
 cd backend
-export KNOWLEDGE_DIR=/srv/knowledge/markdown      # ナレッジ(Markdown など)
-export ORIGINALS_DIR=/srv/knowledge/excel         # 原本 Excel(任意)
+export KNOWLEDGE_DIR1=/srv/knowledge/markdown     # ナレッジ(Markdown など)のディレクトリ
+export KNOWLEDGE_NAME1=knowledge                  # ナレッジの名前(KNOWLEDGE_DIR1 とセットで必ず指定)
+export ORIGINALS_DIR1=/srv/knowledge/excel        # 原本 Excel(任意)
 export DATA_DIR=/var/lib/shirube                  # DB・一時ファイル・エージェント作業領域
 export FRONTEND_DIST=../frontend/dist/frontend/browser
 export INITIAL_ADMIN_PASSWORD='初期管理者のパスワード'
 npm start
 ```
+
+`KNOWLEDGE_DIR<番号>` と `KNOWLEDGE_NAME<番号>` は必ずセットで指定します(どちらかだけだと起動しません)。ナレッジが複数あるときは、`KNOWLEDGE_DIR2` と `KNOWLEDGE_NAME2` のように番号を変えて足します([複数のナレッジ](docs/admin-guide.md#複数のナレッジ))。番号のない `KNOWLEDGE_DIR` / `ORIGINALS_DIR` は使われません(無視されます)。
 
 `http://127.0.0.1:3000` を開き、ユーザ名 `admin` と `INITIAL_ADMIN_PASSWORD` でログインします(省略した場合は、生成されたパスワードがコンソールに 1 度だけ表示されます)。
 

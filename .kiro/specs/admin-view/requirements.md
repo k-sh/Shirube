@@ -84,7 +84,7 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 **Objective:** As a 管理者, I want 遮断や管理操作の記録とシステムの状態を確認したい, so that 不正な利用や設定の誤りに気付ける
 
 #### Acceptance Criteria
-1. The 管理画面 shall 登録されたナレッジごとの番号と、環境変数(`KNOWLEDGE_NAME<番号>`・`KNOWLEDGE_DIR<番号>`・`ORIGINALS_DIR<番号>`、従来の指定では `KNOWLEDGE_DIR`・`ORIGINALS_DIR`)の名前と値、CODEX_HOME、実行中 / 待機中のエージェント数、Node.js のバージョンを読み取り専用で表示し、ディレクトリは環境変数でのみ変更できることを示す
+1. The 管理画面 shall 登録されたナレッジごとの番号と、環境変数(`KNOWLEDGE_NAME<番号>`・`KNOWLEDGE_DIR<番号>`・`ORIGINALS_DIR<番号>`)の名前と値、CODEX_HOME、実行中 / 待機中のエージェント数、Node.js のバージョンを読み取り専用で表示し、ディレクトリは環境変数でのみ変更できることを示す
 2. When 管理者が「期限切れファイルを今すぐ削除」を押した, the 管理画面 shall クリーンアップを実行し、結果を表示する
 3. The 管理画面 shall 監査ログを日時・ユーザ・操作・詳細の表で表示し、「更新」で再読込できるようにする
 

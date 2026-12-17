@@ -2,8 +2,8 @@
 export interface AgentsMdKnowledge {
   /** 番号(`{{KNOWLEDGE_DIR<番号>}}` の番号) */
   index: number;
-  /** ナレッジの名前。単一構成では null */
-  name: string | null;
+  /** ナレッジの名前 */
+  name: string;
 }
 
 /** 自動生成する AGENTS.md に当てはめるスキル */
@@ -12,7 +12,7 @@ export interface AgentsMdSkill {
   description: string;
   /** 参照するナレッジ(番号順) */
   knowledge: AgentsMdKnowledge[];
-  /** すべてのナレッジを参照する(`{{KNOWLEDGE_ROOT}}` を使う、または単一構成の)スキルか */
+  /** すべてのナレッジを参照する(`{{KNOWLEDGE_ROOT}}` を使う)スキルか */
   allKnowledge: boolean;
 }
 
@@ -61,7 +61,7 @@ function skillKnowledge(s: AgentsMdSkill): string {
   if (s.allKnowledge) return 'すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`)';
   // `{{KNOWLEDGE_LIST}}` でもどのナレッジの参照するスキルにも数えないため、同じ扱いで書く
   if (s.knowledge.length === 0) return '指定なし(スキルのファイルにナレッジのプレースホルダがありません)';
-  return s.knowledge.map((k) => `\`{{KNOWLEDGE_DIR${k.index}}}\`${k.name ? `(${k.name})` : ''}`).join('、');
+  return s.knowledge.map((k) => `\`{{KNOWLEDGE_DIR${k.index}}}\`(${k.name})`).join('、');
 }
 
 /**

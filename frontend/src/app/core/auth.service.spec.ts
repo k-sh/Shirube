@@ -49,7 +49,7 @@ describe('AuthService', () => {
     // ログイン後は設定を取り直し、ログイン済みにだけ返る案内できるシステムを受け取る
     http
       .expectOne('/api/config')
-      .flush({ title: 'T', welcomeMessage: 'W', maxUploadMb: 1, allowedExtensions: [], systems: ['s1'], knowledge: { names: ['a'], nested: true } });
+      .flush({ title: 'T', welcomeMessage: 'W', maxUploadMb: 1, allowedExtensions: [], systems: ['s1'], knowledge: { names: ['a'] } });
     await Promise.resolve();
     await Promise.resolve();
     expect(svc.config().systems).toEqual(['s1']);

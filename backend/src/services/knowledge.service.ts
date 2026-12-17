@@ -145,7 +145,7 @@ export class KnowledgeService {
   private readonly originalIndex = new Map<string, { builtAt: number; map: Map<string, string> }>();
 
   /**
-   * @param bases - 登録されたナレッジ。パスはすべてナレッジパス(複数構成では先頭がナレッジの名前)で受け取り、返す
+   * @param bases - 登録されたナレッジ。パスはすべてナレッジパス(先頭がナレッジの名前)で受け取り、返す
    * @param indexTtlMs - 原本の索引を作り直すまでの時間(ミリ秒)
    * @param getRules - 表示形式の規則(管理設定)を返す関数
    */
@@ -160,7 +160,7 @@ export class KnowledgeService {
    * 名前とディレクトリの規則は論理パス(リンクそのものの名前)で、内容の判定は実体で行う(検索と同じ)。
    *
    * @param root - ナレッジか原本か(ディレクトリの規則はナレッジのときだけ使う)
-   * @param rel - 論理パス(ナレッジパス。複数構成ではディレクトリの規則もナレッジの名前を含むパスで判定する)
+   * @param rel - 論理パス(ナレッジパス。ディレクトリの規則もナレッジの名前を含むパスで判定する)
    * @param full - 内容を読むときに使う実パス
    * @returns 種類と、テキストなら表示形式
    */
@@ -185,7 +185,7 @@ export class KnowledgeService {
 
   /**
    * ディレクトリの中身を一覧する(隠しファイル・ルート外へのリンク・壊れたリンクを除く。ディレクトリが先、名前順)。
-   * 複数構成で空のパスを指定すると、登録順のナレッジの一覧を返す。
+   * 空のパスを指定すると、登録順のナレッジの一覧を返す。
    *
    * @param kpath - ナレッジパス
    * @returns ディレクトリとファイル(パスはナレッジパス)
@@ -193,7 +193,7 @@ export class KnowledgeService {
    * @throws AppError(NOT_FOUND) 登録されていないナレッジ、存在しないディレクトリ、ルート外・隠しディレクトリを指すとき
    */
   list(kpath: string): TreeEntry[] {
-    if (this.bases.nested && kpath === '') return this.bases.list().map((b): TreeEntry => ({ name: b.name, path: b.name, type: 'dir' }));
+    if (kpath === '') return this.bases.list().map((b): TreeEntry => ({ name: b.name, path: b.name, type: 'dir' }));
     const { base, dir: rootDir, rel } = this.locate('knowledge', kpath);
     const root = realRoot(rootDir);
     const dir = resolveWithin(rootDir, rel);

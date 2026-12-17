@@ -48,13 +48,10 @@ describe('util', () => {
     expect(formatDuration(3_600_000)).toBe('60 分 00 秒');
   });
 
-  it('splitKnowledgePath: 単一構成はそのまま、複数構成は先頭をナレッジの名前に', () => {
-    expect(splitKnowledgePath('sys/a.md', { names: ['default'], nested: false })).toEqual({ kb: null, rel: 'sys/a.md' });
-    expect(splitKnowledgePath('sys/a.md')).toEqual({ kb: null, rel: 'sys/a.md' });
-    const nested = { names: ['sys', 'b'], nested: true };
-    expect(splitKnowledgePath('sys/dir/a.md', nested)).toEqual({ kb: 'sys', rel: 'dir/a.md' });
-    expect(splitKnowledgePath('b', nested)).toEqual({ kb: 'b', rel: '' });
-    expect(splitKnowledgePath('', nested)).toEqual({ kb: null, rel: '' });
+  it('splitKnowledgePath: 先頭をナレッジの名前にし、空のパスでは名前なし', () => {
+    expect(splitKnowledgePath('sys/dir/a.md')).toEqual({ kb: 'sys', rel: 'dir/a.md' });
+    expect(splitKnowledgePath('b')).toEqual({ kb: 'b', rel: '' });
+    expect(splitKnowledgePath('')).toEqual({ kb: null, rel: '' });
   });
 
   it('knowledgeQuery', () => {

@@ -20,11 +20,9 @@ export interface AppConfig {
   knowledge?: KnowledgeConfig;
 }
 
-/** 登録されたナレッジの名前(登録順)と、複数構成かどうか */
+/** 登録されたナレッジの名前(登録順)。ナレッジパスの先頭はナレッジの名前になる */
 export interface KnowledgeConfig {
   names: string[];
-  /** 複数構成(`KNOWLEDGE_DIR<番号>`)なら true。ナレッジパスの先頭がナレッジの名前になる */
-  nested: boolean;
 }
 
 export interface ChatSession {
@@ -241,7 +239,7 @@ export interface KnowledgeFile {
 export type SearchMode = 'content' | 'name';
 
 export interface SearchParams {
-  /** 検索するナレッジの名前(複数構成では必須) */
+  /** 検索するナレッジの名前(必須) */
   kb?: string;
   q: string;
   mode: SearchMode;
@@ -353,12 +351,12 @@ export type ProviderModels =
 /** 管理画面に出すナレッジの情報(環境変数の名前と値、プレースホルダと置き換え後の値) */
 export interface KnowledgeBaseInfo {
   index: number;
-  /** ナレッジの名前。単一構成では null */
-  name: string | null;
-  /** 名前の環境変数(`KNOWLEDGE_NAME<番号>`)。単一構成では null */
-  nameVar: string | null;
+  /** ナレッジの名前 */
+  name: string;
+  /** 名前の環境変数(`KNOWLEDGE_NAME<番号>`) */
+  nameVar: string;
   dir: string;
-  /** ナレッジディレクトリの環境変数(`KNOWLEDGE_DIR<番号>`。単一構成では `KNOWLEDGE_DIR`) */
+  /** ナレッジディレクトリの環境変数(`KNOWLEDGE_DIR<番号>`) */
   dirVar: string;
   originalsDir: string | null;
   /** 原本ディレクトリの環境変数 */

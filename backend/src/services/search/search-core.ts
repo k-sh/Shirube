@@ -16,7 +16,7 @@ export interface SearchParams {
   /** ディレクトリの絞り込み(上位ディレクトリのいずれかが一致するファイルだけを対象にする) */
   dir?: string;
   dirRegex: boolean;
-  /** 検索するナレッジの名前(複数構成では必須。単一構成では使わない) */
+  /** 検索するナレッジの名前(必須) */
   kb?: string;
 }
 
@@ -325,7 +325,7 @@ function searchText(content: string, re: RegExp, show: number, limits: SearchLim
  * @param emit - 一致したファイルを見つけるたびに (ファイル, 件数) で呼ばれる。各ファイルの照合の前にも (null, 件数) で途中の件数を知らせる
  *   (照合が長引いて親が止めたときも、それまでの件数を返せるようにする)
  * @param now - 現在時刻(ミリ秒)を返す関数(テストで時間を進めるときに差し替える)
- * @param prefix - 結果のパスと種類の判定に使うパスの前に付ける文字列(複数構成では `<ナレッジの名前>/`。ディレクトリの条件は、付けたパスと付けないパスの両方で照合する)
+ * @param prefix - 結果のパスと種類の判定に使うパスの前に付ける文字列(`<ナレッジの名前>/`。ディレクトリの条件は、付けたパスと付けないパスの両方で照合する)
  * @returns 調べたファイルの数、サイズ超過で読まなかった数、打ち切った理由
  */
 export function runSearch(
@@ -397,7 +397,7 @@ export function runSearch(
 /** Worker に渡す条件 */
 export interface SearchWorkerData {
   root: string;
-  /** 結果のパスの前に付ける文字列(複数構成では `<ナレッジの名前>/`。結果をナレッジパスにする) */
+  /** 結果のパスの前に付ける文字列(`<ナレッジの名前>/`。結果をナレッジパスにする) */
   prefix: string;
   params: SearchParams;
   rules: FormatRule[];

@@ -1,6 +1,6 @@
 <div class="knowledge-layout">
   <aside class="sidebar tree" aria-label="ナレッジ一覧" data-testid="knowledge-tree">
-    @if (nested()) {
+    @if (multiple()) {
       <div class="kb-select">
         <label for="kb-select">ナレッジ</label>
         <select id="kb-select" data-testid="kb-select" (change)="selectKb($any($event.target).value)">

@@ -20,7 +20,7 @@ test.describe('Requirement 8: 回答のレンダリング', () => {
     await expect(svg).toContainText('ナレッジ検索');
     // 画像はナレッジ raw API 経由で読み込まれる
     const img = answer.locator('img[alt="構成図"]');
-    await expect(img).toHaveAttribute('src', /\/api\/knowledge\/raw\?root=knowledge&path=system1%2Fimages%2F/);
+    await expect(img).toHaveAttribute('src', /\/api\/knowledge\/raw\?root=knowledge&path=default%2Fsystem1%2Fimages%2F/);
     await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   });
 

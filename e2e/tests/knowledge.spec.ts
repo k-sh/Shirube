@@ -20,13 +20,13 @@ test.describe('Requirement 11: 根拠ファイルのリンクと原本 Excel', (
     const answer = page.getByTestId('message-assistant').last();
     // 本文中の knowledge:// 参照がリンクになる
     await expect(answer.locator('a.knowledge-link')).toHaveText('運用手順.md');
-    await expect(answer.locator('a.knowledge-link')).toHaveAttribute('data-knowledge-path', 'system1/運用手順.md');
+    await expect(answer.locator('a.knowledge-link')).toHaveAttribute('data-knowledge-path', 'default/system1/運用手順.md');
     const citation = answer.getByTestId('citation-link');
     await expect(citation).toContainText('system1/運用手順.md');
     await expect(answer.getByTestId('original-link')).toBeVisible();
 
     await citation.click();
-    await expect(page).toHaveURL(/\/knowledge\?path=system1/);
+    await expect(page).toHaveURL(/\/knowledge\?path=default/);
     await expect(page.getByTestId('viewer-title')).toHaveText('運用手順.md');
     await expect(page.getByTestId('knowledge-viewer').locator('h1')).toHaveText('システム1 運用手順');
     await page.goBack();
@@ -105,7 +105,7 @@ test.describe('Requirement 12: ナレッジブラウザ', () => {
     expect(res.headers()['content-disposition']).toBe(`attachment; filename="____.md"; filename*=UTF-8''${encodeURIComponent('運用手順.md')}`);
     expect(await res.text()).toContain('# システム1 運用手順');
     // ASCII 名のファイルでブラウザのダウンロード動作を確認
-    await page.goto('/knowledge?path=system2%2FFAQ.md');
+    await page.goto('/knowledge?path=default%2Fsystem2%2FFAQ.md');
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('viewer-download').click()]);
     expect(download.suggestedFilename()).toBe('FAQ.md');
   });
@@ -128,7 +128,7 @@ test.describe('Requirement 12: ナレッジブラウザ', () => {
   });
 
   test('12.x URL 直接指定でツリーが展開され選択状態になる', async ({ page }) => {
-    await page.goto('/knowledge?path=system2%2FFAQ.md');
+    await page.goto('/knowledge?path=default%2Fsystem2%2FFAQ.md');
     await expect(page.getByTestId('viewer-title')).toHaveText('FAQ.md');
     await expect(page.locator('a.tree-item.active')).toContainText('FAQ.md');
   });

@@ -29,7 +29,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `agent.test.ts` | エージェント | AGENTS.md / SKILL の配置(選んだディレクトリ構成の場所を含む)と検証、試し実行の写し(編集中のファイルの重ね・試し実行用の CODEX_HOME・拒否)、CODEX_HOME の差し替え、config.toml 生成と同期、Codex 起動引数・最小環境変数、タイムアウト・中断、direct 方式、同時実行数、モック | 6.7, 7.1〜7.7, 13.3〜13.5, 32.1, 32.5 | 33 |
 | `api-auth.test.ts` | 認証・アカウント API | ログイン/ログアウト、Cookie 属性、CSRF、停止ユーザ、レート制限(429)、パスワード変更、管理者による CRUD と自己操作・最後の管理者の保護、一般ユーザの 403 | 1.1〜1.8, 2.1〜2.8, 14.3 | 19 |
 | `api-chat.test.ts` | セッション・チャット API | セッション CRUD と他ユーザ 404、SSE イベント、自動タイトル、同時送信 409、モデル一覧 API・セッションのモデル指定と検証・既定モデルへのフォールバック、全体同時接続数による順番待ち、ガードレール遮断と監査ログ、エラー保存、添付と生成ファイル | 3.1〜3.7, 4.1〜4.5, 6.6, 7.6, 9.1〜9.4, 16.1〜16.5 | 20 |
-| `api-knowledge-admin.test.ts` | ナレッジ・管理 API / 配信 | ナレッジ API のパス検証、生ファイルのヘッダ(リンクはリンクそのものの名前で Content-Type・ファイル名を決める)、管理設定・AGENTS.md・SKILL・監査・クリーンアップ API、静的配信の範囲とセキュリティヘッダ、単一構成のシステム情報(名前 `default` のナレッジ) | 11, 12, 13.1〜13.7, 14.1〜14.5, 22.5 | 25 |
+| `api-knowledge-admin.test.ts` | ナレッジ・管理 API / 配信 | ナレッジ API のパス検証、生ファイルのヘッダ(リンクはリンクそのものの名前で Content-Type・ファイル名を決める)、管理設定・AGENTS.md・SKILL・監査・クリーンアップ API、静的配信の範囲とセキュリティヘッダ、単一構成のシステム情報(名前 `default` のナレッジ) | 11, 12, 13.1〜13.7, 14.1〜14.5, 22.5 | 26 |
 | `citation.test.ts` | 根拠リンク化 | 作業ディレクトリからの相対パスの Markdown リンク(`./`・`..`・`<…>`・`%20`・タイトル・画像)の解決、ナレッジ外(`../AGENTS.md`・`attachments/` など)と存在しないファイルの非リンク化、互換形式(knowledge:// ・絶対パス・裸のパス)、コードブロック除外、章の指定(`#章`)の保持と存在確認の範囲、outputs/ のダウンロード URL 化、リンクのファイルはリンクのパスで根拠にする | 9.3, 9.6, 11.1, 11.4 | 10 |
 | `coverage-extra.test.ts` | 例外系の補完 | 通常の操作では発生しにくい分岐(FIFO・ディレクトリを Excel とみなすケース・スキル内のシンボリックリンク・引数省略時の既定値など) | 各要件の異常系 | 10 |
 | `excel.test.ts` | Excel の表示用データと画像 API | 列幅・行の高さの換算、非表示の行・列、結合(範囲外の切り詰め)、書式(ARGB・テーマ色と tint・インデックス色・罫線・配置)、画像の位置と大きさ・表示可否(EMF・画像数と画像サイズの上限)、画像だけのシート、解析結果のキャッシュ(件数上限・更新時の読み直し)、画像 API の権限・ヘッダ・パス検証 | 13.3, 15.6 | 17 |
@@ -45,8 +45,8 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `safe-path.test.ts` | パス検証 | `..`・絶対パス・NUL・ドットセグメント・シンボリックリンクによるルート外参照の拒否 | 14.1, 14.2 | 13 |
 | `settings.test.ts` | 設定サービス | 既定値とのマージ、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件、選択可能モデルの検証・正規化、Wire API の自動決定、旧設定(エージェント側の同時実行数・タイムアウト)の移行、表示形式の規則の正規化・検証(拡張子・ファイル名・ディレクトリ・表示形式・100 件) | 13.1, 13.2, 13.6, 13.8, 16.4, 16.5, 19.5 | 19 |
 | `summarizer-context.test.ts` | 要約・コンテキスト構築 | 閾値以下はそのまま、超過時の要約と増分更新、要約の文字数上限、chat→Embedding→先頭抽出のフォールバック、他セッションを含めない | 4.1, 4.5, 5.1〜5.6 | 12 |
-| `knowledge-bases.test.ts` | 複数のナレッジの環境変数と解決 | `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` の番号順・番号の飛び・空の値、名前のない・ディレクトリのない番号、番号と名前の規則違反・名前の重複、新旧の指定の併用で起動しない、単一構成の互換、番号での取得、ナレッジパスの解決(名前だけ・未登録・空)と組み立て | 22.1〜22.3, 22.5 | 25 |
-| `knowledge-multi.test.ts` | 複数構成の結合 | ツリー(登録順のナレッジの一覧・ナレッジパス)・表示・生ファイル・HTML 配信口・Excel 画像、ナレッジごとの原本と原本のないナレッジの 404、ナレッジをまたぐ `..` の拒否、検索の `kb`(必須・未登録・名前だけ)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、根拠のリンク化(ナレッジパス・絶対パスの読み替え)、作業ディレクトリの `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}` の置換(AGENTS.md とスキルで同じ値)と `{{KNOWLEDGE_LIST}}`、未設定の番号の保存の拒否・保存済みのスキルを渡さない・AGENTS.md でエラー、AI に渡る内容のプレビュー(置換・渡す / 渡さない SKILL・未設定の番号)、サンプルスキルの番号、モックの根拠、管理 API(未設定の番号の 400・`missingVars`・廃止した参照ナレッジ API)、`/api/config` の `knowledge` と `/api/admin/system` の `knowledgeBases` | 22.4〜22.12 | 30 |
+| `knowledge-bases.test.ts` | 複数のナレッジの環境変数と解決 | `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` の番号順・番号の飛び・空の値、名前のない・ディレクトリのない番号、番号と名前の規則違反・名前の重複、新旧の指定の併用で起動しない、単一構成の互換、番号での取得、ナレッジパスの解決(名前だけ・未登録・空)と組み立て | 22.1〜22.3, 22.5 | 22 |
+| `knowledge-multi.test.ts` | 複数構成の結合 | ツリー(登録順のナレッジの一覧・ナレッジパス)・表示・生ファイル・HTML 配信口・Excel 画像、ナレッジごとの原本と原本のないナレッジの 404、ナレッジをまたぐ `..` の拒否、検索の `kb`(必須・未登録・名前だけ)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、根拠のリンク化(ナレッジパス・絶対パスの読み替え)、作業ディレクトリの `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}` の置換(AGENTS.md とスキルで同じ値)と `{{KNOWLEDGE_LIST}}`、未設定の番号の保存の拒否・保存済みのスキルを渡さない・AGENTS.md でエラー、AI に渡る内容のプレビュー(置換・渡す / 渡さない SKILL・未設定の番号)、サンプルスキルの番号、モックの根拠、管理 API(未設定の番号の 400・`missingVars`・廃止した参照ナレッジ API)、`/api/config` の `knowledge` と `/api/admin/system` の `knowledgeBases` | 22.4〜22.12 | 29 |
 | `history-search.test.ts` | 質問履歴の検索 | 自分のセッションの質問とセッション名だけ(回答・他の利用者は対象外)、語の AND、英字の大文字・小文字、`%`・`_`・`\` を文字として照合、セッションごとのまとめ(新しい 3 件と件数)・名前だけの一致・並び(同じ日時は作成日時・ID)・30 件の打ち切り、検索語の 400(空白だけ・長さ・語の数・複数の `q`)・未ログイン 401、語の分割・一致位置・周辺の本文の切り詰め(改行・前後・一致なし・端で切れた一致・サロゲートペア) | 28.1〜28.7 | 10 |
 | `stats.test.ts` | 利用状況の統計 | 回答ごとの記録(正常・確認・エラー・遮断、本文を含めない、会話とアカウントの削除後も残る)、期間と時差での日の区切り(時差の正負・記録のない日を 0 で埋める・今日より後は日ごとに入れない)、合計・利用者・応答時間(平均・中央値・90 パーセンタイル)・状態、日ごとの評価、SKILL ごと(1 回答内の重複・登録済みの 0 回・削除済み)、経路なし、評価の経路(壊れた JSON・配列でない)、システム・モデルごと、期間・時差の 400・管理者以外の 403・既定値、実際の現在時刻、AGENT 設定の版の記録(始めたときの版・実行中の保存で変わらない・遮断は記録しない・版なし)とフィードバックへの写し(付け直しで変えない)、版ごとの集計(遮断を数えない・並び・削除済み・記録なし・構成のパス・期間外) | 29.1〜29.8, 35.1〜35.5 | 9 |
 | `agent-history.test.ts` | AGENT 設定の版の管理 | 起動時の最初の版・画面の外での変更、保存・作成・削除ごとの版と同じ内容の省略、版に含めないファイル、最新 100 個と使われない内容の削除・直前の版を消した版の扱い、一覧(新しい順・ページ・削除された管理者)、ファイルで絞った一覧、ファイルの差分、全体・ファイルを戻す(版にないファイルの削除・新しい版と監査ログ)、409・404・400、設定されていない番号のプレースホルダ、管理者以外の 403、任意の 2 つの版の比較(順序によらない・同じ版は空・ファイルの内容・404・400・403) | 30.1〜30.10, 37.1〜37.4 | 32 |
@@ -64,7 +64,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 503 件中 503 件合格 |
+| テストケース | 500 件中 500 件合格 |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -173,37 +173,38 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 1 | ナレッジ API > 未ログインは 401 | 合格 |
 | 2 | ナレッジ API > tree: ルート・サブディレクトリ | 合格 |
 | 3 | ナレッジ API > file: markdown・原本 Excel | 合格 |
-| 4 | ナレッジ API > 不正・ルート外パス ../package.json → 400 | 合格 |
-| 5 | ナレッジ API > 不正・ルート外パス %2e%2e/x → 400 | 合格 |
-| 6 | ナレッジ API > 不正・ルート外パス /etc/passwd → 400 | 合格 |
-| 7 | ナレッジ API > 不正・ルート外パス .secret/s.md → 400 | 合格 |
-| 8 | ナレッジ API > 不正・ルート外パス escape/leak.md → 404 | 合格 |
-| 9 | ナレッジ API > 不正・ルート外パス leak-link.md → 404 | 合格 |
-| 10 | ナレッジ API > 不正・ルート外パス none.md → 404 | 合格 |
-| 11 | ナレッジ API > 不正な root は 400 | 合格 |
-| 12 | ナレッジ API > raw: 画像は inline、それ以外は添付、download=1 で添付 | 合格 |
-| 13 | ナレッジ API > raw: リンクのファイルはリンクそのものの名前で Content-Type・ファイル名を決める | 合格 |
-| 14 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 設定の取得(マスク)・更新・検証エラー・config.toml 再生成 | 合格 |
-| 15 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 公開設定 /api/config は未ログインでも取得可 | 合格 |
-| 16 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 接続テスト: llm / embedding / summary | 合格 |
-| 17 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 接続先のモデル一覧: 保存済みの接続先から取得し、失敗は ok: false | 合格 |
-| 18 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > AGENTS.md の取得・保存 | 合格 |
-| 19 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > AGENTS.md の自動生成: 保存せずに返し、そのまま保存できる(単一構成) | 合格 |
-| 20 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > SKILL の作成・ファイル編集・削除と同期 | 合格 |
-| 21 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 監査ログ・システム情報・手動クリーンアップ | 合格 |
-| 22 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 原本ディレクトリ未設定時は null | 合格 |
-| 23 | アプリ全般 > セキュリティヘッダ・未定義 API は 404・JSON 不正は 400・巨大 JSON は 413 | 合格 |
-| 24 | アプリ全般 > SPA の静的配信はビルド成果物のみ、その他のファイルは配信しない | 合格 |
-| 25 | アプリ全般 > 想定外エラーは 500 で詳細を隠す・multer の他エラーは 400 | 合格 |
+| 4 | ナレッジ API > 不正・ルート外パス default/../package.json → 400 | 合格 |
+| 5 | ナレッジ API > 不正・ルート外パス default/%2e%2e/x → 400 | 合格 |
+| 6 | ナレッジ API > 不正・ルート外パス default//etc/passwd → 400 | 合格 |
+| 7 | ナレッジ API > 不正・ルート外パス default/.secret/s.md → 400 | 合格 |
+| 8 | ナレッジ API > 不正・ルート外パス default/escape/leak.md → 404 | 合格 |
+| 9 | ナレッジ API > 不正・ルート外パス default/leak-link.md → 404 | 合格 |
+| 10 | ナレッジ API > 不正・ルート外パス default/none.md → 404 | 合格 |
+| 11 | ナレッジ API > 不正・ルート外パス other/x.md → 404 | 合格 |
+| 12 | ナレッジ API > 不正な root は 400 | 合格 |
+| 13 | ナレッジ API > raw: 画像は inline、それ以外は添付、download=1 で添付 | 合格 |
+| 14 | ナレッジ API > raw: リンクのファイルはリンクそのものの名前で Content-Type・ファイル名を決める | 合格 |
+| 15 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 設定の取得(マスク)・更新・検証エラー・config.toml 再生成 | 合格 |
+| 16 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 公開設定 /api/config は未ログインでも取得可 | 合格 |
+| 17 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 接続テスト: llm / embedding / summary | 合格 |
+| 18 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 接続先のモデル一覧: 保存済みの接続先から取得し、失敗は ok: false | 合格 |
+| 19 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > AGENTS.md の取得・保存 | 合格 |
+| 20 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > AGENTS.md の自動生成: 保存せずに返し、そのまま保存できる(単一構成) | 合格 |
+| 21 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > SKILL の作成・ファイル編集・削除と同期 | 合格 |
+| 22 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 監査ログ・システム情報・手動クリーンアップ | 合格 |
+| 23 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 原本ディレクトリ未設定時は null | 合格 |
+| 24 | アプリ全般 > セキュリティヘッダ・未定義 API は 404・JSON 不正は 400・巨大 JSON は 413 | 合格 |
+| 25 | アプリ全般 > SPA の静的配信はビルド成果物のみ、その他のファイルは配信しない | 合格 |
+| 26 | アプリ全般 > 想定外エラーは 500 で詳細を隠す・multer の他エラーは 400 | 合格 |
 
 ### citation.test.ts
 
 | No | テストケース(describe > it) | 結果 |
 |---|---|---|
-| 1 | CitationService > knowledge:// 形式を検出し、原本付きの根拠一覧を作る | 合格 |
+| 1 | CitationService > knowledge://default/ 形式を検出し、原本付きの根拠一覧を作る | 合格 |
 | 2 | CitationService > リンクのファイルの根拠は、ツリー・検索と同じリンクのパスにする | 合格 |
 | 3 | CitationService > 章の指定(#章)を残し、存在確認は # より前で行う。根拠一覧のパスには章を含めない | 合格 |
-| 4 | CitationService > 絶対パス・knowledge/ 相対・バッククォート囲みも変換し、重複は 1 件 | 合格 |
+| 4 | CitationService > 絶対パス・knowledge/default/ 相対・バッククォート囲みも変換し、重複は 1 件 | 合格 |
 | 5 | CitationService > 作業ディレクトリからの相対パスの Markdown リンクを根拠にする(./・..・<…>・%20・タイトル・画像・章) | 合格 |
 | 6 | CitationService > ナレッジ外・存在しない相対リンクは表示名だけを残し、URL・絶対 URL パス・# だけのリンクはそのまま | 合格 |
 | 7 | CitationService > Markdown リンク/画像のターゲットを正規化、存在しない根拠はリンク解除 | 合格 |
@@ -404,13 +405,13 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 8 | ExcelService: 変換関数 > toMergeRange: 範囲外・1 セル・不正な指定・逆順 | 合格 |
 | 9 | Excel 画像 API > ファイルの表示用データに画像 API の URL が付く(表示できない画像には付かない) | 合格 |
 | 10 | Excel 画像 API > ログイン済みにだけ画像を返し、nosniff・キャッシュ・sandbox のヘッダを付ける | 合格 |
-| 11 | Excel 画像 API > root=originals&path=img%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=0&image=1 → 404 | 合格 |
-| 12 | Excel 画像 API > root=originals&path=img%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=5&image=0 → 404 | 合格 |
-| 13 | Excel 画像 API > root=originals&path=img%2F%E7%84%A1%E3%81%84.xlsx&sheet=0&image=0 → 404 | 合格 |
-| 14 | Excel 画像 API > root=knowledge&path=note.txt&sheet=0&image=0 → 404 | 合格 |
-| 15 | Excel 画像 API > root=knowledge&path=..%2Fx.xlsx&sheet=0&image=0 → 400 | 合格 |
-| 16 | Excel 画像 API > root=originals&path=img%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=-1&image=0 → 400 | 合格 |
-| 17 | Excel 画像 API > root=originals&path=img%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=0 → 400 | 合格 |
+| 11 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=0&image=1 → 404 | 合格 |
+| 12 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=5&image=0 → 404 | 合格 |
+| 13 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E7%84%A1%E3%81%84.xlsx&sheet=0&image=0 → 404 | 合格 |
+| 14 | Excel 画像 API > root=knowledge&path=default%2Fnote.txt&sheet=0&image=0 → 404 | 合格 |
+| 15 | Excel 画像 API > root=knowledge&path=default%2F..%2Fx.xlsx&sheet=0&image=0 → 400 | 合格 |
+| 16 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=-1&image=0 → 400 | 合格 |
+| 17 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=0 → 400 | 合格 |
 
 ### text-format.test.ts
 
@@ -506,9 +507,9 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | No | テストケース(describe > it) | 結果 |
 |---|---|---|
-| 1 | parseKnowledgeDirs > 従来の指定だけなら番号 1・名前 default の 1 件(単一構成)にする | 合格 |
-| 2 | parseKnowledgeDirs > 番号付きの指定を番号の小さい順に読み、原本を番号で対応付ける(番号の飛び・前後の空白・空の値は指定なし) | 合格 |
-| 3 | parseKnowledgeDirs > 番号付きのナレッジが 1 つでも複数構成にする | 合格 |
+| 1 | parseKnowledgeDirs > 番号なしの KNOWLEDGE_DIR・ORIGINALS_DIR は無視し、指定されていたものを ignored に返す(空の値は指定なし) | 合格 |
+| 2 | parseKnowledgeDirs > ナレッジが 1 つも指定されていなければ、番号なしの指定があっても起動しない | 合格 |
+| 3 | parseKnowledgeDirs > 番号付きの指定を番号の小さい順に読み、原本を番号で対応付ける(番号の飛び・前後の空白・空の値は指定なし) | 合格 |
 | 4 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR0":"/k","KNOWLEDGE_NAME0":"a"} を変数名を示すエラーにする | 合格 |
 | 5 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR01":"/k"} を変数名を示すエラーにする | 合格 |
 | 6 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_NAME100":"a"} を変数名を示すエラーにする | 合格 |
@@ -519,18 +520,15 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 11 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"-a"} を変数名を示すエラーにする | 合格 |
 | 12 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} を変数名を示すエラーにする | 合格 |
 | 13 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"a","KNOWLEDGE_DIR2":"/l","KNOWLEDGE_NAME2":"a"} を変数名を示すエラーにする | 合格 |
-| 14 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"a","KNOWLEDGE_DIR":"/k"} を変数名を示すエラーにする | 合格 |
-| 15 | parseKnowledgeDirs > 誤り {"KNOWLEDGE_DIR1":"/k","KNOWLEDGE_NAME1":"a","ORIGINALS_DIR":"/o"} を変数名を示すエラーにする | 合格 |
-| 16 | parseKnowledgeDirs > loadEnv が登録されたナレッジを返し、誤りでは起動しない | 合格 |
-| 17 | KnowledgeBases > 登録順の一覧と名前での取得 | 合格 |
-| 18 | KnowledgeBases > 複数構成ではナレッジパスの先頭をナレッジの名前とする | 合格 |
-| 19 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "" は NOT_FOUND | 合格 |
-| 20 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "/a/x.md" は NOT_FOUND | 合格 |
-| 21 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "c/x.md" は NOT_FOUND | 合格 |
-| 22 | KnowledgeBases > 複数構成で未登録・空のナレッジパス "c" は NOT_FOUND | 合格 |
-| 23 | KnowledgeBases > 単一構成ではパス全体をナレッジ内の相対パスとする | 合格 |
-| 24 | KnowledgeBases > ナレッジ内の相対パスをナレッジパスにする | 合格 |
-| 25 | KnowledgeBases > 単一構成で 1 件以外はエラー | 合格 |
+| 14 | parseKnowledgeDirs > loadEnv が登録されたナレッジを返し、誤りでは起動しない | 合格 |
+| 15 | KnowledgeBases > 登録順の一覧と名前での取得 | 合格 |
+| 16 | KnowledgeBases > ナレッジパスの先頭をナレッジの名前とする | 合格 |
+| 17 | KnowledgeBases > 未登録・空のナレッジパス "" は NOT_FOUND | 合格 |
+| 18 | KnowledgeBases > 未登録・空のナレッジパス "/a/x.md" は NOT_FOUND | 合格 |
+| 19 | KnowledgeBases > 未登録・空のナレッジパス "c/x.md" は NOT_FOUND | 合格 |
+| 20 | KnowledgeBases > 未登録・空のナレッジパス "c" は NOT_FOUND | 合格 |
+| 21 | KnowledgeBases > ナレッジ内の相対パスをナレッジパスにする | 合格 |
+| 22 | KnowledgeBases > 1 つもなければエラー | 合格 |
 
 ### knowledge-multi.test.ts
 
@@ -552,7 +550,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 14 | CitationService(複数構成) > knowledge/<名前>/… をナレッジパスでリンク化し、原本を同じナレッジから探す | 合格 |
 | 15 | CitationService(複数構成) > 登録されていない名前・ナレッジの直下(名前なし)は表示名だけを残す | 合格 |
 | 16 | CitationService(複数構成) > 各ナレッジディレクトリ(実パスを含む)の絶対パス表記をそのナレッジのナレッジパスにする | 合格 |
-| 17 | CitationService(複数構成) > absoluteMounts は単一構成ではナレッジの直下、複数構成では名前を前に付ける | 合格 |
+| 17 | CitationService(複数構成) > absoluteMounts はナレッジの名前を前に付け、実パスも含める | 合格 |
 | 18 | AgentWorkspace(複数構成) > 思考の過程から取り除くパス: 作業ディレクトリとナレッジディレクトリ(実体のパスを含む) | 合格 |
 | 19 | AgentWorkspace(複数構成) > 作業ディレクトリに knowledge/<名前> のリンクを置く(存在しないナレッジは置かない) | 合格 |
 | 20 | AgentWorkspace(複数構成) > プレビュー: 複数構成の置き換えと渡す・渡さない SKILL、未設定の番号は残して添える | 合格 |
@@ -561,11 +559,10 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 23 | AgentWorkspace(複数構成) > 保存済みの設定されていない番号: スキルは渡さず、AGENTS.md は回答をエラーにする | 合格 |
 | 24 | AgentWorkspace(複数構成) > {{KNOWLEDGE_ROOT}} はすべてのナレッジ。サンプルスキルはすべてのナレッジを調べる | 合格 |
 | 25 | AgentWorkspace(複数構成) > 起動時の警告: 未設定の番号を含む AGENTS.md・スキル | 合格 |
-| 26 | AgentWorkspace(複数構成) > 単一構成: AGENTS.md とスキルの {{KNOWLEDGE_DIR}}・{{KNOWLEDGE_DIR1}} はどちらも knowledge/、一覧はすべてのスキル | 合格 |
-| 27 | MockRunner(複数構成) > 根拠をナレッジパスで示す(名前が質問に含まれる Markdown、なければ最初のナレッジの最初の Markdown) | 合格 |
-| 28 | 管理 API(プレースホルダ) > AGENTS.md の自動生成: 番号のスキル・すべてのスキルを書き、未設定の番号のスキルを除く | 合格 |
-| 29 | 管理 API(プレースホルダ) > 未設定の番号の保存は 400、agents-md は missingVars を返す | 合格 |
-| 30 | 管理 API(プレースホルダ) > 保存済みの設定の skillKnowledge は読み込みで捨てる | 合格 |
+| 26 | MockRunner(複数構成) > 根拠をナレッジパスで示す(名前が質問に含まれる Markdown、なければ最初のナレッジの最初の Markdown) | 合格 |
+| 27 | 管理 API(プレースホルダ) > AGENTS.md の自動生成: 番号のスキル・すべてのスキルを書き、未設定の番号のスキルを除く | 合格 |
+| 28 | 管理 API(プレースホルダ) > 未設定の番号の保存は 400、agents-md は missingVars を返す | 合格 |
+| 29 | 管理 API(プレースホルダ) > 保存済みの設定の skillKnowledge は読み込みで捨てる | 合格 |
 
 ### agents-md-template.test.ts
 

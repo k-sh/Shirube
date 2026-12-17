@@ -2,9 +2,9 @@ import { AppError } from '../errors';
 
 /** 登録された 1 つのナレッジ(名前を付けたナレッジディレクトリと、その原本ディレクトリ) */
 export interface KnowledgeBase {
-  /** 番号(環境変数 `KNOWLEDGE_DIR<番号>` の番号。単一構成では 1) */
+  /** 番号(環境変数 `KNOWLEDGE_DIR<番号>` の番号) */
   index: number;
-  /** ナレッジの名前(英小文字・数字・ハイフン。単一構成では `default`) */
+  /** ナレッジの名前(英小文字・数字・ハイフン) */
   name: string;
   /** ナレッジディレクトリの絶対パス */
   dir: string;
@@ -15,15 +15,15 @@ export interface KnowledgeBase {
 /** 管理画面に出すナレッジの情報(環境変数の名前と値、プレースホルダと置き換え後の値) */
 export interface KnowledgeBaseInfo {
   index: number;
-  /** ナレッジの名前。単一構成では null */
-  name: string | null;
-  /** 名前の環境変数(`KNOWLEDGE_NAME<番号>`)。単一構成では null */
-  nameVar: string | null;
+  /** ナレッジの名前 */
+  name: string;
+  /** 名前の環境変数(`KNOWLEDGE_NAME<番号>`) */
+  nameVar: string;
   dir: string;
-  /** ナレッジディレクトリの環境変数(`KNOWLEDGE_DIR<番号>`。単一構成では `KNOWLEDGE_DIR`) */
+  /** ナレッジディレクトリの環境変数(`KNOWLEDGE_DIR<番号>`) */
   dirVar: string;
   originalsDir: string | null;
-  /** 原本ディレクトリの環境変数(`ORIGINALS_DIR<番号>`。単一構成では `ORIGINALS_DIR`) */
+  /** 原本ディレクトリの環境変数(`ORIGINALS_DIR<番号>`) */
   originalsVar: string;
   /** プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`) */
   placeholder: string;
@@ -34,26 +34,18 @@ export interface KnowledgeBaseInfo {
 /** ナレッジの名前の規則(英小文字・数字・ハイフン。64 文字以内) */
 export const KNOWLEDGE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/** 単一構成(`KNOWLEDGE_DIR`)のナレッジの名前。画面には出さない */
-export const SINGLE_KNOWLEDGE_NAME = 'default';
-
 /**
  * 登録されたナレッジの一覧と、ナレッジパスの解決。
  * ナレッジパスは、AI が作業ディレクトリの `knowledge/` の下に見るパスで、ナレッジ・原本のファイルを指す共通の識別子とする。
- * 複数構成では先頭のセグメントがナレッジの名前、単一構成ではパス全体がナレッジ内の相対パスになる。
+ * 先頭のセグメントがナレッジの名前、残りがナレッジ内の相対パスになる。
  */
 export class KnowledgeBases {
   /**
    * @param bases - 登録順のナレッジ
-   * @param nested - 複数構成(`KNOWLEDGE_DIR<番号>`)なら true。作業ディレクトリでは各ナレッジを `knowledge/<名前>/` に置く
-   * @throws Error ナレッジが 1 つもない、または単一構成でナレッジが 1 つでないとき
+   * @throws Error ナレッジが 1 つもないとき
    */
-  constructor(
-    private readonly bases: KnowledgeBase[],
-    readonly nested: boolean,
-  ) {
+  constructor(private readonly bases: KnowledgeBase[]) {
     if (bases.length === 0) throw new Error('ナレッジが 1 つもありません');
-    if (!nested && bases.length !== 1) throw new Error('単一構成のナレッジは 1 つだけです');
   }
 
   /**
@@ -89,10 +81,10 @@ export class KnowledgeBases {
    * ナレッジの、AI の作業ディレクトリの中の場所を返す(`{{KNOWLEDGE_DIR<番号>}}` の置き換え後の値)。
    *
    * @param base - ナレッジ
-   * @returns 複数構成では `knowledge/<名前>/`、単一構成では `knowledge/`
+   * @returns `knowledge/<名前>/`
    */
   workspacePath(base: KnowledgeBase): string {
-    return this.nested ? `knowledge/${base.name}/` : 'knowledge/';
+    return `knowledge/${base.name}/`;
   }
 
   /**
@@ -103,12 +95,12 @@ export class KnowledgeBases {
   info(): KnowledgeBaseInfo[] {
     return this.bases.map((b) => ({
       index: b.index,
-      name: this.nested ? b.name : null,
-      nameVar: this.nested ? `KNOWLEDGE_NAME${b.index}` : null,
+      name: b.name,
+      nameVar: `KNOWLEDGE_NAME${b.index}`,
       dir: b.dir,
-      dirVar: this.nested ? `KNOWLEDGE_DIR${b.index}` : 'KNOWLEDGE_DIR',
+      dirVar: `KNOWLEDGE_DIR${b.index}`,
       originalsDir: b.originalsDir ?? null,
-      originalsVar: this.nested ? `ORIGINALS_DIR${b.index}` : 'ORIGINALS_DIR',
+      originalsVar: `ORIGINALS_DIR${b.index}`,
       placeholder: `{{KNOWLEDGE_DIR${b.index}}}`,
       workspacePath: this.workspacePath(b),
     }));
@@ -119,10 +111,9 @@ export class KnowledgeBases {
    *
    * @param kpath - ナレッジパス
    * @returns ナレッジと、ナレッジ内の相対パス(ナレッジの名前だけのときは空文字)
-   * @throws AppError(NOT_FOUND) 複数構成で、先頭のセグメントが登録されたナレッジの名前でないとき(空のパスを含む)
+   * @throws AppError(NOT_FOUND) 先頭のセグメントが登録されたナレッジの名前でないとき(空のパスを含む)
    */
   resolve(kpath: string): { base: KnowledgeBase; rel: string } {
-    if (!this.nested) return { base: this.bases[0], rel: kpath };
     const slash = kpath.indexOf('/');
     const name = slash < 0 ? kpath : kpath.slice(0, slash);
     const base = this.get(name);
@@ -135,10 +126,9 @@ export class KnowledgeBases {
    *
    * @param base - ナレッジ
    * @param rel - ナレッジ内の相対パス(空文字はナレッジのディレクトリ自体)
-   * @returns ナレッジパス。複数構成では `<名前>/<相対パス>`(相対パスが空なら名前だけ)
+   * @returns ナレッジパス `<名前>/<相対パス>`(相対パスが空なら名前だけ)
    */
   toKpath(base: KnowledgeBase, rel: string): string {
-    if (!this.nested) return rel;
     return rel ? `${base.name}/${rel}` : base.name;
   }
 }

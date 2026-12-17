@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ask, createUser, loginUi, newChat, updateSettings } from './helpers';
 
-const EXCEL = '/knowledge?path=' + encodeURIComponent('manual/図入り手順書.xlsx');
-const OPERATION = '/knowledge?path=' + encodeURIComponent('system2/画面操作.md');
+const EXCEL = '/knowledge?path=' + encodeURIComponent('default/manual/図入り手順書.xlsx');
+const OPERATION = '/knowledge?path=' + encodeURIComponent('default/system2/画面操作.md');
 
 async function box(l: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
   const b = await l.boundingBox();
@@ -141,7 +141,7 @@ test.describe('knowledge-view Requirement 4 / 2.10: 章への移動とエラー�
   });
 
   test('2.10 存在しないファイル・ルート外の指定では「ファイルが見つかりません」と表示する', async ({ page }) => {
-    for (const p of ['nope/none.md', '../backend/package.json']) {
+    for (const p of ['default/nope/none.md', 'default/../backend/package.json']) {
       await page.goto('/knowledge?path=' + encodeURIComponent(p));
       await expect(page.getByTestId('viewer-error')).toContainText('ファイルが見つかりません');
       await expect(page.getByTestId('viewer-title')).toHaveCount(0);
@@ -149,7 +149,7 @@ test.describe('knowledge-view Requirement 4 / 2.10: 章への移動とエラー�
   });
 });
 
-const view = (p: string): string => '/knowledge?path=' + encodeURIComponent(p);
+const view = (p: string): string => '/knowledge?path=' + encodeURIComponent('default/' + p);
 
 test.describe('knowledge-view Requirement 5 / knowledge-qa-system Requirement 19: テキストファイルの表示', () => {
   test.beforeEach(async ({ page }) => {
@@ -228,7 +228,7 @@ test.describe('knowledge-view Requirement 5 / knowledge-qa-system Requirement 19
       app: {
         formatRules: [
           { type: 'ext', value: 'DDL', format: 'sql' },
-          { type: 'dir', value: 'code/settings', format: 'json' },
+          { type: 'dir', value: 'default/code/settings', format: 'json' },
           { type: 'name', value: 'README', format: 'markdown' },
         ],
       },
@@ -242,7 +242,7 @@ test.describe('knowledge-view Requirement 5 / knowledge-qa-system Requirement 19
       await expect(page.getByTestId('text-view').locator('.hljs-attr').first()).toBeVisible();
       await open(page, 'code/README');
       await expect(page.locator('app-markdown')).toContainText('サンプルのソースコード');
-      const tree = await (await page.request.get('/api/knowledge/tree?path=code%2Fsql')).json();
+      const tree = await (await page.request.get('/api/knowledge/tree?path=default%2Fcode%2Fsql')).json();
       expect(tree.entries).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'テーブル定義.ddl', kind: 'text', format: 'sql' })]));
     } finally {
       await updateSettings({ app: { formatRules: [] } });
@@ -333,9 +333,9 @@ test.describe('knowledge-view Requirement 6 / 7 / knowledge-qa-system Requiremen
   });
 
   test('20.1 HTML の配信口はスクリプトを止めるヘッダを付け、直接開いてもスクリプトは動かない', async ({ page }) => {
-    const res = await page.request.get('/api/knowledge/html/knowledge/web/docs/' + encodeURIComponent('手順書.html'));
+    const res = await page.request.get('/api/knowledge/html/knowledge/default/web/docs/' + encodeURIComponent('手順書.html'));
     expect(res.headers()['content-security-policy']).toContain("sandbox allow-same-origin; default-src 'none'");
-    await page.goto('/api/knowledge/html/knowledge/web/docs/' + encodeURIComponent('手順書.html'));
+    await page.goto('/api/knowledge/html/knowledge/default/web/docs/' + encodeURIComponent('手順書.html'));
     expect(await page.locator('body').getAttribute('data-script')).toBeNull();
   });
 
@@ -454,7 +454,7 @@ test.describe('knowledge-view Requirement 8 / knowledge-qa-system Requirement 21
     await expect(names.filter({ hasText: '操作手順書.docx' })).toBeVisible();
     const html = names.filter({ hasText: '手順書.html' });
     await expect(html.locator('mark')).toHaveText('手順');
-    await expect(html.locator('.search-path')).toHaveText('web/docs');
+    await expect(html.locator('.search-path')).toHaveText('default/web/docs');
     await expect(page.getByTestId('search-line')).toHaveCount(0);
   });
 
