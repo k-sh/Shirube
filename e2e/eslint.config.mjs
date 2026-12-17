@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 import { tsdocRules } from '../eslint.tsdoc.mjs';
 
 export default tseslint.config(
-  { ignores: ['node_modules/**', 'playwright-report/**', 'test-results/**', '.work/**'] },
+  { ignores: ['node_modules/**', 'playwright-report/**', 'test-results/**', '.work/**', '.work-multi/**', '.work-subpath/**'] },
   {
     files: ['**/*.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended, prettier],

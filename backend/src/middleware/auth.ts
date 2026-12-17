@@ -39,18 +39,29 @@ export function requireAdmin(req: Request, _res: Response, next: NextFunction): 
 }
 
 /**
+ * ログイン・CSRF の Cookie の Path。
+ *
+ * @param basePath - 公開するサブパス(ルートなら空)
+ * @returns サブパスなら `<サブパス>/`、ルートなら `/`
+ */
+export function cookiePath(basePath: string): string {
+  return basePath ? `${basePath}/` : '/';
+}
+
+/**
  * CSRF 対策(Double Submit Cookie)。
  * XSRF-TOKEN Cookie を発行し、状態変更リクエストでは同値の X-XSRF-TOKEN ヘッダを要求する。
  *
  * @param secure - true なら Cookie に Secure 属性を付ける(HTTPS で運用するとき)
+ * @param cookieDir - Cookie の Path(サブパスで公開するときは `<サブパス>/`)
  * @returns Express のミドルウェア
  */
-export function csrf(secure: boolean) {
+export function csrf(secure: boolean, cookieDir: string) {
   return (req: Request, res: Response, next: NextFunction): void => {
     let token: string | undefined = req.cookies?.[XSRF_COOKIE];
     if (!token) {
       token = crypto.randomBytes(24).toString('hex');
-      res.cookie(XSRF_COOKIE, token, { sameSite: 'strict', secure, httpOnly: false, path: '/' });
+      res.cookie(XSRF_COOKIE, token, { sameSite: 'strict', secure, httpOnly: false, path: cookieDir });
     }
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
     const header = req.get(XSRF_HEADER);

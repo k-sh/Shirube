@@ -375,7 +375,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 項目 | 結果 |
 |---|---|
 | 実施日 | 2026-12-16 |
-| テストケース | 134 件中 134 件合格 |
+| テストケース | 138 件中 138 件合格 |
 | 所要時間 | 約 3 分(フロントエンドのビルドを含む) |
 
 ### E2E で見つかり修正した不具合
@@ -524,3 +524,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 132 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 原本 Excel もナレッジパスで開き、そのナレッジを選ぶ | 合格 |
 | 133 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.7 Markdown の相対リンクは同じナレッジの中のファイルとして開く(別のナレッジへは出ない) | 合格 |
 | 134 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.8 URL のナレッジが登録されていなければ「ナレッジが見つかりません」と表示し、選択欄で選び直せる | 合格 |
+| 135 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.3 画面と API はサブパスの下だけで応答し、外は NOT_FOUND。末尾の / のないサブパスは / つきへ向け直す | 合格 |
+| 136 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.4 / 41.6 ログインして質問でき(生成中の受信)、Cookie の Path がサブパスで、再読み込みしても会話が残る | 合格 |
+| 137 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.4 / 41.5 ナレッジの画像・Excel の画像・HTML の表示・ダウンロードがサブパスの下から読める | 合格 |
+| 138 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.4 管理画面の API(設定の読み込み・保存)もサブパスの下で動く | 合格 |

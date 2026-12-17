@@ -8,5 +8,6 @@ playwright-report/
 .angular/
 .work
 .work-multi
+.work-subpath
 .build-lock
 .build-id

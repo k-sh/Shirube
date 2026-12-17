@@ -13,12 +13,32 @@ export interface EnvConfig {
   /** 指定されていたが使われない番号なしの環境変数(`KNOWLEDGE_DIR`・`ORIGINALS_DIR`) */
   ignoredVars: string[];
   frontendDist: string | undefined;
+  /** 画面と API を公開するサブパス(例 `/knowledge`)。ルートで公開するときは空 */
+  basePath: string;
   jwtSecret: string;
   secureCookie: boolean;
   allowMockAgent: boolean;
   initialAdmin: { username: string; password: string | undefined };
   defaultRunner: 'codex' | 'direct' | 'mock' | undefined;
   loginRateLimit: number;
+}
+
+/** サブパスの規則(`/` で始まり、末尾は `/` でなく、`.` や `..` だけの名前を含まない) */
+const BASE_PATH_RE = /^(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)+$/;
+
+/**
+ * 環境変数 BASE_PATH を検証する。
+ *
+ * @param raw - 環境変数の値(未指定・空はルートでの公開)
+ * @returns サブパス(ルートなら空)
+ * @throws Error 規則に合わないとき(理由を示す)
+ */
+export function parseBasePath(raw: string | undefined): string {
+  if (!raw) return '';
+  if (!BASE_PATH_RE.test(raw)) {
+    throw new Error(`BASE_PATH「${raw}」は使えません。/ で始まり、末尾は / なしで、英数字と - _ . ~ の名前を / でつないでください(例: /knowledge)`);
+  }
+  return raw;
 }
 
 function abs(p: string, base: string): string {
@@ -97,6 +117,7 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env, cwd: string = proc
   const dataDir = abs(env.DATA_DIR ?? './data', cwd);
   const knowledge = parseKnowledgeDirs(env, cwd);
   const frontendDist = env.FRONTEND_DIST ? abs(env.FRONTEND_DIST, cwd) : undefined;
+  const basePath = parseBasePath(env.BASE_PATH);
 
   let jwtSecret = env.JWT_SECRET;
   if (!jwtSecret) {
@@ -119,6 +140,7 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env, cwd: string = proc
     knowledgeBases: knowledge.bases,
     ignoredVars: knowledge.ignored,
     frontendDist,
+    basePath,
     jwtSecret,
     secureCookie: env.COOKIE_SECURE === '1',
     allowMockAgent: env.ALLOW_MOCK_AGENT === '1',

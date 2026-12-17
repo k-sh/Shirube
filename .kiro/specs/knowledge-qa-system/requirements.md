@@ -518,6 +518,18 @@
 7. When 管理者が自動作成を今すぐ行うよう求めた, the QA システム shall 時刻と 1 日 1 回の制限によらず 2〜5 と同じ処理を行って、作った改善案(対象がなければなし)を返す。その日の時刻による自動作成には数えない
 8. When 自動作成を行った(改善案を作った・失敗した), the QA システム shall 監査ログに、実行した管理者(時刻によるものは記録しない)・使ったフィードバックの件数・失敗したかどうかを記録する
 
+### Requirement 41: サブパスでの公開
+**Objective:** As a 管理者, I want 既存のサイトのサブパス(例 `https://example.com/knowledge/`)に Shirube を載せて公開したい, so that ホスト名を増やさずに、リバースプロキシの 1 つの設定で運用できる
+#### Acceptance Criteria
+1. The QA システム shall 環境変数 `BASE_PATH`(例 `/knowledge`)で、画面と API を公開するサブパスを指定できる。既定は空(ルート)とする
+2. If `BASE_PATH` の値が、`/` で始まり、末尾が `/` でなく、英数字・`-`・`_`・`.`・`~` からなる名前を `/` でつないだ形でない(`.` や `..` だけの名前を含む), then the QA システム shall 理由を示して起動しない
+3. When `BASE_PATH` が設定されている, the QA システム shall 画面と API を `BASE_PATH` の下(例 `/knowledge/api/…`)で待ち受け、リバースプロキシが接頭辞をそのまま転送する構成を前提とする。`BASE_PATH` の外のパスには、画面の HTML も API も返さず、NOT_FOUND とする
+4. When 画面の HTML を返す, the QA システム shall `<base href>` を `<BASE_PATH>/` にして返し、画面の読み込み(JS・CSS・画像)・画面遷移・API の呼び出し・生成中の回答の受信・リンクと画像・ファイルのダウンロード・HTML の表示のすべてが `BASE_PATH` の下を向くようにする
+5. The QA システム shall 保存済みの会話の本文にある `/api/…` の URL(根拠の画像・生成したファイルのリンク)を、保存した値を変えずに、表示するときに `BASE_PATH` の下へ向け直す。`BASE_PATH` を変えても、過去の会話が壊れない
+6. The QA システム shall ログインと CSRF の Cookie の Path を、`BASE_PATH` が設定されていれば `<BASE_PATH>/`、なければ `/` にし、ログアウトで消すときも同じ Path を使う
+7. While `BASE_PATH` が空, the QA システム shall これまでと同じ動作をする
+8. The ドキュメント shall リバースプロキシ(Apache)の設定例(転送先・待ち時間・ヘッダ)と、接頭辞を付けて確かめるときの URL を管理者ガイドに示す
+
 ## 旧番号との対応
 画面ごとの spec へ分割する前の番号(テスト名・テスト仕様書で使用)との対応。「→ 画面 spec」は移した先を示す。
 

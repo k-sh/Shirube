@@ -2,6 +2,7 @@ import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, un
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { AppUrlPipe } from '../../core/base-path';
 import { ChatService } from '../../core/chat.service';
 import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices, RouteStep, ThoughtStep } from '../../core/models';
 import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery } from '../../core/util';
@@ -25,6 +26,7 @@ interface SessionGroup {
 @Component({
   selector: 'app-chat-page',
   imports: [
+    AppUrlPipe,
     FormsModule,
     RouterLink,
     MarkdownComponent,

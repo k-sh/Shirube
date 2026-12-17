@@ -73,6 +73,7 @@ export function makeEnv(base: string, extra: TestEnvExtra = {}): EnvConfig {
     host: '127.0.0.1',
     dataDir: path.join(base, 'data'),
     frontendDist: undefined,
+    basePath: '',
     jwtSecret: 'test-secret',
     secureCookie: false,
     allowMockAgent: true,
