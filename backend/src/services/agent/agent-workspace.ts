@@ -82,8 +82,8 @@ description: ナレッジディレクトリ配下のファイルをキーワー�
 export interface SkillKnowledgeRef {
   /** 環境変数の名前(例 `KNOWLEDGE_DIR1`) */
   variable: string;
-  /** ナレッジの名前。単一構成では null */
-  name: string | null;
+  /** ナレッジの名前 */
+  name: string;
 }
 
 export interface SkillSummary {
@@ -164,13 +164,12 @@ export class AgentWorkspace {
    */
   generateAgentsMd(): string {
     const bases = this.bases.list();
-    const knowledge = bases.map((b) => ({ index: b.index, name: this.bases.nested ? b.name : null }));
+    const knowledge = bases.map((b) => ({ index: b.index, name: b.name }));
     const skills = this.usableSkills().map((s) => ({
       name: s.name,
       description: s.description,
       knowledge: s.knowledge.map((k) => ({ index: Number(k.variable.slice('KNOWLEDGE_DIR'.length)), name: k.name })),
-      // 単一構成では、どのスキルもすべてのナレッジ(`knowledge/`)を参照する(`{{KNOWLEDGE_LIST}}` と同じ扱い)
-      allKnowledge: !this.bases.nested || (s.knowledge.length > 0 && s.knowledge.length >= bases.length),
+      allKnowledge: s.knowledge.length > 0 && s.knowledge.length >= bases.length,
     }));
     return buildAgentsMd({ knowledge, skills, systems: this.getSystems() });
   }
@@ -328,7 +327,6 @@ export class AgentWorkspace {
    * @returns ナレッジの場所と、それを参照するスキル
    */
   private knowledgeList(all: SkillSummary[]): string {
-    if (!this.bases.nested) return '- `knowledge/`: すべてのスキルが参照する';
     const skills = all.filter((s) => s.missingVars.length === 0);
     return this.bases
       .list()
@@ -363,9 +361,7 @@ export class AgentWorkspace {
       }
       for (const v of this.missingVars(text)) missing.add(v);
     }
-    const knowledge = [...indexes]
-      .sort((a, b) => a - b)
-      .map((i) => ({ variable: `KNOWLEDGE_DIR${i}`, name: this.bases.nested ? (this.bases.byIndex(i) as KnowledgeBase).name : null }));
+    const knowledge = [...indexes].sort((a, b) => a - b).map((i) => ({ variable: `KNOWLEDGE_DIR${i}`, name: (this.bases.byIndex(i) as KnowledgeBase).name }));
     return { knowledge, missingVars: [...missing].sort() };
   }
 
@@ -751,7 +747,7 @@ export class AgentWorkspace {
 
   /**
    * 1 回の質問用の実行ディレクトリを準備する。
-   * AGENTS.md、Copilot/Codex 両形式の skills、attachments/、outputs/、knowledge(読み取り用リンク。複数構成では `knowledge/<名前>`)を配置する。
+   * AGENTS.md、Copilot/Codex 両形式の skills、attachments/、outputs/、knowledge(読み取り用リンク `knowledge/<名前>`)を配置する。
    * スキルのファイルは 1 回だけ読む。
    *
    * @param runDir - 作る実行ディレクトリ
@@ -776,12 +772,8 @@ export class AgentWorkspace {
       fs.writeFileSync(path.join(runDir, extra), instructions);
     }
     const link = path.join(runDir, 'knowledge');
-    if (this.bases.nested) {
-      fs.mkdirSync(link);
-      for (const b of this.bases.list()) if (fs.existsSync(b.dir)) fs.symlinkSync(b.dir, path.join(link, b.name), 'dir');
-    } else if (fs.existsSync(this.bases.list()[0].dir)) {
-      fs.symlinkSync(this.bases.list()[0].dir, link, 'dir');
-    }
+    fs.mkdirSync(link);
+    for (const b of this.bases.list()) if (fs.existsSync(b.dir)) fs.symlinkSync(b.dir, path.join(link, b.name), 'dir');
     return { outputDir, attachmentsDir, skills: usable.map((s) => s.name) };
   }
 

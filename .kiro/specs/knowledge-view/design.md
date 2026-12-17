@@ -11,7 +11,7 @@
 - ファイル内・ファイル間の章へのリンクで移動でき、URL で章を共有できる(4.1〜4.8)
 - 既存のツリー・種類別表示・原本への移動を維持する(1.1〜2.9)
 - サイドバーからファイル名・全文で検索し、結果から該当行・章へ移動できる(8.1〜8.11)
-- 複数のナレッジを切り替えて表示・検索でき、単一構成では見た目と URL が変わらない(9.1〜9.9)
+- 複数のナレッジを切り替えて表示・検索でき、ナレッジが 1 つだけのときは選択欄を出さない(9.1〜9.9)
 
 ### Non-Goals
 - Excel のグラフ・図形・SmartArt・コメント・条件付き書式、編集・再計算
@@ -37,7 +37,7 @@
 - `core/knowledge.service.ts`、`core/models.ts`(`SheetView` ほか)、`core/util.ts`
 - `shared/markdown.component.ts` の契約(`content` / `baseDir` / `renderComplete` / `anchorClick` / `findAnchor` / `headingAt`)
 - `GET /api/knowledge/search`(`SearchResult`、エラーの `details[path=q|dir]`)
-- `AuthService.config().knowledge`(`{ names, nested }`)と `splitKnowledgePath`(`core/util.ts`)
+- `AuthService.config().knowledge`(`{ names }`)と `splitKnowledgePath`(`core/util.ts`)
 - Angular Router(`ActivatedRoute.queryParamMap` / `fragment`)
 
 ### Revalidation Triggers
@@ -236,19 +236,19 @@ sequenceDiagram
   - その他の種類(全文検索の対象外)は `line` を無視する
 
 ### 表示するナレッジの切替(要件 9)
-- **ナレッジパスと URL**: API と根拠リンクが使うパスはナレッジパス(複数構成では `<名前>/<ナレッジ内の相対パス>`)。URL の `path` もナレッジパスのままとし、
+- **ナレッジパスと URL**: API と根拠リンクが使うパスはナレッジパス(`<名前>/<ナレッジ内の相対パス>`)。URL の `path` もナレッジパスのままとし、
   ファイルを開いていないときだけ `kb=<名前>` を付ける(`/knowledge?kb=system2`)。このため、チャットの根拠リンク(`/knowledge?path=system2/a.md`)と既存の URL はそのまま使え、
-  ファイルのナレッジは `path` の先頭から分かる(9.5)。単一構成では `kb` を使わず、従来の URL と同じになる(9.2)
+  ファイルのナレッジは `path` の先頭から分かる(9.5)。ナレッジが 1 つだけでも、パスは名前から始まる
 - **選択中のナレッジ** `kb: Signal<string | null>` は、`path` があれば `splitKnowledgePath(path, config.knowledge).kb`、なければ `kb` クエリ、どちらもなければ最初の名前(9.9)。
   未登録の名前なら、ツリーとビューアの代わりに「ナレッジが見つかりません」を表示し、選択欄は残す(9.8)
-- **選択欄**(9.1): `config.knowledge.nested` のときだけ、検索欄の上に `<select>`(ラベル「ナレッジ」、選択肢は登録順の名前)を出す。
+- **選択欄**(9.1): ナレッジが 2 つ以上のときだけ(`config.knowledge.names.length > 1`)、検索欄の上に `<select>`(ラベル「ナレッジ」、選択肢は登録順の名前)を出す。
   選ぶと `router.navigate(['/knowledge'], { queryParams: { kb } })` で移動し、開いていたファイル・章・行・シートを URL から外す(9.3)
 - **ツリー**: ルートの読み込みを `tree(kb)`(ナレッジパスの `<名前>`)にし、子の `path` はナレッジパスのまま扱う(展開・選択・URL はそのまま)。表示する名前は API の `name`。
   `kb` が変わったらツリーを読み直す
 - **検索**(9.4): `KnowledgeSearchComponent` の入力 `kb` を API の `kb` に渡す。入力 `ready`(画面の設定を読み込んだか)が false の間は検索を始めない(ボタンも無効)。
   `kb` がナレッジから別のナレッジに変わったときだけ `clear()` で結果を閉じる(9.3。未定 → 最初のナレッジは閉じない)。結果の `path` はナレッジパスなので、結果からのリンクは変えない
 - **ファイルの情報**(9.6): 複数構成では「ナレッジ: system1 ・ 手順.md ・ 12KB」のように、名前と、ナレッジ内の相対パスを表示する
-- **Markdown の相対リンク**(9.7): `MarkdownComponent` に `rootDir`(ナレッジの名前。単一構成では空)を渡し、`joinPath` の `..` が `rootDir` より上に出ないようにする。
+- **Markdown の相対リンク**(9.7): `MarkdownComponent` に `rootDir`(ナレッジの名前)を渡し、`joinPath` の `..` が `rootDir` より上に出ないようにする。
   画像・`knowledge://` 以外のリンクの解決も同じ
 - 原本(`root=originals`)のパスもナレッジパスで、`path` の先頭がナレッジの名前になる。選択中のナレッジは同じ規則で決まる
 
@@ -292,7 +292,7 @@ sequenceDiagram
 | 8.8, 8.9 | 件数・打ち切り・対象外・0 件 | KnowledgeSearchComponent |
 | 8.10 | 欄ごとのエラー | KnowledgeSearchComponent(details の path) |
 | 8.11 | 検索中・古い結果の破棄 | KnowledgeSearchComponent(seq) |
-| 9.1, 9.2 | 選択欄の表示 | KnowledgePage(config.knowledge.nested) |
+| 9.1, 9.2 | 選択欄の表示 | KnowledgePage(config.knowledge.names) |
 | 9.3 | 切替でツリーを替え、ファイル・検索を閉じる | KnowledgePage(navigate), KnowledgeSearchComponent(kb の変化で clear) |
 | 9.4 | 選択中のナレッジで検索 | KnowledgeSearchComponent(kb), KnowledgeService.search |
 | 9.5, 9.9 | URL と既定のナレッジ | KnowledgePage(kb), splitKnowledgePath |
@@ -390,7 +390,7 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
   - XML(5.1): サンプル XML の色分け
   - 8.x: 全文検索(部分一致・正規表現・大文字小文字)の結果と強調、ディレクトリの絞り込み(部分一致・正規表現)、バイナリ(Excel・画像・Word)が結果に出ない、
     ファイル名検索、一致した行からコードの該当行・Markdown の章へ移動、クリアでツリーに戻る、正規表現の誤りの表示、0 件
-  - 既存の 11.x / 12.x シナリオ(ツリー・種類別表示・原本・シート指定)は維持。単一構成では選択欄が出ない(9.2)
+  - 既存の 11.x / 12.x シナリオ(ツリー・種類別表示・原本・シート指定)は維持。ナレッジが 1 つだけなら選択欄が出ない(9.2)
 - Unit(切替): `splitKnowledgePath`(単一・複数・名前だけ・空)、KnowledgePage(選択欄の有無、`kb` の決め方、切替の移動先、名前の表示、未登録の名前、`rootDir`)、
   KnowledgeSearchComponent(`kb` の送信と変化での clear)、MarkdownComponent(`rootDir` で `..` を止める)(9.1〜9.9)
 - E2E(複数構成、プロジェクト `multi`): 選択欄で切り替えるとツリーが変わる、検索が選択中のナレッジに限られる、根拠リンク(チャット)から別のナレッジのファイルを開くと選択欄もそのナレッジになる、

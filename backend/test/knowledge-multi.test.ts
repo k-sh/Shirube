@@ -22,13 +22,10 @@ async function makeMulti(base: string): Promise<KnowledgeBases> {
   write(kb, 'sub/c.txt', 'E100');
   await writeXlsx(path.join(oa, 'sys/手順書.xlsx'), [['原本', 1]]);
   await writeXlsx(path.join(oa, 'deep/障害.xlsx'), [['原本2', 2]]);
-  return new KnowledgeBases(
-    [
-      { index: 1, name: 'a', dir: ka, originalsDir: oa },
-      { index: 2, name: 'b', dir: kb },
-    ],
-    true,
-  );
+  return new KnowledgeBases([
+    { index: 1, name: 'a', dir: ka, originalsDir: oa },
+    { index: 2, name: 'b', dir: kb },
+  ]);
 }
 
 function codeOf(fn: () => unknown): string | undefined {
@@ -94,7 +91,7 @@ describe('KnowledgeService(複数構成)', () => {
   });
 
   it('表示形式の規則のディレクトリ条件はナレッジパスで判定する', () => {
-    const ks = new KnowledgeService(new KnowledgeBases(k.bases.list(), true), undefined, () => [{ type: 'dir', value: 'b/sub', format: 'json' }]);
+    const ks = new KnowledgeService(new KnowledgeBases(k.bases.list()), undefined, () => [{ type: 'dir', value: 'b/sub', format: 'json' }]);
     expect(ks.list('b/sub')[0]).toMatchObject({ kind: 'text', format: 'json' });
   });
 });
@@ -104,12 +101,12 @@ describe('ナレッジ API(複数構成)', () => {
   let bases: KnowledgeBases;
   beforeAll(async () => {
     bases = await makeMulti(tmpDir());
-    const t = await setup({ knowledgeBases: bases.list(), knowledgeNested: true });
+    const t = await setup({ knowledgeBases: bases.list() });
     agent = (await login(t.app)).agent;
   });
 
   it('画面への提供: /api/config の knowledge と /api/admin/system の knowledgeBases', async () => {
-    expect((await agent.get('/api/config')).body.knowledge).toEqual({ names: ['a', 'b'], nested: true });
+    expect((await agent.get('/api/config')).body.knowledge).toEqual({ names: ['a', 'b'] });
     expect((await agent.get('/api/admin/system')).body.knowledgeBases).toEqual([
       {
         index: 1,
@@ -224,14 +221,13 @@ describe('CitationService(複数構成)', () => {
     expect(r.citations.map((c) => c.path)).toEqual(['b/b.md', 'b/sub/c.txt']);
   });
 
-  it('absoluteMounts は単一構成ではナレッジの直下、複数構成では名前を前に付ける', () => {
+  it('absoluteMounts はナレッジの名前を前に付け、実パスも含める', () => {
     const dir = tmpDir();
-    const s = absoluteMounts(single(dir));
-    expect(s).toEqual([
-      { dir, kpath: '' },
-      { dir: fs.realpathSync(dir), kpath: '' },
+    expect(absoluteMounts(single(dir))).toEqual([
+      { dir, kpath: 'default' },
+      { dir: fs.realpathSync(dir), kpath: 'default' },
     ]);
-    expect(absoluteMounts(single(path.join(dir, 'none')))).toEqual([{ dir: path.join(dir, 'none'), kpath: '' }]);
+    expect(absoluteMounts(single(path.join(dir, 'none')))).toEqual([{ dir: path.join(dir, 'none'), kpath: 'default' }]);
     expect(absoluteMounts(bases).map((m) => m.kpath)).toEqual(['a', 'a', 'b', 'b']);
   });
 });
@@ -243,7 +239,7 @@ describe('AgentWorkspace(複数構成)', () => {
     // ナレッジ b はリンク経由の指定(実体のパスも置き換える)
     fs.symlinkSync(path.join(base, 'k-b'), path.join(base, 'link-b'), 'dir');
     const list = [bases.list()[0], { ...bases.list()[1], dir: path.join(base, 'link-b') }, { index: 3, name: 'gone', dir: path.join(base, 'none') }];
-    const ws = new AgentWorkspace(path.join(base, 'data'), new KnowledgeBases(list, true));
+    const ws = new AgentWorkspace(path.join(base, 'data'), new KnowledgeBases(list));
     const run = path.join(base, 'run');
     fs.mkdirSync(run);
     const masks = ws.pathMasks(run);
@@ -263,7 +259,7 @@ describe('AgentWorkspace(複数構成)', () => {
   it('作業ディレクトリに knowledge/<名前> のリンクを置く(存在しないナレッジは置かない)', async () => {
     const base = tmpDir();
     const bases = await makeMulti(base);
-    const withMissing = new KnowledgeBases([...bases.list(), { index: 3, name: 'gone', dir: path.join(base, 'none') }], true);
+    const withMissing = new KnowledgeBases([...bases.list(), { index: 3, name: 'gone', dir: path.join(base, 'none') }]);
     const ws = new AgentWorkspace(path.join(base, 'data'), withMissing);
     const run = path.join(base, 'run');
     ws.prepareRun(run);
@@ -361,7 +357,7 @@ describe('AgentWorkspace(複数構成)', () => {
     ws.writeSkillFile('ng', 'refs/x.md', '{{KNOWLEDGE_DIR}}');
     ws.setAgentsMd('{{KNOWLEDGE_DIR2}}\n{{KNOWLEDGE_LIST}}');
     // 環境変数から番号 2 を外した
-    const ws1 = new AgentWorkspace(data, new KnowledgeBases([bases.list()[0]], true));
+    const ws1 = new AgentWorkspace(data, new KnowledgeBases([bases.list()[0]]));
     expect(ws1.listSkills().find((s) => s.name === 'ng')).toMatchObject({
       knowledge: [{ variable: 'KNOWLEDGE_DIR1', name: 'a' }],
       missingVars: ['KNOWLEDGE_DIR2'],
@@ -380,7 +376,7 @@ describe('AgentWorkspace(複数構成)', () => {
   it('{{KNOWLEDGE_ROOT}} はすべてのナレッジ。サンプルスキルはすべてのナレッジを調べる', async () => {
     const base = tmpDir();
     const bases = await makeMulti(base);
-    const ws = new AgentWorkspace(path.join(base, 'data'), new KnowledgeBases([{ ...bases.list()[1], index: 5 }], true));
+    const ws = new AgentWorkspace(path.join(base, 'data'), new KnowledgeBases([{ ...bases.list()[1], index: 5 }]));
     ws.seedDefaults();
     expect(ws.readSkillFile('knowledge-search', 'SKILL.md')).toContain('{{KNOWLEDGE_ROOT}}');
     expect(ws.listSkills()[0]).toMatchObject({ knowledge: [{ variable: 'KNOWLEDGE_DIR5', name: 'b' }], missingVars: [] });
@@ -416,28 +412,11 @@ describe('AgentWorkspace(複数構成)', () => {
     ws.writeSkillFile('ng', 'SKILL.md', '{{KNOWLEDGE_DIR2}}');
     expect(ws.placeholderWarnings()).toEqual([]);
     ws.setAgentsMd('{{KNOWLEDGE_DIR2}}');
-    const ws1 = new AgentWorkspace(data, new KnowledgeBases([bases.list()[0]], true));
+    const ws1 = new AgentWorkspace(data, new KnowledgeBases([bases.list()[0]]));
     expect(ws1.placeholderWarnings()).toEqual([
       'AGENTS.md に設定されていない環境変数(KNOWLEDGE_DIR2)のプレースホルダがあります。直すまで質問に回答できません',
       'スキル ng に設定されていない環境変数(KNOWLEDGE_DIR2)のプレースホルダがあるため、AI に渡しません',
     ]);
-  });
-
-  it('単一構成: AGENTS.md とスキルの {{KNOWLEDGE_DIR}}・{{KNOWLEDGE_DIR1}} はどちらも knowledge/、一覧はすべてのスキル', () => {
-    const base = tmpDir();
-    const kd = path.join(base, 'k');
-    write(kd, 'x.md', '#');
-    const ws = new AgentWorkspace(path.join(base, 'data'), single(kd));
-    ws.createSkill('s1', '');
-    ws.writeSkillFile('s1', 'SKILL.md', 'K={{KNOWLEDGE_DIR}} {{KNOWLEDGE_DIR1}}');
-    ws.setAgentsMd('D={{KNOWLEDGE_DIR}} {{KNOWLEDGE_DIR1}}\n{{KNOWLEDGE_LIST}}');
-    expect(codeOf(() => ws.setAgentsMd('{{KNOWLEDGE_DIR2}}'))).toBe('VALIDATION');
-    expect(ws.renderAgentsMd()).toBe('D=knowledge/ knowledge/\n- `knowledge/`: すべてのスキルが参照する');
-    const run = path.join(base, 'run');
-    ws.prepareRun(run);
-    expect(fs.readFileSync(path.join(run, '.github/skills/s1/SKILL.md'), 'utf8')).toBe('K=knowledge/ knowledge/');
-    expect(fs.readlinkSync(path.join(run, 'knowledge'))).toBe(kd);
-    expect(ws.listSkills()[0]).toMatchObject({ knowledge: [{ variable: 'KNOWLEDGE_DIR1', name: null }], missingVars: [] });
   });
 });
 
@@ -457,7 +436,7 @@ describe('MockRunner(複数構成)', () => {
     });
     const r = await new MockRunner(bases, 0).run(input('q'));
     expect(r.text).toContain('[手順.md](knowledge/a/sys/手順.md)');
-    expect(r.text).toContain('"system":"a"');
+    expect(r.text).toContain('"system":"sys"');
     expect((await new MockRunner(bases, 0).run(input('b を見て'))).text).toContain('[b.md](knowledge/b/b.md)');
   });
 });
@@ -465,7 +444,7 @@ describe('MockRunner(複数構成)', () => {
 describe('管理 API(プレースホルダ)', () => {
   it('AGENTS.md の自動生成: 番号のスキル・すべてのスキルを書き、未設定の番号のスキルを除く', async () => {
     const bases = await makeMulti(tmpDir());
-    const t = await setup({ knowledgeBases: bases.list(), knowledgeNested: true });
+    const t = await setup({ knowledgeBases: bases.list() });
     const { agent } = await login(t.app);
     t.c.workspace.createSkill('b-search', 'b を調べる {{X}}');
     t.c.workspace.writeSkillFile('b-search', 'refs/x.md', '{{KNOWLEDGE_DIR2}}');
@@ -486,7 +465,7 @@ describe('管理 API(プレースホルダ)', () => {
 
   it('未設定の番号の保存は 400、agents-md は missingVars を返す', async () => {
     const bases = await makeMulti(tmpDir());
-    const t = await setup({ knowledgeBases: bases.list(), knowledgeNested: true });
+    const t = await setup({ knowledgeBases: bases.list() });
     const { agent, xsrf } = await login(t.app);
     const bad = await agent.put('/api/admin/agents-md').set('x-xsrf-token', xsrf).send({ content: 'x {{KNOWLEDGE_DIR3}}' });
     expect(bad.status).toBe(400);

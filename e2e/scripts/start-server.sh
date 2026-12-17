@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # E2E 用にサンプルナレッジ・空のデータディレクトリを用意してバックエンドを起動する
-#   bash scripts/start-server.sh        単一のナレッジ(KNOWLEDGE_DIR)。ポート E2E_PORT(既定 3100)
+#   bash scripts/start-server.sh        1 つのナレッジ(KNOWLEDGE_DIR1 / KNOWLEDGE_NAME1)。ポート E2E_PORT(既定 3100)
 #   bash scripts/start-server.sh multi  サンプルを 2 つのナレッジに分ける(KNOWLEDGE_DIR1 / KNOWLEDGE_DIR2)。ポート E2E_MULTI_PORT(既定 3101)
 set -euo pipefail
 MODE="${1:-single}"
@@ -60,8 +60,9 @@ else
   ln -s "$ROOT" "$K/escape-link"
   ln -s "$ROOT/backend/package.json" "$K/manual/escape.md"
   export PORT="${E2E_PORT:-3100}"
-  export KNOWLEDGE_DIR="$K"
-  export ORIGINALS_DIR="$WORK/samples/originals"
+  export KNOWLEDGE_DIR1="$K"
+  export KNOWLEDGE_NAME1=default
+  export ORIGINALS_DIR1="$WORK/samples/originals"
 fi
 
 export HOST=127.0.0.1

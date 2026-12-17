@@ -90,7 +90,7 @@ function isRelative(url: string): boolean {
  *
  * @param baseDir - 基準のディレクトリ(ルートからのパス。ルートは空文字)
  * @param rel - 相対パス
- * @param rootDir - ".." で出られない上限のディレクトリ(baseDir はこの中にある。複数構成ではナレッジの名前)
+ * @param rootDir - ".." で出られない上限のディレクトリ(baseDir はこの中にある。ナレッジの名前)
  * @returns 正規化したルートからのパス
  */
 export function joinPath(baseDir: string, rel: string, rootDir = ''): string {
@@ -134,7 +134,7 @@ export class MarkdownComponent {
   readonly content = input('');
   /** ナレッジファイル表示時のディレクトリ(相対パス解決用) */
   readonly baseDir = input<string | null>(null);
-  /** 相対リンク・相対画像の ".." で出られない上限のディレクトリ(複数構成ではナレッジの名前。単一構成では空) */
+  /** 相対リンク・相対画像の ".." で出られない上限のディレクトリ(ナレッジの名前) */
   readonly rootDir = input('');
   /** 描画(mermaid を含む)が完了するたびに発行する */
   readonly renderComplete = output<void>();

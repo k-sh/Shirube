@@ -46,7 +46,7 @@ describe('AGENT 設定の試し実行 API', () => {
       fs.writeFileSync(path.join(input.outputDir, 'a.txt'), 'a');
       fs.writeFileSync(path.join(input.outputDir, '.hidden'), 'h');
       fs.mkdirSync(path.join(input.outputDir, 'dir'));
-      return { text: `答え [手順](knowledge/sys/手順.md)\n${block({ routes: [{ system: 'sys', agent: 'knowledge-search' }] })}` };
+      return { text: `答え [手順](knowledge/default/sys/手順.md)\n${block({ routes: [{ system: 'sys', agent: 'knowledge-search' }] })}` };
     };
     const r = await trial({ question: ' サーバでシェルコマンドを実行して ', changes: [{ path: 'AGENTS.md', content: 'DRAFT {{OUTPUT_DIR}}' }] });
     expect(r.status).toBe(200);
@@ -64,7 +64,7 @@ describe('AGENT 設定の試し実行 API', () => {
       changes: 1,
       durationMs: expect.any(Number),
     });
-    expect(result.content).toContain('(knowledge://sys/');
+    expect(result.content).toContain('(knowledge://default/sys/');
     // 後片付けと、本番に何も残さないこと
     expect(fs.existsSync(seen!.runDir)).toBe(false);
     expect(fs.existsSync(seen!.codexHome)).toBe(false);

@@ -124,14 +124,14 @@ describe('質問応答(SSE)', () => {
     t.runner.impl = async (input) => {
       input.onProgress('検索中');
       await new Promise((r) => setTimeout(r, 30));
-      return { text: '答え knowledge://sys/手順.md' };
+      return { text: '答え knowledge://default/sys/手順.md' };
     };
     const r = await ask(a, sid, '  システム1   の手順を教えて  ');
     expect(r.events.map((e) => e.event)).toEqual(['user_message', 'progress', 'progress', 'assistant_message', 'done']);
     expect(r.events[0].data.session).toEqual({ id: sid, title: 'システム1 の手順を教えて' });
     const msg = r.events[3].data.message as { content: string; citations: unknown[]; status: string };
     expect(msg.status).toBe('ok');
-    expect(msg.citations).toEqual([{ path: 'sys/手順.md', original: 'sys/手順書.xlsx', originalSheet: '2' }]);
+    expect(msg.citations).toEqual([{ path: 'default/sys/手順.md', original: 'default/sys/手順書.xlsx', originalSheet: '2' }]);
     // 回答にかかった時間(ミリ秒)は回答にだけ付く
     expect((r.events[0].data.message as { durationMs: unknown }).durationMs).toBeNull();
     const duration = (msg as unknown as { durationMs: number }).durationMs;

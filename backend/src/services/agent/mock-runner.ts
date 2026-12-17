@@ -94,7 +94,7 @@ export class MockRunner implements AgentRunner {
     lines.push('', '```mermaid', 'graph TD', '  Q[質問] --> S[ナレッジ検索]', '  S --> A[回答]', '```', '');
 
     if (q.includes('画像')) {
-      lines.push('![構成図](knowledge/system1/images/構成図.png)', '', '| 項目 | 値 |', '|---|---|', '| 表 | セル |', '');
+      lines.push(`![構成図](${this.sampleImage()})`, '', '| 項目 | 値 |', '|---|---|', '| 表 | セル |', '');
     }
     if (q.includes('XSS')) {
       lines.push('<script>window.__xss = 1</script>', '<img src="x" onerror="window.__xss = 2">', '[危険](javascript:window.__xss=3)', '');
@@ -117,12 +117,27 @@ export class MockRunner implements AgentRunner {
     if (q.includes('経路不正')) {
       lines.push('', '```shirube', '{"routes": [', '```');
     } else if (agent) {
-      const system = designated ?? (cite?.includes('/') ? cite.split('/')[0] : 'knowledge');
+      // 根拠は `<ナレッジの名前>/<ディレクトリ>/…` で、ナレッジの直下のディレクトリをシステム名にする
+      const system = designated ?? (cite && cite.split('/').length > 2 ? cite.split('/')[1] : 'knowledge');
       const reason = designated ? `モック: 指定された ${system} を調べました` : `モック: 質問の言葉から ${system} を選びました`;
       const route = { system, environment: '本番', agent, reason };
       lines.push('', '```shirube', JSON.stringify({ routes: [route] }), '```');
     }
     return { text: lines.join('\n') };
+  }
+
+  /**
+   * 画像の表示の確認用に、ナレッジにある構成図の画像のリンク先を返す。
+   *
+   * @returns `knowledge/<ナレッジパス>`。ナレッジに構成図がなければ `knowledge/system1/images/構成図.png`
+   */
+  private sampleImage(): string {
+    for (const b of this.bases.list()) {
+      for (const rel of ['system1/images/構成図.png', 'images/構成図.png']) {
+        if (fs.existsSync(path.join(b.dir, rel))) return `knowledge/${this.bases.toKpath(b, rel)}`;
+      }
+    }
+    return 'knowledge/system1/images/構成図.png';
   }
 
   /**

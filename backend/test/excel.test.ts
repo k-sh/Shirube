@@ -222,15 +222,15 @@ describe('Excel 画像 API', () => {
   });
 
   it('ファイルの表示用データに画像 API の URL が付く(表示できない画像には付かない)', async () => {
-    const r = await a.agent.get(`/api/knowledge/file?root=originals&path=${enc('img/図入り.xlsx')}`);
+    const r = await a.agent.get(`/api/knowledge/file?root=originals&path=${enc('default/img/図入り.xlsx')}`);
     const [s, only] = r.body.file.sheets;
-    expect(s.images[0].url).toBe(`/api/knowledge/excel-image?root=originals&path=${enc('img/図入り.xlsx')}&sheet=0&image=0`);
+    expect(s.images[0].url).toBe(`/api/knowledge/excel-image?root=originals&path=${enc('default/img/図入り.xlsx')}&sheet=0&image=0`);
     expect(s.images[1].url).toBeUndefined();
     expect(only.images[0].url).toContain('&sheet=1&image=0');
   });
 
   it('ログイン済みにだけ画像を返し、nosniff・キャッシュ・sandbox のヘッダを付ける', async () => {
-    const url = `/api/knowledge/excel-image?root=originals&path=${enc('img/図入り.xlsx')}&sheet=0&image=0`;
+    const url = `/api/knowledge/excel-image?root=originals&path=${enc('default/img/図入り.xlsx')}&sheet=0&image=0`;
     expect((await request(t.app).get(url)).status).toBe(401);
     const r = await a.agent
       .get(url)
@@ -249,13 +249,13 @@ describe('Excel 画像 API', () => {
   });
 
   it.each([
-    [`root=originals&path=${enc('img/図入り.xlsx')}&sheet=0&image=1`, 404], // 表示できない画像
-    [`root=originals&path=${enc('img/図入り.xlsx')}&sheet=5&image=0`, 404],
-    [`root=originals&path=${enc('img/無い.xlsx')}&sheet=0&image=0`, 404],
-    [`root=knowledge&path=${enc('note.txt')}&sheet=0&image=0`, 404], // Excel 以外
-    [`root=knowledge&path=${enc('../x.xlsx')}&sheet=0&image=0`, 400],
-    [`root=originals&path=${enc('img/図入り.xlsx')}&sheet=-1&image=0`, 400],
-    [`root=originals&path=${enc('img/図入り.xlsx')}&sheet=0`, 400],
+    [`root=originals&path=${enc('default/img/図入り.xlsx')}&sheet=0&image=1`, 404], // 表示できない画像
+    [`root=originals&path=${enc('default/img/図入り.xlsx')}&sheet=5&image=0`, 404],
+    [`root=originals&path=${enc('default/img/無い.xlsx')}&sheet=0&image=0`, 404],
+    [`root=knowledge&path=${enc('default/note.txt')}&sheet=0&image=0`, 404], // Excel 以外
+    [`root=knowledge&path=${enc('default/../x.xlsx')}&sheet=0&image=0`, 400],
+    [`root=originals&path=${enc('default/img/図入り.xlsx')}&sheet=-1&image=0`, 400],
+    [`root=originals&path=${enc('default/img/図入り.xlsx')}&sheet=0`, 400],
   ])('%s → %d', async (q, status) => {
     expect((await a.agent.get(`/api/knowledge/excel-image?${q}`)).status).toBe(status);
   });

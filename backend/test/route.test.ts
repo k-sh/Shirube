@@ -141,7 +141,7 @@ describe('質問応答の経路と確認', () => {
       expect(input.skills).toEqual(['knowledge-search']);
       input.onRoute?.('knowledge-search');
       return {
-        text: `答え knowledge://sys/手順.md\n${block({
+        text: `答え knowledge://default/sys/手順.md\n${block({
           routes: [
             { system: 'sys', agent: 'knowledge-search', reason: 'R' },
             { system: 'x', agent: 'knowledge-search' },
@@ -184,7 +184,7 @@ describe('質問応答の経路と確認', () => {
     expect(anon.body.knowledge).toBeUndefined();
     const a = await login(t.app);
     expect((await a.agent.get('/api/config')).body.systems).toEqual(['sys']);
-    expect((await a.agent.get('/api/config')).body.knowledge).toEqual({ names: ['default'], nested: false });
+    expect((await a.agent.get('/api/config')).body.knowledge).toEqual({ names: ['default'] });
     const dup = await a.agent
       .put('/api/admin/settings')
       .set('x-xsrf-token', a.xsrf)

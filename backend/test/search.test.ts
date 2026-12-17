@@ -26,6 +26,7 @@ const P = (q: string, extra: Partial<SearchParams> = {}): SearchParams => ({
   regex: false,
   caseSensitive: false,
   dirRegex: false,
+  kb: 'default',
   ...extra,
 });
 
@@ -338,7 +339,7 @@ describe('SearchService', () => {
     const svc = new SearchService(single(k), () => [{ type: 'ext', value: '.dat', format: 'plain' }]);
     const r = await svc.search(P('E100'));
     expect(r).toMatchObject({ mode: 'content', totalMatches: 7, skippedLarge: 0 });
-    expect(r.files.map((f) => f.path)).toContain('system2/legacy.dat');
+    expect(r.files.map((f) => f.path)).toContain('default/system2/legacy.dat');
     expect(r.elapsedMs).toBeGreaterThanOrEqual(0);
     const n = await svc.search(P('.md', { mode: 'name' }));
     expect(n.totalMatches).toBe(2);
@@ -365,7 +366,7 @@ describe('SearchService', () => {
     const r = await svc.search(P('^(a+)+$', { regex: true }));
     clearInterval(timer);
     expect(r.truncated).toBe('time');
-    expect(r.files.map((f) => f.path)).toEqual(['a.txt']);
+    expect(r.files.map((f) => f.path)).toEqual(['default/a.txt']);
     // 停止したときの件数は、止まったファイル(b.txt)までの途中の件数
     expect(r.scanned).toBe(2);
     expect(ticks).toBeGreaterThan(5);
@@ -394,7 +395,7 @@ describe('SearchService', () => {
     const other = svc.search(slow, 2);
     const second = svc.search(P('b'), 1);
     await expect(first).rejects.toMatchObject({ code: 'CONFLICT' });
-    await expect(second).resolves.toMatchObject({ files: [{ path: 'b.txt' }] });
+    await expect(second).resolves.toMatchObject({ files: [{ path: 'default/b.txt' }] });
     await expect(other).resolves.toMatchObject({ truncated: 'time' });
     // 完了した検索は利用者の枠を残さない
     await expect(svc.search(P('b'), 1)).resolves.toBeDefined();
@@ -410,7 +411,7 @@ describe('SearchService', () => {
     setTimeout(() => ac.abort(), 100);
     await expect(slow).rejects.toMatchObject({ code: 'CONFLICT' });
     expect(Date.now() - started).toBeLessThan(3000);
-    await expect(svc.search(P('b'), 2)).resolves.toMatchObject({ files: [{ path: 'b.txt' }] });
+    await expect(svc.search(P('b'), 2)).resolves.toMatchObject({ files: [{ path: 'default/b.txt' }] });
     // 中止済みの signal では始めない
     expect(() => svc.search(P('b'), 1, ac.signal)).toThrow(expect.objectContaining({ code: 'CONFLICT' }));
     // 終わった検索の signal を中止しても何も起きない
@@ -490,29 +491,29 @@ describe('検索 API', () => {
   }
 
   it('未ログインは 401', async () => {
-    expect((await request(t.app).get('/api/knowledge/search?q=a')).status).toBe(401);
+    expect((await request(t.app).get('/api/knowledge/search?kb=default&q=a')).status).toBe(401);
   });
 
   it('全文・ファイル名検索とパラメータの解釈', async () => {
-    const r = await a.agent.get(`/api/knowledge/search?q=${encodeURIComponent('e100')}`);
+    const r = await a.agent.get(`/api/knowledge/search?kb=default&q=${encodeURIComponent('e100')}`);
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ mode: 'content', files: [{ path: 'sys/障害.md', matches: [{ line: 2, text: 'E100' }] }] });
-    const cs = await a.agent.get('/api/knowledge/search?q=e100&case=1');
+    expect(r.body).toMatchObject({ mode: 'content', files: [{ path: 'default/sys/障害.md', matches: [{ line: 2, text: 'E100' }] }] });
+    const cs = await a.agent.get('/api/knowledge/search?kb=default&q=e100&case=1');
     expect(cs.body.files).toEqual([]);
-    const n = await a.agent.get(`/api/knowledge/search?q=${encodeURIComponent('^手順')}&mode=name&regex=1&dir=sys&dirRegex=1`);
-    expect(n.body.files.map((f: SearchHit) => f.path)).toEqual(['sys/手順.md']);
+    const n = await a.agent.get(`/api/knowledge/search?kb=default&q=${encodeURIComponent('^手順')}&mode=name&regex=1&dir=sys&dirRegex=1`);
+    expect(n.body.files.map((f: SearchHit) => f.path)).toEqual(['default/sys/手順.md']);
   });
 
   it('入力の誤りは 400 と欄', async () => {
-    const empty = await a.agent.get('/api/knowledge/search?q=');
+    const empty = await a.agent.get('/api/knowledge/search?kb=default&q=');
     expect(empty.status).toBe(400);
     expect(empty.body.error.details).toEqual([{ path: 'q', message: '検索語を入力してください' }]);
-    const long = await a.agent.get(`/api/knowledge/search?q=a&dir=${'x'.repeat(257)}`);
+    const long = await a.agent.get(`/api/knowledge/search?kb=default&q=a&dir=${'x'.repeat(257)}`);
     expect(long.body.error.details[0].path).toBe('dir');
-    const bad = await a.agent.get(`/api/knowledge/search?q=${encodeURIComponent('[')}&regex=1`);
+    const bad = await a.agent.get(`/api/knowledge/search?kb=default&q=${encodeURIComponent('[')}&regex=1`);
     expect(bad.status).toBe(400);
     expect(bad.body.error.details[0]).toMatchObject({ path: 'q', message: expect.stringContaining('正規表現が正しくありません') });
-    expect((await a.agent.get('/api/knowledge/search?q=a&mode=x')).status).toBe(400);
+    expect((await a.agent.get('/api/knowledge/search?kb=default&q=a&mode=x')).status).toBe(400);
   });
 
   it('応答を待たずに切断された検索は止めて、同時実行の枠を空ける', async () => {
@@ -523,10 +524,10 @@ describe('検索 API', () => {
     try {
       const u = await setupUser();
       const started = Date.now();
-      await expect(u.agent.get(`/api/knowledge/search?regex=1&q=${encodeURIComponent('^(a+)+$')}&dir=slow`).timeout(300)).rejects.toThrow();
+      await expect(u.agent.get(`/api/knowledge/search?kb=default&regex=1&q=${encodeURIComponent('^(a+)+$')}&dir=slow`).timeout(300)).rejects.toThrow();
       // 枠が空くまで待つ(止めなければ hardTimeMs の 5 秒かかる)
       let status = 429;
-      while (status === 429 && Date.now() - started < 3000) status = (await a.agent.get('/api/knowledge/search?q=b&dir=slow')).status;
+      while (status === 429 && Date.now() - started < 3000) status = (await a.agent.get('/api/knowledge/search?kb=default&q=b&dir=slow')).status;
       expect(status).toBe(200);
       expect(Date.now() - started).toBeLessThan(3000);
     } finally {
@@ -542,16 +543,16 @@ describe('検索 API', () => {
     try {
       const u = await setupUser();
       // 入力の誤り(400)は回数に数えない
-      expect((await u.agent.get('/api/knowledge/search?q=')).status).toBe(400);
-      expect((await u.agent.get('/api/knowledge/search?q=(&regex=1')).status).toBe(400);
-      expect((await u.agent.get('/api/knowledge/search?q=a')).status).toBe(200);
-      const over = await u.agent.get('/api/knowledge/search?q=a');
+      expect((await u.agent.get('/api/knowledge/search?kb=default&q=')).status).toBe(400);
+      expect((await u.agent.get('/api/knowledge/search?kb=default&q=(&regex=1')).status).toBe(400);
+      expect((await u.agent.get('/api/knowledge/search?kb=default&q=a')).status).toBe(200);
+      const over = await u.agent.get('/api/knowledge/search?kb=default&q=a');
       expect(over.status).toBe(429);
       expect(over.body.error).toMatchObject({ code: 'RATE_LIMITED', message: expect.stringContaining('検索の回数') });
       // 上限を超えても入力の誤りは 400 のまま
-      expect((await u.agent.get('/api/knowledge/search?q=')).status).toBe(400);
+      expect((await u.agent.get('/api/knowledge/search?kb=default&q=')).status).toBe(400);
       const v = await setupUser();
-      expect((await v.agent.get('/api/knowledge/search?q=a')).status).toBe(200);
+      expect((await v.agent.get('/api/knowledge/search?kb=default&q=a')).status).toBe(200);
     } finally {
       limits.ratePerMinute = before;
     }

@@ -8,19 +8,19 @@ import { tmpDir } from './helpers';
 describe('loadEnv', () => {
   it('既定値を設定し、JWT 秘密鍵を生成・永続化する', () => {
     const base = tmpDir();
-    const env = loadEnv({ DATA_DIR: 'd' }, base);
+    const env = loadEnv({ DATA_DIR: 'd', KNOWLEDGE_DIR1: 'knowledge', KNOWLEDGE_NAME1: 'default' }, base);
     expect(env.port).toBe(3000);
     expect(env.host).toBe('127.0.0.1');
     expect(env.dataDir).toBe(path.join(base, 'd'));
     expect(env.knowledgeBases).toEqual([{ index: 1, name: 'default', dir: path.join(base, 'knowledge') }]);
-    expect(env.knowledgeNested).toBe(false);
+    expect(env.ignoredVars).toEqual([]);
     expect(env.frontendDist).toBeUndefined();
     expect(env.jwtSecret).toHaveLength(96);
     expect(env.initialAdmin).toEqual({ username: 'admin', password: undefined });
     expect(env.defaultRunner).toBeUndefined();
     expect(env.loginRateLimit).toBe(10);
     // 2 回目は同じ秘密鍵
-    expect(loadEnv({ DATA_DIR: 'd' }, base).jwtSecret).toBe(env.jwtSecret);
+    expect(loadEnv({ DATA_DIR: 'd', KNOWLEDGE_DIR1: 'knowledge', KNOWLEDGE_NAME1: 'default' }, base).jwtSecret).toBe(env.jwtSecret);
   });
 
   it('環境変数を反映する', () => {
@@ -30,8 +30,9 @@ describe('loadEnv', () => {
         PORT: '8080',
         HOST: '0.0.0.0',
         DATA_DIR: '/x/data',
-        KNOWLEDGE_DIR: 'k',
-        ORIGINALS_DIR: 'o',
+        KNOWLEDGE_DIR1: 'k',
+        KNOWLEDGE_NAME1: 'default',
+        ORIGINALS_DIR1: 'o',
         FRONTEND_DIST: 'f',
         JWT_SECRET: 's',
         COOKIE_SECURE: '1',
@@ -64,7 +65,9 @@ describe('loadEnv', () => {
     ['mock', undefined, undefined],
     ['bogus', '1', undefined],
   ])('AGENT_RUNNER=%s (mock許可=%s) → %s', (runner, allow, expected) => {
-    expect(loadEnv({ JWT_SECRET: 'x', AGENT_RUNNER: runner, ALLOW_MOCK_AGENT: allow }, tmpDir()).defaultRunner).toBe(expected);
+    expect(
+      loadEnv({ JWT_SECRET: 'x', KNOWLEDGE_DIR1: 'k', KNOWLEDGE_NAME1: 'default', AGENT_RUNNER: runner, ALLOW_MOCK_AGENT: allow }, tmpDir()).defaultRunner,
+    ).toBe(expected);
   });
 });
 

@@ -39,9 +39,9 @@
   ファイルを開く要求は連番(`openSeq`)で管理し、遅れて返った前のファイルの内容を後で選んだファイルとして表示・保存しない
 - 監査ログ / システムタブは、読み込み・クリーンアップに成功したら前のエラー表示を消す
 - **ナレッジのプレースホルダの表**(3.4、4.10): 共通の部品 `KnowledgeVarsComponent`(`app-knowledge-vars`、testid `knowledge-vars`)が、`AdminService.system()` の `knowledgeBases` から
-  「プレースホルダ(`{{KNOWLEDGE_DIR1}}`)・環境変数(`KNOWLEDGE_DIR1`)・ナレッジの名前(単一構成では列を出さない)・置き換え後の値(`knowledge/system1/`)」の表を出す。
+  「プレースホルダ(`{{KNOWLEDGE_DIR1}}`)・環境変数(`KNOWLEDGE_DIR1`)・ナレッジの名前・置き換え後の値(`knowledge/system1/`)」の表を出す。
   番号 1 の行には「`{{KNOWLEDGE_DIR}}` も同じ」を添え、最後に `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ、`knowledge/`)の行を加える。AGENTS.md タブと SKILL タブの説明の下に置く
-- **スキルの参照するナレッジ**(4.8、4.9): スキル一覧の各スキルに「参照するナレッジ: system1(KNOWLEDGE_DIR1)、…」を読み取り専用で出す(testid `skill-knowledge`。なければ「なし」、単一構成では名前を出さず変数名だけ)。
+- **スキルの参照するナレッジ**(4.8、4.9): スキル一覧の各スキルに「参照するナレッジ: system1(KNOWLEDGE_DIR1)、…」を読み取り専用で出す(testid `skill-knowledge`。なければ「なし」)。
   `missingVars` があるスキルには「環境変数 KNOWLEDGE_DIR3 が設定されていないため、このスキルは AI に渡されません」を警告の色で出す(testid `skill-knowledge-missing`)。
   タブの説明は「SKILL のファイルの `{{KNOWLEDGE_DIR<番号>}}` は、その番号のナレッジの場所に置き換わります。設定されていない番号は保存できません」とする(4.10)。
   以前の参照するナレッジの選択欄と `AdminService.setSkillKnowledge` は除く
@@ -53,7 +53,6 @@
   `AdminService.generatedAgentsMd()`(`GET /api/admin/agents-md/generated`)の `content` を編集欄に入れ、「自動生成した内容を編集欄に入れました。確認して保存してください」を出す。保存はしない。
   失敗したらエラーを出し、編集欄は変えない。取得中はボタン・編集欄・保存を無効にする(取得中の手の書き換えが、生成した内容で失われないようにする)
 - **システム情報**(5.1): `knowledgeBases` を表(番号・名前・ナレッジディレクトリ・原本ディレクトリ)で出す。各セルに環境変数の名前(`KNOWLEDGE_NAME1` など)と値を並べ、原本がなければ「なし(ORIGINALS_DIR1 未設定)」。
-  単一構成では名前の列を出さず、変数名は `KNOWLEDGE_DIR` / `ORIGINALS_DIR`
 - 設定タブは取得した `AppSettings` を編集用の signal に複製し、一覧項目(`models` / `blockedPatterns` / `blockedExamples` / `allowedExtensions`)は
   改行区切りの文字列で編集する。接続先種別の変更時に Wire API とベース URL を自動入力する
 

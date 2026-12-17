@@ -13,15 +13,22 @@ import { login, makeEnv, parseSse, setup, single, tmpDir, write, writeXlsx } fro
 describe('分岐の補完', () => {
   it('DATA_DIR 未指定時は ./data', () => {
     const base = tmpDir();
-    expect(loadEnv({ JWT_SECRET: 'x' }, base).dataDir).toBe(path.join(base, 'data'));
+    expect(loadEnv({ JWT_SECRET: 'x', KNOWLEDGE_DIR1: 'k', KNOWLEDGE_NAME1: 'k' }, base).dataDir).toBe(path.join(base, 'data'));
   });
 
   it('引数省略時は process.env / process.cwd() を使う', () => {
     const prev = process.env.JWT_SECRET;
     process.env.JWT_SECRET = 'from-process';
-    expect(loadEnv().jwtSecret).toBe('from-process');
-    if (prev === undefined) delete process.env.JWT_SECRET;
-    else process.env.JWT_SECRET = prev;
+    process.env.KNOWLEDGE_DIR1 = process.cwd();
+    process.env.KNOWLEDGE_NAME1 = 'k';
+    try {
+      expect(loadEnv().jwtSecret).toBe('from-process');
+    } finally {
+      delete process.env.KNOWLEDGE_DIR1;
+      delete process.env.KNOWLEDGE_NAME1;
+      if (prev === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = prev;
+    }
   });
 
   it('mock 不許可・ナレッジ不在でもコンテナを作れる', () => {
@@ -41,7 +48,7 @@ describe('分岐の補完', () => {
     const d = tmpDir();
     write(d, 'k/a.md', '#');
     execSync(`mkfifo ${JSON.stringify(path.join(d, 'k', 'pipe'))}`);
-    expect(new KnowledgeService(single(path.join(d, 'k'))).list('').map((e) => e.name)).toEqual(['a.md']);
+    expect(new KnowledgeService(single(path.join(d, 'k'))).list('default').map((e) => e.name)).toEqual(['a.md']);
   });
 
   it('原本候補がディレクトリなら次の拡張子を試す', async () => {
@@ -49,7 +56,7 @@ describe('分岐の補完', () => {
     write(d, 'k/e/dir.md', '#');
     fs.mkdirSync(path.join(d, 'o/e/dir.xlsx'), { recursive: true });
     await writeXlsx(path.join(d, 'o/e/dir.xlsm'), [['x']]);
-    expect(new KnowledgeService(single(path.join(d, 'k'), path.join(d, 'o'))).findOriginal('e/dir.md')).toBe('e/dir.xlsm');
+    expect(new KnowledgeService(single(path.join(d, 'k'), path.join(d, 'o'))).findOriginal('default/e/dir.md')).toBe('default/e/dir.xlsm');
   });
 
   it('スキル内のシンボリックリンクは一覧に含めない', () => {
@@ -64,10 +71,10 @@ describe('分岐の補完', () => {
     const d = tmpDir();
     write(d, 'k/a.md', '#');
     const svc = new CitationService(new KnowledgeService(single(path.join(d, 'k'))), [
-      { dir: d, kpath: '' },
-      { dir: path.join(d, 'k'), kpath: '' },
+      { dir: d, kpath: 'default' },
+      { dir: path.join(d, 'k'), kpath: 'default' },
     ]);
-    expect(svc.linkify(`${path.join(d, 'k', 'a.md')}`).citations).toEqual([{ path: 'a.md' }]);
+    expect(svc.linkify(`${path.join(d, 'k', 'a.md')}`).citations).toEqual([{ path: 'default/a.md' }]);
   });
 
   it('本文なしでセッションを作成できる', async () => {

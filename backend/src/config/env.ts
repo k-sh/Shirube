@@ -1,17 +1,17 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { KNOWLEDGE_NAME_RE, SINGLE_KNOWLEDGE_NAME, type KnowledgeBase } from '../services/knowledge-bases';
+import { KNOWLEDGE_NAME_RE, type KnowledgeBase } from '../services/knowledge-bases';
 
 /** サーバ起動時に固定される設定(管理画面からは変更できない値) */
 export interface EnvConfig {
   port: number;
   host: string;
   dataDir: string;
-  /** 登録順のナレッジ(単一構成では名前 `default` の 1 件) */
+  /** 登録順のナレッジ */
   knowledgeBases: KnowledgeBase[];
-  /** 複数構成(`KNOWLEDGE_DIR<番号>`)なら true */
-  knowledgeNested: boolean;
+  /** 指定されていたが使われない番号なしの環境変数(`KNOWLEDGE_DIR`・`ORIGINALS_DIR`) */
+  ignoredVars: string[];
   frontendDist: string | undefined;
   jwtSecret: string;
   secureCookie: boolean;
@@ -44,15 +44,15 @@ function value(env: NodeJS.ProcessEnv, name: string): string | undefined {
 
 /**
  * ナレッジ・原本のディレクトリの環境変数を読む。
- * 番号付きの `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>`(複数構成)と、
- * 従来の `KNOWLEDGE_DIR` / `ORIGINALS_DIR`(単一構成。番号 1・名前 `default`)のどちらかを使う。
+ * 番号付きの `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` だけを使い、
+ * 番号なしの `KNOWLEDGE_DIR` / `ORIGINALS_DIR` は読まない(指定されていれば、使われない変数として返す)。
  *
  * @param env - 環境変数
  * @param cwd - 相対パスの基準のディレクトリ
- * @returns 番号の小さい順のナレッジと、複数構成かどうか
- * @throws Error 番号・名前の誤り、名前やディレクトリのない番号、新旧の指定の併用など、起動できない指定のとき
+ * @returns 番号の小さい順のナレッジと、指定されていたが使われない変数の名前
+ * @throws Error 番号・名前の誤り、名前やディレクトリのない番号、ナレッジが 1 つもないなど、起動できない指定のとき
  */
-export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases: KnowledgeBase[]; nested: boolean } {
+export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases: KnowledgeBase[]; ignored: string[] } {
   const numbered = new Map<number, { dir?: string; name?: string; originals?: string }>();
   for (const key of Object.keys(env).sort()) {
     const m = NUMBERED_VAR_RE.exec(key);
@@ -65,14 +65,8 @@ export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases
     else entry.originals = v;
     numbered.set(Number(m[2]), entry);
   }
-  if (numbered.size === 0) {
-    const base: KnowledgeBase = { index: 1, name: SINGLE_KNOWLEDGE_NAME, dir: abs(value(env, 'KNOWLEDGE_DIR') ?? './knowledge', cwd) };
-    const originals = value(env, 'ORIGINALS_DIR');
-    if (originals) base.originalsDir = abs(originals, cwd);
-    return { bases: [base], nested: false };
-  }
-  if (value(env, 'KNOWLEDGE_DIR')) throw new Error('KNOWLEDGE_DIR(番号なし)と KNOWLEDGE_DIR<番号> は同時に指定できません');
-  if (value(env, 'ORIGINALS_DIR')) throw new Error('ORIGINALS_DIR(番号なし)と KNOWLEDGE_DIR<番号> は同時に指定できません');
+  const ignored = ['KNOWLEDGE_DIR', 'ORIGINALS_DIR'].filter((k) => value(env, k) !== undefined);
+  if (numbered.size === 0) throw new Error('ナレッジが指定されていません。KNOWLEDGE_DIR1 と KNOWLEDGE_NAME1 を指定してください');
   const bases: KnowledgeBase[] = [];
   for (const [index, e] of [...numbered].sort(([a], [b]) => a - b)) {
     if (e.dir === undefined) {
@@ -88,12 +82,12 @@ export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases
     if (e.originals !== undefined) base.originalsDir = abs(e.originals, cwd);
     bases.push(base);
   }
-  return { bases, nested: true };
+  return { bases, ignored };
 }
 
 /**
  * 環境変数から設定を読み込む。
- * ナレッジ・原本のディレクトリ(KNOWLEDGE_DIR<番号> / KNOWLEDGE_NAME<番号> / ORIGINALS_DIR<番号>、KNOWLEDGE_DIR / ORIGINALS_DIR)はセキュリティ上、環境変数でのみ指定可能。
+ * ナレッジ・原本のディレクトリ(KNOWLEDGE_DIR<番号> / KNOWLEDGE_NAME<番号> / ORIGINALS_DIR<番号>)はセキュリティ上、環境変数でのみ指定可能。
  *
  * @param env - 読み込む環境変数
  * @param cwd - 相対パスで書かれたディレクトリの基準にするディレクトリ
@@ -123,7 +117,7 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env, cwd: string = proc
     host: env.HOST ?? '127.0.0.1',
     dataDir,
     knowledgeBases: knowledge.bases,
-    knowledgeNested: knowledge.nested,
+    ignoredVars: knowledge.ignored,
     frontendDist,
     jwtSecret,
     secureCookie: env.COOKIE_SECURE === '1',

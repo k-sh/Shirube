@@ -84,45 +84,45 @@ describe('KnowledgeService', () => {
   });
 
   it('list: 隠し・ルート外リンク・壊れたリンクを除外し、ディレクトリ優先で並べる', () => {
-    const root = k.list('');
+    const root = k.list('default');
     expect(root.map((e) => e.name)).toEqual(['sys', 'book.xlsx', 'data.bin', 'note.txt', 'old.xls']);
-    expect(root.find((e) => e.name === 'note.txt')).toMatchObject({ type: 'file', kind: 'text', path: 'note.txt' });
-    expect(k.list('sys').map((e) => e.path)).toEqual(['sys/img.png', 'sys/手順.md', 'sys/障害.md']);
-    expect(() => k.list('note.txt')).toThrow('ディレクトリではありません');
-    expect(() => k.list('../')).toThrow(expect.objectContaining({ code: 'BAD_PATH' }));
-    expect(() => k.list('escape')).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    expect(root.find((e) => e.name === 'note.txt')).toMatchObject({ type: 'file', kind: 'text', path: 'default/note.txt' });
+    expect(k.list('default/sys').map((e) => e.path)).toEqual(['default/sys/img.png', 'default/sys/手順.md', 'default/sys/障害.md']);
+    expect(() => k.list('default/note.txt')).toThrow('ディレクトリではありません');
+    expect(() => k.list('default/../')).toThrow(expect.objectContaining({ code: 'BAD_PATH' }));
+    expect(() => k.list('default/escape')).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
   });
 
   it('read: markdown は内容と原本(フロントマター)', async () => {
-    const v = await k.read('knowledge', 'sys/手順.md');
-    expect(v).toMatchObject({ kind: 'markdown', name: '手順.md', original: 'sys/手順書.xlsx', originalSheet: '2' });
+    const v = await k.read('knowledge', 'default/sys/手順.md');
+    expect(v).toMatchObject({ kind: 'markdown', name: '手順.md', original: 'default/sys/手順書.xlsx', originalSheet: '2' });
     expect(v.content).toContain('# 手順');
-    expect(v.rawUrl).toBe(`/api/knowledge/raw?root=knowledge&path=${encodeURIComponent('sys/手順.md')}`);
+    expect(v.rawUrl).toBe(`/api/knowledge/raw?root=knowledge&path=${encodeURIComponent('default/sys/手順.md')}`);
   });
 
   it('read: excel / xls / image / other / originals', async () => {
-    expect((await k.read('knowledge', 'book.xlsx')).sheets?.[0].rows).toEqual([['a', '1']]);
-    expect((await k.read('knowledge', 'old.xls')).sheets).toBeUndefined();
-    expect((await k.read('knowledge', 'sys/img.png')).content).toBeUndefined();
-    expect((await k.read('knowledge', 'data.bin')).kind).toBe('other');
-    const o = await k.read('originals', 'sys/手順書.xlsx');
+    expect((await k.read('knowledge', 'default/book.xlsx')).sheets?.[0].rows).toEqual([['a', '1']]);
+    expect((await k.read('knowledge', 'default/old.xls')).sheets).toBeUndefined();
+    expect((await k.read('knowledge', 'default/sys/img.png')).content).toBeUndefined();
+    expect((await k.read('knowledge', 'default/data.bin')).kind).toBe('other');
+    const o = await k.read('originals', 'default/sys/手順書.xlsx');
     expect(o).toMatchObject({ root: 'originals', kind: 'excel' });
     expect(o.original).toBeUndefined();
   });
 
   it('read: ディレクトリ・ルート外・巨大テキストは拒否', async () => {
-    await expect(k.read('knowledge', 'sys')).rejects.toThrow('ファイルではありません');
-    await expect(k.read('knowledge', 'leak-link.md')).rejects.toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    await expect(k.read('knowledge', 'default/sys')).rejects.toThrow('ファイルではありません');
+    await expect(k.read('knowledge', 'default/leak-link.md')).rejects.toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
     const big = write(kdir, 'big.txt', 'x'.repeat(2 * 1024 * 1024 + 1));
-    await expect(k.read('knowledge', 'big.txt')).rejects.toThrow(expect.objectContaining({ code: 'TOO_LARGE' }));
+    await expect(k.read('knowledge', 'default/big.txt')).rejects.toThrow(expect.objectContaining({ code: 'TOO_LARGE' }));
     fs.rmSync(big);
   });
 
   it('exists: 実在ファイルのみ正規化パスを返す', () => {
-    expect(k.exists('sys/手順.md')).toBe('sys/手順.md');
-    expect(k.exists('nope.md')).toBeUndefined();
-    expect(k.exists('../outside/leak.md')).toBeUndefined();
-    expect(k.exists('sys')).toBeUndefined();
+    expect(k.exists('default/sys/手順.md')).toBe('default/sys/手順.md');
+    expect(k.exists('default/nope.md')).toBeUndefined();
+    expect(k.exists('default/../outside/leak.md')).toBeUndefined();
+    expect(k.exists('default/sys')).toBeUndefined();
   });
 
   it('findOriginal: 同一相対パス / 同名索引 / 該当なし', async () => {
@@ -140,18 +140,18 @@ describe('KnowledgeService', () => {
     write(od, 'z/other.txt', 'x');
     fs.mkdirSync(path.join(od, 'a', '同じ.xlsm'));
     const ks = new KnowledgeService(single(kd, od), 0);
-    expect(ks.findOriginal('a/同じ.md')).toBe('a/同じ.xlsx');
+    expect(ks.findOriginal('default/a/同じ.md')).toBe('default/a/同じ.xlsx');
     // sheet 指定が無ければ originalSheet は付けない
-    const view = await ks.read('knowledge', 'a/同じ.md');
-    expect(view.original).toBe('a/同じ.xlsx');
+    const view = await ks.read('knowledge', 'default/a/同じ.md');
+    expect(view.original).toBe('default/a/同じ.xlsx');
     expect(view).not.toHaveProperty('originalSheet');
-    expect(ks.findOriginal('b/名前だけ.txt')).toMatch(/^z\/(y\/)?名前だけ\.xls[xm]$/);
-    expect(ks.findOriginal('c/無し.md')).toBeUndefined();
-    expect(ks.findOriginal('d/リンク.md')).toBeUndefined();
+    expect(ks.findOriginal('default/b/名前だけ.txt')).toMatch(/^default\/z\/(y\/)?名前だけ\.xls[xm]$/);
+    expect(ks.findOriginal('default/c/無し.md')).toBeUndefined();
+    expect(ks.findOriginal('default/d/リンク.md')).toBeUndefined();
     // 索引のキャッシュ
     const cached = new KnowledgeService(single(kd, od), 60_000);
-    expect(cached.findOriginal('b/名前だけ.txt')).toBeDefined();
-    expect(cached.findOriginal('b/名前だけ.txt')).toBeDefined();
+    expect(cached.findOriginal('default/b/名前だけ.txt')).toBeDefined();
+    expect(cached.findOriginal('default/b/名前だけ.txt')).toBeDefined();
   });
 
   it('findOriginal: 深すぎる階層は索引しない', () => {
@@ -160,7 +160,7 @@ describe('KnowledgeService', () => {
     let deep = path.join(d, 'o');
     for (let i = 0; i < 12; i++) deep = path.join(deep, `l${i}`);
     write(deep, 'x.xlsx', 'x');
-    expect(new KnowledgeService(single(path.join(d, 'k'), path.join(d, 'o'))).findOriginal('x.md')).toBeUndefined();
+    expect(new KnowledgeService(single(path.join(d, 'k'), path.join(d, 'o'))).findOriginal('default/x.md')).toBeUndefined();
   });
 
   it('list: 走査中に消えたファイル(stat の失敗)は飛ばし、一覧全体はエラーにしない', () => {
@@ -171,7 +171,7 @@ describe('KnowledgeService', () => {
       return orig(p, o);
     }) as typeof fs.statSync);
     try {
-      expect(k.list('').map((e) => e.name)).toEqual(['sys', 'book.xlsx', 'data.bin', 'old.xls']);
+      expect(k.list('default').map((e) => e.name)).toEqual(['sys', 'book.xlsx', 'data.bin', 'old.xls']);
     } finally {
       spy.mockRestore();
     }
@@ -187,15 +187,15 @@ describe('KnowledgeService', () => {
     fs.mkdirSync(path.join(d, 'o', 'sys'));
     fs.symlinkSync(path.join(d, 'o', 'real', 'b.data'), path.join(d, 'o', 'sys', 'b.xlsx'));
     const ks = new KnowledgeService(single(path.join(d, 'k'), path.join(d, 'o')));
-    expect(ks.findOriginal('sys/a.md')).toBe('link/a.xlsx');
-    expect(ks.findOriginal('sys/b.md')).toBe('sys/b.xlsx');
+    expect(ks.findOriginal('default/sys/a.md')).toBe('default/link/a.xlsx');
+    expect(ks.findOriginal('default/sys/b.md')).toBe('default/sys/b.xlsx');
   });
 
   it('原本ディレクトリ未設定・不在', async () => {
     const ks = new KnowledgeService(single(kdir));
-    expect(ks.findOriginal('sys/手順.md')).toBeUndefined();
-    expect(() => ks.resolveFile('originals', 'a.xlsx')).toThrow('原本ディレクトリが設定されていません');
-    expect(new KnowledgeService(single(kdir, path.join(base, 'none'))).findOriginal('sys/手順.md')).toBeUndefined();
-    expect((await ks.read('knowledge', 'sys/手順.md')).original).toBeUndefined();
+    expect(ks.findOriginal('default/sys/手順.md')).toBeUndefined();
+    expect(() => ks.resolveFile('originals', 'default/a.xlsx')).toThrow('原本ディレクトリが設定されていません');
+    expect(new KnowledgeService(single(kdir, path.join(base, 'none'))).findOriginal('default/sys/手順.md')).toBeUndefined();
+    expect((await ks.read('knowledge', 'default/sys/手順.md')).original).toBeUndefined();
   });
 });

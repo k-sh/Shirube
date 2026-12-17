@@ -59,7 +59,7 @@ export function createApp(c: Container): Express {
       maxUploadMb: s.files.maxUploadMb,
       allowedExtensions: s.files.allowedExtensions,
       // 案内できるシステムとナレッジの名前はログイン済みにだけ返す
-      ...(req.user ? { systems: s.app.systems, knowledge: { names: c.knowledge.bases.list().map((b) => b.name), nested: c.knowledge.bases.nested } } : {}),
+      ...(req.user ? { systems: s.app.systems, knowledge: { names: c.knowledge.bases.list().map((b) => b.name) } } : {}),
     });
   });
   // 利用者が選択できるモデル(ログイン済みのみ)
