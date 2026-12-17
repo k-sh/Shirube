@@ -212,6 +212,7 @@ describe('KnowledgePage', () => {
     [{ kind: 'html', htmlUrl: '/api/knowledge/html/knowledge/a/b.html', content: '<p>x</p>' }, 'app-html-view iframe'],
     [{ kind: 'word', preview: { ok: false, reason: '旧形式' } }, 'app-office-view [data-testid=office-error]'],
     [{ kind: 'powerpoint', preview: { ok: false, reason: '旧形式' } }, 'app-office-view [data-testid=office-error]'],
+    [{ kind: 'pdf', preview: { ok: false, reason: '大きすぎます' } }, 'app-pdf-view [data-testid=pdf-error]'],
     [{ kind: 'excel', sheets: undefined }, '.viewer-body p.muted'],
     [{ kind: 'excel', sheets: undefined, preview: { ok: false, reason: '壊れています' } }, '[data-testid=excel-unavailable]'],
     [{ kind: 'other' }, '[data-testid=unsupported]'],
@@ -244,6 +245,7 @@ describe('KnowledgePage', () => {
     [{ kind: 'html', htmlUrl: '/api/knowledge/html/knowledge/a/b.html' }, 'HTML'],
     [{ kind: 'word', preview: { ok: false } }, 'Word'],
     [{ kind: 'powerpoint', preview: { ok: false } }, 'PowerPoint'],
+    [{ kind: 'pdf', preview: { ok: false } }, 'PDF'],
     [{ kind: 'text', format: 'xml', content: '<a/>' }, 'XML'],
   ] as Array<[Partial<KnowledgeFile>, string]>)('種類名・表示形式名 %o', async (extra, label) => {
     svc['file'].mockResolvedValue(view(extra));

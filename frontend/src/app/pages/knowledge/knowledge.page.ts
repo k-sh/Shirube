@@ -13,6 +13,7 @@ import { CsvViewComponent } from './csv-view.component';
 import { FORMAT_LABELS, TextViewComponent } from './text-view.component';
 import { HtmlViewComponent } from './html-view.component';
 import { OfficeViewComponent } from './office-view.component';
+import { PdfViewComponent } from './pdf-view.component';
 import { KIND_ICON } from './kind-icon';
 import { headingIndexAt, KnowledgeSearchComponent } from './knowledge-search.component';
 
@@ -34,6 +35,7 @@ interface TreeNode extends TreeEntry {
     CsvViewComponent,
     HtmlViewComponent,
     OfficeViewComponent,
+    PdfViewComponent,
     KnowledgeSearchComponent,
   ],
   templateUrl: './knowledge.page.html',
@@ -106,7 +108,7 @@ export class KnowledgePage {
   readonly knowledgeQuery = knowledgeQuery;
   readonly formatLabels = FORMAT_LABELS;
   /** ファイル情報の行に出す種類の表示名(HTML・Word・PowerPoint) */
-  readonly kindLabels: Partial<Record<string, string>> = { html: 'HTML', word: 'Word', powerpoint: 'PowerPoint' };
+  readonly kindLabels: Partial<Record<string, string>> = { html: 'HTML', word: 'Word', powerpoint: 'PowerPoint', pdf: 'PDF' };
   readonly icon = (n: TreeEntry & { expanded?: boolean }): IconName =>
     n.type === 'dir' ? (n.expanded ? 'folder-open' : 'folder') : KIND_ICON[n.kind ?? 'other'];
 

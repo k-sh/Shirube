@@ -139,7 +139,7 @@ export type ChatEvent =
   | { type: 'assistant_message'; message: Message }
   | { type: 'done' };
 
-export type KnowledgeKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'other';
+export type KnowledgeKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'pdf' | 'other';
 export type KnowledgeRoot = 'knowledge' | 'originals';
 
 /** テキストファイルの表示形式 */
