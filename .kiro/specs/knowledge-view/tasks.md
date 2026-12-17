@@ -195,3 +195,14 @@
   - _Requirements: 10.1, 10.2, 10.3, 10.5, 10.7, 10.8_
 - 9.1: PDF.js 6 の `PageViewport` には `convertToViewportRectangle` がなく、座標の変換は `convertToViewportPoint(x, y)` を 2 点に使う。単体テストの偽物が古い API を前提にしていたため、実ブラウザの E2E(9.3)で見つかった。ページの描画は `page.render({ canvas, viewport })`(`canvasContext` は不要)
 - 9.1: 文字の層の CSS 変数 `--total-scale-factor` は、描いたときの倍率(CSS の px / pt)をページの枠に設定する。E2E で文字の層の位置が倍率と合っていることを確かめている
+
+- [ ] 10. 原本の種類の表示
+  > 前提: `knowledge-qa-system` のタスク 41.1。
+- [ ] 10.1 原本の種類を拡張子から決め、ナレッジ画面のボタンに出す
+  - `originalKind` が拡張子ごとに名前とアイコンを返し(Excel・PDF・Word・PowerPoint・それ以外)、ナレッジ画面のボタンが「原本 PDF を表示」などと種類のアイコンで出る。`KIND_ICON` を shared へ移しても、ツリーと検索結果のアイコンは変わらない。単体テストが通る
+  - _Boundary: core/util(originalKind), shared/kind-icon, KnowledgePage_
+  - _Requirements: 2.7_
+- [ ] 10.2 E2E を追加する
+  - フロントマターの `source:` で PDF を指す Markdown を開くと「原本 PDF を表示」が出て、押すと原本の PDF が表示される。既存の原本 Excel の E2E(シート指定を含む)がすべて通る
+  - _Depends: 10.1_
+  - _Requirements: 2.7, 2.8_

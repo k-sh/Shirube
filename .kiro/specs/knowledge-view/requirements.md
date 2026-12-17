@@ -1,13 +1,13 @@
 # Requirements Document
 
 ## Introduction
-QA システムのナレッジ画面(`/knowledge`)の表示と操作を定める。ナレッジブラウザ、根拠ファイルの表示、原本 Excel の表示はすべてこの画面で行う。
+QA システムのナレッジ画面(`/knowledge`)の表示と操作を定める。ナレッジブラウザ、根拠ファイルの表示、原本の表示はすべてこの画面で行う。
 ファイルの提供・パス検証・原本の対応付けの規則は `knowledge-qa-system` に従う。
 
 ## Boundary Context
-- **In scope**: ナレッジのツリー、ファイルの種類ごとの表示、テキストファイルの表示形式ごとの表示(色分け・表と元テキストの切替)、HTML・Word・PowerPoint・PDF の表示、ナレッジの検索(ファイル名・全文)と結果からの移動、表示するナレッジの切替、原本 Excel への移動、Excel 表示の再現性、Markdown 内リンクのジャンプ
+- **In scope**: ナレッジのツリー、ファイルの種類ごとの表示、テキストファイルの表示形式ごとの表示(色分け・表と元テキストの切替)、HTML・Word・PowerPoint・PDF の表示、ナレッジの検索(ファイル名・全文)と結果からの移動、表示するナレッジの切替、原本への移動、Excel 表示の再現性、Markdown 内リンクのジャンプ
 - **Out of scope**: ナレッジ・原本ファイルの編集、Excel の編集・再計算、Markdown 表示の共通部分(`knowledge-qa-system` 9)
-- **Adjacent expectations**: `knowledge-qa-system` 9(Markdown の表示)、12(原本 Excel の対応付け)、13(ナレッジ・原本の提供)、15(セキュリティ)、19(テキストファイルの表示形式)、20(HTML・Word・PowerPoint の提供)、21(ナレッジの検索)、22(複数のナレッジディレクトリ)、42(PDF の提供)
+- **Adjacent expectations**: `knowledge-qa-system` 9(Markdown の表示)、12(原本の対応付け)、13(ナレッジ・原本の提供)、15(セキュリティ)、19(テキストファイルの表示形式)、20(HTML・Word・PowerPoint の提供)、21(ナレッジの検索)、22(複数のナレッジディレクトリ)、42(PDF の提供)
 
 ## Requirements
 
@@ -30,7 +30,7 @@ QA システムのナレッジ画面(`/knowledge`)の表示と操作を定める
 4. When テキストファイルを開いた, the ナレッジ画面 shall 表示形式(要件 5)に応じて表示する
 5. When Excel ファイル(.xlsx / .xlsm)を開いた, the ナレッジ画面 shall シートをタブで切り替えられる表として参照専用で表示する
 6. If 旧形式の Excel(.xls)・Word(.doc)・PowerPoint(.ppt)または対応外の形式, then the ナレッジ画面 shall プレビューできない旨を表示し、ダウンロードを案内する
-7. Where 開いたファイルに対応する原本 Excel がある, the ナレッジ画面 shall 「原本 Excel を表示」ボタンを表示し、対応シートが指定されていればそのシートを開く
+7. Where 開いたファイルに対応する原本がある, the ナレッジ画面 shall 原本の種類を示すボタン(「原本 Excel を表示」「原本 PDF を表示」「原本 Word を表示」「原本 PowerPoint を表示」、それ以外は「原本を表示」)を種類のアイコン付きで表示し、原本が Excel で対応シートが指定されていればそのシートを開く
 8. When シートを指定した URL で Excel を開いた, the ナレッジ画面 shall 指定されたシート(1 始まりの番号またはシート名。同名のシートを優先し、該当しなければ先頭)を選択した状態で表示する
 9. While ファイルを読み込み中, the ナレッジ画面 shall 「読み込み中…」と表示する
 10. If 指定されたファイルが存在しない、またはナレッジ・原本ディレクトリ外を指す, then the ナレッジ画面 shall 内容を表示せず「ファイルが見つかりません」と表示する
