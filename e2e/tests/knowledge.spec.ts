@@ -6,7 +6,7 @@ async function openDir(page: Page, name: string): Promise<void> {
   if ((await dir.getAttribute('aria-expanded')) !== 'true') await dir.click();
 }
 
-test.describe('Requirement 11: 根拠ファイルのリンクと原本 Excel', () => {
+test.describe('Requirement 11: 根拠ファイルのリンクと原本', () => {
   test.beforeEach(async ({ page }) => {
     const u = await createUser();
     await loginUi(page, u.username, u.password);
@@ -23,7 +23,7 @@ test.describe('Requirement 11: 根拠ファイルのリンクと原本 Excel', (
     await expect(answer.locator('a.knowledge-link')).toHaveAttribute('data-knowledge-path', 'default/system1/運用手順.md');
     const citation = answer.getByTestId('citation-link');
     await expect(citation).toContainText('system1/運用手順.md');
-    await expect(answer.getByTestId('original-link')).toBeVisible();
+    await expect(answer.getByTestId('original-link')).toHaveText('原本 Excel');
 
     await citation.click();
     await expect(page).toHaveURL(/\/knowledge\?path=default/);
@@ -49,6 +49,21 @@ test.describe('Requirement 11: 根拠ファイルのリンクと原本 Excel', (
     await answer.getByTestId('original-link').click();
     await expect(page.getByTestId('viewer-title')).toHaveText('設定値一覧.xlsx');
     await expect(page.locator('.sheet-table')).toContainText('timeout');
+  });
+
+  test('11.3 / 12.3 フロントマターの source で指した原本 PDF を、種類の名前の付いたリンクとボタンから開ける', async ({ page }) => {
+    await ask(page, 'バックアップ手順 を教えて');
+    const answer = page.getByTestId('message-assistant').last();
+    await expect(answer.getByTestId('citation-link')).toContainText('manual/バックアップ手順.md');
+    await expect(answer.getByTestId('original-link')).toHaveText('原本 PDF');
+    await expect(answer.getByTestId('original-link')).not.toHaveAttribute('href', /sheet=/);
+    await answer.getByTestId('citation-link').click();
+    await expect(page.getByTestId('viewer-title')).toHaveText('バックアップ手順.md');
+    await expect(page.getByTestId('viewer-original')).toHaveText('原本 PDF を表示');
+    await page.getByTestId('viewer-original').click();
+    await expect(page).toHaveURL(/root=originals/);
+    await expect(page.getByTestId('viewer-title')).toHaveText('バックアップ手順書.pdf');
+    await expect(page.locator('.pdf-page')).toHaveCount(3);
   });
 
   test('11.4 / 12.2 存在しない・ナレッジ外のパスはリンク化しない', async ({ page }) => {
@@ -96,7 +111,7 @@ test.describe('Requirement 12: ナレッジブラウザ', () => {
     await expect(viewer.locator('.viewer-body')).not.toContainText('original:');
     const img = viewer.locator('img[alt="構成図"]');
     await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(160);
-    await expect(page.getByTestId('viewer-original')).toBeVisible();
+    await expect(page.getByTestId('viewer-original')).toHaveText('原本 Excel を表示');
     await expect(page.getByTestId('viewer-original')).toHaveAttribute('href', /sheet=2/);
     // ダウンロード: 日本語ファイル名は RFC 5987 形式(filename*)で返す。
     // ※ E2E 環境のヘッドレス Chromium は filename* の非 ASCII 名を採用せず "download" とするため、ヘッダで検証する

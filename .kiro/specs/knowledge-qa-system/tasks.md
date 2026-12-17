@@ -586,13 +586,13 @@
   - _Boundary: frontend package.json, angular.json, check-licenses_
   - _Requirements: 42.3, 42.4, 42.5_
 
-- [ ] 41. 種類を問わない原本の対応付け
+- [x] 41. 種類を問わない原本の対応付け
 - [x] 41.1 原本が Excel のときだけシートを返す
   - フロントマター(`original` / `source_excel` / `source`)で原本ディレクトリ内の PDF・Word などを指すと、ナレッジ画面の `original` と根拠の `original` にそのパスが返る。原本が Excel でないときは `sheet` があっても `originalSheet` を返さない。
     同一相対パス・同名の推定は Excel だけのまま。単体テスト(カバレッジ 100%)が通る
   - _Boundary: KnowledgeService.findOriginalRef_
   - _Requirements: 12.3, 12.4, 22.7_
-- [ ] 41.2 サンプル・ドキュメントを追随させる
+- [x] 41.2 サンプル・ドキュメントを追随させる
   - サンプル生成で、フロントマターの `source:` が原本ディレクトリの PDF を指す Markdown が作られる。運用・管理ガイドの「原本の対応付け」、README、CHANGELOG、テスト仕様書が追随している
   - _Depends: 41.1_
   - _Requirements: 12.3_
