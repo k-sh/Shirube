@@ -1,6 +1,6 @@
 # 開発者ガイド
 
-Shirube の開発に加わる人向けに、リポジトリの構成、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、ブランチの運用、バージョンとリリース、ライセンス確認を説明します。
+Shirube の開発に加わる人向けに、リポジトリの構成、開発の進め方、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、ブランチの運用、バージョンとリリース、ライセンス確認を説明します。
 Shirube 自身のライセンスは Apache License 2.0 です(ルートの [`LICENSE`](../LICENSE))。
 製品の概要は [README](../README.md)、運用時の設定は [運用・管理ガイド](admin-guide.md) を参照してください。
 
@@ -10,6 +10,32 @@ Shirube 自身のライセンスは Apache License 2.0 です(ルートの [`LIC
 - プロジェクトの規約(steering): [`.kiro/steering/`](../.kiro/steering/)
 - デザイン: [`DESIGN.md`](../DESIGN.md)
 - テスト仕様書: [`test-specs/`](test-specs/)
+
+## 開発の進め方
+
+Shirube は、仕様を先に書いて承認してから実装する、仕様駆動(cc-sdd)で開発します。
+AI(Claude Code)と進めることを前提に、手順は [`CLAUDE.md`](../CLAUDE.md)・[`.kiro/steering/`](../.kiro/steering/)・`.claude/skills/kiro-*` にまとめています。人が確かめる関門は、**仕様の承認**と**プルリクエストのマージ**の 2 つです。
+
+```mermaid
+flowchart LR
+  A[仕様を書く] --> B[画面イメージ案<br/>画面を変えるとき] --> C[承認] --> D[タスクごとに実装] --> E[締めのレビュー] --> F[プルリクエスト<br/>→ develop] --> G[リリース<br/>→ main]
+```
+
+1. **仕様を書く**: `.kiro/specs/<spec>/` に、要件(`requirements.md`)→ 設計(`design.md`)→ タスク(`tasks.md`)の順に書きます。システム全体は `knowledge-qa-system`、画面ごとは画面の spec(`chat-view` など)です。進め方の相談は `/kiro-discovery`、まとめて作るなら `/kiro-spec-quick` を使います。この段階では、`spec.json` の `approvals` は `false` です。
+2. **画面イメージ案(モック)を作る**: 画面を加える・変える機能だけです。詳しくは下の「画面イメージ案」を参照してください。
+3. **承認する**: 要件・設計・タスクを人が確かめ、承認したら `approvals` を `true` にしてコミットします。承認の前には実装しません。
+4. **タスクごとに実装する**: `tasks.md` のタスクを 1 つずつ実装し、テストを足し、コミットして、タスクを `[x]` にします(`/kiro-impl`)。コミットの題名は `feat(<spec>): 内容 (<タスク番号>)` の形です。コミットすると pre-commit フックが整形と ESLint を行います。テストは backend のカバレッジ 100% を保ち、テスト仕様書(`docs/test-specs/`)・ドキュメント・`CHANGELOG.md` も、タスクの一部として直します。
+5. **締めのレビューをする**: ソースコードを変えたら、`/code-review` と `/security-review` を行い、指摘は実際にコードで確かめてから直します([`.kiro/steering/review.md`](../.kiro/steering/review.md))。画面を変えたときは、実際の画面のスクリーンショットをモックと見比べます。
+6. **プルリクエストを出す**: 作業用ブランチから `develop` へ、Squash and merge で取り込みます(下の「ブランチの運用」)。
+7. **リリースする**: `develop` から `main` へのプルリクエストで、バージョンを上げて出します(下の「バージョンとリリース」)。
+
+小さな変更(誤字・文言・ドキュメントだけの変更)は、1〜3 と 5 を省き、`develop` に直接コミットして構いません。
+
+### 画面イメージ案
+
+画面を加える・変える機能では、discovery の後に画面イメージ案(モック)を作り、要件・設計と合わせて確かめます。
+モックは画面の spec の `mockups/<機能>.html` に置き、アプリの `frontend/src/styles.css` を読むので、リポジトリの中でブラウザで開くとアプリと同じ見た目で表示されます。
+作り方は [`.kiro/steering/mockups.md`](../.kiro/steering/mockups.md) を参照してください。
 
 ## ディレクトリ構成
 
@@ -81,13 +107,6 @@ npm run check           # 整形の確認 + ESLint
   - フックはルートで `npm install` したとき(`prepare` スクリプト)に自動で有効になります。clone した人が別の手順を行う必要はありません。
   - 整形の修正はそのままコミットに含まれます。ESLint のエラーが残るとコミットは中止され、作業ツリーは元に戻ります。
   - 設定は `.husky/pre-commit`、各パッケージの `.lintstagedrc.json`、ルートの `.lintstagedrc.mjs`(`scripts/` 用)です。
-
-## 仕様と画面イメージ案
-
-機能は `.kiro/specs/` の仕様(要件 → 設計 → タスク)を承認してから実装します(cc-sdd)。
-画面を加える・変える機能では、discovery の後に画面イメージ案(モック)を作り、要件・設計と合わせて確かめます。
-モックは画面の spec の `mockups/<機能>.html` に置き、アプリの `frontend/src/styles.css` を読むので、リポジトリの中でブラウザで開くとアプリと同じ見た目で表示されます。
-作り方は [`.kiro/steering/mockups.md`](../.kiro/steering/mockups.md) を参照してください。
 
 ## ブランチの運用
 
