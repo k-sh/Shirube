@@ -17,6 +17,7 @@ if (generated) {
   console.log(`[init] 初期管理者を作成しました: ユーザ名=${env.initialAdmin.username} パスワード=${generated}(ログイン後に変更してください)`);
 }
 const stopCleanup = c.fileStore.startScheduler();
+const stopAutoProposals = c.autoProposals.startScheduler();
 const app = createApp(c);
 const server = app.listen(env.port, env.host, () => {
   console.log(
@@ -26,6 +27,7 @@ const server = app.listen(env.port, env.host, () => {
 
 const shutdown = (): void => {
   stopCleanup();
+  stopAutoProposals();
   server.close(() => {
     c.db.close();
     process.exit(0);

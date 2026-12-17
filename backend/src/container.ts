@@ -12,6 +12,7 @@ import { AgentTrialService } from './services/agent-trial.service';
 import { ChatService } from './services/chat.service';
 import { EvalService } from './services/eval.service';
 import { FeedbackService } from './services/feedback.service';
+import { AutoProposalService } from './services/auto-proposal.service';
 import { ImprovementService } from './services/improvement.service';
 import { absoluteMounts, CitationService } from './services/citation.service';
 import { ContextBuilder } from './services/context-builder.service';
@@ -43,6 +44,7 @@ export interface Container {
   agentTrial: AgentTrialService;
   feedback: FeedbackService;
   improvement: ImprovementService;
+  autoProposals: AutoProposalService;
   stats: StatsService;
   agentHistory: AgentHistoryService;
   evals: EvalService;
@@ -97,6 +99,8 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const agentTrial = new AgentTrialService({ getSettings, workspace, citation, runners, semaphore, runsDir: fileStore.runsDir, audit: repos.audit });
   const feedback = new FeedbackService(repos);
   const improvement = new ImprovementService({ getSettings, feedback: repos.feedback, workspace, llm, semaphore });
+  const now = overrides.now ?? (() => new Date());
+  const autoProposals = new AutoProposalService({ repos, improvement, getSettings, now });
   const stats = new StatsService({
     answerStats: repos.answerStats,
     feedback: repos.feedback,
@@ -115,7 +119,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
       }
       return out;
     },
-    now: overrides.now ?? (() => new Date()),
+    now,
   });
   const agentHistory = new AgentHistoryService(repos.agentHistory, workspace);
   return {
@@ -135,6 +139,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     agentTrial,
     feedback,
     improvement,
+    autoProposals,
     stats,
     agentHistory,
     evals: new EvalService({

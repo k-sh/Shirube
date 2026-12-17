@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, output, signal, untracked, viewChild } from '@angular/core';
 import { AdminService } from '../../core/admin.service';
 import { AgentConfigDraftService, type DraftChange } from '../../core/agent-config-draft.service';
 import type {
@@ -126,6 +126,8 @@ const CHECK_INTERVAL_MS = 30_000;
   `,
 })
 export class AgentConfigComponent {
+  /** フィードバックを対応済みにした(自動の改善案の数を読み直す) */
+  readonly feedbackDone = output<void>();
   private readonly admin = inject(AdminService);
   readonly draft = inject(AgentConfigDraftService);
   readonly tree = signal<AgentConfigTree | null>(null);
@@ -763,6 +765,7 @@ export class AgentConfigComponent {
     try {
       await this.admin.setFeedbackStatus(ids, 'done');
       this.message.set(`${this.message()}。フィードバック ${ids.length} 件を対応済みにしました`);
+      this.feedbackDone.emit();
     } catch (e) {
       this.error.set(`変更は保存しましたが、フィードバックを対応済みにできませんでした: ${errorMessage(e)}`);
     }

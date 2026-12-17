@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
 import { AgentConfigDraftService } from '../../core/agent-config-draft.service';
 import { ChatService } from '../../core/chat.service';
-import type { FeedbackDetail, FeedbackSummary, ProposalResult } from '../../core/models';
+import type { AutoProposalSummary, FeedbackDetail, FeedbackSummary, ProposalResult } from '../../core/models';
 import { AdminFeedbackComponent, FEEDBACK_PAGE, PROPOSAL_MAX } from './admin-feedback.component';
 import { DiffViewComponent, diffRows } from './diff-view.component';
 
@@ -46,6 +46,8 @@ describe('AdminFeedbackComponent', () => {
       setFeedbackStatus: vi.fn().mockResolvedValue(1),
       deleteFeedback: vi.fn().mockResolvedValue(undefined),
       proposals: vi.fn(),
+      autoProposals: vi.fn().mockResolvedValue([]),
+      autoProposal: vi.fn(),
       agentConfigTree: vi.fn().mockResolvedValue({ layout: 'codex' }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
       agentsMd: vi.fn().mockResolvedValue({ content: 'a\nb\n', missingVars: [] }),
@@ -372,6 +374,102 @@ describe('AdminFeedbackComponent', () => {
     expect(admin['setFeedbackStatus']).toHaveBeenLastCalledWith([1, 2], 'done');
     expect(c.selected().size).toBe(0);
     expect(el.querySelector<HTMLButtonElement>('[data-testid=mark-done]')!.disabled).toBe(true);
+  });
+});
+
+describe('AdminFeedbackComponent の自動の改善案', () => {
+  const sum = (id: number, extra: Partial<AutoProposalSummary> = {}): AutoProposalSummary => ({
+    id,
+    createdAt: '2026-01-02T03:00:00Z',
+    trigger: 'schedule',
+    model: 'm',
+    changeCount: 1,
+    feedbackIds: [1, 2],
+    summary: `要約${id}`,
+    error: null,
+    status: 'open',
+    ...extra,
+  });
+  const proposal: ProposalResult = { summary: 's', ignored: 0, changes: [{ path: 'AGENTS.md', action: 'update', reason: 'r', before: 'a\n', after: 'b\n' }] };
+  let admin: Record<string, ReturnType<typeof vi.fn>>;
+  beforeEach(() => {
+    admin = {
+      feedback: vi.fn().mockResolvedValue({ items: [item(1)], total: 1 }),
+      feedbackDetail: vi.fn(),
+      setFeedbackStatus: vi.fn().mockResolvedValue(2),
+      deleteFeedback: vi.fn(),
+      proposals: vi.fn().mockResolvedValue(proposal),
+      autoProposals: vi.fn().mockResolvedValue([sum(2), sum(1, { error: 'モデルが使えません', summary: null, status: 'failed' })]),
+      autoProposal: vi.fn().mockResolvedValue({ ...sum(2), proposal }),
+      agentConfigTree: vi.fn().mockResolvedValue({ layout: 'codex' }),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AdminService, useValue: admin },
+        { provide: ChatService, useValue: { models: vi.fn().mockResolvedValue({ models: ['base'], defaultModel: 'base' }) } },
+      ],
+    });
+  });
+  async function create() {
+    const f = TestBed.createComponent(AdminFeedbackComponent);
+    await f.whenStable();
+    await tick();
+    await f.whenStable();
+    return { f, c: f.componentInstance, el: f.nativeElement as HTMLElement };
+  }
+
+  it('一覧は失敗した行に理由を出して開けず、開くと見出しに日時と件数を出し、閉じられる', async () => {
+    const { f, c, el } = await create();
+    const rows = [...el.querySelectorAll('[data-testid=auto-row]')];
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('2 件');
+    expect(rows[0].textContent).toContain('未確認');
+    expect(rows[1].querySelector('[data-testid=auto-error]')?.textContent).toContain('モデルが使えません');
+    expect(rows[1].querySelector('[data-testid=auto-open]')).toBeNull();
+    el.querySelector<HTMLElement>('[data-testid=auto-open]')!.click();
+    await tick();
+    await f.whenStable();
+    expect(admin['autoProposal']).toHaveBeenCalledWith(2);
+    expect(el.querySelector('[data-testid=proposal-heading]')?.textContent).toContain('に自動で作成・フィードバック 2 件');
+    expect(c.proposalIds()).toEqual([1, 2]);
+    expect(el.querySelector('[data-testid=auto-open]')?.getAttribute('aria-expanded')).toBe('true');
+    el.querySelector<HTMLElement>('[data-testid=auto-open]')!.click();
+    await f.whenStable();
+    expect(c.proposal()).toBeNull();
+    expect(c.autoOpen()).toBeNull();
+  });
+
+  it('開けない・読めないときはエラーを出す。改善案が無ければ開かない', async () => {
+    const { f, c, el } = await create();
+    admin['autoProposal'].mockResolvedValueOnce({ ...sum(2), proposal: null });
+    await c.toggleAuto(sum(2));
+    expect(c.autoOpen()).toBeNull();
+    admin['autoProposal'].mockRejectedValueOnce(httpError('読めません', 500));
+    await c.toggleAuto(sum(2));
+    expect(c.proposalError()).toBe('読めません');
+    admin['autoProposals'].mockRejectedValueOnce(httpError('一覧が読めません', 500));
+    await c.loadAuto();
+    await f.whenStable();
+    expect(c.proposalError()).toBe('一覧が読めません');
+    expect(el.querySelector('[data-testid=auto-proposals]')).not.toBeNull();
+  });
+
+  it('手で改善案を作ると自動の表示を外し、対応完了で一覧を読み直す', async () => {
+    const { f, c } = await create();
+    await c.toggleAuto(sum(2));
+    expect(c.autoOpen()).not.toBeNull();
+    const changed = vi.fn();
+    c.autoChanged.subscribe(changed);
+    await c.markDone();
+    await f.whenStable();
+    expect(c.autoOpen()).toBeNull();
+    expect(c.proposal()).toBeNull();
+    expect(admin['autoProposals']).toHaveBeenCalledTimes(2);
+    expect(changed).toHaveBeenCalled();
+    c.selected.set(new Set([1]));
+    await c.propose();
+    expect(c.autoOpen()).toBeNull();
+    expect(c.proposal()).not.toBeNull();
   });
 });
 

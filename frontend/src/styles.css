@@ -3657,3 +3657,13 @@ button.config-lint-item:hover {
 .archive-skipped li {
   overflow-wrap: anywhere;
 }
+
+.subtab-count {
+  margin-left: 6px;
+}
+.auto-proposals td.auto-summary {
+  max-width: 520px;
+}
+.auto-proposals tr.open td {
+  background: var(--surface-muted, #f6f6f6);
+}
