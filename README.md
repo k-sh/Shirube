@@ -60,21 +60,12 @@ AI の実行には **Codex CLI** と **GitHub Copilot 互換の SKILL** を使�
 
 ### インストールと起動
 
+ビルドして、環境変数を指定して起動します。
+
 ```bash
 npm install              # 依存をインストール
 npm run build            # frontend をビルドし、backend をコンパイル
-```
 
-動かすだけの環境では、ビルドのあとに開発用の依存を消すと、約 1GB 減ります(起動の前に行ってください)。
-
-```bash
-npm --prefix backend prune --omit=dev
-rm -rf frontend/node_modules e2e/node_modules node_modules
-```
-
-環境変数を指定して起動します。
-
-```bash
 cd backend
 export KNOWLEDGE_DIR1=/srv/knowledge/markdown     # ナレッジ(Markdown など)のディレクトリ
 export KNOWLEDGE_NAME1=knowledge                  # ナレッジの名前(KNOWLEDGE_DIR1 とセットで必ず指定)
