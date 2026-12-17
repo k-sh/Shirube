@@ -8,13 +8,15 @@ test.describe('Requirement 14: セキュリティ', () => {
     const bad = [
       '../package.json',
       '../../backend/package.json',
-      'system1/../../data/app.db',
+      'default/system1/../../data/app.db',
+      'default/../../backend/package.json',
       '%2e%2e/%2e%2e/etc/passwd',
       '/etc/passwd',
       '.hidden/secret.md',
-      'escape-link/backend/package.json',
-      'manual/escape.md',
-      'system1\u0000.md',
+      'default/.hidden/secret.md',
+      'default/escape-link/backend/package.json',
+      'default/manual/escape.md',
+      'default/system1\u0000.md',
     ];
     for (const p of bad) {
       for (const api of ['file', 'raw']) {
@@ -25,7 +27,7 @@ test.describe('Requirement 14: セキュリティ', () => {
         expect(body).not.toContain('これは表示されてはいけない');
       }
     }
-    for (const dir of ['..', '../..', '/', '.hidden', 'escape-link']) {
+    for (const dir of ['..', '../..', '/', '.hidden', 'default/.hidden', 'default/escape-link', 'default/../..']) {
       const res = await request.get(`/api/knowledge/tree?root=knowledge&path=${encodeURIComponent(dir)}`);
       expect([400, 404], dir).toContain(res.status());
     }
@@ -35,11 +37,11 @@ test.describe('Requirement 14: セキュリティ', () => {
     expect(otherRoot).not.toContain('app.db');
     expect(otherRoot).not.toContain('files');
     // ツリーにシンボリックリンクや隠しファイルは出ない
-    const tree = await (await request.get('/api/knowledge/tree?root=knowledge')).text();
+    const tree = await (await request.get('/api/knowledge/tree?root=knowledge&path=default')).text();
     expect(tree).not.toContain('escape-link');
     expect(tree).not.toContain('.hidden');
     // 正常系
-    expect((await request.get('/api/knowledge/file?root=knowledge&path=system2%2FFAQ.md')).status()).toBe(200);
+    expect((await request.get('/api/knowledge/file?root=knowledge&path=default%2Fsystem2%2FFAQ.md')).status()).toBe(200);
   });
 
   test('14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない', async ({ request }) => {

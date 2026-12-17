@@ -34,8 +34,8 @@ describe('AgentWorkspace', () => {
   it('プレースホルダを置換する', () => {
     const { ws } = workspace();
     ws.setAgentsMd('K={{KNOWLEDGE_DIR}} O={{OUTPUT_DIR}}');
-    expect(ws.renderAgentsMd()).toBe('K=knowledge/ O=outputs/');
-    expect(ws.renderAgentsMd('x/')).toBe('K=knowledge/ O=x/');
+    expect(ws.renderAgentsMd()).toBe('K=knowledge/default/ O=outputs/');
+    expect(ws.renderAgentsMd('x/')).toBe('K=knowledge/default/ O=x/');
   });
 
   it('{{SYSTEMS}} を案内できるシステムに置換する(未設定は「(未設定)」)', () => {
@@ -119,7 +119,7 @@ describe('AgentWorkspace', () => {
     write(ws.skillsDir, 'ph/SKILL.md', '---\nname: ph\ndescription: d\n---\nK={{KNOWLEDGE_DIR}}\n');
     ws.sync(s);
     expect(fs.readFileSync(path.join(ws.codexHome, 'config.toml'), 'utf8')).toBe(toml);
-    expect(fs.readFileSync(path.join(ws.codexHome, 'skills/ph/SKILL.md'), 'utf8')).toContain('K=knowledge/');
+    expect(fs.readFileSync(path.join(ws.codexHome, 'skills/ph/SKILL.md'), 'utf8')).toContain('K=knowledge/default/');
     expect(fs.existsSync(path.join(ws.codexHome, 'skills/nomd2/readme.txt'))).toBe(true);
   });
 
@@ -129,14 +129,14 @@ describe('AgentWorkspace', () => {
     const run = path.join(base, 'run');
     const r = ws.prepareRun(run);
     expect(r).toEqual({ outputDir: path.join(run, 'outputs'), attachmentsDir: path.join(run, 'attachments'), skills: ['knowledge-search'] });
-    expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toContain('- `knowledge/`: すべてのスキルが参照する');
+    expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toContain('- `knowledge/default/`(default、KNOWLEDGE_DIR1): スキル');
     expect(fs.existsSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'))).toBe(true);
     expect(fs.existsSync(path.join(run, '.github/skills/knowledge-search/SKILL.md'))).toBe(true);
-    expect(fs.readlinkSync(path.join(run, 'knowledge'))).toBe(kd);
+    expect(fs.readlinkSync(path.join(run, 'knowledge/default'))).toBe(kd);
     // ナレッジ不在時はリンクしない
     const ws2 = new AgentWorkspace(path.join(base, 'd2'), single(path.join(base, 'none')));
     ws2.prepareRun(path.join(base, 'run2'));
-    expect(fs.existsSync(path.join(base, 'run2', 'knowledge'))).toBe(false);
+    expect(fs.existsSync(path.join(base, 'run2', 'knowledge/default'))).toBe(false);
   });
 
   it('prepareRun: 選んだ構成の配置でも指示ファイルと SKILL を置く', () => {
@@ -200,11 +200,11 @@ describe('AgentWorkspace', () => {
         writes: new Map([['skills/extra/SKILL.md', 'draft {{KNOWLEDGE_DIR}}']]),
         removes: [],
       });
-      expect(fs.readFileSync(path.join(run, '.agents/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/');
-      expect(fs.readFileSync(path.join(run, '.github/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/');
-      expect(fs.readFileSync(path.join(r.codexHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/');
+      expect(fs.readFileSync(path.join(run, '.agents/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
+      expect(fs.readFileSync(path.join(run, '.github/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
+      expect(fs.readFileSync(path.join(r.codexHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
       expect(fs.readFileSync(path.join(ws.codexHome, 'skills/extra/SKILL.md'), 'utf8')).not.toContain('draft');
-      expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/');
+      expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/default/');
       const run2 = path.join(home, '..', 'trial2');
       ws.prepareTrialRun(run2, `${home}2`, 'codex', defaultSettings(), {
         writes: new Map([['skills/extra/references/new.md', 'N']]),
@@ -215,7 +215,7 @@ describe('AgentWorkspace', () => {
       // 重ねない場合は保存済みのまま
       const run3 = path.join(home, '..', 'trial3');
       ws.prepareTrialRun(run3, `${home}3`, 'codex', defaultSettings(), null);
-      expect(fs.readFileSync(path.join(run3, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/');
+      expect(fs.readFileSync(path.join(run3, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/default/');
     });
 
     it('AGENTS.md がなくても作れる', () => {
@@ -509,13 +509,13 @@ describe('MockRunner', () => {
     expect(r.text).toContain('添付: a.txt(先頭: hello world)');
     expect(r.text).toContain('```mermaid');
     expect(r.text).toContain('outputs/result.csv');
-    expect(r.text).toContain('[障害.md](knowledge/b/障害.md)');
+    expect(r.text).toContain('[障害.md](knowledge/default/b/障害.md)');
     expect(fs.existsSync(path.join(runDir, 'outputs/result.csv'))).toBe(true);
     const r2 = await new MockRunner(single(kd)).run(runInput(runDir, { prompt: 'その他' }));
-    expect(r2.text).toContain('[x.md](knowledge/a/x.md)');
+    expect(r2.text).toContain('[x.md](knowledge/default/a/x.md)');
     expect(r2.text).toContain('コンテキスト要約: なし');
     const r3 = await new MockRunner(single(kd)).run(runInput(runDir, { prompt: '障害 の 章「対応 手順」' }));
-    expect(r3.text).toContain(`[障害.md](knowledge/b/障害.md#${encodeURIComponent('対応 手順')})`);
+    expect(r3.text).toContain(`[障害.md](knowledge/default/b/障害.md#${encodeURIComponent('対応 手順')})`);
   });
 
   it('エラー指定とナレッジ不在', async () => {
@@ -528,7 +528,16 @@ describe('MockRunner', () => {
   it('レンダリング検証用のトリガ語', async () => {
     const { base } = workspace();
     const r = await new MockRunner(single(base)).run(runInput(base, { prompt: '画像 XSS 不正図 存在しない コード例' }));
+    // ナレッジに構成図がなければ既定のリンク先。あれば、そのナレッジパス
     expect(r.text).toContain('![構成図](knowledge/system1/images/構成図.png)');
+    const kd = path.join(base, 'kb');
+    fs.mkdirSync(path.join(kd, 'system1/images'), { recursive: true });
+    fs.writeFileSync(path.join(kd, 'system1/images/構成図.png'), 'x');
+    expect((await new MockRunner(single(kd)).run(runInput(base, { prompt: '画像' }))).text).toContain('![構成図](knowledge/default/system1/images/構成図.png)');
+    fs.rmSync(path.join(kd, 'system1'), { recursive: true });
+    fs.mkdirSync(path.join(kd, 'images'));
+    fs.writeFileSync(path.join(kd, 'images/構成図.png'), 'x');
+    expect((await new MockRunner(single(kd)).run(runInput(base, { prompt: '画像' }))).text).toContain('![構成図](knowledge/default/images/構成図.png)');
     expect(r.text).toContain('<script>');
     expect(r.text).toContain('A[開始 --> ');
     expect(r.text).toContain('```ts\nconst retry: number = 3;');

@@ -19,28 +19,31 @@ describe('ナレッジ API', () => {
   });
 
   it('tree: ルート・サブディレクトリ', async () => {
-    const r = await a.agent.get('/api/knowledge/tree');
-    expect(r.body.path).toBe('');
+    const top = await a.agent.get('/api/knowledge/tree');
+    expect(top.body.entries).toEqual([{ name: 'default', path: 'default', type: 'dir' }]);
+    const r = await a.agent.get('/api/knowledge/tree?path=default');
+    expect(r.body.path).toBe('default');
     expect(r.body.entries.map((e: { name: string }) => e.name)).not.toContain('.secret');
-    const sub = await a.agent.get('/api/knowledge/tree?path=sys');
+    const sub = await a.agent.get('/api/knowledge/tree?path=default/sys');
     expect(sub.body.entries).toHaveLength(3);
   });
 
   it('file: markdown・原本 Excel', async () => {
-    const r = await a.agent.get(`/api/knowledge/file?path=${enc('sys/手順.md')}`);
-    expect(r.body.file).toMatchObject({ kind: 'markdown', original: 'sys/手順書.xlsx', originalSheet: '2' });
-    const o = await a.agent.get(`/api/knowledge/file?root=originals&path=${enc('sys/手順書.xlsx')}`);
+    const r = await a.agent.get(`/api/knowledge/file?path=${enc('default/sys/手順.md')}`);
+    expect(r.body.file).toMatchObject({ kind: 'markdown', original: 'default/sys/手順書.xlsx', originalSheet: '2' });
+    const o = await a.agent.get(`/api/knowledge/file?root=originals&path=${enc('default/sys/手順書.xlsx')}`);
     expect(o.body.file.sheets[0].rows[0]).toEqual(['原本', '1']);
   });
 
   it.each([
-    ['../package.json', 400],
-    ['%2e%2e/x', 400],
-    ['/etc/passwd', 400],
-    ['.secret/s.md', 400],
-    ['escape/leak.md', 404],
-    ['leak-link.md', 404],
-    ['none.md', 404],
+    ['default/../package.json', 400],
+    ['default/%2e%2e/x', 400],
+    ['default//etc/passwd', 400],
+    ['default/.secret/s.md', 400],
+    ['default/escape/leak.md', 404],
+    ['default/leak-link.md', 404],
+    ['default/none.md', 404],
+    ['other/x.md', 404],
   ])('不正・ルート外パス %s → %d', async (p, status) => {
     const q = p.includes('%') ? p : enc(p);
     expect((await a.agent.get(`/api/knowledge/file?path=${q}`)).status).toBe(status);
@@ -53,13 +56,13 @@ describe('ナレッジ API', () => {
   });
 
   it('raw: 画像は inline、それ以外は添付、download=1 で添付', async () => {
-    const img = await a.agent.get(`/api/knowledge/raw?path=${enc('sys/img.png')}`);
+    const img = await a.agent.get(`/api/knowledge/raw?path=${enc('default/sys/img.png')}`);
     expect(img.headers['content-type']).toBe('image/png');
     expect(img.headers['content-disposition']).toMatch(/^inline/);
     expect(img.headers['content-security-policy']).toContain('sandbox');
-    const dl = await a.agent.get(`/api/knowledge/raw?path=${enc('sys/img.png')}&download=1`);
+    const dl = await a.agent.get(`/api/knowledge/raw?path=${enc('default/sys/img.png')}&download=1`);
     expect(dl.headers['content-disposition']).toMatch(/^attachment/);
-    const xlsx = await a.agent.get(`/api/knowledge/raw?root=originals&path=${enc('sys/手順書.xlsx')}`);
+    const xlsx = await a.agent.get(`/api/knowledge/raw?root=originals&path=${enc('default/sys/手順書.xlsx')}`);
     expect(xlsx.headers['content-type']).toBe('application/octet-stream');
     expect(xlsx.headers['content-disposition']).toContain('filename="___.xlsx"');
   });
@@ -68,7 +71,7 @@ describe('ナレッジ API', () => {
     const kd = t.c.env.knowledgeBases[0].dir;
     write(kd, 'sys/real.bin', 'x');
     fs.symlinkSync(path.join(kd, 'sys/real.bin'), path.join(kd, 'sys/alias.png'));
-    const r = await a.agent.get(`/api/knowledge/raw?path=${enc('sys/alias.png')}`);
+    const r = await a.agent.get(`/api/knowledge/raw?path=${enc('default/sys/alias.png')}`);
     expect(r.headers['content-type']).toBe('image/png');
     expect(r.headers['content-disposition']).toContain('alias.png');
   });
@@ -201,14 +204,14 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect(sys.body.knowledgeBases).toEqual([
       {
         index: 1,
-        name: null,
-        nameVar: null,
+        name: 'default',
+        nameVar: 'KNOWLEDGE_NAME1',
         dir: t.c.env.knowledgeBases[0].dir,
-        dirVar: 'KNOWLEDGE_DIR',
+        dirVar: 'KNOWLEDGE_DIR1',
         originalsDir: t.c.env.knowledgeBases[0].originalsDir,
-        originalsVar: 'ORIGINALS_DIR',
+        originalsVar: 'ORIGINALS_DIR1',
         placeholder: '{{KNOWLEDGE_DIR1}}',
-        workspacePath: 'knowledge/',
+        workspacePath: 'knowledge/default/',
       },
     ]);
     expect((await a.agent.post('/api/admin/cleanup').set('x-xsrf-token', a.xsrf)).body).toEqual({ files: 0, runs: 0 });

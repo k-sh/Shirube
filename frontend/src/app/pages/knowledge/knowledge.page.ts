@@ -69,36 +69,35 @@ export class KnowledgePage {
   private readonly knowledgeConfig = computed(() => this.auth.config().knowledge);
   /** 画面の設定(ナレッジの一覧)を読み込んだか(読み込むまで検索を始めない) */
   readonly configReady = computed(() => this.knowledgeConfig() !== undefined);
-  /** 複数構成なら true(選択欄を出し、ナレッジパスの先頭をナレッジの名前とする) */
-  readonly nested = computed(() => !!this.knowledgeConfig()?.nested);
   readonly kbNames = computed(() => this.knowledgeConfig()?.names ?? []);
+  /** ナレッジが 2 つ以上なら true(選択欄を出す) */
+  readonly multiple = computed(() => this.kbNames().length > 1);
   /** URL の kb と path */
   private readonly urlKb = signal<string | null>(null);
   private readonly urlPath = signal<string | null>(null);
-  /** 選択中のナレッジ: path の先頭、URL の kb、最初のナレッジの順に決める(複数構成のナレッジは 1 つ以上ある)。単一構成では null */
+  /** 選択中のナレッジ: path の先頭、URL の kb、最初のナレッジの順に決める。設定が届くまでは null */
   readonly kb = computed((): string | null => {
-    if (!this.nested()) return null;
     const path = this.urlPath();
-    if (path) return splitKnowledgePath(path, this.knowledgeConfig()).kb;
-    return this.urlKb() ?? this.kbNames()[0];
+    if (path) return splitKnowledgePath(path).kb;
+    return this.urlKb() ?? this.kbNames()[0] ?? null;
   });
-  /** URL で指定されたナレッジが登録されていない */
+  /** URL で指定されたナレッジが登録されていない(設定が届くまでは判定しない) */
   readonly kbMissing = computed(() => {
     const kb = this.kb();
-    return kb !== null && !this.kbNames().includes(kb);
+    return this.configReady() && kb !== null && !this.kbNames().includes(kb);
   });
-  /** Markdown の相対リンクで出られない上限(複数構成ではナレッジの名前) */
+  /** Markdown の相対リンクで出られない上限(ナレッジの名前) */
   readonly rootDir = computed(() => this.kb() ?? '');
   /** ツリーのルートのパス(未登録のナレッジでは読まない) */
-  private readonly treeRoot = computed(() => (this.kbMissing() ? null : (this.kb() ?? '')));
+  private readonly treeRoot = computed(() => (this.configReady() && !this.kbMissing() ? this.kb() : null));
   /**
    * ファイル情報に出す場所。
    *
    * @param f - 開いたファイル
-   * @returns 複数構成ではナレッジの名前とナレッジ内の相対パス、単一構成ではパス
+   * @returns ナレッジの名前とナレッジ内の相対パス
    */
   fileLocation(f: KnowledgeFile): string {
-    const { kb, rel } = splitKnowledgePath(f.path, this.knowledgeConfig());
+    const { kb, rel } = splitKnowledgePath(f.path);
     return kb === null ? f.path : `${kb} ・ ${rel}`;
   }
   readonly formatBytes = formatBytes;
@@ -126,7 +125,7 @@ export class KnowledgePage {
   /**
    * ツリーのルートを読み込む(同じルートなら読み直さない)。
    *
-   * @param root - ルートのパス(複数構成ではナレッジの名前)。null なら空にする
+   * @param root - ルートのパス(ナレッジの名前)。null なら空にする
    * @returns 読み込みの完了
    */
   private loadTree(root: string | null): Promise<void> {
@@ -252,7 +251,7 @@ export class KnowledgePage {
   private async revealInTree(path: string): Promise<void> {
     await this.treeLoad;
     const parts = path.split('/');
-    // 複数構成ではツリーのルートがナレッジ(ナレッジパスの先頭)なので、その下から展開する
+    // ツリーのルートがナレッジ(ナレッジパスの先頭)なので、その下から展開する
     const root = this.treeLoadedRoot;
     for (let i = root ? root.split('/').length + 1 : 1; i < parts.length; i++) {
       const dir = parts.slice(0, i).join('/');

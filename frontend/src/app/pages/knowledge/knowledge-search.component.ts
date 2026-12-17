@@ -166,9 +166,9 @@ export class KnowledgeSearchComponent {
   private readonly svc = inject(KnowledgeService);
   /** 開いているファイル(結果の中で強調する) */
   readonly selected = input<{ root: KnowledgeRoot; path: string } | null>(null);
-  /** 検索するナレッジの名前(複数構成で選択中のナレッジ。単一構成では null) */
+  /** 検索するナレッジの名前(選択中のナレッジ。設定が届くまでは null) */
   readonly kb = input<string | null>(null);
-  /** 画面の設定(ナレッジの一覧)を読み込んだか。読み込むまでは検索を始めない(複数構成でナレッジを指定しない検索を送らないため) */
+  /** 画面の設定(ナレッジの一覧)を読み込んだか。読み込むまでは検索を始めない(ナレッジを指定しない検索を送らないため) */
   readonly ready = input(true);
   /** 一致した行を選んだ(同じ行を選び直したとき、URL が変わらなくても移動し直すため) */
   readonly jump = output<{ path: string; line: number }>();

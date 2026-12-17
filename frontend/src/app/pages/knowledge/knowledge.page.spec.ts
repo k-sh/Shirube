@@ -30,10 +30,9 @@ describe('KnowledgePage', () => {
   let fragment: BehaviorSubject<string | null>;
   let config: ReturnType<typeof signal<AppConfig>>;
   const tree: Record<string, TreeEntry[]> = {
-    '': [dir('a'), dir('z'), fileE('top.txt', 'text')],
-    a: [dir('a/sub'), fileE('a/b.md')],
+    a: [dir('a/sub'), dir('a/z'), fileE('a/b.md'), fileE('a/top.txt', 'text')],
     'a/sub': [fileE('a/sub/c.png', 'image')],
-    z: [],
+    'a/z': [],
     k2: [dir('k2/d'), fileE('k2/b.md')],
     'k2/d': [fileE('k2/d/x.md')],
   };
@@ -50,7 +49,7 @@ describe('KnowledgePage', () => {
     );
     query = new BehaviorSubject(convertToParamMap({}));
     fragment = new BehaviorSubject<string | null>(null);
-    config = signal<AppConfig>({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [], knowledge: { names: ['default'], nested: false } });
+    config = signal<AppConfig>({ title: 'T', welcomeMessage: '', maxUploadMb: 1, allowedExtensions: [], knowledge: { names: ['a'] } });
     svc = {
       tree: vi.fn(async (p: string) => tree[p]),
       file: vi.fn(async (root: string, path: string) => view({ root: root as 'knowledge', path })),
@@ -79,32 +78,31 @@ describe('KnowledgePage', () => {
   it('ルート一覧を表示し、ディレクトリを展開・折りたたみ', async () => {
     const { c, f, el } = await create();
     expect(el.textContent).toContain('左の一覧からファイルを選んでください。');
-    expect(c.nodes().map((n) => n.path)).toEqual(['a', 'z', 'top.txt']);
+    expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/z', 'a/b.md', 'a/top.txt']);
     expect(c.icon(c.nodes()[0])).toBe('folder');
     expect(c.icon({ ...c.nodes()[0], expanded: true })).toBe('folder-open');
-    expect(c.icon(c.nodes()[2])).toBe('file');
+    expect(c.icon(c.nodes()[3])).toBe('file');
     expect(c.icon({ name: 'x', path: 'x', type: 'file' })).toBe('file');
     expect(c.icon({ name: 'x.xlsx', path: 'x.xlsx', type: 'file', kind: 'excel' })).toBe('file-spreadsheet');
     await c.toggle(c.nodes()[0]);
     await c.toggle(c.nodes()[1]);
     expect(c.nodes().map((n) => [n.path, n.depth])).toEqual([
-      ['a', 0],
-      ['a/sub', 1],
-      ['a/sub/c.png', 2],
-      ['a/b.md', 1],
-      ['z', 0],
-      ['top.txt', 0],
+      ['a/sub', 0],
+      ['a/sub/c.png', 1],
+      ['a/z', 0],
+      ['a/b.md', 0],
+      ['a/top.txt', 0],
     ]);
     await f.whenStable();
     expect(el.querySelectorAll('[data-testid=tree-file]').length).toBe(3);
     await c.toggle(c.nodes()[0]);
-    expect(c.nodes().map((n) => n.path)).toEqual(['a', 'z', 'top.txt']);
+    expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/z', 'a/b.md', 'a/top.txt']);
     await c.toggle(c.nodes()[2]); // ファイルは何もしない
-    expect(svc['tree']).toHaveBeenCalledTimes(3);
+    expect(svc['tree']).toHaveBeenCalledTimes(2);
     // 末尾のディレクトリを折りたたむ
     await c.toggle(c.nodes()[1]);
     await c.toggle(c.nodes()[1]);
-    expect(c.nodes().map((n) => n.path)).toEqual(['a', 'z', 'top.txt']);
+    expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/z', 'a/b.md', 'a/top.txt']);
   });
 
   it('展開の読み込み中に続けて押す・自動展開と重なっても、子を二重に入れない', async () => {
@@ -117,28 +115,29 @@ describe('KnowledgePage', () => {
     const a = c.nodes()[0];
     const first = c.toggle(a);
     const second = c.toggle(a);
-    // 検索結果などから a の下のファイルを開いたときの自動展開
-    query.next(convertToParamMap({ path: 'a/b.md' }));
+    // 検索結果などから a/sub の下のファイルを開いたときの自動展開
+    query.next(convertToParamMap({ path: 'a/sub/c.png' }));
     release();
     await Promise.all([first, second]);
-    await vi.waitFor(() => expect(c.file()?.path).toBe('a/b.md'));
-    expect(c.nodes().map((n) => n.path)).toEqual(['a', 'a/sub', 'a/b.md', 'z', 'top.txt']);
+    await vi.waitFor(() => expect(c.file()?.path).toBe('a/sub/c.png'));
+    expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/sub/c.png', 'a/z', 'a/b.md', 'a/top.txt']);
     expect(svc['tree']).toHaveBeenCalledTimes(2);
   });
 
   it('子の読み込み中に親が畳まれたら、子は入れない', async () => {
     const { c } = await create();
+    svc['tree'].mockImplementation(async (p: string) => (p === 'a/sub' ? [dir('a/sub/d'), fileE('a/sub/c.png', 'image')] : (tree[p] ?? [])));
     await c.toggle(c.nodes()[0]);
     let release!: () => void;
-    svc['tree'].mockImplementationOnce(async (p: string) => {
+    svc['tree'].mockImplementationOnce(async () => {
       await new Promise<void>((r) => (release = r));
-      return tree[p];
+      return [fileE('a/sub/d/e.md')];
     });
     const sub = c.toggle(c.nodes()[1]);
-    await c.toggle(c.nodes()[0]); // a を畳む
+    await c.toggle(c.nodes()[0]); // a/sub を畳む
     release();
     await sub;
-    expect(c.nodes().map((n) => n.path)).toEqual(['a', 'z', 'top.txt']);
+    expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/z', 'a/b.md', 'a/top.txt']);
   });
 
   it('一覧取得の失敗を表示', async () => {
@@ -189,17 +188,17 @@ describe('KnowledgePage', () => {
   });
 
   it('原本 Excel を root=originals で開く(ツリーは展開しない)', async () => {
-    svc['file'].mockResolvedValue(view({ root: 'originals', path: 'x/o.xlsx', name: 'o.xlsx', kind: 'excel', sheets: [makeSheet('S', [['v']])] }));
+    svc['file'].mockResolvedValue(view({ root: 'originals', path: 'a/o.xlsx', name: 'o.xlsx', kind: 'excel', sheets: [makeSheet('S', [['v']])] }));
     const { c, f, el } = await create();
-    query.next(convertToParamMap({ root: 'originals', path: 'x/o.xlsx', sheet: '1' }));
+    query.next(convertToParamMap({ root: 'originals', path: 'a/o.xlsx', sheet: '1' }));
     await new Promise((r) => setTimeout(r, 0));
     await f.whenStable();
-    expect(svc['file']).toHaveBeenCalledWith('originals', 'x/o.xlsx');
-    expect(el.textContent).toContain('原本: x/o.xlsx');
+    expect(svc['file']).toHaveBeenCalledWith('originals', 'a/o.xlsx');
+    expect(el.textContent).toContain('原本: a ・ o.xlsx');
     expect(el.querySelector('app-excel-view td')?.textContent).toBe('v');
     expect(c.baseDir()).toBeNull();
     expect(c.sheet()).toBe('1');
-    expect(c.download(c.file()!)).toBe('/raw?originals&x/o.xlsx&true');
+    expect(c.download(c.file()!)).toBe('/raw?originals&a/o.xlsx&true');
   });
 
   it.each([
@@ -335,7 +334,7 @@ describe('KnowledgePage', () => {
     (el.querySelector('[data-testid=search-clear]') as HTMLButtonElement).click();
     await f.whenStable();
     expect(body.hidden).toBe(false);
-    expect(c.nodes().find((n) => n.path === 'a')?.expanded).toBe(true);
+    expect(c.nodes().find((n) => n.path === 'a/sub')?.expanded).toBe(true);
   });
 
   it('URL の line をテキストの表示に渡し、不正な値は無視する(knowledge-view 8.7)', async () => {
@@ -344,38 +343,38 @@ describe('KnowledgePage', () => {
       view({ root: root as 'knowledge', path, name: 't.txt', kind: 'text', format: 'plain', content: 'a\nb\nc' }),
     );
     const { c, f, el } = await create();
-    query.next(convertToParamMap({ path: 't.txt', line: '2' }));
+    query.next(convertToParamMap({ path: 'a/t.txt', line: '2' }));
     await new Promise((r) => setTimeout(r, 0));
     await f.whenStable();
     expect(c.line()).toBe(2);
     expect(el.querySelector('[data-testid=line-hit]')?.getAttribute('data-line')).toBe('2');
     // 行だけが変わったときは開き直さない
-    query.next(convertToParamMap({ path: 't.txt', line: '3' }));
+    query.next(convertToParamMap({ path: 'a/t.txt', line: '3' }));
     await f.whenStable();
     expect(svc['file']).toHaveBeenCalledTimes(1);
     expect(el.querySelector('[data-testid=line-hit]')?.getAttribute('data-line')).toBe('3');
     // 表示中の行をもう一度選ぶと(URL は変わらない)もう一度その行へ移動し、別の行・ファイル・読み込み中は何もしない
     const scroll = vi.mocked(Element.prototype.scrollIntoView);
     scroll.mockClear();
-    c.rejump({ path: 't.txt', line: 3 });
+    c.rejump({ path: 'a/t.txt', line: 3 });
     expect(c.jumpSeq()).toBe(1);
     await f.whenStable();
     expect(scroll).toHaveBeenCalledTimes(1);
     expect((scroll.mock.contexts[0] as HTMLElement).dataset['line']).toBe('3');
-    c.rejump({ path: 't.txt', line: 2 });
+    c.rejump({ path: 'a/t.txt', line: 2 });
     c.rejump({ path: 'u.txt', line: 3 });
     c.loading.set(true);
-    c.rejump({ path: 't.txt', line: 3 });
+    c.rejump({ path: 'a/t.txt', line: 3 });
     c.loading.set(false);
-    c.file.set(view({ root: 'originals', path: 't.txt', kind: 'text', content: 'a\nb\nc' }));
-    c.rejump({ path: 't.txt', line: 3 });
+    c.file.set(view({ root: 'originals', path: 'a/t.txt', kind: 'text', content: 'a\nb\nc' }));
+    c.rejump({ path: 'a/t.txt', line: 3 });
     expect(c.jumpSeq()).toBe(1);
     for (const bad of ['abc', '0', '-1', '1.5']) {
-      query.next(convertToParamMap({ path: 't.txt', line: bad }));
+      query.next(convertToParamMap({ path: 'a/t.txt', line: bad }));
       expect(c.line()).toBeNull();
     }
     c.file.set(null);
-    c.rejump({ path: 't.txt', line: 3 });
+    c.rejump({ path: 'a/t.txt', line: 3 });
     expect(c.jumpSeq()).toBe(1);
   });
 
@@ -491,8 +490,8 @@ describe('KnowledgePage', () => {
     });
   });
 
-  describe('複数構成(ナレッジの切替)', () => {
-    const nested: KnowledgeConfig = { names: ['a', 'k2'], nested: true };
+  describe('ナレッジの切替', () => {
+    const nested: KnowledgeConfig = { names: ['a', 'k2'] };
     const setNested = (): void => config.update((c) => ({ ...c, knowledge: nested }));
     const select = (el: HTMLElement): HTMLSelectElement | null => el.querySelector('[data-testid="kb-select"]');
     const settle = async (f: { whenStable(): Promise<unknown> }): Promise<void> => {
@@ -501,12 +500,12 @@ describe('KnowledgePage', () => {
       await f.whenStable();
     };
 
-    it('単一構成では選択欄を出さず、ルートの一覧を読む', async () => {
+    it('ナレッジが 1 つなら選択欄を出さず、そのナレッジのツリーを読む', async () => {
       const { c, el } = await create();
       expect(select(el)).toBeNull();
-      expect(svc['tree']).toHaveBeenCalledWith('');
-      expect(c.kb()).toBeNull();
-      expect(c.rootDir()).toBe('');
+      expect(svc['tree']).toHaveBeenCalledWith('a');
+      expect(c.kb()).toBe('a');
+      expect(c.rootDir()).toBe('a');
     });
 
     it('URL にナレッジがなければ最初のナレッジを表示し、選択欄で選ぶと ?kb=<名前> に移る', async () => {
@@ -514,7 +513,7 @@ describe('KnowledgePage', () => {
       const { c, f, el } = await create();
       expect(svc['tree']).toHaveBeenCalledWith('a');
       expect(svc['tree']).not.toHaveBeenCalledWith('');
-      expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/b.md']);
+      expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/z', 'a/b.md', 'a/top.txt']);
       const sel = select(el) as HTMLSelectElement;
       expect([...sel.options].map((o) => o.value)).toEqual(['a', 'k2']);
       expect(sel.value).toBe('a');
@@ -575,7 +574,7 @@ describe('KnowledgePage', () => {
       config.update(({ knowledge: _k, ...rest }) => rest);
       query.next(convertToParamMap({ path: 'k2/d/x.md' }));
       const { c, f } = await create();
-      expect(svc['tree']).toHaveBeenCalledWith('');
+      expect(svc['tree']).not.toHaveBeenCalled();
       expect(c.kbNames()).toEqual([]);
       setNested();
       await settle(f);
@@ -600,7 +599,7 @@ describe('KnowledgePage', () => {
       expect(c.treeError()).toBe('');
       pending[2].resolve(tree['a']);
       await settle(f);
-      expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/b.md']);
+      expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/z', 'a/b.md', 'a/top.txt']);
     });
 
     it('ツリーの読み込みに失敗したらエラーを出す', async () => {

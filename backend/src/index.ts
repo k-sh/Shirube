@@ -7,6 +7,9 @@ const c = createContainer(env);
 c.workspace.seedDefaults();
 c.agentHistory.recordStartup();
 c.evals.recoverInterrupted();
+for (const v of env.ignoredVars) {
+  console.warn(`[warn] ${v} は使われません(無視します)。KNOWLEDGE_DIR<番号>・KNOWLEDGE_NAME<番号> で指定してください`);
+}
 c.workspace.sync(c.settings.get());
 for (const w of c.workspace.placeholderWarnings()) console.warn(`[warn] ${w}`);
 const generated = c.auth.ensureInitialAdmin(env.initialAdmin.username, env.initialAdmin.password);
@@ -17,7 +20,7 @@ const stopCleanup = c.fileStore.startScheduler();
 const app = createApp(c);
 const server = app.listen(env.port, env.host, () => {
   console.log(
-    `[server] http://${env.host}:${env.port}  knowledge=${env.knowledgeNested ? env.knowledgeBases.map((b) => `${b.name}=${b.dir}`).join(',') : env.knowledgeBases[0].dir}  runner=${c.settings.get().agent.runner}`,
+    `[server] http://${env.host}:${env.port}  knowledge=${env.knowledgeBases.map((b) => `${b.name}=${b.dir}`).join(',')}  runner=${c.settings.get().agent.runner}`,
   );
 });
 

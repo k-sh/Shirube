@@ -30,7 +30,7 @@ function prefixAlternation(prefixes: string[]): string {
 export interface AbsoluteMount {
   /** ナレッジディレクトリの絶対パス(登録したパス、またはその実パス) */
   dir: string;
-  /** そのディレクトリのナレッジパス(単一構成では空文字、複数構成ではナレッジの名前) */
+  /** そのディレクトリのナレッジパス(ナレッジの名前) */
   kpath: string;
 }
 
@@ -64,7 +64,7 @@ function safeDecode(s: string): string {
 
 /**
  * 回答本文中のナレッジファイル参照を内部形式 `knowledge://<ナレッジパス>` のリンクに正規化し、根拠一覧を作る。
- * 前提: AI は根拠を作業ディレクトリ(ナレッジは `knowledge/` に置かれ、複数構成では `knowledge/<名前>/`)からの相対パスで Markdown リンクとして書く。
+ * 前提: AI は根拠を作業ディレクトリ(ナレッジは `knowledge/<名前>/` に置かれる)からの相対パスで Markdown リンクとして書く。
  * 相対リンクは作業ディレクトリ起点で解決し、ナレッジ外・実在しないものは表示名だけを残す。
  * 互換: `knowledge://x`、ナレッジディレクトリの絶対パス、裸の `knowledge/x` 表記も扱う。コードブロック内は変更しない。
  * また `outputs/<name>` 参照は生成ファイルのダウンロード URL に置換する。
@@ -81,11 +81,11 @@ export class CitationService {
 
   linkify(text: string, outputs: Map<string, string> = new Map()): LinkifyResult {
     const found = new Map<string, Citation>();
-    // 絶対パスのプレフィックス(末尾 /)→ ナレッジパスの先頭(複数構成では `<名前>/`)。長いものから照合する
+    // 絶対パスのプレフィックス(末尾 /)→ ナレッジパスの先頭(`<名前>/`)。長いものから照合する
     const mounts = new Map<string, string>();
     for (const m of this.absoluteMounts) {
       const key = m.dir.replace(/\/+$/, '') + '/';
-      if (!mounts.has(key)) mounts.set(key, m.kpath ? `${m.kpath}/` : '');
+      if (!mounts.has(key)) mounts.set(key, `${m.kpath}/`);
     }
     const prefixes = [...mounts.keys()].sort((a, b) => b.length - a.length).concat(['knowledge://', './knowledge/', 'knowledge/']);
     const alt = prefixAlternation(prefixes);

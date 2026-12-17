@@ -104,11 +104,11 @@ describe('KnowledgeService の表示形式', () => {
   });
 
   it('一覧に表示形式が付き、内容による判定でプレーンテキスト・その他になる', () => {
-    expect(k.list('src')).toEqual([
+    expect(k.list('default/src')).toEqual([
       expect.objectContaining({ name: 'main.c', kind: 'text', format: 'c' }),
       expect.objectContaining({ name: 'Makefile', kind: 'text', format: 'makefile' }),
     ]);
-    expect(k.list('notes').map((e) => [e.name, e.kind, e.format])).toEqual([
+    expect(k.list('default/notes').map((e) => [e.name, e.kind, e.format])).toEqual([
       ['blob', 'other', undefined],
       ['doc.page', 'text', 'plain'],
       ['README', 'text', 'plain'],
@@ -118,19 +118,19 @@ describe('KnowledgeService の表示形式', () => {
   it('規則が一覧と表示に反映され、画像は規則の対象外、原本ではディレクトリの規則を使わない', async () => {
     rules = [
       { type: 'ext', value: '.ddl', format: 'sql' },
-      { type: 'dir', value: 'conf', format: 'json' },
+      { type: 'dir', value: 'default/conf', format: 'json' },
       { type: 'ext', value: '.page', format: 'markdown' },
       { type: 'ext', value: '.png', format: 'plain' },
     ];
-    expect(k.list('db')[0]).toMatchObject({ kind: 'text', format: 'sql' });
-    expect(await k.read('knowledge', 'db/create.ddl')).toMatchObject({ kind: 'text', format: 'sql', content: 'CREATE TABLE t (id INT);\n' });
-    expect(await k.read('knowledge', 'conf/app.cfg')).toMatchObject({ kind: 'text', format: 'json' });
-    expect(await k.read('knowledge', 'notes/doc.page')).toMatchObject({ kind: 'markdown', content: '# 見出し\n' });
-    const png = await k.read('knowledge', 'conf/pic.png');
+    expect(k.list('default/db')[0]).toMatchObject({ kind: 'text', format: 'sql' });
+    expect(await k.read('knowledge', 'default/db/create.ddl')).toMatchObject({ kind: 'text', format: 'sql', content: 'CREATE TABLE t (id INT);\n' });
+    expect(await k.read('knowledge', 'default/conf/app.cfg')).toMatchObject({ kind: 'text', format: 'json' });
+    expect(await k.read('knowledge', 'default/notes/doc.page')).toMatchObject({ kind: 'markdown', content: '# 見出し\n' });
+    const png = await k.read('knowledge', 'default/conf/pic.png');
     expect(png.kind).toBe('image');
     expect(png.format).toBeUndefined();
-    expect(await k.read('originals', 'conf/x.cfg')).toMatchObject({ kind: 'text', format: 'plain' });
-    const blob = await k.read('knowledge', 'notes/blob');
+    expect(await k.read('originals', 'default/conf/x.cfg')).toMatchObject({ kind: 'text', format: 'plain' });
+    const blob = await k.read('knowledge', 'default/notes/blob');
     expect(blob.kind).toBe('other');
     expect(blob.content).toBeUndefined();
   });

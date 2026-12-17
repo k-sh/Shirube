@@ -68,8 +68,8 @@ export class SearchService {
    *
    * @param p - 検索の条件
    * @returns 検索するナレッジ
-   * @throws AppError(VALIDATION) 正規表現の誤りなど(details の path で欄 q / dir を示す)、または複数構成でナレッジの指定がない(path は kb)とき
-   * @throws AppError(NOT_FOUND) 複数構成で、登録されていないナレッジを指定したとき
+   * @throws AppError(VALIDATION) 正規表現の誤りなど(details の path で欄 q / dir を示す)、またはナレッジの指定がない(path は kb)とき
+   * @throws AppError(NOT_FOUND) 登録されていないナレッジを指定したとき
    */
   compile(p: SearchParams): KnowledgeBase {
     try {
@@ -79,7 +79,6 @@ export class SearchService {
       const e = err as SearchInputError;
       throw new AppError('VALIDATION', e.message, [{ path: e.field, message: e.message }]);
     }
-    if (!this.bases.nested) return this.bases.list()[0];
     if (!p.kb) throw new AppError('VALIDATION', '検索するナレッジを指定してください', [{ path: 'kb', message: '検索するナレッジを指定してください' }]);
     // 名前としてだけ受け付ける(`system1/x` のようなパスは登録されていない名前として扱う)
     const base = this.bases.get(p.kb);
@@ -95,7 +94,7 @@ export class SearchService {
    * @param userId - 検索する利用者の ID。渡すと、同じ利用者の実行中の検索を中止して置き換える(1 人が同時に使う枠は 1 つ)
    * @param signal - 要求元の切断などで中止されたら、Worker を止めて枠を空ける
    * @returns 検索の結果(上限や時間で打ち切ったときは途中までの結果と、打ち切った理由)
-   * @throws AppError(VALIDATION) 検索語・検索範囲が不正なとき(正規表現の誤りなど)、複数構成でナレッジの指定がないとき。呼び出した時点で投げる
+   * @throws AppError(VALIDATION) 検索語・検索範囲が不正なとき(正規表現の誤りなど)、ナレッジの指定がないとき。呼び出した時点で投げる
    * @throws AppError(CONFLICT) 始める前に中止されたとき(呼び出した時点で投げる)。
    *   検索中に中止されたとき、同じ利用者の新しい検索で置き換えられたとき(Promise が reject される)
    * @throws AppError(NOT_FOUND) 登録されていないナレッジを指定したとき、またはナレッジのディレクトリがないとき。呼び出した時点で投げる
@@ -114,7 +113,7 @@ export class SearchService {
     try {
       const data: SearchWorkerData = {
         root: base.dir,
-        prefix: this.bases.nested ? `${base.name}/` : '',
+        prefix: `${base.name}/`,
         params: p,
         rules: this.getRules(),
         limits: this.limits,

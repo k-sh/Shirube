@@ -114,13 +114,16 @@ npm --prefix backend prune --omit=dev
 rm -rf frontend/node_modules e2e/node_modules node_modules
 
 cd backend
-export KNOWLEDGE_DIR=/srv/knowledge/markdown      # ナレッジ(Markdown など)
-export ORIGINALS_DIR=/srv/knowledge/excel         # 原本 Excel(任意)
+export KNOWLEDGE_DIR1=/srv/knowledge/markdown     # ナレッジ(Markdown など)のディレクトリ
+export KNOWLEDGE_NAME1=knowledge                  # ナレッジの名前(KNOWLEDGE_DIR1 とセットで必ず指定)
+export ORIGINALS_DIR1=/srv/knowledge/excel        # 原本 Excel(任意)
 export DATA_DIR=/var/lib/shirube                  # DB・一時ファイル・エージェント作業領域
 export FRONTEND_DIST=../frontend/dist/frontend/browser
 export INITIAL_ADMIN_PASSWORD='初期管理者のパスワード'
 npm start
 ```
+
+`KNOWLEDGE_DIR<番号>` と `KNOWLEDGE_NAME<番号>` は必ずセットで指定します(どちらかだけだと起動しません)。ナレッジが複数あるときは、`KNOWLEDGE_DIR2` と `KNOWLEDGE_NAME2` のように番号を変えて足します([複数のナレッジ](docs/admin-guide.md#複数のナレッジ))。番号のない `KNOWLEDGE_DIR` / `ORIGINALS_DIR` は使われません(無視されます)。
 
 `http://127.0.0.1:3000` を開き、ユーザ名 `admin` と `INITIAL_ADMIN_PASSWORD` でログインします(省略した場合は、生成されたパスワードがコンソールに 1 度だけ表示されます)。
 

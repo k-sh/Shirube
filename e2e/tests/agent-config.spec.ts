@@ -515,7 +515,7 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     const preview = page.getByTestId('config-preview');
     await expect(preview).toContainText('O=outputs/');
     await expect(preview).toContainText('X={{KNOWLEDGE_DIR9}}');
-    await expect(preview).toContainText('- `knowledge/`: すべてのスキルが参照する');
+    await expect(preview).toContainText('- `knowledge/default/`(default、KNOWLEDGE_DIR1)');
     await expect(preview).not.toContainText('{{SYSTEMS}}');
     await expect(page.getByTestId('preview-skills')).toContainText('AI に渡す SKILL: knowledge-search');
     await expect(page.getByTestId('preview-missing')).toContainText('KNOWLEDGE_DIR9');

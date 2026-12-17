@@ -40,7 +40,7 @@ describe('AGENT 設定のファイルの API', () => {
     const saved = t.c.workspace.getAgentsMd();
     const r = await preview({ path: 'AGENTS.md', content: 'K={{KNOWLEDGE_DIR}} {{KNOWLEDGE_LIST}}' }).expect(200);
     expect(r.body).toEqual({
-      content: 'K=knowledge/ - `knowledge/`: すべてのスキルが参照する',
+      content: 'K=knowledge/default/ - `knowledge/default/`(default、KNOWLEDGE_DIR1): スキル knowledge-search が参照する',
       missingVars: [],
       skills: { passed: ['knowledge-search'], skipped: [] },
     });
