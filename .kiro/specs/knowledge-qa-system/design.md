@@ -328,7 +328,7 @@ sequenceDiagram
   - `getDocument({ data, cMapUrl, cMapPacked: true, standardFontDataUrl, wasmUrl, isEvalSupported: false, enableXfa: false })`。
     スクリプトの実行部分(`pdf.sandbox`)は読み込まない(42.3)。PDF の中のリンク先・埋め込みファイルへは通信しない
 - **CSP**(42.5): 画面の CSP は変えない。Worker は `script-src 'self'` の下で動く。WebAssembly は `'wasm-unsafe-eval'` がないため使えず、PDF.js が同梱する JS 版の展開処理(`*_nowasm_fallback.js`)で描く。
-  フォントは PDF.js が `FontFace` に渡して使う(外部から取得しない)。実装の初めに Chromium で、日本語・画像入りの PDF がこの CSP のまま描けることを確かめる
+  フォントは PDF.js が `FontFace` に渡して使う(外部から取得しない)。検証済み(Chromium、pdfjs-dist 6.5.438、2026-12-17): 実際のバックエンドの CSP(`script-src 'self'`、`wasm-unsafe-eval` なし)のまま、Worker の起動、埋め込みなしの日本語フォント(CID。文字の対応表 `cmaps/` を使う)の文字の取り出し、画像の描画、リンクの注釈(URL・文書内の宛先)の取得ができた。CSP の違反は出ない
 - **検索**(42.6): 全文検索は `TEXT_KINDS`(markdown / text / html)だけを読むため変更なし。ファイル名の検索には出る
 - **ライセンス**: `scripts/check-licenses.mjs` の許可リストで Apache-2.0 が通ることを確かめ、`THIRD_PARTY` の一覧(あれば)に加える
 
