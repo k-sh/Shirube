@@ -69,7 +69,7 @@ npm run build            # frontend をビルドし、backend をコンパイル
 cd backend
 export KNOWLEDGE_DIR1=/srv/knowledge/markdown     # ナレッジ(Markdown など)のディレクトリ
 export KNOWLEDGE_NAME1=knowledge                  # ナレッジの名前(KNOWLEDGE_DIR1 とセットで必ず指定)
-export ORIGINALS_DIR1=/srv/knowledge/excel        # 原本 Excel(任意)
+export ORIGINALS_DIR1=/srv/knowledge/excel        # 原本 Excel を置くディレクトリ(任意。original: のパスの起点)
 export DATA_DIR=/var/lib/shirube                  # DB・一時ファイル・エージェント作業領域
 export FRONTEND_DIST=../frontend/dist/frontend/browser
 export INITIAL_ADMIN_PASSWORD='初期管理者のパスワード'
