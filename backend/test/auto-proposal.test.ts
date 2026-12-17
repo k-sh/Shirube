@@ -1,3 +1,4 @@
+import { AppError } from '../src/errors';
 import request from 'supertest';
 import { login, setup, type TestCtx } from './helpers';
 
@@ -110,6 +111,16 @@ describe('改善案の自動作成', () => {
     clock = new Date(2026, 11, 18, 4, 0, 0);
     await t.c.autoProposals.tick();
     expect(t.c.autoProposals.list()[0]).toMatchObject({ status: 'open', model: 'big' });
+  });
+
+  it('作成中の再実行は拒み、モデル以外の検証エラーは理由をそのまま残す', async () => {
+    addFeedback('q');
+    const first = t.c.autoProposals.run('manual', 1);
+    await expect(t.c.autoProposals.run('manual', 1)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect((await first)!.status).toBe('open');
+    addFeedback('r');
+    jest.spyOn(t.c.improvement, 'propose').mockRejectedValueOnce(new AppError('VALIDATION', '対象がありません'));
+    expect((await t.c.autoProposals.run('manual', 1))!.error).toBe('対象がありません');
   });
 
   it('状態: 使ったフィードバックがすべて対応済み・削除済みなら対応済み。30 件を超えたら古いものを消す', async () => {

@@ -78,8 +78,10 @@ export class AutoProposalService {
    * @param trigger - 時刻による(schedule)か、管理者の求めによる(manual)か
    * @param actor - 求めた管理者(時刻によるものは null)
    * @returns 作った(失敗を含む)改善案。対象のフィードバックがなければ null
+   * @throws AppError(CONFLICT) 別の作成の途中のとき
    */
   async run(trigger: 'schedule' | 'manual', actor: number | null): Promise<AutoProposal | null> {
+    if (this.running) throw new AppError('CONFLICT', '改善案を作っています。終わってからやり直してください');
     this.running = true;
     try {
       const ids = this.d.repos.feedback.listOpenIds(this.d.repos.proposals.usedFeedbackIds(), PROPOSAL_MAX_FEEDBACK);
@@ -89,10 +91,14 @@ export class AutoProposalService {
       let result: string | null = null;
       let error: string | null = null;
       try {
-        model = resolveModel(s, validateModel(s, s.improvement.autoModel));
+        try {
+          model = resolveModel(s, validateModel(s, s.improvement.autoModel));
+        } catch {
+          throw new Error(`モデル ${model} は選択可能ではありません`);
+        }
         result = JSON.stringify(await this.d.improvement.propose(ids, model));
       } catch (e) {
-        error = e instanceof AppError && e.code === 'VALIDATION' ? `モデル ${model} は選択可能ではありません` : (e as Error).message;
+        error = (e as Error).message;
       }
       const row = this.d.repos.proposals.add({ trigger, model, feedbackIds: ids, result, error });
       this.d.repos.audit.log(trigger === 'manual' ? actor : null, 'feedback_proposal_auto', { count: ids.length, trigger, failed: error !== null });
