@@ -1,4 +1,4 @@
-<img src="frontend/public/favicon.svg" alt="" width="64" height="64" />
+<img src="docs/images/social-preview.png" alt="Shirube ― その問いに、たどるべき知を。ナレッジの AI 司書" width="640" />
 
 # Shirube(しるべ)
 
