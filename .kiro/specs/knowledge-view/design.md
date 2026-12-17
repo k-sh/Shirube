@@ -211,7 +211,7 @@ sequenceDiagram
 
 ### 原本の種類の表示(要件 2.7)
 - 原本は Excel に限らない(`knowledge-qa-system` 12.3)。画面は原本のパスの拡張子から種類を決める(API の形は変えない。保存済みの回答の根拠もそのまま種類が出る)
-- 共通の関数 `originalKind(path: string): { label: string; icon: IconName }`(`core/util.ts`。チャット画面と共用)
+- 共通の関数 `originalKind(path: string): { label: string; action: string; icon: IconName }`(`action` はボタンの文言)(`core/util.ts`。チャット画面と共用)
 
   | 拡張子(大文字小文字を問わない) | label | icon |
   |---|---|---|

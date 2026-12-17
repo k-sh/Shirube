@@ -371,7 +371,7 @@ describe('ChatPage', () => {
         message: msg(2, 'assistant', {
           content: '**答え**',
           files: [file('o1', { kind: 'output' }), file('o2', { expired: true })],
-          citations: [{ path: 'a/b.md', original: 'a/b.xlsx', originalSheet: '2' }, { path: 'c.md' }],
+          citations: [{ path: 'a/b.md', original: 'a/b.xlsx', originalSheet: '2' }, { path: 'c.md' }, { path: 'd.md', original: 'd/手順.pdf' }],
         }),
       });
       on({ type: 'done' });
@@ -387,8 +387,10 @@ describe('ChatPage', () => {
     await f.whenStable();
     expect(el.querySelectorAll('[data-testid=file-link]').length).toBe(2);
     expect(el.textContent).toContain('(期限切れ)');
-    expect(el.querySelectorAll('[data-testid=citation-link]').length).toBe(2);
-    expect(el.querySelectorAll('[data-testid=original-link]').length).toBe(1);
+    expect(el.querySelectorAll('[data-testid=citation-link]').length).toBe(3);
+    const originals = el.querySelectorAll('[data-testid=original-link]');
+    expect(Array.from(originals).map((a) => a.textContent?.trim())).toEqual(['原本 Excel', '原本 PDF']);
+    expect(originals[1].getAttribute('href')).not.toContain('sheet=');
     expect(el.querySelector('[data-testid=original-link]')?.getAttribute('href')).toContain('root=originals');
     expect(el.querySelector('[data-testid=original-link]')?.getAttribute('href')).toContain('sheet=2');
   });

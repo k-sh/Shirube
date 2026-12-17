@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery, readCookie, splitKnowledgePath } from './util';
+import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery, originalKind, readCookie, splitKnowledgePath } from './util';
 
 describe('util', () => {
   it('errorMessage: API エラー本文・詳細・接続不可・その他', () => {
@@ -52,6 +52,22 @@ describe('util', () => {
     expect(splitKnowledgePath('sys/dir/a.md')).toEqual({ kb: 'sys', rel: 'dir/a.md' });
     expect(splitKnowledgePath('b')).toEqual({ kb: 'b', rel: '' });
     expect(splitKnowledgePath('')).toEqual({ kb: null, rel: '' });
+  });
+
+  it.each([
+    ['a/表.xlsx', '原本 Excel', '原本 Excel を表示', 'file-spreadsheet'],
+    ['a/表.XLSM', '原本 Excel', '原本 Excel を表示', 'file-spreadsheet'],
+    ['表.xls', '原本 Excel', '原本 Excel を表示', 'file-spreadsheet'],
+    ['a/手順.pdf', '原本 PDF', '原本 PDF を表示', 'book-open-text'],
+    ['a/構成.docx', '原本 Word', '原本 Word を表示', 'file-type'],
+    ['a/構成.doc', '原本 Word', '原本 Word を表示', 'file-type'],
+    ['a/資料.pptx', '原本 PowerPoint', '原本 PowerPoint を表示', 'presentation'],
+    ['a/資料.ppt', '原本 PowerPoint', '原本 PowerPoint を表示', 'presentation'],
+    ['a/図.png', '原本', '原本を表示', 'file'],
+    ['a.pdf/README', '原本', '原本を表示', 'file'],
+    ['a/.pdf', '原本', '原本を表示', 'file'],
+  ])('originalKind(%s)', (path, label, action, icon) => {
+    expect(originalKind(path)).toEqual({ label, action, icon });
   });
 
   it('knowledgeQuery', () => {

@@ -70,7 +70,9 @@
         </div>
         <div class="viewer-actions">
           @if (f.original) {
-            <a class="button" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(f.original, 'originals', f.originalSheet)" data-testid="viewer-original"><app-icon name="file-spreadsheet" />原本 Excel を表示</a>
+            <a class="button" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(f.original, 'originals', f.originalSheet)" data-testid="viewer-original"
+              >@let ok = originalKind(f.original);<app-icon [name]="ok.icon" />{{ ok.action }}</a
+            >
           }
           <a class="button" [href]="download(f)" download data-testid="viewer-download"><app-icon name="download" />ダウンロード</a>
         </div>

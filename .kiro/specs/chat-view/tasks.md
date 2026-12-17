@@ -118,9 +118,9 @@
   - _Depends: 10.1_
   - _Requirements: 13.2, 13.3, 13.5, 13.6_
 
-- [ ] 11. 原本の種類の表示
+- [x] 11. 原本の種類の表示
   > 前提: `knowledge-view` のタスク 10.1(`originalKind`)。
-- [ ] 11.1 根拠の原本リンクに種類を出す
+- [x] 11.1 根拠の原本リンクに種類を出す
   - 根拠の原本リンクが「原本 PDF」などと種類のアイコンで出て、Excel では従来どおり「原本 Excel」とシート指定が付く。単体テストが通り、E2E で PDF の原本リンクを確かめられる
   - _Boundary: chat.page.html, ChatPage_
   - _Requirements: 5.2_
