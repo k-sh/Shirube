@@ -195,15 +195,15 @@ sequenceDiagram
 
 - `PdfViewComponent`(入力 `file`): `preview.ok === false` なら理由とダウンロードの案内(10.7)。
   それ以外は「読み込み中…」(10.6)を出して `rawBuffer(rawUrl)` で取得し、ローダ `PDF_LOADER`(`() => import('pdfjs-dist')`。テストで差し替える)で読み込んだ PDF.js で開く(設定は knowledge-qa-system 42)
-- **ページの枠**(10.1、10.4): 開いたら全ページの大きさ(`getPage(n).getViewport({ scale: 1 })`)を取り、ページごとに `.pdf-page` の枠を大きさだけ決めて縦に並べる(まだ描かない)。
+- **ページの枠**(10.1、10.4): 開いたら最初のページの大きさ(`getPage(1).getViewport({ scale: 1 })`)をすべてのページの仮の大きさにして、ページごとに `.pdf-page` の枠を縦に並べる(まだ描かない。何百ページもの PDF でも、全ページを読まずに開ける)。ページを描くときに、そのページの実際の大きさへ枠を合わせる。
   各枠の左上に「n / 総数」(PowerPoint のスライド番号と同じ見た目)を重ねる
 - **描く時機**(10.4): `IntersectionObserver`(`rootMargin: '100% 0px'`。表示領域と上下 1 画面分)で、入った枠から描く。同時に描くのは 2 ページまで。
   描いたページが 30 を超えたら、表示領域から遠いページの描画を消して枠だけに戻す(メモリを抑える。また入ったら描き直す)
 - **大きさ**(10.2): 倍率 = min(実寸, 表示領域の幅 ÷ ページの幅)。実寸は PDF.js の `PixelsPerInch.PDF_TO_CSS_UNITS`(96 / 72)。
   `canvas` は `devicePixelRatio` 倍で描き(1 枚 1,600 万画素まで)、CSS で枠の大きさに合わせる。ホストの幅の変化を `ResizeObserver` で受け、150ms 落ち着いたら枠を合わせ直し、描いたページを描き直す
 - **文字の選択**(10.3): ページごとに PDF.js の `TextLayer`(`getTextContent()`)で透明な文字の層を `canvas` に重ねる。選択とコピーはブラウザの機能で行う
-- **リンク**(10.5): `getAnnotations({ intent: 'display' })` の `subtype === 'Link'` を、ページ上の位置に透明な `<a class="pdf-link">` として重ねる。
-  `url` が http / https(`isWebLink`)なら `target="_blank" rel="noopener noreferrer"`。`dest`(名前付きなら `getDestination`)は `getPageIndex` でページを求め、押すとそのページの枠へスクロール。それ以外は重ねない
+- **リンク**(10.5): `getAnnotations({ intent: 'display' })` の `subtype === 'Link'` を、ページ上の位置(`viewport.convertToViewportPoint` で矩形の 2 点を画面の座標にする)に透明な `<a class="pdf-link">` として重ねる。
+  `url` が `http://` / `https://` で始まるなら `target="_blank" rel="noopener noreferrer"`。`dest`(名前付きなら `getDestination`)は `getPageIndex` でページを求め、押すとそのページの枠へスクロール。それ以外は重ねない
 - **失敗**(10.7): 開くときの `PasswordException` は「パスワード付きの PDF は表示できません。ダウンロードしてご確認ください」、それ以外の例外は「表示できませんでした。ダウンロードしてご確認ください」。
   ページごとの描画の失敗は、その枠に「このページを表示できませんでした」を出し、ほかのページは続ける
 - **後始末**: ファイルが変わったら連番で古い読み込みを捨て、`loadingTask.destroy()`・Observer の解除・枠の削除をする。画面を離れたときも同じ

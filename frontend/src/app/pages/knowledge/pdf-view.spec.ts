@@ -58,7 +58,7 @@ function makePage(options: { w?: number; h?: number; annotations?: PdfAnnotation
       height: h * scale,
       scale,
       // PDF の座標(左下が原点)を画面の座標(左上が原点)へ
-      convertToViewportRectangle: (r: number[]) => [r[0] * scale, (h - r[1]) * scale, r[2] * scale, (h - r[3]) * scale],
+      convertToViewportPoint: (x: number, y: number) => [x * scale, (h - y) * scale],
     }),
     render: vi.fn(() => ({ promise: renderError ? Promise.reject(renderError) : Promise.resolve(), cancel: vi.fn() })),
     getTextContent: vi.fn().mockResolvedValue({ items: [] }),

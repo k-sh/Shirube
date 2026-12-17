@@ -175,7 +175,7 @@
   - _Boundary: KnowledgeSearchComponent_
   - _Requirements: 9.3_
 
-- [ ] 9. PDF の表示
+- [x] 9. PDF の表示
   > 前提: `knowledge-qa-system` のタスク 40.1(種類 `pdf` と `preview`)・40.2(PDF.js と配信するファイル)。
 - [x] 9.1 PDF の描画部品を実装する
   - 事前確認の失敗で理由とダウンロードの案内が、成功時は読み込み中のあとにページの枠と「n / 総数」が出る。見えた枠から描き、遠いページの描画を消す。
@@ -188,8 +188,10 @@
   - _Depends: 9.1_
   - _Boundary: KnowledgePage, KIND_ICON, IconComponent_
   - _Requirements: 10.8_
-- [ ] 9.3 サンプル PDF と E2E を加え、ドキュメントを追随させる
+- [x] 9.3 サンプル PDF と E2E を加え、ドキュメントを追随させる
   - サンプル生成で 3 ページの PDF(英字・日本語・画像・文書内リンク・https のリンク)と壊れた PDF が作られ、E2E でページの枠と番号・描画・文字の層・リンク・幅・種類名・壊れた PDF の案内・ファイル名の検索を確かめられる
   - 既存の E2E がすべて通り、フロントエンドのカバレッジが既知の生成コード以外 100%、README の主な機能・CHANGELOG・テスト仕様書が追随している
   - _Depends: 9.2_
   - _Requirements: 10.1, 10.2, 10.3, 10.5, 10.7, 10.8_
+- 9.1: PDF.js 6 の `PageViewport` には `convertToViewportRectangle` がなく、座標の変換は `convertToViewportPoint(x, y)` を 2 点に使う。単体テストの偽物が古い API を前提にしていたため、実ブラウザの E2E(9.3)で見つかった。ページの描画は `page.render({ canvas, viewport })`(`canvasContext` は不要)
+- 9.1: 文字の層の CSS 変数 `--total-scale-factor` は、描いたときの倍率(CSS の px / pt)をページの枠に設定する。E2E で文字の層の位置が倍率と合っていることを確かめている

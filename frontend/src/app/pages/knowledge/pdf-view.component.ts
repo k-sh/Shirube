@@ -8,7 +8,7 @@ export interface PdfViewport {
   width: number;
   height: number;
   scale: number;
-  convertToViewportRectangle(rect: number[]): number[];
+  convertToViewportPoint(x: number, y: number): number[];
 }
 /** PDF.js の描画の実行(止められる) */
 export interface PdfRenderTask {
@@ -386,7 +386,8 @@ export class PdfViewComponent {
     } else {
       return;
     }
-    const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(annotation.rect);
+    const [x1, y1] = viewport.convertToViewportPoint(annotation.rect[0], annotation.rect[1]);
+    const [x2, y2] = viewport.convertToViewportPoint(annotation.rect[2], annotation.rect[3]);
     a.style.left = `${Math.min(x1, x2)}px`;
     a.style.top = `${Math.min(y1, y2)}px`;
     a.style.width = `${Math.abs(x2 - x1)}px`;

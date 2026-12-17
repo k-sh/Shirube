@@ -381,6 +381,129 @@ test.describe('knowledge-view Requirement 6 / 7 / knowledge-qa-system Requiremen
   });
 });
 
+test.describe('knowledge-view Requirement 10 / knowledge-qa-system Requirement 42: PDF の表示', () => {
+  test.beforeEach(async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+  });
+
+  async function openPdf(page: Page, name: string): Promise<void> {
+    await page.goto('/knowledge?path=' + encodeURIComponent(`default/office/${name}`));
+    await expect(page.getByTestId('viewer-title')).toHaveText(name);
+  }
+
+  test('10.1 / 10.8 ページの枠を縦に並べて「n / 総数」を付け、種類名を出す', async ({ page }) => {
+    await openPdf(page, '運用マニュアル.pdf');
+    await expect(page.getByTestId('viewer-format')).toHaveText('PDF');
+    const frames = page.locator('.pdf-page');
+    await expect(frames).toHaveCount(3);
+    await expect(frames.locator('.page-number')).toHaveText(['1 / 3', '2 / 3', '3 / 3']);
+    // 最初のページは見えるので描かれる
+    await expect(frames.first().locator('canvas')).toBeVisible();
+    const [a, b] = [await box(frames.nth(0)), await box(frames.nth(1))];
+    expect(b.y).toBeGreaterThan(a.y + a.height - 1);
+  });
+
+  test('10.2 / 10.3 表示領域の幅に合わせて縮小し、画像と文字(英字・日本語)を描いて文字を選択できる', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 800 });
+    await openPdf(page, '運用マニュアル.pdf');
+    const first = page.locator('.pdf-page').first();
+    await expect(first.locator('canvas')).toBeVisible();
+    const [viewerWidth, scrollWidth] = await page.getByTestId('knowledge-viewer').evaluate((v) => [v.clientWidth, v.scrollWidth]);
+    expect(scrollWidth).toBeLessThanOrEqual(viewerWidth);
+    const frame = await box(first);
+    expect(frame.width).toBeLessThanOrEqual(viewerWidth);
+    // 実寸(A4 の幅 595pt = 793px)より大きくはしない
+    expect(frame.width).toBeLessThanOrEqual(595 * (96 / 72) + 1);
+    // 画像(赤)が描かれている
+    await expect
+      .poll(() =>
+        first.locator('canvas').evaluate((c: HTMLCanvasElement) => {
+          const d = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data;
+          if (!d) return 0;
+          let n = 0;
+          for (let i = 0; i < d.length; i += 4) if (d[i] > 180 && d[i + 1] < 80 && d[i + 2] < 100) n++;
+          return n;
+        }),
+      )
+      .toBeGreaterThan(1000);
+    // 文字の層に英字と日本語がある
+    const layer = first.locator('.textLayer');
+    await expect(layer).toContainText('Operations Manual');
+    await expect(layer).toContainText('運用マニュアル 日次の確認');
+    // 文字の層の位置が、ページの倍率(CSS の px / pt)と合っている(左端 72pt)
+    const scale = frame.width / 595;
+    const span = await box(layer.locator('span', { hasText: 'Operations Manual' }).first());
+    expect(Math.abs(span.x - (frame.x + 72 * scale))).toBeLessThanOrEqual(4);
+    // 上端は 760pt の行(上から 842 - 760 = 82pt。24pt の文字の上端はその少し上)
+    expect(span.y - frame.y).toBeGreaterThan(40 * scale);
+    expect(span.y - frame.y).toBeLessThan(90 * scale);
+    // 選択してコピーできる
+    await layer.locator('span', { hasText: 'Operations Manual' }).first().dblclick();
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? '')).not.toBe('');
+  });
+
+  test('10.5 リンク: https は新しいタブ、文書内は 3 ページ目へスクロール、危険なものは置かない', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await openPdf(page, '運用マニュアル.pdf');
+    const links = page.locator('.pdf-page').first().locator('a.pdf-link');
+    await expect(links).toHaveCount(2);
+    const web = links.filter({ has: page.locator(':scope[href^="https://"]') });
+    await expect(web).toHaveAttribute('href', 'https://example.com/manual');
+    await expect(web).toHaveAttribute('target', '_blank');
+    await expect(web).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(page.locator('.pdf-page a[href^="javascript"]')).toHaveCount(0);
+    const before = await viewerScrollTop(page);
+    await links.filter({ hasNot: page.locator(':scope[href^="https://"]') }).click();
+    const third = page.locator('.pdf-page').nth(2);
+    await expect(third).toBeInViewport();
+    await expect.poll(() => viewerScrollTop(page)).toBeGreaterThan(before);
+    await expect(third.locator('.textLayer')).toContainText('障害時の連絡');
+  });
+
+  test('10.7 表示できない PDF は理由とダウンロードを案内する', async ({ page }) => {
+    await openPdf(page, '形式の違う.pdf');
+    await expect(page.getByTestId('pdf-error')).toContainText('壊れている');
+    await expect(page.getByTestId('viewer-download')).toBeVisible();
+    await expect(page.locator('.pdf-page')).toHaveCount(0);
+    await openPdf(page, '破損.pdf');
+    await expect(page.getByTestId('pdf-error')).toContainText('表示できませんでした');
+    await expect(page.getByTestId('viewer-download')).toBeVisible();
+  });
+
+  test('42.3 / 42.5 描画に要るファイルはアプリから配信され、外部へは通信しない', async ({ page }) => {
+    const external: string[] = [];
+    page.on('request', (r) => {
+      if (!r.url().startsWith('http://127.0.0.1')) external.push(r.url());
+    });
+    const violations: string[] = [];
+    page.on('console', (m) => {
+      if (/Content Security Policy/i.test(m.text())) violations.push(m.text());
+    });
+    await openPdf(page, '運用マニュアル.pdf');
+    await expect(page.locator('.pdf-page').first().locator('.textLayer')).toContainText('運用マニュアル');
+    expect(external).toEqual([]);
+    expect(violations).toEqual([]);
+    const res = await page.request.get('/pdfjs/pdf.worker.min.mjs');
+    expect(res.status()).toBe(200);
+    expect((await page.request.get('/pdfjs/cmaps/UniJIS-UCS2-H.bcmap')).status()).toBe(200);
+  });
+
+  test('42.6 ファイル名の検索には出て、全文検索では中身を読まない', async ({ page }) => {
+    await page.goto('/knowledge');
+    const run = async (mode: 'name' | 'content', q: string): Promise<void> => {
+      await page.getByTestId(`search-mode-${mode}`).click();
+      await page.getByTestId('search-q').fill(q);
+      await page.getByTestId('search-q').press('Enter');
+      await expect(page.getByTestId('search-searching')).toHaveCount(0);
+    };
+    await run('name', 'マニュアル');
+    await expect(page.getByTestId('search-file').filter({ hasText: '運用マニュアル.pdf' })).toBeVisible();
+    await run('content', 'Operations Manual');
+    await expect(page.getByTestId('search-empty')).toBeVisible();
+  });
+});
+
 test.describe('knowledge-view Requirement 8 / knowledge-qa-system Requirement 21: ナレッジの検索', () => {
   interface Options {
     mode?: 'content' | 'name';
