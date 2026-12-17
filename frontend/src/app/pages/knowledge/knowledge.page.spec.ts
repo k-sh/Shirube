@@ -7,6 +7,7 @@ import { BehaviorSubject } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { KnowledgeService } from '../../core/knowledge.service';
 import type { AppConfig, KnowledgeConfig, KnowledgeFile, TreeEntry } from '../../core/models';
+import { createIconSvg, ICONS, type IconName } from '../../shared/icon.component';
 import { MermaidService } from '../../shared/mermaid.service';
 import { KnowledgeSearchComponent } from './knowledge-search.component';
 import { KnowledgePage } from './knowledge.page';
@@ -212,6 +213,7 @@ describe('KnowledgePage', () => {
     [{ kind: 'html', htmlUrl: '/api/knowledge/html/knowledge/a/b.html', content: '<p>x</p>' }, 'app-html-view iframe'],
     [{ kind: 'word', preview: { ok: false, reason: '旧形式' } }, 'app-office-view [data-testid=office-error]'],
     [{ kind: 'powerpoint', preview: { ok: false, reason: '旧形式' } }, 'app-office-view [data-testid=office-error]'],
+    [{ kind: 'pdf', preview: { ok: false, reason: '大きすぎます' } }, 'app-pdf-view [data-testid=pdf-error]'],
     [{ kind: 'excel', sheets: undefined }, '.viewer-body p.muted'],
     [{ kind: 'excel', sheets: undefined, preview: { ok: false, reason: '壊れています' } }, '[data-testid=excel-unavailable]'],
     [{ kind: 'other' }, '[data-testid=unsupported]'],
@@ -224,6 +226,21 @@ describe('KnowledgePage', () => {
     expect(!!el.querySelector('[data-testid=viewer-original]')).toBe(!!extra.original);
     if (extra.originalSheet)
       expect(el.querySelector('[data-testid=viewer-original]')?.getAttribute('href')).toContain(`sheet=${encodeURIComponent(extra.originalSheet)}`);
+  });
+
+  it.each([
+    ['o/b.xlsx', '集計', '原本 Excel を表示', 'file-spreadsheet'],
+    ['o/手順.pdf', undefined, '原本 PDF を表示', 'book-open-text'],
+    ['o/図.png', undefined, '原本を表示', 'file'],
+  ] as Array<[string, string | undefined, string, IconName]>)('原本の種類をボタンに出す %s', async (original, originalSheet, text, icon) => {
+    svc['file'].mockResolvedValue(view({ kind: 'markdown', content: '# x', original, ...(originalSheet ? { originalSheet } : {}) }));
+    const { c, f, el } = await create();
+    await c.open('knowledge', 'a/b.md');
+    await f.whenStable();
+    const a = el.querySelector('[data-testid=viewer-original]');
+    expect(a?.textContent?.trim()).toBe(text);
+    expect(a?.querySelector('app-icon')?.innerHTML).toBe(createIconSvg(document, ICONS[icon], 16).outerHTML);
+    expect(a?.getAttribute('href')).toContain(`path=${encodeURIComponent(original)}`);
   });
 
   it('表示形式名を見出し情報に出し、TSV はタブで区切る', async () => {
@@ -244,6 +261,7 @@ describe('KnowledgePage', () => {
     [{ kind: 'html', htmlUrl: '/api/knowledge/html/knowledge/a/b.html' }, 'HTML'],
     [{ kind: 'word', preview: { ok: false } }, 'Word'],
     [{ kind: 'powerpoint', preview: { ok: false } }, 'PowerPoint'],
+    [{ kind: 'pdf', preview: { ok: false } }, 'PDF'],
     [{ kind: 'text', format: 'xml', content: '<a/>' }, 'XML'],
   ] as Array<[Partial<KnowledgeFile>, string]>)('種類名・表示形式名 %o', async (extra, label) => {
     svc['file'].mockResolvedValue(view(extra));

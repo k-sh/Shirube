@@ -19,7 +19,7 @@ AI の実行には **Codex CLI** と **GitHub Copilot 互換の SKILL** を使�
 
 - **会話**: セッション単位で管理し、同じセッションの履歴を踏まえて回答します。会話ごとに使用モデルを選べ、長い履歴は自動で要約して送ります。回答は Markdown・mermaid・画像・色分けしたコードで表示し、Markdown のままコピーできます。
 - **道案内**: 質問から対象のシステムと環境を見極め、ふさわしいナレッジ検索エージェント(SKILL)を選んで回答します。選んだ経路と理由を表示し、判断できないときは選択肢で確認します。
-- **根拠**: 回答中のナレッジ参照をリンク化し、章の位置まで開けます。変換元の原本 Excel も、対応するシートで表示します。
+- **根拠**: 回答中のナレッジ参照をリンク化し、章の位置まで開けます。変換元の原本(Excel・PDF など)も表示し、Excel は対応するシートで開きます。
 - **ファイル**: 質問へのファイル添付と、AI が生成したファイルのダウンロードができます(設定日数で自動削除)。
 - **安全性**: 推論前のガードレール(文字数・禁止パターン・Embedding 類似度)で危険な要求を遮断します。AI は登録された SKILL だけを使い、ネットワーク無効のサンドボックスで実行します。
 
@@ -28,7 +28,7 @@ AI の実行には **Codex CLI** と **GitHub Copilot 互換の SKILL** を使�
 
 <img src="docs/images/screen-knowledge.png" alt="ナレッジ画面。ツリーで選んだ Markdown の手順書が、表と図つきで表示される" width="720" />
 
-- ナレッジをツリー表示し、Markdown・画像・テキスト(コードは色分け、CSV / TSV は表)・HTML・Excel・Word・PowerPoint を表示します。
+- ナレッジをツリー表示し、Markdown・画像・テキスト(コードは色分け、CSV / TSV は表)・HTML・Excel・Word・PowerPoint・PDF を表示します。
 - 全文検索とファイル名検索ができます(正規表現・ディレクトリでの絞り込み可)。
 
 ### 管理画面
@@ -69,7 +69,7 @@ npm run build            # frontend をビルドし、backend をコンパイル
 cd backend
 export KNOWLEDGE_DIR1=/srv/knowledge/markdown     # ナレッジ(Markdown など)のディレクトリ
 export KNOWLEDGE_NAME1=knowledge                  # ナレッジの名前(KNOWLEDGE_DIR1 とセットで必ず指定)
-export ORIGINALS_DIR1=/srv/knowledge/excel        # 原本 Excel(任意)
+export ORIGINALS_DIR1=/srv/knowledge/excel        # 原本(Excel・PDF など)を置くディレクトリ(任意。original: のパスの起点)
 export DATA_DIR=/var/lib/shirube                  # DB・一時ファイル・エージェント作業領域
 export FRONTEND_DIST=../frontend/dist/frontend/browser
 export INITIAL_ADMIN_PASSWORD='初期管理者のパスワード'
@@ -94,7 +94,7 @@ npm start
 ナレッジはシステムごとに別々に育ち、置き場所も書き方もばらばらです。システムごとに検索エージェント(Copilot 用の SKILL)を用意すれば各システムには詳しく答えられますが、数が増えると「この質問はどれに聞けばいいのか」「本番か開発か」という迷いが生まれ、選び間違えれば的外れな答えが返ります。どこを調べるべきかの判断が、利用者の負担になっていました。
 
 ### 目指す姿
-Shirube は、その判断を引き受けます。質問から関係するシステムと環境(本番・セカンダリ・開発など)を見極め、ふさわしいエージェントを選んで調べ、根拠の資料と原本の Excel まで案内します。利用者はシステムを意識せずに質問でき、新しいシステムは SKILL を登録すれば道が 1 本増えます。
+Shirube は、その判断を引き受けます。質問から関係するシステムと環境(本番・セカンダリ・開発など)を見極め、ふさわしいエージェントを選んで調べ、根拠の資料と原本まで案内します。利用者はシステムを意識せずに質問でき、新しいシステムは SKILL を登録すれば道が 1 本増えます。
 
 ### 名前の由来
 **しるべ(標・導)** は、分かれ道で進むべき方向を示す道しるべのことで、まず正しい場所へ案内するという役割を名前に込めました。
@@ -121,15 +121,15 @@ flowchart LR
   A -- SKILL --> K[(ナレッジ<br/>ディレクトリ)]
   A -- Responses API --> M[LLM<br/>Ollama / LiteLLM]
   S -- 参照のみ --> K
-  S -- 参照のみ --> O[(原本 Excel<br/>ディレクトリ)]
+  S -- 参照のみ --> O[(原本<br/>ディレクトリ)]
 ```
 
 ## ドキュメント
 
 | 資料 | 対象 | 内容 |
 |---|---|---|
-| [利用ガイド](docs/user-guide.md) | 利用者 | ファイルの表示形式、HTML・Word・PowerPoint の表示、ナレッジの検索 |
-| [運用・管理ガイド](docs/admin-guide.md) | 管理者 | 環境変数、サービスとしての起動(systemd・launchd)、LLM / Codex の設定、SKILL の登録、原本 Excel の対応付け、セキュリティ、バックアップと更新 |
+| [利用ガイド](docs/user-guide.md) | 利用者 | ファイルの表示形式、HTML・Word・PowerPoint・PDF の表示、ナレッジの検索 |
+| [運用・管理ガイド](docs/admin-guide.md) | 管理者 | 環境変数、サービスとしての起動(systemd・launchd)、LLM / Codex の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 管理者・開発者 | バージョンごとの変更と、更新時の作業 |
 | [開発者ガイド](docs/development.md) | 開発者 | 開発の進め方(仕様駆動)、ディレクトリ構成、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、バージョンとリリース、ライセンス確認 |
 | [`DESIGN.md`](DESIGN.md) | 開発者 | デザインシステム |

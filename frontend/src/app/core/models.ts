@@ -81,8 +81,9 @@ export interface FileInfo {
 
 export interface Citation {
   path: string;
+  /** 原本(Excel・PDF など)のパス */
   original?: string;
-  /** 原本 Excel のシート(1 始まりの番号またはシート名) */
+  /** 原本 Excel のシート(1 始まりの番号またはシート名。原本が Excel のときだけ) */
   originalSheet?: string;
 }
 
@@ -139,7 +140,7 @@ export type ChatEvent =
   | { type: 'assistant_message'; message: Message }
   | { type: 'done' };
 
-export type KnowledgeKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'other';
+export type KnowledgeKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | 'word' | 'powerpoint' | 'pdf' | 'other';
 export type KnowledgeRoot = 'knowledge' | 'originals';
 
 /** テキストファイルの表示形式 */

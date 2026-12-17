@@ -174,3 +174,35 @@
   - 選択中のナレッジが「a → 未定 → b」と変わったとき結果を閉じ、「未定 → a」では閉じない。単体テストが通る
   - _Boundary: KnowledgeSearchComponent_
   - _Requirements: 9.3_
+
+- [x] 9. PDF の表示
+  > 前提: `knowledge-qa-system` のタスク 40.1(種類 `pdf` と `preview`)・40.2(PDF.js と配信するファイル)。
+- [x] 9.1 PDF の描画部品を実装する
+  - 事前確認の失敗で理由とダウンロードの案内が、成功時は読み込み中のあとにページの枠と「n / 総数」が出る。見えた枠から描き、遠いページの描画を消す。
+    表示幅に合わせて縮小し(実寸止まり)、幅が変わると合わせ直す。文字の層が重なり、http / https のリンクは新しいタブ、文書内のリンクはそのページへスクロールする。
+    パスワード付き・破損・ページごとの失敗の表示、ファイルを変えたときの古い読み込みの破棄。単体テストが通る
+  - _Boundary: PdfViewComponent_
+  - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7_
+- [x] 9.2 ナレッジ画面で PDF を表示し、種類名とアイコンを出す
+  - `pdf` で PdfViewComponent が使われ、見出し情報に「PDF」、ツリーと検索結果に PDF のアイコンが出る。単体テストが通る
+  - _Depends: 9.1_
+  - _Boundary: KnowledgePage, KIND_ICON, IconComponent_
+  - _Requirements: 10.8_
+- [x] 9.3 サンプル PDF と E2E を加え、ドキュメントを追随させる
+  - サンプル生成で 3 ページの PDF(英字・日本語・画像・文書内リンク・https のリンク)と壊れた PDF が作られ、E2E でページの枠と番号・描画・文字の層・リンク・幅・種類名・壊れた PDF の案内・ファイル名の検索を確かめられる
+  - 既存の E2E がすべて通り、フロントエンドのカバレッジが既知の生成コード以外 100%、README の主な機能・CHANGELOG・テスト仕様書が追随している
+  - _Depends: 9.2_
+  - _Requirements: 10.1, 10.2, 10.3, 10.5, 10.7, 10.8_
+- 9.1: PDF.js 6 の `PageViewport` には `convertToViewportRectangle` がなく、座標の変換は `convertToViewportPoint(x, y)` を 2 点に使う。単体テストの偽物が古い API を前提にしていたため、実ブラウザの E2E(9.3)で見つかった。ページの描画は `page.render({ canvas, viewport })`(`canvasContext` は不要)
+- 9.1: 文字の層の CSS 変数 `--total-scale-factor` は、描いたときの倍率(CSS の px / pt)をページの枠に設定する。E2E で文字の層の位置が倍率と合っていることを確かめている
+
+- [x] 10. 原本の種類の表示
+  > 前提: `knowledge-qa-system` のタスク 41.1。
+- [x] 10.1 原本の種類を拡張子から決め、ナレッジ画面のボタンに出す
+  - `originalKind` が拡張子ごとに名前とアイコンを返し(Excel・PDF・Word・PowerPoint・それ以外)、ナレッジ画面のボタンが「原本 PDF を表示」などと種類のアイコンで出る。`KIND_ICON` を shared へ移しても、ツリーと検索結果のアイコンは変わらない。単体テストが通る
+  - _Boundary: core/util(originalKind), shared/kind-icon, KnowledgePage_
+  - _Requirements: 2.7_
+- [x] 10.2 E2E を追加する
+  - フロントマターの `source:` で PDF を指す Markdown を開くと「原本 PDF を表示」が出て、押すと原本の PDF が表示される。既存の原本 Excel の E2E(シート指定を含む)がすべて通る
+  - _Depends: 10.1_
+  - _Requirements: 2.7, 2.8_

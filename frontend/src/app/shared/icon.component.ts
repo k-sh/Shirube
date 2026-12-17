@@ -1,6 +1,7 @@
 import { Component, ElementRef, effect, inject, input } from '@angular/core';
 import {
   ArrowUp,
+  BookOpenText,
   Brain,
   Check,
   ChevronDown,
@@ -49,6 +50,7 @@ export const ICONS = {
   file: File,
   'file-code': FileCode,
   'file-type': FileType,
+  'book-open-text': BookOpenText,
   presentation: Presentation,
   'file-image': FileImage,
   'file-spreadsheet': FileSpreadsheet,

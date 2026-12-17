@@ -1,4 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import type { IconName } from '../shared/icon.component';
+import { KIND_ICON } from '../shared/kind-icon';
 import type { SearchRange } from './models';
 
 /**
@@ -85,6 +87,28 @@ export function knowledgeQuery(path: string, root: 'knowledge' | 'originals' = '
   const q: Record<string, string> = root === 'knowledge' ? { path } : { root, path };
   if (sheet) q['sheet'] = sheet;
   return q;
+}
+
+/** 原本の拡張子ごとの種類(名前とアイコン) */
+const ORIGINAL_KINDS: { exts: string[]; label: string; icon: IconName }[] = [
+  { exts: ['xlsx', 'xlsm', 'xls'], label: '原本 Excel', icon: KIND_ICON['excel'] },
+  { exts: ['pdf'], label: '原本 PDF', icon: KIND_ICON['pdf'] },
+  { exts: ['docx', 'doc'], label: '原本 Word', icon: KIND_ICON['word'] },
+  { exts: ['pptx', 'ppt'], label: '原本 PowerPoint', icon: KIND_ICON['powerpoint'] },
+];
+
+/**
+ * 原本のパスの拡張子から、ボタン・リンクに出す種類の名前とアイコンを決める。
+ *
+ * @param path - 原本のパス
+ * @returns 種類の名前(例「原本 PDF」。対応外の拡張子は「原本」)、開くボタンの文言(例「原本 PDF を表示」「原本を表示」)とアイコン
+ */
+export function originalKind(path: string): { label: string; action: string; icon: IconName } {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  const hit = ORIGINAL_KINDS.find((k) => k.exts.includes(ext));
+  return hit ? { label: hit.label, action: `${hit.label} を表示`, icon: hit.icon } : { label: '原本', action: '原本を表示', icon: KIND_ICON['other'] };
 }
 
 /**

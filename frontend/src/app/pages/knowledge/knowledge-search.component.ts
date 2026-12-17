@@ -5,7 +5,7 @@ import { KnowledgeService } from '../../core/knowledge.service';
 import type { KnowledgeRoot, SearchHit, SearchMode, SearchResult } from '../../core/models';
 import { errorMessage, knowledgeQuery, splitRanges } from '../../core/util';
 import { IconComponent, type IconName } from '../../shared/icon.component';
-import { KIND_ICON } from './kind-icon';
+import { KIND_ICON } from '../../shared/kind-icon';
 import { markdownHeadingLines } from '../../shared/markdown.component';
 
 /**

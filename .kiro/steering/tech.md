@@ -28,6 +28,7 @@ AI 推論はバックエンドから Codex CLI をサブプロセス起動(`code
 | コードの色分け | highlight.js(コアと対応言語のみ遅延ロード) | BSD-3-Clause |
 | Word の表示 | docx-preview(遅延ロード) | Apache-2.0 |
 | PowerPoint の表示 | @aiden0z/pptx-renderer(遅延ロード。依存: echarts・zrender・jszip・mtx-decompressor) | Apache-2.0(依存は Apache-2.0 / BSD-3-Clause / MIT / MPL-2.0) |
+| PDF の表示 | pdfjs-dist(PDF.js。遅延ロード。Worker・文字の対応表・標準フォント・画像の展開処理はアプリから配信) | Apache-2.0 |
 | Office の事前確認 | jszip(バックエンド) | MIT(MIT / GPL-3.0 のデュアルライセンスから MIT を選択) |
 | サンプル生成(開発のみ) | docx・pptxgenjs | MIT |
 | テスト | jest, ts-jest, supertest, @playwright/test, vitest(Angular 標準) | MIT / Apache-2.0 |

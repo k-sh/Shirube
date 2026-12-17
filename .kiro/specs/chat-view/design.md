@@ -109,7 +109,7 @@ frontend/src/app/pages/chat/
 | 3.1〜3.4 | 回答のコピー | ChatPage.copyMessage(`copied`), copyText |
 | 4.1〜4.3 | 添付・アップロード中・拒否 | ChatPage.onFiles / removePending(uploading, error) |
 | 4.4 | ファイルリンク・期限切れ | chat.page.html(file-list) |
-| 5.1, 5.2 | 根拠一覧・原本 Excel | chat.page.html(citations, knowledgeQuery) |
+| 5.1, 5.2 | 根拠一覧・原本(種類の表示) | chat.page.html(citations, knowledgeQuery), originalKind |
 | 6.1〜6.7 | モデル選択 | ChatPage(modelChoices, selectedModel, otherModels, changeModel, loadModels) |
 | 7.1, 7.2 | 経路の行・選んだ理由の開閉 | RouteTrailComponent(`<details>` / `<summary>`) |
 | 7.3 | 生成中の途中の経路と「見極め中」 | ChatPage.onEvent(`route` → pendingAgents), RouteTrailComponent(pending) |

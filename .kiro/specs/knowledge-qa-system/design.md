@@ -316,6 +316,22 @@ sequenceDiagram
   クリックはコンテナで捕まえ、同じ規則で処理する(20.4)。docx-preview は文書に埋め込まれた画像だけを blob URL で表示する(画面の CSP `img-src blob:` は既存)
 - 種類名 `KIND_LABELS`: HTML / Word / PowerPoint(knowledge-view 7.6)
 
+### PDF の提供(要件 42)
+- **種類**: `FileKind` に `'pdf'` を加え、`EXT_KIND['.pdf'] = 'pdf'`(表示形式の規則の対象外。判定は 19.7 と同じく表示する名前の拡張子)。
+  `FileView` は Word と同じく `rawUrl` と `preview: { ok, reason? }` を返し、表示は画面で行う。`/raw` の配信は変えない(画面は `rawBuffer` で取得する)
+- **表示前の確認**(42.2): `checkPdf(full)`(`office-check.ts`)。ファイルサイズ `PDF_LIMITS.maxBytes`(50MB)以下で、先頭の 1,024 バイトに `%PDF-` があること。
+  満たさなければ `ok: false` と理由(既存の「ファイルが大きすぎて表示できません」「ファイルが壊れているか、対応していない形式です」)。キャッシュは Word と同じ
+- **ライブラリ**: `pdfjs-dist`(Mozilla PDF.js、Apache-2.0)を frontend の依存に加え、PDF を開いたときに `import('pdfjs-dist')` で読み込む(42.4)。
+  描画に要るファイルは `angular.json` の assets で `pdfjs/` の下へ写して配信する(外部の CDN は使わない。42.3):
+  `pdf.worker.min.mjs`(解析を別スレッドで行う Worker)、`cmaps/`(日本語などの文字の対応表)、`standard_fonts/`(埋め込まれていない標準フォント)、`wasm/`(画像の展開処理)
+  - URL は `document.baseURI` から作る(`BASE_PATH` の下を向く。要件 41)
+  - `getDocument({ data, cMapUrl, cMapPacked: true, standardFontDataUrl, wasmUrl, isEvalSupported: false, enableXfa: false })`。
+    スクリプトの実行部分(`pdf.sandbox`)は読み込まない(42.3)。PDF の中のリンク先・埋め込みファイルへは通信しない
+- **CSP**(42.5): 画面の CSP は変えない。Worker は `script-src 'self'` の下で動く。WebAssembly は `'wasm-unsafe-eval'` がないため使えず、PDF.js が同梱する JS 版の展開処理(`*_nowasm_fallback.js`)で描く。
+  フォントは PDF.js が `FontFace` に渡して使う(外部から取得しない)。検証済み(Chromium、pdfjs-dist 6.5.438、2026-12-17): 実際のバックエンドの CSP(`script-src 'self'`、`wasm-unsafe-eval` なし)のまま、Worker の起動、埋め込みなしの日本語フォント(CID。文字の対応表 `cmaps/` を使う)の文字の取り出し、画像の描画、リンクの注釈(URL・文書内の宛先)の取得ができた。CSP の違反は出ない
+- **検索**(42.6): 全文検索は `TEXT_KINDS`(markdown / text / html)だけを読むため変更なし。ファイル名の検索には出る
+- **ライセンス**: `scripts/check-licenses.mjs` の許可リストで Apache-2.0 が通ることを確かめ、`THIRD_PARTY` の一覧(あれば)に加える
+
 ### ナレッジの検索(要件 21)
 - `GET /api/knowledge/search?q=&mode=content|name&regex=0|1&case=0|1&dir=&dirRegex=0|1`(ログイン済み。状態を変えないため CSRF の対象外)
 - **入力の検証**(メインスレッド。正規表現の生成は照合を行わないため安全): zod で `q` 1〜256 文字、`dir` 0〜256 文字、`mode` 既定 `content`、各指定は既定 `0`。
@@ -946,7 +962,7 @@ class AutoProposalService {
 | 10.1〜10.5 | ファイル添付と生成ファイル | FileStore, files.routes, ChatService |
 | 11.1〜11.4 | 一時ファイルの期限削除 | FileStore.cleanup, cleanup job, SettingsService |
 | 12.1, 12.2, 12.6, 12.7 | 相対パスの Markdown リンクの解決、ナレッジ外の解除、エンコード、互換形式 | CitationService |
-| 12.3, 12.4 | 原本 Excel の対応付け | KnowledgeService.findOriginalRef |
+| 12.3, 12.4 | 原本の対応付け(種類を問わないフロントマター、Excel だけの推定、Excel だけの sheet) | KnowledgeService.findOriginalRef |
 | 12.5 | 根拠の書き方の指示 | AgentWorkspace(既定 AGENTS.md・サンプル SKILL) |
 | 13.1, 13.2 | ナレッジのツリーと種類別データ(表示形式付き) | KnowledgeService, knowledge.routes, text-format |
 | 19.1〜19.4, 19.6 | 表示形式の既定・規則・内容による判定、一覧と表示での適用 | text-format(formatOf), KnowledgeService |
@@ -985,6 +1001,8 @@ class AutoProposalService {
 | 36.1〜36.7 | 確認用の質問集 | EvalService, EvalRepository(`eval_cases`・`eval_runs`・`eval_results`), judgeEval, AgentTrialService.execute, admin.routes(`/eval/*`) |
 | 37.1〜37.4 | 任意の 2 つの版の比較 | AgentHistoryService.compare / compareFile, agent-config.routes(`/agent-history/compare*`) |
 | 38.1〜38.8 | AGENT 設定の変更のまとめての保存と版へのメモ | AgentWorkspace(planConfigChanges・writeConfigFiles), commitAction, AgentHistoryRepository(add の note・setNote), AgentHistoryService.record / setNote / list, StatsService(versions の note), AgentTrialService(changes), agent-config.routes(`/agent-config/commit`・`/agent-history/:id/note`・`/agent-config/trial`) |
+| 42.1, 42.2, 42.6 | PDF の種類判定と表示前の確認・検索での扱い | text-format(`EXT_KIND`), KnowledgeService, office-check(`checkPdf`) |
+| 42.3〜42.5 | PDF の描画の制限・遅延ロード・CSP | PdfViewComponent(knowledge-view), angular.json(assets) |
 | 41.1〜41.7 | サブパスでの公開 | EnvConfig(`basePath`), app.ts(`root` ルーターを `basePath` につなぐ・index.html の `<base>`), cookiePath(auth.routes・csrf), frontend core/base-path(basePath・appUrl)・basePathInterceptor・MarkdownComponent・HtmlView・AdminService・ChatService |
 | 40.1〜40.8 | 改善案の自動作成 | AutoProposalService(tick・run・list・get・startScheduler), ImprovementService.propose, FeedbackRepository(listOpenIds・statusOf), SettingsService(`improvement`), DB v15 `improvement_proposals`, admin.routes(`/feedback/auto-proposals`) |
 | 39.1〜39.6 | SKILL の zip での取り込みと書き出し | skill-archive(exportSkills・readSkillArchive), AgentWorkspace.readConfigFiles, agent-config.routes(`/agent-config/export`・`/agent-config/import`) |
@@ -1111,8 +1129,8 @@ interface FormatRule { type: 'ext' | 'name' | 'dir'; value: string; format: Text
 ```
 - 規則の検証(zod): 100 件まで。`ext` は `^\.?[A-Za-z0-9_+-]{1,20}$`(保存時に `.` 付きの小文字へ正規化)、`name` は 1〜100 文字で `/`・`\`・NUL を含まず `.`・`..` でない、
   `dir` はナレッジ内の相対パス(先頭 `/`・`\`・`..` のセグメント・NUL を含まない。末尾の `/` は除く)、`format` は列挙値。違反は項目を特定できる 400
-- 原本探索: ① Markdown フロントマター `original:` / `source_excel:`(ORIGINALS_DIR 相対)② ORIGINALS_DIR 内の同一相対パスで拡張子違い ③ ORIGINALS_DIR 全体の同名(拡張子違い)を索引から検索
-- フロントマター `sheet:` を `originalSheet` として返す。画面は `sheet` クエリで受け取り、数値は 1 始まりの番号、それ以外はシート名として初期選択(同名シート優先)
+- 原本探索: ① Markdown フロントマター `original:` / `source_excel:` / `source:`(ORIGINALS_DIR 相対。原本ディレクトリ内のファイルなら種類を問わない)② ORIGINALS_DIR 内の同一相対パスで拡張子違いの Excel ③ ORIGINALS_DIR 全体の同名(拡張子違い)の Excel を索引から検索
+- フロントマター `sheet:` を、原本が Excel(`.xlsx` / `.xlsm` / `.xls`)のときだけ `originalSheet` として返す。画面は `sheet` クエリで受け取り、数値は 1 始まりの番号、それ以外はシート名として初期選択(同名シート優先)
 - Excel は `ExcelService` で読む(下記)
 - SVG は `Content-Security-Policy: sandbox` + `Content-Disposition: inline` で配信し、`<img>` でのみ表示
 

@@ -2042,7 +2042,8 @@ button.tree-item:hover:not(:disabled) {
   max-width: var(--article-column);
 }
 .viewer-body[data-kind='word'],
-.viewer-body[data-kind='powerpoint'] {
+.viewer-body[data-kind='powerpoint'],
+.viewer-body[data-kind='pdf'] {
   max-width: 1100px;
 }
 .viewer-header h2 {
@@ -2146,6 +2147,7 @@ button.tree-item:hover:not(:disabled) {
   background: #fff;
 }
 app-office-view,
+app-pdf-view,
 app-html-view {
   display: block;
 }
@@ -2174,6 +2176,101 @@ app-html-view {
   font-variant-numeric: tabular-nums;
   text-align: center;
   pointer-events: none;
+}
+
+/* PDF の表示(knowledge-view 10) */
+.pdf-view {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  min-height: 40px;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+}
+.pdf-view[hidden] {
+  display: none;
+}
+.pdf-page {
+  position: relative;
+  flex: none;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(38 32 30 / 0.18);
+}
+.pdf-page .page-number {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 5;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: rgb(38 32 30 / 0.72);
+  color: #fff;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  pointer-events: none;
+}
+.pdf-content,
+.pdf-content canvas {
+  position: absolute;
+  inset: 0;
+}
+.pdf-page-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+/* 文字の層(PDF.js の pdf_viewer.css のうち、文字の選択に要る部分) */
+.pdf-content .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  transform-origin: 0 0;
+  forced-color-adjust: none;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  --text-scale-factor: var(--total-scale-factor);
+}
+.pdf-content .textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.pdf-content .textLayer > :not(.markedContent),
+.pdf-content .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x));
+}
+.pdf-content .textLayer .markedContent {
+  display: contents;
+}
+.pdf-content .textLayer ::selection {
+  background: rgb(0 0 255 / 0.25);
+  color: transparent;
+}
+.pdf-links {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pdf-link {
+  position: absolute;
+  pointer-events: auto;
 }
 
 .image-view {

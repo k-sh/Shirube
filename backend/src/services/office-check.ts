@@ -10,6 +10,9 @@ export const OFFICE_LIMITS = { maxBytes: 50 * 1024 * 1024, maxEntries: 10_000, m
  */
 export const EXCEL_LIMITS = { maxBytes: 10 * 1024 * 1024, maxEntries: 10_000, maxUncompressedBytes: 100 * 1024 * 1024 };
 
+/** PDF の表示前の確認の上限(大きすぎるファイルはブラウザで描画しない) */
+export const PDF_LIMITS = { maxBytes: 50 * 1024 * 1024 };
+
 export interface OfficePreview {
   ok: boolean;
   reason?: string;
@@ -24,6 +27,8 @@ const REQUIRED_PART: Record<string, string> = {
 
 const TOO_LARGE = 'ファイルが大きすぎて表示できません';
 export const BROKEN = 'ファイルが壊れているか、対応していない形式です';
+/** PDF の先頭で `%PDF-` を探す長さ(バイト) */
+const PDF_HEAD_BYTES = 1024;
 const CACHE_SIZE = 50;
 const cache = new Map<string, OfficePreview>();
 
@@ -61,7 +66,26 @@ async function check(full: string, ext: string, size: number): Promise<OfficePre
 }
 
 /**
- * Word・PowerPoint・Excel(.xlsx / .xlsm)を画面で表示できるかを確かめる(パス・拡張子・更新日時・サイズでキャッシュ)。
+ * PDF を画面で表示できるかを確かめる(サイズと、先頭の 1,024 バイトにある `%PDF-`)。
+ *
+ * @param full - ファイルの絶対パス
+ * @param size - ファイルサイズ(バイト)
+ * @returns 表示できるか。できなければその理由
+ */
+async function checkPdfFile(full: string, size: number): Promise<OfficePreview> {
+  if (size > PDF_LIMITS.maxBytes) return { ok: false, reason: TOO_LARGE };
+  const fh = await fs.promises.open(full, 'r');
+  try {
+    const buf = Buffer.alloc(Math.min(size, PDF_HEAD_BYTES));
+    await fh.read(buf, 0, buf.length, 0);
+    return buf.includes('%PDF-') ? { ok: true } : { ok: false, reason: BROKEN };
+  } finally {
+    await fh.close();
+  }
+}
+
+/**
+ * Word・PowerPoint・Excel(.xlsx / .xlsm)・PDF を画面で表示できるかを確かめる(パス・拡張子・更新日時・サイズでキャッシュ)。
  *
  * @param full - ファイルの絶対パス
  * @param name - 形式を決める名前(画面に出る名前。リンクならリンクの名前)。その拡張子で形式を決める(種類の判定と同じ)
@@ -73,7 +97,7 @@ export async function checkOffice(full: string, name = full): Promise<OfficePrev
   const key = `${full}\0${ext}\0${st.mtimeMs}\0${st.size}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const result = await check(full, ext, st.size);
+  const result = ext === '.pdf' ? await checkPdfFile(full, st.size) : await check(full, ext, st.size);
   cache.set(key, result);
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
   return result;

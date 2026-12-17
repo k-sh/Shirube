@@ -8,6 +8,67 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
+/**
+ * 文字列を UTF-16BE の 16 進文字列(PDF の `<...>`)にする。
+ *
+ * @param text - 文字列
+ * @returns 16 進文字列
+ */
+function utf16Hex(text: string): string {
+  return Buffer.from(text, 'utf16le').swap16().toString('hex');
+}
+
+/**
+ * 3 ページの PDF を生成する(外部のライブラリを使わず、PDF の構造を組み立てる)。
+ * 1 ページ目: 英字(標準フォント)・日本語(埋め込みなしの CID フォント)・画像・https のリンク・3 ページ目へのリンク・危険なリンク、
+ * 2 ページ目: 英字、3 ページ目: 日本語と英字。
+ *
+ * @returns PDF のデータ
+ */
+function samplePdf(): Buffer {
+  const img = zlib.deflateSync(Buffer.concat(Array.from({ length: 40 * 20 }, () => Buffer.from([200, 30, 60]))));
+  const text = (font: string, size: number, x: number, y: number, shown: string): string =>
+    `BT /${font} ${size} Tf ${x} ${y} Td ${font === 'F2' ? `<${utf16Hex(shown)}>` : `(${shown})`} Tj ET`;
+  const stream = (dict: string, data: string | Buffer): Buffer =>
+    Buffer.concat([Buffer.from(`<< ${dict} /Length ${Buffer.byteLength(data)} >>\nstream\n`), Buffer.from(data), Buffer.from('\nendstream')]);
+  const page1 = [
+    text('F1', 24, 72, 760, 'Operations Manual'),
+    text('F2', 18, 72, 720, '運用マニュアル 日次の確認'),
+    text('F1', 12, 72, 690, 'https://example.com/manual'),
+    text('F1', 12, 72, 660, 'Go to the contact page'),
+    text('F1', 12, 72, 630, 'Unsafe link'),
+    'q 200 0 0 100 72 450 cm /Im1 Do Q',
+  ].join('\n');
+  const objects: Array<string | Buffer> = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 6 0 R /Annots [10 0 R 11 0 R 12 0 R] /Resources << /Font << /F1 8 0 R /F2 9 0 R >> /XObject << /Im1 13 0 R >> >> >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 8 0 R >> >> >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 14 0 R /Resources << /Font << /F1 8 0 R /F2 9 0 R >> >> >>',
+    stream('', page1),
+    stream('', text('F1', 24, 72, 760, 'Second page')),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiKakuGo-W5 /Encoding /UniJIS-UCS2-H /DescendantFonts [ << /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiKakuGo-W5 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /FontDescriptor << /Type /FontDescriptor /FontName /HeiseiKakuGo-W5 /Flags 4 /FontBBox [-92 -250 1010 922] /ItalicAngle 0 /Ascent 752 /Descent -271 /CapHeight 737 /StemV 87 >> /DW 1000 >> ] >>',
+    '<< /Type /Annot /Subtype /Link /Rect [72 686 240 704] /Border [0 0 0] /A << /S /URI /URI (https://example.com/manual) >> >>',
+    '<< /Type /Annot /Subtype /Link /Rect [72 656 200 674] /Border [0 0 0] /Dest [5 0 R /Fit] >>',
+    '<< /Type /Annot /Subtype /Link /Rect [72 626 160 644] /Border [0 0 0] /A << /S /URI /URI (javascript:alert\\(1\\)) >> >>',
+    stream('/Type /XObject /Subtype /Image /Width 40 /Height 20 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode', img),
+    stream('', `${text('F2', 24, 72, 760, '障害時の連絡')}\n${text('F1', 14, 72, 720, 'Contact page')}`),
+  ];
+  const parts: Buffer[] = [Buffer.from('%PDF-1.4\n')];
+  const offsets: number[] = [];
+  let pos = parts[0].length;
+  objects.forEach((o, i) => {
+    offsets.push(pos);
+    const b = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), Buffer.isBuffer(o) ? o : Buffer.from(o), Buffer.from('\nendobj\n')]);
+    parts.push(b);
+    pos += b.length;
+  });
+  const xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+  parts.push(Buffer.from(`${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${pos}\n%%EOF\n`));
+  return Buffer.concat(parts);
+}
+
 function crc32(buf: Buffer): number {
   let c = ~0;
   for (const b of buf) {
@@ -234,6 +295,8 @@ async function main(): Promise<void> {
   );
   w('system2/画面一覧.md', `# 画面一覧\n\n${filler('前半')}\n\n## 後半\n\n後半の本文です。\n\n${filler('後半')}\n`);
   w('manual/リリースノート.txt', 'v1.0 初版\nv1.1 不具合修正\n');
+  // 原本が PDF の Markdown(フロントマターの source で原本ディレクトリの PDF を指す)
+  w('manual/バックアップ手順.md', `---\nsource: manual/バックアップ手順書.pdf\n---\n\n# バックアップ手順\n\n毎週日曜にフルバックアップを取得する。\n`);
   w('manual/logo.png', png(64, 64, [220, 80, 80]));
   // テキストファイルの表示形式(CSV / TSV・コード・ログなど)
   w(
@@ -305,6 +368,9 @@ async function main(): Promise<void> {
   );
   w('office/旧形式.doc', Buffer.from([0xd0, 0xcf, 0x11, 0xe0]));
   w('office/壊れた.pptx', 'not a zip');
+  w('office/運用マニュアル.pdf', samplePdf());
+  w('office/形式の違う.pdf', 'not a pdf');
+  w('office/破損.pdf', '%PDF-1.4\nthis is not a valid pdf body\n');
   await wordSample(path.join(k, 'office/操作手順書.docx'));
   await pptSample(path.join(k, 'office/運用説明.pptx'));
   await illustratedWorkbook(path.join(k, 'manual/図入り手順書.xlsx'));
@@ -330,6 +396,8 @@ async function main(): Promise<void> {
     },
     'A5:C5',
   );
+  fs.mkdirSync(path.join(o, 'manual'), { recursive: true });
+  fs.writeFileSync(path.join(o, 'manual/バックアップ手順書.pdf'), samplePdf());
   await workbook(path.join(o, 'archive/設定値一覧.xlsx'), {
     設定: [
       ['キー', '値'],

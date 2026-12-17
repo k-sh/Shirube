@@ -37,9 +37,9 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `file-store.test.ts` | 一時ファイル | 拡張子・サイズ検証、有効期限の記録、所有者チェック、期限切れ 404、定期クリーンアップ | 9.2, 9.4, 9.5, 10.1〜10.4 | 9 |
 | `guardrail.test.ts` | ガードレール | 最大文字数、禁止パターン(NFKC 正規化)、Embedding 類似度、キャッシュ、fail-open / fail-closed | 6.1〜6.5 | 18 |
 | `text-format.test.ts` | テキストファイルの表示形式 | 既定の拡張子・ファイル名、規則(上から評価・既定より優先・ディレクトリはパス区切り単位・原本では使わない・Markdown 指定)、内容による判定(UTF-8・NUL・Shift_JIS・末尾で切れた多バイト文字・先頭 4KB)、一覧と表示の `format`、画像は規則の対象外 | 13.2, 19.1〜19.4, 19.6 | 26 |
-| `office-html.test.ts` | HTML・Word・PowerPoint | XML・HTML の判定(既定・規則)、HTML の表示用 URL、Word・PowerPoint の事前確認(正常・必須パーツなし・壊れた ZIP・旧形式・サイズ・エントリ数・展開後サイズの上限・キャッシュ)、一覧と表示用データ、リンクのファイルはリンクそのものの名前で種類・名前・プレビュー可否を決める、中身が読めない .xlsx、ディレクトリ規則を要求された論理パスで判定(リンク経由)、HTML の配信口(Content-Type・CSP・X-Frame-Options・相対パスの資源・未ログイン・ルート外・隠しファイル)、画面の CSP の frame-src | 13.2, 19.1, 20.1〜20.3, 20.5 | 14 |
+| `office-html.test.ts` | HTML・Word・PowerPoint | XML・HTML の判定(既定・規則)、HTML の表示用 URL、Word・PowerPoint の事前確認(正常・必須パーツなし・壊れた ZIP・旧形式・サイズ・エントリ数・展開後サイズの上限・キャッシュ)、一覧と表示用データ、リンクのファイルはリンクそのものの名前で種類・名前・プレビュー可否を決める、中身が読めない .xlsx、ディレクトリ規則を要求された論理パスで判定(リンク経由)、HTML の配信口(Content-Type・CSP・X-Frame-Options・相対パスの資源・未ログイン・ルート外・隠しファイル)、画面の CSP の frame-src | 13.2, 19.1, 20.1〜20.3, 20.5 | 15 |
 | `search.test.ts` | ナレッジの検索 | 検索語・ディレクトリ条件の正規表現の生成と誤りの欄、上位ディレクトリでの絞り込み、行内の一致(長さ 0・サロゲートペア)、行の切り詰めと位置の補正、テキスト系だけの全文検索(バイナリ・画像・Office・隠しファイル・ルート外・隠しディレクトリ内を指すリンク・循環リンク・名前付きパイプの除外、別名リンクと実体の両方、読めないディレクトリ・ファイル(内容で種類を判定するファイルを含む)の読み飛ばし、BOM・CRLF、規則)、ファイル名検索、サイズ超過の数、各上限(ファイル数・行数・走査数・深さ(`depth` で通知)・時間)、照合しないファイルの途中の集計、Worker での実行・破滅的な正規表現の停止とイベントループの継続、同時実行数の 429、同じ利用者の新しい検索による中止(409。混雑・起動失敗で始められないときは中止しない)、切断された要求の中止と枠の解放、`u` なしでの正規表現の生成し直し、区切りを含むディレクトリ条件、ナレッジディレクトリなしの 404、Worker の起動失敗(枠を使わない)・異常終了、検索 API(未ログイン・パラメータ・入力の誤り・利用者ごとの回数の 429・入力の誤りは回数に数えない) | 21.1〜21.10 | 35 |
-| `knowledge.test.ts` | ナレッジ | ツリー(隠しファイル除外・並び順)、種別ごとの読込、Excel 変換、原本 Excel の探索(フロントマター/同一パス/同名)、フロントマター `sheet`、BOM 付きのフロントマター | 11.3, 12.1〜12.6, 14.1 | 14 |
+| `knowledge.test.ts` | ナレッジ | ツリー(隠しファイル除外・並び順)、種別ごとの読込、Excel 変換、原本の探索(フロントマターは種類を問わない/同一パス・同名は Excel)、フロントマター `sheet`(Excel のときだけ)、BOM 付きのフロントマター | 11.3, 12.1〜12.6, 14.1 | 15 |
 | `llm-client.test.ts` | LLM クライアント | Embedding / chat / 疎通確認の呼び出し、認証ヘッダ、応答形式不正・HTTP エラー、URL 結合、コサイン類似度 | 6.3, 5.5, 13.7 | 11 |
 | `route.test.ts` | 経路と確認 | 経路ブロックの取り出し(最後のブロック・本文からの除去・不正 JSON・件数と長さの上限・SKILL とシステムの照合)、コマンドからの SKILL 検出、保存と取得、SSE の順序、確認の選択肢を次の質問として送信、ログイン時のみの案内できるシステム、設定の検証 | 18.1〜18.8 | 12 |
 | `safe-path.test.ts` | パス検証 | `..`・絶対パス・NUL・ドットセグメント・シンボリックリンクによるルート外参照の拒否 | 14.1, 14.2 | 13 |
@@ -64,7 +64,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 516 件中 516 件合格 |
+| テストケース | 518 件中 518 件合格 |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -294,10 +294,11 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 8 | KnowledgeService > read: ディレクトリ・ルート外・巨大テキストは拒否 | 合格 |
 | 9 | KnowledgeService > exists: 実在ファイルのみ正規化パスを返す | 合格 |
 | 10 | KnowledgeService > findOriginal: 同一相対パス / 同名索引 / 該当なし | 合格 |
-| 11 | KnowledgeService > findOriginal: 深すぎる階層は索引しない | 合格 |
-| 12 | KnowledgeService > list: 走査中に消えたファイル(stat の失敗)は飛ばし、一覧全体はエラーにしない | 合格 |
-| 13 | KnowledgeService > 原本がリンクのときは、リンク先の実パスではなく原本ディレクトリ上の論理パスを返す | 合格 |
-| 14 | KnowledgeService > 原本ディレクトリ未設定・不在 | 合格 |
+| 11 | KnowledgeService > findOriginalRef: フロントマターの原本は種類を問わず、sheet は Excel のときだけ返す | 合格 |
+| 12 | KnowledgeService > findOriginal: 深すぎる階層は索引しない | 合格 |
+| 13 | KnowledgeService > list: 走査中に消えたファイル(stat の失敗)は飛ばし、一覧全体はエラーにしない | 合格 |
+| 14 | KnowledgeService > 原本がリンクのときは、リンク先の実パスではなく原本ディレクトリ上の論理パスを返す | 合格 |
+| 15 | KnowledgeService > 原本ディレクトリ未設定・不在 | 合格 |
 
 ### llm-client.test.ts
 
@@ -452,16 +453,17 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 2 | XML・HTML の判定 > htmlUrl はパスの各部分をエンコードする | 合格 |
 | 3 | checkOffice > 正常な Word・PowerPoint は ok、必須パーツが無い・壊れた ZIP・旧形式は理由付きで ng | 合格 |
 | 4 | checkOffice > 上限(サイズ・エントリ数・展開後のサイズ) | 合格 |
-| 5 | checkOffice > 同じファイルは結果をキャッシュし、更新されたら確認し直す。件数の上限を超えると古いものを捨てる | 合格 |
-| 6 | KnowledgeService の HTML・Word・PowerPoint > 一覧と表示用データ | 合格 |
-| 7 | KnowledgeService の HTML・Word・PowerPoint > htmlAsset の Content-Type | 合格 |
-| 8 | KnowledgeService の HTML・Word・PowerPoint > 種類と表示できるかは、画面に出る名前(リンクならリンクの名前)の拡張子で決める | 合格 |
-| 9 | KnowledgeService の HTML・Word・PowerPoint > Excel は解析の前にサイズ・展開後のサイズ・必須パーツを確かめ、超えたら解析しない | 合格 |
-| 10 | KnowledgeService の HTML・Word・PowerPoint > リンクのファイルは、リンクそのものの名前で種類・名前を決める(検索と同じ) | 合格 |
-| 11 | KnowledgeService の HTML・Word・PowerPoint > ディレクトリ規則は要求されたパス(ツリーと同じ論理パス)で判定する | 合格 |
-| 12 | HTML の表示用配信口 > HTML と相対パスの資源を、隔離のヘッダ付きで返す | 合格 |
-| 13 | HTML の表示用配信口 > 未ログイン・不正なルート・ルート外・隠しファイル・存在しないパスは拒否する | 合格 |
-| 14 | HTML の表示用配信口 > 画面の CSP は frame-src を自分自身に限る | 合格 |
+| 5 | checkOffice > PDF: 先頭 1,024 バイトに %PDF- があれば表示できる。ないもの・大きすぎるものは理由を返す | 合格 |
+| 6 | checkOffice > 同じファイルは結果をキャッシュし、更新されたら確認し直す。件数の上限を超えると古いものを捨てる | 合格 |
+| 7 | KnowledgeService の HTML・Word・PowerPoint > 一覧と表示用データ | 合格 |
+| 8 | KnowledgeService の HTML・Word・PowerPoint > htmlAsset の Content-Type | 合格 |
+| 9 | KnowledgeService の HTML・Word・PowerPoint > 種類と表示できるかは、画面に出る名前(リンクならリンクの名前)の拡張子で決める | 合格 |
+| 10 | KnowledgeService の HTML・Word・PowerPoint > Excel は解析の前にサイズ・展開後のサイズ・必須パーツを確かめ、超えたら解析しない | 合格 |
+| 11 | KnowledgeService の HTML・Word・PowerPoint > リンクのファイルは、リンクそのものの名前で種類・名前を決める(検索と同じ) | 合格 |
+| 12 | KnowledgeService の HTML・Word・PowerPoint > ディレクトリ規則は要求されたパス(ツリーと同じ論理パス)で判定する | 合格 |
+| 13 | HTML の表示用配信口 > HTML と相対パスの資源を、隔離のヘッダ付きで返す | 合格 |
+| 14 | HTML の表示用配信口 > 未ログイン・不正なルート・ルート外・隠しファイル・存在しないパスは拒否する | 合格 |
+| 15 | HTML の表示用配信口 > 画面の CSP は frame-src を自分自身に限る | 合格 |
 
 ### search.test.ts
 
