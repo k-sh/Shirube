@@ -204,6 +204,16 @@ export function adminRoutes(c: Container): Router {
     const { items, total } = c.repos.feedback.list({ rating: q.rating, status: q.status, hasMemo: q.hasMemo === 'true', limit: q.limit, offset: q.offset });
     res.json({ items: items.map(toFeedbackSummary), total });
   });
+  // 自動で作った改善案(/feedback/:id より先に登録する)
+  r.get('/feedback/auto-proposals', (_req, res) => {
+    res.json({ items: c.autoProposals.list() });
+  });
+  r.post('/feedback/auto-proposals/run', async (req, res) => {
+    res.json({ item: await c.autoProposals.run('manual', actor(req)) });
+  });
+  r.get('/feedback/auto-proposals/:id', (req, res) => {
+    res.json({ item: c.autoProposals.get(parse(idParam, req.params.id)) });
+  });
   r.get('/feedback/:id', (req, res) => {
     const row = c.repos.feedback.findById(parse(idParam, req.params.id));
     if (!row) throw new AppError('NOT_FOUND', 'フィードバックが見つかりません');

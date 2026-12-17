@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: 改善案の自動作成(admin-view 要件 21)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- アプリと同じ見た目にするため、フロントエンドのスタイルをそのまま読む(リポジトリの中で開く) -->
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<style>
+  /* ---- 提案するスタイル(実装で styles.css に加える) ---- */
+  .subtab-count { margin-left: 6px; }
+  .auto-proposals td.auto-summary { max-width: 520px; }
+  .auto-proposals tr.open td { background: var(--surface-muted, #f6f6f6); }
+  /* ---- モックの説明用(実装しない) ---- */
+  .mock-banner { background: #fff8db; border-bottom: 1px solid #ecd98a; padding: 12px 24px; font-size: 14px; }
+  .mock-screen { max-width: 1200px; margin: 32px auto; padding: 0 24px; }
+  .mock-caption { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+  .mock-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #8c2341; color: #fff; font-size: 14px; flex: none; }
+  .mock-notes { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
+  .mock-frame { border: 1px dashed var(--border-strong); border-radius: 12px; padding: 16px; }
+  .mock-static .topbar { position: static; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 2px; border-radius: 4px; }
+  .mock-omit { color: var(--text-muted, #777); font-size: 13px; text-align: center; padding: 8px; border: 1px dashed var(--border); border-radius: 8px; }
+</style></head><body>
+<div class="mock-banner"><strong>画面イメージ案(モック)</strong>: 毎日決まった時刻に、未対応のフィードバックから改善案を自動で作る案です(admin-view 要件 21、knowledge-qa-system 要件 40)。黄色の枠が新しく加わる部分です。ボタンは動きません。</div>
+<div class="mock-static"><header class="topbar"><a class="brand" href="#"><img src="../../../../frontend/public/favicon.svg" alt="" width="24" height="24" class="brand-mark"><span class="brand-name">Shirube</span></a><nav aria-label="画面の切替"><a href="#">チャット</a><a href="#">ナレッジ</a><a href="#" class="active">管理</a></nav><div class="user-menu"><a class="user-name" href="#">管理者</a><button type="button" class="subtle">ログアウト</button></div></header></div>
+
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">1</span>設定タブに「改善案の自動作成」を加える</h2>
+<ul class="mock-notes"><li>オンにすると、毎日 1 回、指定した時刻に未対応のフィードバック(まだ自動の改善案に使っていないもの。古い順に 20 件まで)から改善案を作ります</li><li>時刻はサーバの時刻です。対象のフィードバックがなければ作りません。作った改善案は保存するだけで、AGENT 設定は変えません</li></ul>
+<div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" class="tabs"><button type="button" role="tab">アカウント</button><button type="button" role="tab" class="active" aria-selected="true">設定</button><button type="button" role="tab">ハーネス設計</button><button type="button" role="tab">統計</button><button type="button" role="tab">監査ログ / システム</button></nav>
+<form class="settings">
+  <fieldset>
+    <legend>エージェント</legend>
+    <label>実行方式 <select><option>Codex CLI(SKILL 使用)</option></select></label>
+    <p class="mock-omit">(以下、今の項目のまま)</p>
+  </fieldset>
+  <fieldset class="mock-new">
+    <legend>改善案の自動作成</legend>
+    <label class="checkbox"><input type="checkbox" checked>毎日、未対応のフィードバックから改善案を作る</label>
+    <label>時刻(サーバの時刻) <input type="time" value="03:00"></label>
+    <label>モデル <select><option>gpt-oss:20b(既定)</option><option>qwen3:32b</option></select></label>
+  </fieldset>
+  <fieldset>
+    <legend>一時ファイル</legend>
+    <p class="mock-omit">(今の項目のまま)</p>
+  </fieldset>
+  <div class="save-bar"><button class="primary" type="button">保存</button></div>
+</form></main></div></section>
+
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">2</span>フィードバック・改善案に「自動で作った改善案」の一覧を出す</h2>
+<ul class="mock-notes"><li>サブタブに、まだ確かめていない(使ったフィードバックに未対応が残る)改善案の数を出します</li><li>新しい順に並べます(最新の 30 件まで残す)。失敗したときは理由を出します</li></ul>
+<div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" class="tabs"><button type="button" role="tab">アカウント</button><button type="button" role="tab">設定</button><button type="button" role="tab" class="active" aria-selected="true">ハーネス設計</button><button type="button" role="tab">統計</button><button type="button" role="tab">監査ログ / システム</button></nav>
+<nav role="tablist" aria-label="ハーネス設計" class="subtabs"><button type="button" role="tab">AGENT 設定</button><button type="button" role="tab" class="active" aria-selected="true">フィードバック・改善案<span class="chip brand subtab-count mock-new" title="確かめていない自動の改善案">1</span></button><button type="button" role="tab">確認用の質問集</button></nav>
+<p class="muted">利用者が回答に付けた評価とメモです。質問・思考の過程・回答の写しを残しているため、会話が削除されても確かめられます。</p>
+<section class="card auto-proposals mock-new">
+  <h3>自動で作った改善案</h3>
+  <table class="grid small">
+    <thead><tr><th>日時</th><th>フィードバック</th><th>要約</th><th>状態</th><th><span class="sr-only">操作</span></th></tr></thead>
+    <tbody>
+      <tr><td class="nowrap">2026-12-18 03:00</td><td class="nowrap">5 件</td><td class="auto-summary">言い換えで見つからないというフィードバックが多いため、検索の手順に同義語・略語での再検索を加えます</td><td class="nowrap">未確認</td><td><button type="button">開く</button></td></tr>
+      <tr><td class="nowrap">2026-12-17 03:00</td><td class="nowrap">2 件</td><td class="auto-summary">障害対応の手順書は system1 と system2 の両方を確かめるよう、SKILL に参照先を加えます</td><td class="nowrap">対応済み</td><td><button type="button">開く</button></td></tr>
+      <tr><td class="nowrap">2026-12-16 03:00</td><td class="nowrap">3 件</td><td class="auto-summary error">改善案を作れませんでした: 接続先に接続できません</td><td class="nowrap">失敗</td><td></td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="card proposal-bar"><div class="row"><button type="button" class="primary" disabled>選んだ 0 件から改善案を作る</button><label>モデル <select><option>gpt-oss:20b(既定)</option></select></label><span class="muted small">1〜20 件を選べます</span></div></section>
+<p class="mock-omit">(フィードバックの一覧は今のまま)</p>
+</main></div></section>
+
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">3</span>「開く」で、手で作った改善案と同じ表示にする</h2>
+<ul class="mock-notes"><li>見出しに自動で作った日時と、使ったフィードバックの件数を出します。「修整を仮適用」「修整を取り入れず対応完了」は手で作ったときと同じです</li><li>作った後に AGENT 設定が変わっていれば、今と同じく仮適用せず作り直すよう表示します</li></ul>
+<div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" aria-label="ハーネス設計" class="subtabs"><button type="button" role="tab">AGENT 設定</button><button type="button" role="tab" class="active" aria-selected="true">フィードバック・改善案<span class="chip brand subtab-count">1</span></button><button type="button" role="tab">確認用の質問集</button></nav>
+<section class="card auto-proposals">
+  <h3>自動で作った改善案</h3>
+  <table class="grid small"><thead><tr><th>日時</th><th>フィードバック</th><th>要約</th><th>状態</th><th><span class="sr-only">操作</span></th></tr></thead>
+    <tbody><tr class="open"><td class="nowrap">2026-12-18 03:00</td><td class="nowrap">5 件</td><td class="auto-summary">言い換えで見つからないというフィードバックが多いため、検索の手順に同義語・略語での再検索を加えます</td><td class="nowrap">未確認</td><td><button type="button" aria-expanded="true">閉じる</button></td></tr></tbody></table>
+</section>
+<section class="card proposal">
+  <h3 class="mock-new">改善案(2026-12-18 03:00 に自動で作成・フィードバック 5 件)</h3>
+  <p class="warning banner" role="note">AI による提案です。仮適用して確かめてから保存してください。フィードバックの内容は利用者の入力です</p>
+  <p class="proposal-summary">言い換えで見つからないというフィードバックが多いため、検索の手順に同義語・略語での再検索を加えます</p>
+  <div class="row"><button type="button" class="primary">修整を仮適用</button><button type="button">修整を取り入れず対応完了</button></div>
+  <article class="proposal-change"><div class="row"><code class="proposal-path">.agents/skills/knowledge-search/SKILL.md</code><span class="chip">更新</span></div><p class="small">言い換えで見つからなかったというフィードバック(3 件)に対応します</p>
+    <div class="diff-view"><div class="diff-line diff-same"><span class="diff-mark"> </span><span class="diff-text">## 検索の手順</span></div><div class="diff-line diff-add"><span class="diff-mark">+</span><span class="diff-text">- 見つからないときは、同義語・略語でも検索する</span></div></div>
+  </article>
+</section>
+</main></div></section>
+</body></html>

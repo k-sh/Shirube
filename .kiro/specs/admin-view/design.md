@@ -111,6 +111,7 @@ frontend/src/app/pages/admin/
 | 17.1〜17.9 | 変更のまとめての保存と版へのメモ | AgentConfigDraftService(作業中のファイル群と変更)、ConfigDraftBarComponent(帯・一覧・メモ・保存)、ConfigTreeComponent(印・削除の取り消し)、AgentConfigComponent(操作を溜める・保存・戻すとの関係)、ConfigTrialComponent(未保存の変更を重ねる)、ConfigHistoryComponent(メモの表示・入力欄)、AdminStatsComponent(版ごとの表のメモ)、AdminService(`commitAgentConfig`・`setAgentVersionNote`) |
 | 18.1〜18.6 | 改善案の仮適用 | AdminFeedbackComponent(ボタン・仮適用)、AdminHarnessComponent(切り替え)、AgentConfigDraftService(`focus`・`feedbackIds`)、AgentConfigComponent(開くファイル・保存後の対応済み)、ConfigDraftBarComponent(一覧を開く) |
 | 19.1〜19.6 | SKILL の zip での取り込みと書き出し | ConfigTreeComponent(メニュー)、ConfigImportComponent(確かめ)、AgentConfigComponent(書き出しの確認・取り込み・未保存の変更に加える)、AdminService(`agentConfigExportUrl`・`importSkills`) |
+| 21.1〜21.6 | 改善案の自動作成 | AdminSettingsComponent(「改善案の自動作成」の欄)、AdminFeedbackComponent(自動で作った改善案の表・開く)、AdminHarnessComponent(未確認の数)、AdminService(`autoProposals`・`autoProposal`) |
 | 20.1〜20.7 | 同時編集の警告 | AgentConfigDraftService(`base`・保存済みの一覧の取り込み)、AgentConfigComponent(確かめる時機・重なり・取り込み・差分・保存)、ConfigDraftBarComponent(警告) |
 | 11.1〜11.7 | 試し実行 | AgentConfigComponent(`trialOpen`)、ConfigTrialComponent、AdminService.agentTrial、RouteTrailComponent、ThoughtListComponent、MarkdownComponent |
 | 2.17 | AGENT 設定のディレクトリ構成 | AdminSettingsComponent(`agent.configLayout`) |
@@ -309,6 +310,26 @@ readonly conflictFile = output<string>(); readonly conflictContinue = output<voi
 - 保存の 409(20.6): 汎用の文言の代わりに `checkLatest()` を行う。重ならなければ取り込んだうえで「ほかの画面で保存された版 <N> を取り込みました。もう一度「変更を保存」を押してください」
 - 未保存の変更をすべて破棄したら `conflict` を消し、読み直して `base` を最新にする
 - スタイル: `.draft-conflict` を `styles.css` に加える(モックの「提案するスタイル」。`--warning` の色)
+
+### 改善案の自動作成(要件 21)
+- 画面イメージ案: [`mockups/auto-proposal.html`](mockups/auto-proposal.html)(画面 1〜3: 設定タブの欄・自動で作った改善案の表・開いたとき)
+- API は `knowledge-qa-system` 40 の `GET /api/admin/feedback/auto-proposals`・`/:id` を使う(今すぐの作成の API は画面に出さない)
+```typescript
+// AdminService に加える
+autoProposals(): Promise<AutoProposalSummary[]>;
+autoProposal(id: number): Promise<AutoProposal>;
+// AdminFeedbackComponent に加える
+readonly autoItems: WritableSignal<AutoProposalSummary[]>;
+readonly autoOpen: WritableSignal<AutoProposalSummary | null>;   // 開いている自動の改善案(手で作ったときは null)
+readonly autoChanged = output<void>();                          // 表を読み直した(サブタブの数を読み直す)
+// AdminHarnessComponent に加える
+readonly autoOpenCount: WritableSignal<number>;                 // 未確認の自動の改善案の数
+```
+- 設定タブ(21.1): 「エージェント」の次に `<fieldset>`「改善案の自動作成」。チェック(`auto-enabled`)「毎日、未対応のフィードバックから改善案を作る」、時刻(`auto-time`、`<input type="time">`)「時刻(サーバの時刻)」、モデル(`auto-model`、`<select>`。空の値は「<既定のモデル>(既定)」、ほかは `llm.models` の既定以外)。保存は既存の「保存」で `improvement` を送る
+- 表(21.2): `AdminFeedbackComponent` の説明文の下、改善案を作る帯の上に `<section class="card auto-proposals">`(`data-testid="auto-proposals"`)。見出し「自動で作った改善案」、表の列は日時(`yyyy-MM-dd HH:mm`)・フィードバック(「<N> 件」)・要約(失敗は `error` を `.error` で)・状態(`open` 未確認 / `done` 対応済み / `failed` 失敗)・操作(失敗以外に「開く」`auto-open`)。行は `auto-row`。一覧が空なら節ごと出さない。初めの表示と、対応完了・仮適用の保存の後(21.5)に `autoProposals()` で読み直し、`autoChanged` を出す
+- 開く(21.4): `autoProposal(id)` を読み、`proposal`・`proposalIds`(改善案の `feedbackIds`)・`autoOpen` を置く(手で作った改善案の結果は置き換わる)。見出しは `autoOpen` があれば「改善案(<日時> に自動で作成・フィードバック <N> 件)」、なければ今の「改善案」。開いている行のボタンは「閉じる」(`aria-expanded="true"`)で、押すと `proposal` と `autoOpen` を空にする。手で改善案を作ったら `autoOpen` を空にする。仮適用・対応完了は今の処理(要件 18)をそのまま使う
+- 数(21.3): `AdminHarnessComponent` は初めの表示と `autoChanged` を受けたとき、および AGENT 設定の保存の後(`draft.feedbackIds` を対応済みにした後。`AgentConfigComponent` の出力 `feedbackDone` を受けて)に `autoProposals()` を読み、`status === 'open'` の数をサブタブの名前の横に `<span class="chip brand subtab-count">`(`data-testid="auto-count"`、title「確かめていない自動の改善案」)で出す。0 なら出さない。読めなければ出さない
+- エラー(21.6): 表・改善案を読めなければ `proposal-error` にエラーを出す
 
 ### 確認用の質問集(要件 15)
 - 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`

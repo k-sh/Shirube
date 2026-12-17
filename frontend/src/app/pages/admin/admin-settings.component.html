@@ -97,6 +97,24 @@
     </fieldset>
 
     <fieldset>
+      <legend>改善案の自動作成</legend>
+      <label class="checkbox"><input type="checkbox" name="autoEnabled" [(ngModel)]="f.improvement.autoEnabled" data-testid="auto-enabled" />毎日、未対応のフィードバックから改善案を作る</label>
+      <label>時刻(サーバの時刻)
+        <input type="time" name="autoTime" [(ngModel)]="f.improvement.autoTime" data-testid="auto-time" />
+      </label>
+      <label>モデル
+        <select name="autoModel" [ngModel]="f.improvement.autoModel ?? ''" (ngModelChange)="f.improvement.autoModel = $event || null" data-testid="auto-model">
+          <option value="">{{ f.llm.model ? f.llm.model + '(既定)' : '既定のモデル' }}</option>
+          @for (m of f.llm.models; track m) {
+            @if (m !== f.llm.model) {
+              <option [value]="m">{{ m }}</option>
+            }
+          }
+        </select>
+      </label>
+    </fieldset>
+
+    <fieldset>
       <legend>一時ファイル</legend>
       <label>保持日数 <input name="retentionDays" type="number" step="0.1" [(ngModel)]="f.files.retentionDays" data-testid="retention-days" /></label>
       <label>最大アップロードサイズ(MB) <input name="maxUploadMb" type="number" [(ngModel)]="f.files.maxUploadMb" /></label>

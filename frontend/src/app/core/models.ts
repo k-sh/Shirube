@@ -326,6 +326,8 @@ export interface AppSettings {
   };
   files: { retentionDays: number; maxUploadMb: number; allowedExtensions: string[]; cleanupIntervalMin: number };
   app: { title: string; welcomeMessage: string; systems: string[]; formatRules: FormatRule[] };
+  /** 改善案の自動作成(毎日 1 回、サーバの時刻 HH:MM) */
+  improvement: { autoEnabled: boolean; autoTime: string; autoModel: string | null };
 }
 
 export interface Skill {
@@ -446,6 +448,30 @@ export interface ProposalResult {
   changes: ProposalChange[];
   /** 対象外などで除いた変更の件数 */
   ignored: number;
+}
+
+/** 自動で作った改善案の状態(未確認・対応済み・失敗) */
+export type AutoProposalStatus = 'open' | 'done' | 'failed';
+
+/** 自動で作った改善案の一覧の行 */
+export interface AutoProposalSummary {
+  id: number;
+  createdAt: string;
+  trigger: 'schedule' | 'manual';
+  model: string;
+  /** 使ったフィードバックの ID */
+  feedbackIds: number[];
+  /** 失敗は null */
+  summary: string | null;
+  changeCount: number;
+  /** 失敗の理由(成功は null) */
+  error: string | null;
+  status: AutoProposalStatus;
+}
+
+/** 自動で作った改善案(失敗は proposal が null) */
+export interface AutoProposal extends AutoProposalSummary {
+  proposal: ProposalResult | null;
 }
 
 /** 統計の期間(直近の日数) */

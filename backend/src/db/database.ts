@@ -202,6 +202,18 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE agent_versions ADD COLUMN note TEXT;
   `,
+  // v15: 自動で作った改善案(result は ProposalResult の JSON。失敗は NULL で error に理由)
+  `
+  CREATE TABLE improvement_proposals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    trigger TEXT NOT NULL,
+    model TEXT NOT NULL,
+    feedback_ids TEXT NOT NULL,
+    result TEXT,
+    error TEXT
+  );
+  `,
 ];
 
 /**
