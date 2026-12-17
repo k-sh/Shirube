@@ -873,6 +873,33 @@ class ImprovementService {
 - 適用は既存の管理 API(`PUT /api/admin/agents-md`、`POST`・`PUT /api/admin/skills/:name/files`)で行う(プレースホルダの検証・監査ログは既存のまま)。改善案の API は保存しない
 - 安全: フィードバックのメモ・写しは利用者の入力であり、AI への指示として働く可能性がある。改善案は保存せず、管理者が差分を確かめて適用する(admin-view 7.4、7.5)
 
+### 改善案の自動作成(要件 40)
+```typescript
+// AppSettings に加える(既定 { autoEnabled: false, autoTime: '03:00', autoModel: null })
+interface ImprovementSettings { autoEnabled: boolean; autoTime: string /* HH:MM(00:00〜23:59) */; autoModel: string | null /* null は既定のモデル */ }
+type AutoProposalStatus = 'open' | 'done' | 'failed';
+interface AutoProposalSummary {
+  id: number; createdAt: string; trigger: 'schedule' | 'manual'; model: string;
+  feedbackIds: number[]; summary: string | null /* 失敗は null */; changeCount: number; error: string | null; status: AutoProposalStatus;
+}
+interface AutoProposal extends AutoProposalSummary { proposal: ProposalResult | null /* 失敗は null */ }
+class AutoProposalService {
+  tick(now?: Date): Promise<void>;                     // 時刻を過ぎていて、その日にまだ行っていなければ run('schedule')
+  run(trigger: 'schedule' | 'manual', actor: number | null): Promise<AutoProposal | null>; // 対象がなければ null
+  list(): AutoProposalSummary[]; get(id: number): AutoProposal;   // ないものは AppError(NOT_FOUND)
+  startScheduler(): () => void;                        // 起動時と 60 秒ごとに tick。止める関数を返す
+}
+```
+- 設定(40.1): `settings.improvement` を zod で検証する(`autoTime` は `^([01]\d|2[0-3]):[0-5]\d$`。`autoModel` は 200 文字までの文字列か null)。モデルが選択可能かは作成時に `validateModel` で確かめ、選べなければ失敗(40.5)として「モデル <名前> は選択可能ではありません」を残す
+- データ(40.4): マイグレーション v15 で `improvement_proposals`(`id` INTEGER PK、`created_at` TEXT、`trigger` TEXT、`model` TEXT、`feedback_ids` TEXT(JSON の配列)、`result` TEXT(`ProposalResult` の JSON。失敗は NULL)、`error` TEXT(失敗の理由。成功は NULL))を加える。保存のたびに `id` の大きい 30 件を残して消す。その日に時刻による自動作成を済ませたことは `settings` の `improvement.lastAutoDate`(サーバの時刻の `YYYY-MM-DD`)に残す(再起動しても 2 回行わない)
+- 時機(40.2、40.3、40.5): `tick` は、有効で、`now` の時刻(`HH:MM`)が `autoTime` 以上で、`lastAutoDate` が今日でなく、実行中でなければ、先に `lastAutoDate` を今日にしてから `run('schedule', null)` を行う(失敗・対象なしでもその日は終える)。`index.ts` で `startScheduler()` を呼ぶ(タイマーは `unref`。例外はログに出して次の回へ)
+- 対象(40.2): `FeedbackRepository` に `listOpenIds(limit)`(`status = 'open'` を `created_at`・`id` の古い順)を加え、保存済みの改善案のうち成功したもの(`result` が NULL でない)の `feedback_ids` に含まれる ID を除いて、先頭 20 件(`PROPOSAL_MAX_FEEDBACK`)を選ぶ
+- 作成(40.2): モデルは `autoModel`(null は `llm.model`)。`ImprovementService.propose(ids, model)` を使う(同時実行数の枠・タイムアウト・モックは要件 27 と同じ)。`AppError` などの失敗は理由の文を `error` に残す
+- 状態(40.6): 一覧と 1 件の取得のたびに、`feedback_ids` を `FeedbackRepository.statusOf(ids)`(ID → 状態。削除済みは含まない)で引き、`error` があれば `failed`、すべてが `done` か削除済みなら `done`、ほかは `open`
+- API(40.6、40.7): `GET /api/admin/feedback/auto-proposals`(`{items: AutoProposalSummary[]}`。新しい順)、`GET /api/admin/feedback/auto-proposals/:id`(`{item: AutoProposal}`。変更のパスは保存の場所のパス)、`POST /api/admin/feedback/auto-proposals/run`(`{item: AutoProposal | null}`。動作の確認用で、画面には出さない)。管理者だけが使え、変更の操作は XSRF の確認を通す
+- 監査ログ(40.8): `feedback_proposal_auto`(`{count, trigger, failed}`)。時刻によるものは `user_id` を NULL にする
+- 安全: 自動作成の改善案も、管理者が差分を確かめて仮適用・保存するまで AGENT 設定に入らない(要件 27 の安全と同じ)。フィードバックの内容は利用者の入力のまま AI に渡る
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -944,6 +971,7 @@ class ImprovementService {
 | 36.1〜36.7 | 確認用の質問集 | EvalService, EvalRepository(`eval_cases`・`eval_runs`・`eval_results`), judgeEval, AgentTrialService.execute, admin.routes(`/eval/*`) |
 | 37.1〜37.4 | 任意の 2 つの版の比較 | AgentHistoryService.compare / compareFile, agent-config.routes(`/agent-history/compare*`) |
 | 38.1〜38.8 | AGENT 設定の変更のまとめての保存と版へのメモ | AgentWorkspace(planConfigChanges・writeConfigFiles), commitAction, AgentHistoryRepository(add の note・setNote), AgentHistoryService.record / setNote / list, StatsService(versions の note), AgentTrialService(changes), agent-config.routes(`/agent-config/commit`・`/agent-history/:id/note`・`/agent-config/trial`) |
+| 40.1〜40.8 | 改善案の自動作成 | AutoProposalService(tick・run・list・get・startScheduler), ImprovementService.propose, FeedbackRepository(listOpenIds・statusOf), SettingsService(`improvement`), DB v15 `improvement_proposals`, admin.routes(`/feedback/auto-proposals`) |
 | 39.1〜39.6 | SKILL の zip での取り込みと書き出し | skill-archive(exportSkills・readSkillArchive), AgentWorkspace.readConfigFiles, agent-config.routes(`/agent-config/export`・`/agent-config/import`) |
 | 32.1〜32.7 | AGENT 設定の試し実行 | AgentTrialService, AgentWorkspace.prepareTrialRun, CodexRunner(`codexHome`), admin.routes(agent-config/trial) |
 | 14.11、14.12 | AGENTS.md の自動生成 | AgentWorkspace.generateAgentsMd, buildAgentsMd, admin.routes(agents-md/generated) |
