@@ -1,6 +1,6 @@
 {
   "name": "shirube-backend",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Shirube backend",
   "main": "dist/index.js",
   "scripts": {
