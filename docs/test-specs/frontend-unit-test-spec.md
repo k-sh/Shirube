@@ -32,7 +32,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | `pages/admin/admin.spec.ts` | 管理画面 | タブ、アカウント管理(自分は操作不可)、設定の保存・検証エラー・接続テスト・選択可能モデル・接続先種別による Wire API / ベース URL 自動入力、表示形式の規則(追加・削除・並べ替え・100 件の上限・行ごとのエラー)、AGENT 設定のディレクトリ構成の選択、ハーネス設計のサブタブ(AGENT 設定・フィードバック・改善案)、監査ログ・クリーンアップ、システム情報のナレッジごとの番号と環境変数の名前・値(単一構成では名前の列なし) | 2, 10.4, 13, admin-view 2.11, 2.17, 5.1, 10.1 | 29 |
 | `shared/shared.spec.ts` | 共通部品 | Markdown 描画とサニタイズ、言語名付きコードブロックの色分け(言語名なし・対応外・mermaid は対象外)、HighlightService(別名の解決、対応 10 言語の実際の色分け、対応外・512KB 超・読み込み失敗)、knowledge:// リンク・相対画像の変換、mermaid の描画・失敗時表示、見出しの章の目印と章付きリンク・同じファイル内の章の通知・描画完了の通知、Excel 表示(初期シートの番号/名前指定、列幅・行の高さ・結合・書式・画像の重ね表示・表示できない画像・省略表示)、mermaid の遅延ロードと配色、線のアイコン(DESIGN.md)、相対リンク・相対画像の `..` を `rootDir` の中に止める | 8.1〜8.5, 9.6, 9.8, 9.9, 11.1, 11.3, 12.2, 12.5, knowledge-view 3, knowledge-view 9.7 | 28 |
 | `shared/excel-grid.spec.ts` | Excel の格子 | 列名、非表示の行・列の除外と寸法の合計、結合(非表示をまたぐ・起点が非表示・すべて非表示)、書式の CSS 変換と不正な色の無視 | knowledge-view 3.2〜3.5 | 5 |
-| `pages/knowledge/knowledge.page.spec.ts` | ナレッジ画面 | ツリーの遅延展開・URL 指定時の展開、種別ごとの表示(表示形式ごとのテキスト・CSV / TSV 表示、HTML・Word・PowerPoint、表示形式名・種類名)、原本リンク・ダウンロード、エラー表示、「ファイルが見つかりません」、章の指定でのスクロール(章だけの変化では開き直さない・章が無いときは先頭)、同じファイル内の章リンク、検索結果の表示中にツリーを隠す・URL の行への移動・同じ行の選び直しで移動し直す(URL に残る章より行を優先)、続けて開いたときの古い読み込みの破棄、中身が読めない Excel の案内、複数構成の選択欄(単一構成では出さない)・選択中のナレッジの決め方(path の先頭・kb・最初の名前)・切替の移動先・名前とナレッジ内の相対パスの表示・未登録のナレッジ・後から届いた設定でのツリーの読み直し・切替前のツリーの結果の破棄・`rootDir` | 11.2, 11.3, 12.1〜12.6, knowledge-view 5.6, 7.6, 8.6, 8.7, knowledge-view 9.1〜9.9 | 45 |
+| `pages/knowledge/knowledge.page.spec.ts` | ナレッジ画面 | ツリーの遅延展開・URL 指定時の展開、種別ごとの表示(表示形式ごとのテキスト・CSV / TSV 表示、HTML・Word・PowerPoint、表示形式名・種類名)、原本リンク(種類の名前とアイコン)・ダウンロード、エラー表示、「ファイルが見つかりません」、章の指定でのスクロール(章だけの変化では開き直さない・章が無いときは先頭)、同じファイル内の章リンク、検索結果の表示中にツリーを隠す・URL の行への移動・同じ行の選び直しで移動し直す(URL に残る章より行を優先)、続けて開いたときの古い読み込みの破棄、中身が読めない Excel の案内、複数構成の選択欄(単一構成では出さない)・選択中のナレッジの決め方(path の先頭・kb・最初の名前)・切替の移動先・名前とナレッジ内の相対パスの表示・未登録のナレッジ・後から届いた設定でのツリーの読み直し・切替前のツリーの結果の破棄・`rootDir` | 11.2, 11.3, 12.1〜12.6, knowledge-view 5.6, 7.6, 8.6, 8.7, knowledge-view 9.1〜9.9 | 48 |
 | `pages/knowledge/text-view.spec.ts` | テキスト表示 | CSV / TSV の解析(引用符内の区切り文字・改行・`""`、CRLF・CR・BOM、列数の不ぞろい、未終了の引用符)、行番号付きの表示と色分け・失敗時と古い結果の破棄・512KB 超の案内、表とテキストの切替・ファイルが変わったら切替を選び直す・2,000 行の上限 | knowledge-view 5.1〜5.5, 5.7 | 14 |
 | `pages/knowledge/office-view.spec.ts` | HTML・Word・PowerPoint の表示 | HTML の URL の解析、リンクの判定と書き換え、sandbox の枠・表示とソースの切替(ファイルが変わったら選び直す)・配信口以外の URL の拒否・高さの追従・リンクの処理(章・ナレッジ内・外部・危険・不正)、Word の描画引数と幅合わせ、PowerPoint の描画引数とスライド番号、事前確認の失敗・描画失敗(描画済みの部分を残す)・古い描画の破棄、既定のローダ | knowledge-qa-system 20.4, 20.6、knowledge-view 6.1〜6.4, 7.1〜7.5, 8.7 | 10 |
 | `pages/knowledge/pdf-view.spec.ts` | PDF の表示 | 事前確認の失敗・読み込み中、ページの枠と「n / 総数」・ライブラリの設定(配信先・スクリプトの停止)、見えた枠から描く・同時 2 ページまで・見えなくなった待ちを捨てる、幅に合わせた縮小(実寸止まり・描いたときの実際の大きさ)・画素数の上限、リンク(https は新しいタブ・危険なもの/相対 URL/注釈の種類違い/宛先なしは置かない・文書内の宛先・名前付き・壊れた宛先・古い移動の破棄)、パスワード付き・開けない・取得失敗、一部のページの失敗、古い描画の破棄(各段階)、幅の変化での合わせ直し、描いたページの上限と遠いページの消去、片付け、既定のローダ | knowledge-view 10.1〜10.8、knowledge-qa-system 42.3, 42.4 | 34 |
@@ -44,7 +44,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | `core/sse.spec.ts` | SSE 読取 | チャンク境界をまたぐイベントの復元、末尾の空白 | 4.2, 4.3 | 2 |
 | `core/auth.service.spec.ts` | 認証サービス | 公開設定の読込(失敗時は既定値)、ログイン状態の読込(401 は未ログイン)、ログイン/ログアウト(失敗してもクリア)、ログイン後の画面設定の再読込とログアウト時の案内できるシステムの消去、パスワード変更、ログアウト時のナレッジの一覧の破棄 | 1.1, 1.3, 1.4, 1.6, 22.5 | 3 |
 | `core/knowledge-admin.service.spec.ts` | ナレッジ / 管理サービス | 各 API の URL・パラメータ・応答の取り出し、パスの `+` などをすべてエンコードする送信(`STRICT_CODEC`)、バイト列での取得、検索の `kb`、スキルの参照するナレッジの設定、AGENT 設定のファイルの一覧・読み書き・作成・削除・名前の変更、版の一覧(ファイルで絞る)・差分・戻す(ファイル・SKILL)、試し実行の送信と SSE の読み取り・実行前のエラー、AI に渡る内容のプレビュー・点検の送信 | 12, 13, 2, 22.5, 22.8, 30.4〜30.10, 31.3, 32.3, 33.1, 34.1 | 17 |
-| `core/util.spec.ts` | 共通関数 | エラーメッセージ整形(検証エラー詳細を含む)、Cookie 読取、バイト表記、ナレッジ遷移パラメータ、クリップボードへのコピー(Clipboard API / HTTP 環境の代替 / 失敗)、ナレッジパスの分割(`splitKnowledgePath`) | 8, 8.6, 12, 22.5 | 11 |
+| `core/util.spec.ts` | 共通関数 | エラーメッセージ整形(検証エラー詳細を含む)、Cookie 読取、バイト表記、ナレッジ遷移パラメータ、クリップボードへのコピー(Clipboard API / HTTP 環境の代替 / 失敗)、ナレッジパスの分割(`splitKnowledgePath`)、原本の種類の名前とアイコン(`originalKind`) | 8, 8.6, 12, 22.5, knowledge-view 2.7 | 22 |
 | `pages/admin/admin-feedback.spec.ts` | フィードバック・改善案 | 一覧と絞り込み・さらに読み込む・詳細・状態・削除、選択の上限・作成中・結果の表示・差分・仮適用(未保存の変更に加える・作られた後の変更・読めない・未保存と重なるときの確認・AGENT 設定へ切り替え)・取り入れず対応済み、改善案のパスを選んだ構成のパスで出す、差分の行と畳み込み | admin-view 6.1〜6.5, 7.1〜7.7, 10.3, 18.1〜18.6 | 13 |
 | `pages/admin/admin-stats.spec.ts` | 統計タブ | 既定の期間と時差での読み込み、期間の選び直しと古い応答・古い失敗の破棄、主な数値(時間・率・「—」)、SKILL の表(並び・比例の棒・削除済み・0 回・経路なし)、システム・モデルの表と記録なし、空の期間、失敗と回復(前の表示を残す)、グラフへの日ごとの値の受け渡し、版ごとの表(並び・操作の文言・次に古い評価のある版との差・削除済み・記録なし・注記・空) | admin-view 8.1, 8.2, 8.5〜8.8, 14.1〜14.5 | 13 |
 | `pages/admin/stats-chart.spec.ts` | 統計のグラフ | 目盛り(切りのよい間隔・件数は整数)・日付の間引き・縦棒の形、縦棒・折れ線(記録のない日で切る・点)・上下の縦棒(0 を中心・凡例)、表で見る、ポインタでの補助線と吹き出し(右端で左に出す)・読み上げ、←/→・Home/End・フォーカスが外れたら消す | admin-view 8.3, 8.4 | 9 |
@@ -57,11 +57,11 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 448 件中 448 件合格 |
-| Statements | 99.5%(7106 / 7141) |
-| Branches | 98.64%(2766 / 2804) |
-| Functions | 97.99%(1074 / 1096) |
-| Lines | 99.93%(4645 / 4648) |
+| テストケース | 462 件中 462 件合格 |
+| Statements | 99.51%(7115 / 7150) |
+| Branches | 98.64%(2770 / 2808) |
+| Functions | 97.99%(1076 / 1098) |
+| Lines | 99.93%(4653 / 4656) |
 
 ### 5.1 カバレッジ未達箇所と理由
 
@@ -247,30 +247,33 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 19 | KnowledgePage > 種別ごとの表示 { kind: 'excel', sheets: undefined } | 合格 |
 | 20 | KnowledgePage > 種別ごとの表示 { kind: 'excel', …(2) } | 合格 |
 | 21 | KnowledgePage > 種別ごとの表示 { kind: 'other' } | 合格 |
-| 22 | KnowledgePage > 表示形式名を見出し情報に出し、TSV はタブで区切る | 合格 |
-| 23 | KnowledgePage > 種類名・表示形式名 { kind: 'html', …(1) } | 合格 |
-| 24 | KnowledgePage > 種類名・表示形式名 { kind: 'word', preview: [Object] } | 合格 |
-| 25 | KnowledgePage > 種類名・表示形式名 { kind: 'powerpoint', …(1) } | 合格 |
-| 26 | KnowledgePage > 種類名・表示形式名 { kind: 'pdf', preview: { ok: false } } | 合格 |
-| 27 | KnowledgePage > 種類名・表示形式名 { kind: 'text', format: 'xml', …(1) } | 合格 |
-| 28 | KnowledgePage > 読み込み失敗・古い応答は無視 | 合格 |
-| 29 | KnowledgePage > URL からファイルの指定が無くなったら、読み込み中のファイルの結果は使わない | 合格 |
-| 30 | KnowledgePage > 404 / 400 は「ファイルが見つかりません」、その他の HTTP エラーは API のメッセージを表示する | 合格 |
-| 31 | KnowledgePage > 検索結果の表示中はツリーを隠し(展開状態は保つ)、クリアで戻す(knowledge-view 8.2、8.3) | 合格 |
-| 32 | KnowledgePage > URL の line をテキストの表示に渡し、不正な値は無視する(knowledge-view 8.7) | 合格 |
-| 33 | KnowledgePage > 章へのスクロール > 章付き URL で開くと描画完了後にその章へ、章が無い・見つからないときは先頭を表示する | 合格 |
-| 34 | KnowledgePage > 章へのスクロール > 章の指定だけが変わったときは開き直さずにスクロールし、ファイルが変わったときだけ開き直す | 合格 |
-| 35 | KnowledgePage > 章へのスクロール > line を指定すると直前の見出しへ、行だけの変化でも開き直さずに移動し、章の指定を優先する(knowledge-view 8.7) | 合格 |
-| 36 | KnowledgePage > 章へのスクロール > 検索結果で表示中の行を選び直すと、Markdown はもう一度直前の見出しへ移動する | 合格 |
-| 37 | KnowledgePage > 章へのスクロール > Markdown 以外・読み込み中・行が変わらないときはスクロールしない | 合格 |
-| 38 | KnowledgePage > 章へのスクロール > 同じファイル内の章リンクは URL に章を残してスクロールする | 合格 |
-| 39 | KnowledgePage > ナレッジの切替 > ナレッジが 1 つなら選択欄を出さず、そのナレッジのツリーを読む | 合格 |
-| 40 | KnowledgePage > ナレッジの切替 > URL にナレッジがなければ最初のナレッジを表示し、選択欄で選ぶと ?kb=<名前> に移る | 合格 |
-| 41 | KnowledgePage > ナレッジの切替 > ファイルの URL ではそのファイルのナレッジを選び、名前とナレッジ内の相対パスを出す | 合格 |
-| 42 | KnowledgePage > ナレッジの切替 > 未登録のナレッジは「ナレッジが見つかりません」と選択欄を出し、ツリー・ファイルを読まない | 合格 |
-| 43 | KnowledgePage > ナレッジの切替 > ログイン後に設定が届いたら、選択中のナレッジのツリーに読み直し、開いているファイルを示す | 合格 |
-| 44 | KnowledgePage > ナレッジの切替 > 切り替える前のナレッジのツリーの結果(成功・失敗)は使わない | 合格 |
-| 45 | KnowledgePage > ナレッジの切替 > ツリーの読み込みに失敗したらエラーを出す | 合格 |
+| 22 | KnowledgePage > 原本の種類をボタンに出す o/b.xlsx | 合格 |
+| 23 | KnowledgePage > 原本の種類をボタンに出す o/手順.pdf | 合格 |
+| 24 | KnowledgePage > 原本の種類をボタンに出す o/図.png | 合格 |
+| 25 | KnowledgePage > 表示形式名を見出し情報に出し、TSV はタブで区切る | 合格 |
+| 26 | KnowledgePage > 種類名・表示形式名 { kind: 'html', …(1) } | 合格 |
+| 27 | KnowledgePage > 種類名・表示形式名 { kind: 'word', preview: [Object] } | 合格 |
+| 28 | KnowledgePage > 種類名・表示形式名 { kind: 'powerpoint', …(1) } | 合格 |
+| 29 | KnowledgePage > 種類名・表示形式名 { kind: 'pdf', preview: { ok: false } } | 合格 |
+| 30 | KnowledgePage > 種類名・表示形式名 { kind: 'text', format: 'xml', …(1) } | 合格 |
+| 31 | KnowledgePage > 読み込み失敗・古い応答は無視 | 合格 |
+| 32 | KnowledgePage > URL からファイルの指定が無くなったら、読み込み中のファイルの結果は使わない | 合格 |
+| 33 | KnowledgePage > 404 / 400 は「ファイルが見つかりません」、その他の HTTP エラーは API のメッセージを表示する | 合格 |
+| 34 | KnowledgePage > 検索結果の表示中はツリーを隠し(展開状態は保つ)、クリアで戻す(knowledge-view 8.2、8.3) | 合格 |
+| 35 | KnowledgePage > URL の line をテキストの表示に渡し、不正な値は無視する(knowledge-view 8.7) | 合格 |
+| 36 | KnowledgePage > 章へのスクロール > 章付き URL で開くと描画完了後にその章へ、章が無い・見つからないときは先頭を表示する | 合格 |
+| 37 | KnowledgePage > 章へのスクロール > 章の指定だけが変わったときは開き直さずにスクロールし、ファイルが変わったときだけ開き直す | 合格 |
+| 38 | KnowledgePage > 章へのスクロール > line を指定すると直前の見出しへ、行だけの変化でも開き直さずに移動し、章の指定を優先する(knowledge-view 8.7) | 合格 |
+| 39 | KnowledgePage > 章へのスクロール > 検索結果で表示中の行を選び直すと、Markdown はもう一度直前の見出しへ移動する | 合格 |
+| 40 | KnowledgePage > 章へのスクロール > Markdown 以外・読み込み中・行が変わらないときはスクロールしない | 合格 |
+| 41 | KnowledgePage > 章へのスクロール > 同じファイル内の章リンクは URL に章を残してスクロールする | 合格 |
+| 42 | KnowledgePage > ナレッジの切替 > ナレッジが 1 つなら選択欄を出さず、そのナレッジのツリーを読む | 合格 |
+| 43 | KnowledgePage > ナレッジの切替 > URL にナレッジがなければ最初のナレッジを表示し、選択欄で選ぶと ?kb=<名前> に移る | 合格 |
+| 44 | KnowledgePage > ナレッジの切替 > ファイルの URL ではそのファイルのナレッジを選び、名前とナレッジ内の相対パスを出す | 合格 |
+| 45 | KnowledgePage > ナレッジの切替 > 未登録のナレッジは「ナレッジが見つかりません」と選択欄を出し、ツリー・ファイルを読まない | 合格 |
+| 46 | KnowledgePage > ナレッジの切替 > ログイン後に設定が届いたら、選択中のナレッジのツリーに読み直し、開いているファイルを示す | 合格 |
+| 47 | KnowledgePage > ナレッジの切替 > 切り替える前のナレッジのツリーの結果(成功・失敗)は使わない | 合格 |
+| 48 | KnowledgePage > ナレッジの切替 > ツリーの読み込みに失敗したらエラーを出す | 合格 |
 
 ### pages/login/login.page.spec.ts
 
@@ -359,11 +362,22 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 4 | util > formatDateTime: 端末の時刻でゼロ埋めし、読めない日時は空文字 | 合格 |
 | 5 | util > formatDuration: 1 分未満は小数 1 桁の秒、1 分以上は分と 2 桁の秒 | 合格 |
 | 6 | util > splitKnowledgePath: 先頭をナレッジの名前にし、空のパスでは名前なし | 合格 |
-| 7 | util > knowledgeQuery | 合格 |
-| 8 | util > copyText > 安全なコンテキストでは Clipboard API で書き込む | 合格 |
-| 9 | util > copyText > HTTP(安全でないコンテキスト)では execCommand で代替し、一時要素を残さない | 合格 |
-| 10 | util > copyText > Clipboard API が拒否されたら代替し、代替も失敗・例外なら false | 合格 |
-| 11 | util > copyText > defaultView が無くても代替手段を使う(既定は document) | 合格 |
+| 7 | util > originalKind(a/表.xlsx) | 合格 |
+| 8 | util > originalKind(a/表.XLSM) | 合格 |
+| 9 | util > originalKind(表.xls) | 合格 |
+| 10 | util > originalKind(a/手順.pdf) | 合格 |
+| 11 | util > originalKind(a/構成.docx) | 合格 |
+| 12 | util > originalKind(a/構成.doc) | 合格 |
+| 13 | util > originalKind(a/資料.pptx) | 合格 |
+| 14 | util > originalKind(a/資料.ppt) | 合格 |
+| 15 | util > originalKind(a/図.png) | 合格 |
+| 16 | util > originalKind(a.pdf/README) | 合格 |
+| 17 | util > originalKind(a/.pdf) | 合格 |
+| 18 | util > knowledgeQuery | 合格 |
+| 19 | util > copyText > 安全なコンテキストでは Clipboard API で書き込む | 合格 |
+| 20 | util > copyText > HTTP(安全でないコンテキスト)では execCommand で代替し、一時要素を残さない | 合格 |
+| 21 | util > copyText > Clipboard API が拒否されたら代替し、代替も失敗・例外なら false | 合格 |
+| 22 | util > copyText > defaultView が無くても代替手段を使う(既定は document) | 合格 |
 
 ### pages/chat/chat-parts.spec.ts
 

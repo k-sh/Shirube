@@ -5,7 +5,7 @@ import { AuthService } from '../../core/auth.service';
 import { AppUrlPipe } from '../../core/base-path';
 import { ChatService } from '../../core/chat.service';
 import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices, RouteStep, ThoughtStep } from '../../core/models';
-import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery } from '../../core/util';
+import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery, originalKind } from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { IconComponent } from '../../shared/icon.component';
 import { ClarifyCardComponent } from './clarify-card.component';
@@ -146,6 +146,7 @@ export class ChatPage {
   readonly formatDateTime = formatDateTime;
   readonly formatDuration = formatDuration;
   readonly knowledgeQuery = knowledgeQuery;
+  readonly originalKind = originalKind;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {

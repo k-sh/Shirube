@@ -1,7 +1,7 @@
 # Design Document
 
 ## Overview
-**Purpose**: ナレッジ画面(`/knowledge`)で、ナレッジのツリー、ファイルの種類ごとの表示、原本 Excel の表示を提供する。
+**Purpose**: ナレッジ画面(`/knowledge`)で、ナレッジのツリー、ファイルの種類ごとの表示、原本の表示を提供する。
 今回、Excel を元のレイアウトに近い形で表示し(画像・列幅・行の高さ・非表示・結合・基本書式)、Markdown 内のリンクで章へ移動できるようにする。
 **Users**: 回答の根拠や手順書を確認する利用者。
 **Impact**: 既存の `KnowledgePage` と `ExcelViewComponent` を拡張し、テキストファイルを表示形式ごとに表示する `TextViewComponent` / `CsvViewComponent` を加える(要件 5)。ナレッジの検索(要件 8)として、サイドバーに検索欄と結果を表示する `KnowledgeSearchComponent` を加え、結果から該当行へ移動する URL の `line` を導入する。データは `knowledge-qa-system` の API と `MarkdownComponent` に依存する。複数のナレッジが登録されているときは、サイドバーで表示するナレッジを切り替える(要件 9)。
@@ -209,6 +209,21 @@ sequenceDiagram
 - **後始末**: ファイルが変わったら連番で古い読み込みを捨て、`loadingTask.destroy()`・Observer の解除・枠の削除をする。画面を離れたときも同じ
 - 種類名(10.8): `KIND_LABELS` に `pdf: 'PDF'`。アイコンは `KIND_ICON.pdf`(ツリーと検索結果で共通)
 
+### 原本の種類の表示(要件 2.7)
+- 原本は Excel に限らない(`knowledge-qa-system` 12.3)。画面は原本のパスの拡張子から種類を決める(API の形は変えない。保存済みの回答の根拠もそのまま種類が出る)
+- 共通の関数 `originalKind(path: string): { label: string; action: string; icon: IconName }`(`action` はボタンの文言)(`core/util.ts`。チャット画面と共用)
+
+  | 拡張子(大文字小文字を問わない) | label | icon |
+  |---|---|---|
+  | `.xlsx` `.xlsm` `.xls` | `原本 Excel` | `KIND_ICON.excel` |
+  | `.pdf` | `原本 PDF` | `KIND_ICON.pdf` |
+  | `.docx` `.doc` | `原本 Word` | `KIND_ICON.word` |
+  | `.pptx` `.ppt` | `原本 PowerPoint` | `KIND_ICON.powerpoint` |
+  | それ以外 | `原本` | `KIND_ICON.other` |
+
+- ナレッジ画面のボタンは `{label} を表示`(例「原本 PDF を表示」、それ以外は「原本を表示」)。`sheet` クエリは `originalSheet` があるときだけ付く(バックエンドが Excel のときだけ返す)
+- `KIND_ICON` は `pages/knowledge/kind-icon.ts` から `core` から参照できる場所(`shared/kind-icon.ts`)へ移す
+
 ### ナレッジの検索(要件 8)
 ```mermaid
 sequenceDiagram
@@ -287,7 +302,7 @@ sequenceDiagram
 | 2.1 | ファイルの見出し情報・ダウンロード | KnowledgePage(viewer-header) |
 | 2.2 | Markdown と相対画像 | KnowledgePage + MarkdownComponent(baseDir) |
 | 2.3〜2.6 | 画像・テキスト・Excel・非対応 | KnowledgePage(kind 別表示), ExcelViewComponent |
-| 2.7, 2.8 | 原本 Excel への移動とシート指定 | KnowledgePage(viewer-original, sheet), sheetIndex |
+| 2.7, 2.8 | 原本への移動(種類の表示)とシート指定 | KnowledgePage(viewer-original, sheet), originalKind, sheetIndex |
 | 2.9 | 読み込み中 | KnowledgePage(loading) |
 | 2.10 | ファイルが見つかりません | KnowledgePage.open(404 / 400 を固定文言に変換) |
 | 3.1 | 画像の重ね表示 | ExcelViewComponent(画像レイヤ), SheetImage(knowledge-qa-system) |

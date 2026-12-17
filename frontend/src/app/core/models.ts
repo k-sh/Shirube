@@ -81,8 +81,9 @@ export interface FileInfo {
 
 export interface Citation {
   path: string;
+  /** 原本(Excel・PDF など)のパス */
   original?: string;
-  /** 原本 Excel のシート(1 始まりの番号またはシート名) */
+  /** 原本 Excel のシート(1 始まりの番号またはシート名。原本が Excel のときだけ) */
   originalSheet?: string;
 }
 

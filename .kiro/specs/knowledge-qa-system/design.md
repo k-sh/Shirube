@@ -962,7 +962,7 @@ class AutoProposalService {
 | 10.1〜10.5 | ファイル添付と生成ファイル | FileStore, files.routes, ChatService |
 | 11.1〜11.4 | 一時ファイルの期限削除 | FileStore.cleanup, cleanup job, SettingsService |
 | 12.1, 12.2, 12.6, 12.7 | 相対パスの Markdown リンクの解決、ナレッジ外の解除、エンコード、互換形式 | CitationService |
-| 12.3, 12.4 | 原本 Excel の対応付け | KnowledgeService.findOriginalRef |
+| 12.3, 12.4 | 原本の対応付け(種類を問わないフロントマター、Excel だけの推定、Excel だけの sheet) | KnowledgeService.findOriginalRef |
 | 12.5 | 根拠の書き方の指示 | AgentWorkspace(既定 AGENTS.md・サンプル SKILL) |
 | 13.1, 13.2 | ナレッジのツリーと種類別データ(表示形式付き) | KnowledgeService, knowledge.routes, text-format |
 | 19.1〜19.4, 19.6 | 表示形式の既定・規則・内容による判定、一覧と表示での適用 | text-format(formatOf), KnowledgeService |
@@ -1129,8 +1129,8 @@ interface FormatRule { type: 'ext' | 'name' | 'dir'; value: string; format: Text
 ```
 - 規則の検証(zod): 100 件まで。`ext` は `^\.?[A-Za-z0-9_+-]{1,20}$`(保存時に `.` 付きの小文字へ正規化)、`name` は 1〜100 文字で `/`・`\`・NUL を含まず `.`・`..` でない、
   `dir` はナレッジ内の相対パス(先頭 `/`・`\`・`..` のセグメント・NUL を含まない。末尾の `/` は除く)、`format` は列挙値。違反は項目を特定できる 400
-- 原本探索: ① Markdown フロントマター `original:` / `source_excel:`(ORIGINALS_DIR 相対)② ORIGINALS_DIR 内の同一相対パスで拡張子違い ③ ORIGINALS_DIR 全体の同名(拡張子違い)を索引から検索
-- フロントマター `sheet:` を `originalSheet` として返す。画面は `sheet` クエリで受け取り、数値は 1 始まりの番号、それ以外はシート名として初期選択(同名シート優先)
+- 原本探索: ① Markdown フロントマター `original:` / `source_excel:` / `source:`(ORIGINALS_DIR 相対。原本ディレクトリ内のファイルなら種類を問わない)② ORIGINALS_DIR 内の同一相対パスで拡張子違いの Excel ③ ORIGINALS_DIR 全体の同名(拡張子違い)の Excel を索引から検索
+- フロントマター `sheet:` を、原本が Excel(`.xlsx` / `.xlsm` / `.xls`)のときだけ `originalSheet` として返す。画面は `sheet` クエリで受け取り、数値は 1 始まりの番号、それ以外はシート名として初期選択(同名シート優先)
 - Excel は `ExcelService` で読む(下記)
 - SVG は `Content-Security-Policy: sandbox` + `Content-Disposition: inline` で配信し、`<img>` でのみ表示
 

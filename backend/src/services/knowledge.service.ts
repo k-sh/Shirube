@@ -50,7 +50,7 @@ export interface FileView {
   originalSheet?: string;
 }
 
-/** 根拠ファイルに対応する原本 Excel */
+/** 根拠ファイルに対応する原本(sheet は原本が Excel のときだけ) */
 export interface OriginalRef {
   path: string;
   sheet?: string;
@@ -347,11 +347,11 @@ export class KnowledgeService {
   }
 
   /**
-   * 根拠ファイルに対応する原本 Excel を探す。次の順に探す。
+   * 根拠ファイルに対応する原本を探す。
    * 探すのは根拠ファイルと同じナレッジの原本ディレクトリの中だけで、次の順に探す。
-   * 1. フロントマター original / source_excel / source(原本ディレクトリからの相対パス)
-   * 2. 原本ディレクトリ内の同じ相対パス(拡張子違い)
-   * 3. 原本ディレクトリ全体で同じ名前(拡張子違い)
+   * 1. フロントマター original / source_excel / source(原本ディレクトリからの相対パス。種類を問わない)
+   * 2. 原本ディレクトリ内の同じ相対パス(拡張子違いの Excel)
+   * 3. 原本ディレクトリ全体で同じ名前(拡張子違いの Excel)
    *
    * @param kpath - 根拠ファイルのナレッジパス
    * @param content - 根拠ファイルの内容(渡せばファイルを読み直さない)
@@ -362,7 +362,8 @@ export class KnowledgeService {
   }
 
   /**
-   * 原本 Excel と、フロントマター sheet で指定されたシートを返す(探す順は findOriginal と同じ)。
+   * 原本と、フロントマター sheet で指定されたシートを返す(探す順は findOriginal と同じ)。
+   * シートは原本が Excel のときだけ返す。
    *
    * @param kpath - 根拠ファイルのナレッジパス
    * @param content - 根拠ファイルの内容(渡せばファイルを読み直さない)
@@ -394,7 +395,10 @@ export class KnowledgeService {
       text = fs.readFileSync(full, 'utf8').slice(0, 4096);
     }
     const sheet = text ? frontMatterSheet(text) : undefined;
-    const ref = (p: string | undefined): OriginalRef | undefined => (p ? (sheet ? { path: p, sheet } : { path: p }) : undefined);
+    const ref = (p: string | undefined): OriginalRef | undefined => {
+      if (!p) return undefined;
+      return sheet && EXCEL_EXTS.includes(path.extname(p).toLowerCase()) ? { path: p, sheet } : { path: p };
+    };
     const fm = text ? frontMatterOriginal(text) : undefined;
     if (fm) {
       const hit = tryRel(fm.replace(/^\.?\//, ''));

@@ -6,7 +6,7 @@ import { AppUrlPipe, appUrl } from '../../core/base-path';
 import { KnowledgeService } from '../../core/knowledge.service';
 import { IconComponent, type IconName } from '../../shared/icon.component';
 import type { KnowledgeFile, KnowledgeRoot, TreeEntry } from '../../core/models';
-import { errorMessage, formatBytes, knowledgeQuery, splitKnowledgePath } from '../../core/util';
+import { errorMessage, formatBytes, knowledgeQuery, originalKind, splitKnowledgePath } from '../../core/util';
 import { ExcelViewComponent } from '../../shared/excel-view.component';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { CsvViewComponent } from './csv-view.component';
@@ -14,7 +14,7 @@ import { FORMAT_LABELS, TextViewComponent } from './text-view.component';
 import { HtmlViewComponent } from './html-view.component';
 import { OfficeViewComponent } from './office-view.component';
 import { PdfViewComponent } from './pdf-view.component';
-import { KIND_ICON } from './kind-icon';
+import { KIND_ICON } from '../../shared/kind-icon';
 import { headingIndexAt, KnowledgeSearchComponent } from './knowledge-search.component';
 
 interface TreeNode extends TreeEntry {
@@ -106,6 +106,7 @@ export class KnowledgePage {
   }
   readonly formatBytes = formatBytes;
   readonly knowledgeQuery = knowledgeQuery;
+  readonly originalKind = originalKind;
   readonly formatLabels = FORMAT_LABELS;
   /** ファイル情報の行に出す種類の表示名(HTML・Word・PowerPoint) */
   readonly kindLabels: Partial<Record<string, string>> = { html: 'HTML', word: 'Word', powerpoint: 'PowerPoint', pdf: 'PDF' };

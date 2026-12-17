@@ -586,6 +586,17 @@
   - _Boundary: frontend package.json, angular.json, check-licenses_
   - _Requirements: 42.3, 42.4, 42.5_
 
+- [x] 41. 種類を問わない原本の対応付け
+- [x] 41.1 原本が Excel のときだけシートを返す
+  - フロントマター(`original` / `source_excel` / `source`)で原本ディレクトリ内の PDF・Word などを指すと、ナレッジ画面の `original` と根拠の `original` にそのパスが返る。原本が Excel でないときは `sheet` があっても `originalSheet` を返さない。
+    同一相対パス・同名の推定は Excel だけのまま。単体テスト(カバレッジ 100%)が通る
+  - _Boundary: KnowledgeService.findOriginalRef_
+  - _Requirements: 12.3, 12.4, 22.7_
+- [x] 41.2 サンプル・ドキュメントを追随させる
+  - サンプル生成で、フロントマターの `source:` が原本ディレクトリの PDF を指す Markdown が作られる。運用・管理ガイドの「原本の対応付け」、README、CHANGELOG、テスト仕様書が追随している
+  - _Depends: 41.1_
+  - _Requirements: 12.3_
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る

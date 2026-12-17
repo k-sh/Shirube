@@ -295,6 +295,8 @@ async function main(): Promise<void> {
   );
   w('system2/画面一覧.md', `# 画面一覧\n\n${filler('前半')}\n\n## 後半\n\n後半の本文です。\n\n${filler('後半')}\n`);
   w('manual/リリースノート.txt', 'v1.0 初版\nv1.1 不具合修正\n');
+  // 原本が PDF の Markdown(フロントマターの source で原本ディレクトリの PDF を指す)
+  w('manual/バックアップ手順.md', `---\nsource: manual/バックアップ手順書.pdf\n---\n\n# バックアップ手順\n\n毎週日曜にフルバックアップを取得する。\n`);
   w('manual/logo.png', png(64, 64, [220, 80, 80]));
   // テキストファイルの表示形式(CSV / TSV・コード・ログなど)
   w(
@@ -394,6 +396,8 @@ async function main(): Promise<void> {
     },
     'A5:C5',
   );
+  fs.mkdirSync(path.join(o, 'manual'), { recursive: true });
+  fs.writeFileSync(path.join(o, 'manual/バックアップ手順書.pdf'), samplePdf());
   await workbook(path.join(o, 'archive/設定値一覧.xlsx'), {
     設定: [
       ['キー', '値'],

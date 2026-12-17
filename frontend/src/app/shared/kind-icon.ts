@@ -1,4 +1,4 @@
-import type { IconName } from '../../shared/icon.component';
+import type { IconName } from './icon.component';
 
 /** ファイルの種類ごとのアイコン(ツリー・検索結果で共通) */
 export const KIND_ICON: Record<string, IconName> = {

@@ -203,7 +203,7 @@
                       >
                       @if (c.original) {
                         <a class="original-link chip brand" [routerLink]="['/knowledge']" [queryParams]="knowledgeQuery(c.original, 'originals', c.originalSheet)" data-testid="original-link"
-                          ><app-icon name="file-spreadsheet" />原本 Excel</a
+                          >@let ok = originalKind(c.original);<app-icon [name]="ok.icon" />{{ ok.label }}</a
                         >
                       }
                     </li>
