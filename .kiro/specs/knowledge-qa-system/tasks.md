@@ -597,6 +597,80 @@
   - _Depends: 41.1_
   - _Requirements: 12.3_
 
+- [ ] 42. 接続先種別とエージェント方式の設定
+- [ ] 42.1 接続先種別の値を改名し、保存済みの設定を移す
+  - `llm.provider` が `ollama | litellm | openai-compatible | openai` になり、DB マイグレーション v16 が `llm.provider` の `openai` を `openai-compatible` に書き換える。ほかの値・ほかの項目・設定のない DB は変わらず、2 回目は何もしない。
+    移行の後に保存した `openai`(OpenAI の API)は読み込みで変わらない。ベース URL・API キー・モデルは変わらない。単体テスト(カバレッジ 100%)が通る
+  - _Boundary: database(MIGRATIONS), SettingsService_
+  - _Requirements: 44.1, 44.5_
+- [ ] 42.2 実行方式と接続先の対応表を作り、設定の検証に使う
+  - `runner-info.ts` に `RunnerInfo` の対応表・`apiFormat`・`compatibleProviders`・`serverRoot` が入る。`agent.runner` に 4 つの CLI が加わり、`opencodePath`・`claudePath`・`geminiPath` が既定値(`opencode`・`claude`・`gemini`)で補われる。
+    `llm.wireApi` が実行方式と接続先種別から導出され、`update()` は使えない組み合わせを `llm.provider` の、`openai` で API キーが空のときを `llm.apiKey` の `details` で 400 にする(`get()` では落とさない)。`defaultSettings` と `AGENT_RUNNER` が 6 つの値に対応し、`openai` の既定のベース URL は `https://api.openai.com/v1`。
+    全組み合わせの単体テスト(カバレッジ 100%)が通る
+  - _Depends: 42.1_
+  - _Boundary: runner-info, SettingsService, env_
+  - _Requirements: 43.1, 43.3, 44.1, 44.3, 44.6_
+- [ ] 42.3 接続テストを実行方式の API 形式で行う
+  - `LlmClient.probe` が `responses`・`chat-completions`・`anthropic-messages`・`gemini` の 4 形式で接続先と既定のモデルを確かめ、`/api/admin/settings/test` の `llm` が `接続成功(<形式>・モデル <モデル>)` を返す。応答の形が違う・HTTP エラー・使えない組み合わせは `ok: false` と理由。単体テスト(カバレッジ 100%)が通る
+  - _Depends: 42.2_
+  - _Boundary: LlmClient, admin.routes(/settings/test)_
+  - _Requirements: 43.10_
+
+- [ ] 43. エージェント CLI の実行基盤
+- [ ] 43.1 Codex の起動処理を共通の `CliRunner` とアダプタに分ける
+  - `CliRunner` と `CliAdapter`・`CliEvent` が加わり、時間切れ・中止・SIGTERM → SIGKILL・標準エラーの末尾・終了後に届いた出力の破棄・`AgentError` の文言が Codex だけのときと変わらない。サーバに指定があるプロキシ・証明書の環境変数(`PROXY_ENV_KEYS`)がすべての CLI に渡り、それ以外のサーバの環境変数は渡らない。
+    `CodexRunner` は `CliRunner` を継承した薄いクラスで、既存の `CodexRunner` のテストが通る。単体テスト(カバレッジ 100%)が通る
+  - _Depends: 42.2_
+  - _Boundary: cli-runner, codex adapter, CodexRunner_
+  - _Requirements: 43.2, 43.5, 43.6, 43.7, 44.4, 7.4, 7.5, 7.6_
+- [ ] 43.2 Codex で OpenAI の API を使えるようにする
+  - 接続先種別が `openai` のとき、`config.toml` が `model_provider = "openai"` と `openai_base_url` を書き(`[model_providers.qa]` は書かない)、API キーは環境変数 `CODEX_API_KEY` だけで渡り、`QA_LLM_API_KEY` は渡らない。ほかの接続先種別の `config.toml` と環境変数は変わらない。API キーが設定ファイルに出ないことを単体テストで確かめる(カバレッジ 100%)
+  - _Depends: 43.1_
+  - _Boundary: AgentWorkspace.buildConfigToml, codex adapter_
+  - _Requirements: 44.2, 44.3_
+- [ ] 43.3 方式ごとの配置・設定のひな形・実行ごとの設定の場所を作る
+  - `prepareRun` が今の配置に加えて、方式の指示ファイルと SKILL のディレクトリ(`CLAUDE.md`・`GEMINI.md`・`.opencode/skills`・`.claude/skills`・`.gemini/skills`)を置く(同じ場所は 1 回だけ)。`CliAdapter.configFiles(s)`(秘密を含まない設定のひな形の相対パスと内容。なければ空)を `sync` が `DATA_DIR/agent/<方式>-home/` に書き、実行のたびに `<runDir>/.agent-home/` へ写せる(内容は各アダプタが持つ)。
+    `AgentRunInput.codexHome` が `configHome` に変わり、試し実行(`prepareTrialRun`)は方式ごとの設定の場所を作り直して共通の場所を変えない。`pathMasks` は選んだ方式の設定の場所を `$<環境変数名>` に置き換える。単体テスト(カバレッジ 100%)が通る
+  - _Depends: 43.1_
+  - _Boundary: AgentWorkspace, agent-runner, AgentTrialService_
+  - _Requirements: 43.4, 43.5, 43.9_
+- [ ] 43.4 (P) OpenCode のアダプタを作る
+  - `opencode run "<依頼>" --format json -m qa/<model> --dir <runDir> --title shirube -f .prompt.md` を起動し、設定を `OPENCODE_CONFIG_CONTENT`、API キーを `QA_LLM_API_KEY` で渡す(キーは設定の文字列に出ない)。`fixtures/agent-cli/opencode.jsonl` から、進捗・コマンドの思考・`skill` の通知・`reasoning`・本文(最後の `step_start` 以降の `text`)・エラーが取れ、知らない型・JSON でない行・空の本文は壊れずに扱われる。単体テスト(カバレッジ 100%)が通る
+  - _Depends: 43.1, 43.3_
+  - _Boundary: opencode adapter_
+  - _Requirements: 43.2, 43.5, 43.6, 43.7_
+- [ ] 43.5 (P) Claude Code のアダプタを作る
+  - `claude -p --output-format stream-json --verbose --model <model> --settings <json> --setting-sources project --permission-mode dontAsk --allowedTools … --disallowedTools WebFetch WebSearch --add-dir …` を、プロンプトを標準入力で起動する。`ANTHROPIC_BASE_URL`(`serverRoot`)・`ANTHROPIC_AUTH_TOKEN`・補助のモデルの環境変数を渡し、登録した SKILL だけが `Skill(<名前>)` で許可される。`configFiles` が `settings.json`(`permissions.deny` だけ。サンドボックスの設定は入れない)を返す。
+    `fixtures/agent-cli/claude-code.jsonl` から、進捗・コマンドの思考・`skill` の通知(`Skill` と `Read`/`Bash` の SKILL.md)・`thinking`・本文(`result`)・エラー(`is_error`)が取れ、`stream_event` など知らない行は読み飛ばされる。単体テスト(カバレッジ 100%)が通る
+  - _Depends: 43.1, 43.3_
+  - _Boundary: claude-code adapter_
+  - _Requirements: 43.2, 43.5, 43.6, 43.7_
+- [ ] 43.6 (P) Gemini CLI のアダプタを作る
+  - `gemini -p "" -o stream-json -m <model> --approval-mode yolo --skip-trust` を、プロンプトを標準入力で起動する。`GOOGLE_GEMINI_BASE_URL`(`serverRoot`)・`GEMINI_API_KEY` と、認証方式・自動更新・利用状況の送信・ウェブのツールを止める設定のひな形(`configFiles` が `.gemini/settings.json` を返す)を使う。
+    `fixtures/agent-cli/gemini-cli.jsonl` から、進捗・コマンドの思考・`skill` の通知(`activate_skill`)・本文(`delta` の連結)・エラー(`result.status`)が取れる。単体テスト(カバレッジ 100%)が通る
+  - _Depends: 43.1, 43.3_
+  - _Boundary: gemini-cli adapter_
+  - _Requirements: 43.2, 43.5, 43.6, 43.7_
+- [ ] 43.7 4 つの CLI をつなぎ、管理 API に方式の情報を出す
+  - `container.ts` が `codex`・`opencode`・`claude-code`・`gemini-cli` の `CliRunner` を `runners` に登録し、チャットと試し実行が選んだ方式で動く(`DirectRunner` は `apiFormat` を確かめる)。`GET /api/admin/settings` に `runners`、`GET /api/admin/system` に `configHome`(`{ name, path }`、direct・mock は null)が入り、`codexHome` は残さない。
+    模擬の CLI(`spawn` の差し替え)で、方式ごとにチャットの質問が回答まで通り、使えない組み合わせは `AgentError` になる。単体テスト(カバレッジ 100%)が通る
+  - _Depends: 43.2, 43.4, 43.5, 43.6_
+  - _Boundary: container, admin.routes, DirectRunner_
+  - _Requirements: 43.1, 43.2, 43.3, 43.9_
+
+- [ ] 44. 検証とドキュメント
+- [ ] 44.1 各 CLI の契約テストを用意する
+  - 模擬 LLM(`fake-llm.js`)を `backend/test/` に置き、CLI が入っている環境では各 CLI をつないで、ツール呼び出しと本文の 2 往復でアダプタが事象と本文を取り出せることを確かめる契約テストが走る(CLI がなければ飛ばす)。通常の `npm test` と CI は CLI なしで通る
+  - _Depends: 43.7_
+  - _Boundary: backend/test(contract)_
+  - _Requirements: 43.2, 43.6_
+- [ ] 44.2 ドキュメントとテスト仕様書を追随させる
+  - 運用・管理ガイドに、方式ごとの導入(各 CLI のインストール、OpenCode・Claude Code・Gemini CLI は OS のサンドボックスを使わないため専用 OS ユーザー・コンテナで動かすこと、Gemini CLI は LiteLLM の Gemini 互換が要ること、OpenCode は Responses API 専用のモデルが使えないこと)、OpenAI の API の設定とプロキシ(`HTTPS_PROXY`・`NO_PROXY`・`SSL_CERT_FILE`)、接続先種別 `openai-compatible` への移行と更新前の DB のバックアップが書かれる。
+    README・CHANGELOG・`deploy/shirube.env.example`・テスト仕様書が追随し、ライセンスの確認が通る
+  - _Depends: 43.7_
+  - _Boundary: docs, deploy, README, CHANGELOG_
+  - _Requirements: 43.5, 43.8, 44.4, 44.5_
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
