@@ -560,6 +560,7 @@
 8. The QA システム shall Codex CLI 以外の CLI(OpenCode・Claude Code・Gemini CLI)では、Codex CLI のサンドボックスのような、コマンドの書き込み・ネットワークを OS の機能で制限することをしない。その代わりに、管理画面でその旨の注意を出し、ドキュメントで専用の OS ユーザー・コンテナでの実行を求める
 9. The QA システム shall 試し実行(要件 32)・思考の過程のパスの置き換え(要件 23)・SKILL の同期(要件 7.3)・システム情報の表示を、選んだエージェント方式の設定の場所で行う。試し実行は方式ごとの設定の場所の写しを使い、共通の設定の場所を変えない
 10. When 管理者が接続テストを押した, the QA システム shall 選んだエージェント方式が使う API の形式(Responses API・Chat Completions API・Anthropic Messages API・Gemini API)で、接続先と既定のモデルを確かめた結果を返す
+11. The QA システム shall シェルを実行できる CLI(OpenCode・Claude Code・Gemini CLI)に、本物の API キーを渡さない。代わりに質問ごとの使い捨てトークンを渡し、CLI の LLM への呼び出しは Shirube 本体の中継が受けて、本物のキーを付けて設定の接続先へ転送する(追加のサービスは起動しない)。トークンは質問の終了・時間切れ・中止で失効し、その質問の API の形式の要求にしか使えない。中継はサーバ自身(ループバック)からの要求だけを受け、リバースプロキシを経由した要求・トークンのない要求は拒否する。Codex CLI はコマンドへ環境変数を渡さない設定でキーを守るため、これまでどおり中継を使わない
 
 ### Requirement 44: OpenAI のモデルの利用
 **Objective:** As a 管理者, I want Codex CLI(と OpenCode・direct)から OpenAI の API のモデルを使いたい, so that 閉域の LLM のほかに、許可された経路で OpenAI のモデルも選べる

@@ -27,6 +27,7 @@ Shirube の変更をバージョンごとに記録します。
 
 ### 変更
 
+- OpenCode・Claude Code・Gemini CLI には、本物の API キーではなく、質問ごとの使い捨てトークンを渡すようにしました。LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、ループバックのみ)が受け、本物のキーを付けて転送します。シェルを実行できる CLI から環境変数経由でキーを読み出されることを防ぎます。社内プロキシ経由の場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1` が必要です
 - `GET /api/admin/system` の `codexHome` を、選んだ方式の設定の場所 `configHome`(`{ name, path }`。`direct` では `null`)に変えました。`GET /api/admin/settings` に、方式の情報 `runners` が加わります
 
 ### 更新時の作業

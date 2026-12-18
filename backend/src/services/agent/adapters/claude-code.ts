@@ -2,7 +2,6 @@ import path from 'node:path';
 import { skillFromCommand } from '../../route.service';
 import { AGENT_HOME } from '../agent-workspace';
 import { commonEnv, type CliAdapter, type CliContext, type CliEvent } from '../cli-runner';
-import { serverRoot } from '../runner-info';
 
 /**
  * Claude Code の設定(`permissions.deny` だけ)。ウェブ取得・検索を拒否する。
@@ -31,10 +30,10 @@ interface ClaudeEvent {
 export const claudeCodeAdapter: CliAdapter = {
   id: 'claude-code',
   label: 'Claude Code',
+  viaProxy: true,
   configFiles: () => ({ 'settings.json': CLAUDE_SETTINGS }),
-  invocation({ s, input, workspace }: CliContext) {
+  invocation({ s, input, workspace, llm }: CliContext) {
     const home = input.configHome ?? path.join(input.runDir, AGENT_HOME);
-    const key = s.llm.apiKey || 'not-required';
     return {
       command: s.agent.claudePath,
       args: [
@@ -64,8 +63,8 @@ export const claudeCodeAdapter: CliAdapter = {
       env: {
         ...commonEnv(workspace),
         CLAUDE_CONFIG_DIR: home,
-        ANTHROPIC_BASE_URL: serverRoot(s.llm.baseUrl),
-        ANTHROPIC_AUTH_TOKEN: key,
+        ANTHROPIC_BASE_URL: llm.root,
+        ANTHROPIC_AUTH_TOKEN: llm.key,
         // 内部の補助の呼び出しも同じ接続先・モデルに向ける
         ANTHROPIC_DEFAULT_HAIKU_MODEL: input.model,
         ANTHROPIC_DEFAULT_SONNET_MODEL: input.model,

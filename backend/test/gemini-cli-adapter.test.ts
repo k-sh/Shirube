@@ -5,6 +5,7 @@ import type { AgentRunInput } from '../src/services/agent/agent-runner';
 import type { CliEvent } from '../src/services/agent/cli-runner';
 import { defaultSettings } from '../src/services/settings.service';
 import { tmpDir } from './helpers';
+const LLM = { base: 'http://127.0.0.1:3000/internal/llm/base', root: 'http://127.0.0.1:3000/internal/llm/root', key: 'tok' };
 
 const fixture = fs.readFileSync(path.join(__dirname, 'fixtures/agent-cli/gemini-cli.jsonl'), 'utf8').split('\n').filter(Boolean);
 
@@ -27,21 +28,21 @@ describe('Gemini CLI アダプタ', () => {
     const s = defaultSettings('gemini-cli');
     s.llm.baseUrl = 'http://llm:4000/v1';
     s.llm.apiKey = 'sk-1';
-    const inv = geminiCliAdapter.invocation({ s, input: input(dir, { configHome: '/cfg' }), workspace: { homeDir: '/h' } as never });
+    const inv = geminiCliAdapter.invocation({ s, input: input(dir, { configHome: '/cfg' }), workspace: { homeDir: '/h' } as never, llm: LLM });
     expect(inv.command).toBe('gemini');
     expect(inv.args).toEqual(['-p', '', '-o', 'stream-json', '-m', 'my-model', '--approval-mode', 'yolo', '--skip-trust']);
     expect(inv.stdin).toBe('質問 P');
     expect(inv.cwd).toBe(dir);
-    expect(inv.env).toMatchObject({ HOME: '/h', GEMINI_CLI_HOME: '/cfg', GOOGLE_GEMINI_BASE_URL: 'http://llm:4000', GEMINI_API_KEY: 'sk-1' });
+    expect(inv.env).toMatchObject({ HOME: '/h', GEMINI_CLI_HOME: '/cfg', GOOGLE_GEMINI_BASE_URL: LLM.root, GEMINI_API_KEY: 'tok' });
   });
 
   it('起動: キーが空ならダミー値、設定の場所の指定がなければ実行ディレクトリの .agent-home', () => {
     const dir = tmpDir();
     const s = defaultSettings('gemini-cli');
     s.agent.geminiPath = '/opt/gemini';
-    const inv = geminiCliAdapter.invocation({ s, input: input(dir), workspace: { homeDir: '/h' } as never });
+    const inv = geminiCliAdapter.invocation({ s, input: input(dir), workspace: { homeDir: '/h' } as never, llm: LLM });
     expect(inv.command).toBe('/opt/gemini');
-    expect(inv.env.GEMINI_API_KEY).toBe('not-required');
+    expect(inv.env.GEMINI_API_KEY).toBe('tok');
     expect(inv.env.GEMINI_CLI_HOME).toBe(path.join(dir, '.agent-home'));
   });
 

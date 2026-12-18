@@ -5,6 +5,7 @@ import type { AgentRunInput } from '../src/services/agent/agent-runner';
 import type { CliEvent } from '../src/services/agent/cli-runner';
 import { defaultSettings } from '../src/services/settings.service';
 import { tmpDir } from './helpers';
+const LLM = { base: 'http://127.0.0.1:3000/internal/llm/base', root: 'http://127.0.0.1:3000/internal/llm/root', key: 'tok' };
 
 const fixture = fs.readFileSync(path.join(__dirname, 'fixtures/agent-cli/opencode.jsonl'), 'utf8').split('\n').filter(Boolean);
 
@@ -27,7 +28,7 @@ describe('OpenCode アダプタ', () => {
     const s = defaultSettings('opencode');
     s.llm.apiKey = 'sk-secret';
     s.llm.baseUrl = 'http://llm:4000/v1';
-    const inv = opencodeAdapter.invocation({ s, input: input(dir, { configHome: '/cfg' }), workspace: { homeDir: '/h' } as never });
+    const inv = opencodeAdapter.invocation({ s, input: input(dir, { configHome: '/cfg' }), workspace: { homeDir: '/h' } as never, llm: LLM });
     expect(inv.command).toBe('opencode');
     expect(inv.args).toEqual([
       'run',
@@ -49,7 +50,7 @@ describe('OpenCode アダプタ', () => {
     expect(inv.cwd).toBe(dir);
     expect(inv.env).toMatchObject({
       HOME: '/h',
-      QA_LLM_API_KEY: 'sk-secret',
+      QA_LLM_API_KEY: 'tok',
       OPENCODE_CONFIG_DIR: '/cfg',
       XDG_DATA_HOME: '/cfg/data',
       OPENCODE_DISABLE_AUTOUPDATE: '1',
@@ -58,6 +59,8 @@ describe('OpenCode アダプタ', () => {
       OPENCODE_DISABLE_CLAUDE_CODE: '1',
     });
     expect(inv.env.OPENCODE_CONFIG_CONTENT).not.toContain('sk-secret');
+    expect(JSON.stringify(inv)).not.toContain('sk-secret');
+    expect(inv.env.OPENCODE_CONFIG_CONTENT).toContain(LLM.base);
     expect(JSON.parse(inv.env.OPENCODE_CONFIG_CONTENT as string)).toEqual({
       autoupdate: false,
       share: 'disabled',
@@ -65,23 +68,23 @@ describe('OpenCode アダプタ', () => {
         qa: {
           npm: '@ai-sdk/openai-compatible',
           name: 'qa',
-          options: { baseURL: 'http://llm:4000/v1', apiKey: '{env:QA_LLM_API_KEY}' },
+          options: { baseURL: LLM.base, apiKey: '{env:QA_LLM_API_KEY}' },
           models: { 'my-model': { name: 'my-model' } },
         },
       },
       permission: { edit: 'allow', bash: 'allow', webfetch: 'deny' },
       tools: { webfetch: false, websearch: false },
     });
-    expect(JSON.parse(opencodeConfig(s, 'x')).provider.qa.models).toEqual({ x: { name: 'x' } });
+    expect(JSON.parse(opencodeConfig('http://p/base', 'x')).provider.qa.models).toEqual({ x: { name: 'x' } });
   });
 
   it('起動: キーが空ならダミー値、設定の場所の指定がなければ実行ディレクトリの .agent-home', () => {
     const dir = tmpDir();
     const s = defaultSettings('opencode');
     s.agent.opencodePath = '/opt/opencode';
-    const inv = opencodeAdapter.invocation({ s, input: input(dir), workspace: { homeDir: '/h' } as never });
+    const inv = opencodeAdapter.invocation({ s, input: input(dir), workspace: { homeDir: '/h' } as never, llm: LLM });
     expect(inv.command).toBe('/opt/opencode');
-    expect(inv.env.QA_LLM_API_KEY).toBe('not-required');
+    expect(inv.env.QA_LLM_API_KEY).toBe('tok');
     expect(inv.env.OPENCODE_CONFIG_DIR).toBe(path.join(dir, '.agent-home'));
   });
 

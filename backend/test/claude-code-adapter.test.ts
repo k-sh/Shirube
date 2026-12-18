@@ -5,6 +5,7 @@ import type { AgentRunInput } from '../src/services/agent/agent-runner';
 import type { CliEvent } from '../src/services/agent/cli-runner';
 import { defaultSettings } from '../src/services/settings.service';
 import { tmpDir } from './helpers';
+const LLM = { base: 'http://127.0.0.1:3000/internal/llm/base', root: 'http://127.0.0.1:3000/internal/llm/root', key: 'tok' };
 
 const fixture = fs.readFileSync(path.join(__dirname, 'fixtures/agent-cli/claude-code.jsonl'), 'utf8').split('\n').filter(Boolean);
 
@@ -22,13 +23,17 @@ function input(runDir: string, extra: Partial<AgentRunInput> = {}): AgentRunInpu
 }
 
 describe('Claude Code アダプタ', () => {
+  it('中継を使う(本物のキーを CLI に渡さない)', () => {
+    expect(claudeCodeAdapter.viaProxy).toBe(true);
+  });
+
   it('起動: 許可・拒否・読む場所を引数で絞り、接続先と補助のモデルを環境変数で渡す', () => {
     const dir = tmpDir();
     const s = defaultSettings('claude-code');
     s.llm.baseUrl = 'http://llm:4000/v1';
     s.llm.apiKey = 'sk-1';
     const workspace = { homeDir: '/h', knowledgeDirs: () => ['/k1', '/k2'] } as never;
-    const inv = claudeCodeAdapter.invocation({ s, input: input(dir, { skills: ['a', 'b'], configHome: '/cfg' }), workspace });
+    const inv = claudeCodeAdapter.invocation({ s, input: input(dir, { skills: ['a', 'b'], configHome: '/cfg' }), workspace, llm: LLM });
     expect(inv.command).toBe('claude');
     expect(inv.args).toEqual([
       '-p',
@@ -66,8 +71,8 @@ describe('Claude Code アダプタ', () => {
     expect(inv.env).toMatchObject({
       HOME: '/h',
       CLAUDE_CONFIG_DIR: '/cfg',
-      ANTHROPIC_BASE_URL: 'http://llm:4000',
-      ANTHROPIC_AUTH_TOKEN: 'sk-1',
+      ANTHROPIC_BASE_URL: LLM.root,
+      ANTHROPIC_AUTH_TOKEN: 'tok',
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'my-model',
       ANTHROPIC_DEFAULT_SONNET_MODEL: 'my-model',
       ANTHROPIC_DEFAULT_OPUS_MODEL: 'my-model',
@@ -81,11 +86,11 @@ describe('Claude Code アダプタ', () => {
     const dir = tmpDir();
     const s = defaultSettings('claude-code');
     s.agent.claudePath = '/opt/claude';
-    const inv = claudeCodeAdapter.invocation({ s, input: input(dir), workspace: { homeDir: '/h', knowledgeDirs: () => [] } as never });
+    const inv = claudeCodeAdapter.invocation({ s, input: input(dir), workspace: { homeDir: '/h', knowledgeDirs: () => [] } as never, llm: LLM });
     expect(inv.command).toBe('/opt/claude');
     expect(inv.args.join(' ')).not.toContain('Skill(');
     expect(inv.args).not.toContain('--add-dir');
-    expect(inv.env.ANTHROPIC_AUTH_TOKEN).toBe('not-required');
+    expect(inv.env.ANTHROPIC_AUTH_TOKEN).toBe('tok');
     expect(inv.env.CLAUDE_CONFIG_DIR).toBe(path.join(dir, '.agent-home'));
   });
 

@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { skillFromCommand } from '../../route.service';
-import type { AppSettings } from '../../settings.service';
 import { AGENT_HOME } from '../agent-workspace';
 import { commonEnv, type CliAdapter, type CliContext, type CliEvent } from '../cli-runner';
 
@@ -13,11 +12,11 @@ export const OPENCODE_MESSAGE = '添付のファイル(.prompt.md)の指示に�
 /**
  * OpenCode の設定(`OPENCODE_CONFIG_CONTENT`)。API キーは環境変数の参照にして、設定の文字列に入れない。
  *
- * @param s - 設定
+ * @param baseUrl - CLI が使うベース URL(Shirube の中継)
  * @param model - モデル
  * @returns 設定の JSON 文字列
  */
-export function opencodeConfig(s: AppSettings, model: string): string {
+export function opencodeConfig(baseUrl: string, model: string): string {
   return JSON.stringify({
     autoupdate: false,
     share: 'disabled',
@@ -25,7 +24,7 @@ export function opencodeConfig(s: AppSettings, model: string): string {
       qa: {
         npm: '@ai-sdk/openai-compatible',
         name: 'qa',
-        options: { baseURL: s.llm.baseUrl, apiKey: '{env:QA_LLM_API_KEY}' },
+        options: { baseURL: baseUrl, apiKey: '{env:QA_LLM_API_KEY}' },
         models: { [model]: { name: model } },
       },
     },
@@ -43,7 +42,8 @@ interface OpenCodeEvent {
 export const opencodeAdapter: CliAdapter = {
   id: 'opencode',
   label: 'OpenCode',
-  invocation({ s, input, workspace }: CliContext) {
+  viaProxy: true,
+  invocation({ s, input, workspace, llm }: CliContext) {
     // 実行ごとの設定の場所(状態・キャッシュ・認証の情報を実行ごとに分ける)
     const home = input.configHome ?? path.join(input.runDir, AGENT_HOME);
     fs.writeFileSync(path.join(input.runDir, OPENCODE_PROMPT_FILE), input.prompt);
@@ -58,9 +58,9 @@ export const opencodeAdapter: CliAdapter = {
         XDG_DATA_HOME: path.join(home, 'data'),
         XDG_CACHE_HOME: path.join(home, 'cache'),
         XDG_STATE_HOME: path.join(home, 'state'),
-        OPENCODE_CONFIG_CONTENT: opencodeConfig(s, input.model),
-        // Ollama などキー不要の接続先でも参照先の環境変数は必須のためダミー値を入れる
-        QA_LLM_API_KEY: s.llm.apiKey || 'not-required',
+        OPENCODE_CONFIG_CONTENT: opencodeConfig(llm.base, input.model),
+        // 本物のキーではなく、実行ごとの使い捨てトークン(Shirube の中継が本物のキーに差し替える)
+        QA_LLM_API_KEY: llm.key,
         OPENCODE_DISABLE_AUTOUPDATE: '1',
         OPENCODE_DISABLE_MODELS_FETCH: '1',
         OPENCODE_DISABLE_EXTERNAL_SKILLS: '1',

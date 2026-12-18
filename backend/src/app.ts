@@ -12,6 +12,7 @@ import { authRoutes } from './routes/auth.routes';
 import { fileRoutes } from './routes/files.routes';
 import { knowledgeRoutes } from './routes/knowledge.routes';
 import { sessionRoutes } from './routes/sessions.routes';
+import { PROXY_MOUNT } from './services/agent/llm-proxy';
 import { availableModels } from './services/settings.service';
 
 /** 画面の HTML の `<base href>` */
@@ -41,6 +42,8 @@ export function createApp(c: Container): Express {
       crossOriginEmbedderPolicy: false,
     }),
   );
+  // CLI 向けの LLM 中継(ループバック・使い捨てトークンのみ。本文をそのまま流すため、本文の解析より前につなぐ)
+  app.use(PROXY_MOUNT, c.llmProxy.handler);
   app.use(cookieParser());
   app.use(express.json({ limit: '2mb' }));
 

@@ -992,8 +992,14 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 - 思考の過程と途中通知の共通の規則(43.6): コマンドは `{ kind: 'command', text }` の `thought` にし、同じコマンドの文字列を `skillFromCommand(command, skills)`(`skills/<名前>/SKILL.md` を含む)にかけて `skill` にする。CLI に SKILL を使う専用のツール(Claude の `Skill`、OpenCode の `skill`、Gemini の `activate_skill`)があれば、その引数の名前が登録済みのときも `skill` にする。思考の要約を出す CLI(OpenCode の `reasoning`、Claude の `thinking`)だけ `reasoning` の `thought` を出す。Gemini CLI は要約を出さず、コマンドだけが並ぶ
 - 進捗の文言は Codex と同じ(考えています…・スキルを実行しています…・ファイルを作成しています…・ツールを実行しています…)。OpenCode は `tool_use` がツールの完了時に 1 回だけ出るため、実行中の進捗は遅れて出る(許容する)
 
+#### API キーの中継(43.11)
+`LlmProxy`(`services/agent/llm-proxy.ts`)が `PROXY_MOUNT`(`/internal/llm`)に `handler` をつなぐ。`app.ts` では BASE_PATH の外・本文の解析の前につなぐ。`CliAdapter.viaProxy` が true のアダプタ(OpenCode・Claude Code・Gemini CLI)では、`CliRunner` が実行の前に `issue(format, 設定の接続先, timeoutSec)` で 256 ビットの使い捨てトークンを発行し、CLI には本物の接続先・キーではなく `LlmEndpoints`(`base`: `<origin>/internal/llm/base`、`root`: `<origin>/internal/llm/root`、`key`: トークン)を渡す(`CliContext.llm`)。実行の終了・時間切れ・中止・起動の失敗で `release()` し、処理中の転送も打ち切る。`viaProxy` でない Codex には設定の接続先とキーをそのまま渡す。
+- 転送: `base` は設定のベース URL の下(Responses・Chat Completions)、`root` はサーバのルート(`serverRoot`)の下(Anthropic Messages・Gemini)へ、トークンの形式の種類だけを受け、パスは `..`・エスケープした `.` `\` を拒否し、形式ごとの許可のパス(LLM の呼び出しとモデル一覧。例: Chat Completions は `/chat/completions`・`/models`)だけを通す(LiteLLM の管理 API など、同じキーで届く別の API は通さない)。メソッドは GET・POST のみ。要求ヘッダーは `content-type`・`accept`・`anthropic-version`・`anthropic-beta` だけ転送し、認証は形式に応じて本物のキーで付ける(Bearer、Anthropic は `x-api-key` も、Gemini は `x-goog-api-key`)。応答は本文を流したまま返し、リダイレクトは 502 にする。
+- 受け入れ: ループバック(またはサーバ自身のアドレス)からで、`X-Forwarded-For`・`Forwarded` がなく、有効なトークン(Bearer・`x-api-key`・`x-goog-api-key`)の要求だけ。それ以外は 403・401。
+- CLI から中継へは NO_PROXY にループバックを足してプロキシを通さない。中継から接続先へは Shirube 本体の Node.js の fetch が行う(プロキシ経由は `NODE_USE_ENV_PROXY=1`)。
+
 #### 各 CLI の呼び出し(43.2、43.4、43.5)
-共通の環境変数(7.4、43.5、44.4): `PATH`・`HOME`(`DATA_DIR/agent/home`)・`LANG`。サーバに指定があれば `HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`https_proxy`・`http_proxy`・`no_proxy`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS` をそのまま渡す(`PROXY_ENV_KEYS`。名前が決まっているため、それ以外のサーバの環境変数は渡さない)。以下は方式ごとの追加。API キーが空(Ollama など)のときは `not-required` を入れる
+共通の環境変数(7.4、43.5、44.4): `PATH`・`HOME`(`DATA_DIR/agent/home`)・`LANG`。サーバに指定があれば `HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`https_proxy`・`http_proxy`・`no_proxy`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS` をそのまま渡す(`PROXY_ENV_KEYS`。名前が決まっているため、それ以外のサーバの環境変数は渡さない)。以下は方式ごとの追加。API キーは OpenCode・Claude Code・Gemini CLI では使い捨てトークン(上の「API キーの中継」)、Codex では設定のキー(空(Ollama など)のときは `not-required`)を入れる
 
 | 項目 | Codex(今のまま+OpenAI) | OpenCode | Claude Code | Gemini CLI |
 |---|---|---|---|---|

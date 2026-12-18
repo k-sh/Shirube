@@ -277,7 +277,9 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 - **Claude Code**: 接続先は Anthropic Messages API を話すものに限ります。LiteLLM は `/v1/messages` を、Ollama は Anthropic 互換の API を提供している必要があります。
 - **Gemini CLI**: LiteLLM の Gemini 互換の API(`/v1beta/models/<モデル>:streamGenerateContent`)が必要です。LiteLLM 側でそのエンドポイントを有効にしてください。
 - **OS のサンドボックスがない方式の注意**: OpenCode・Claude Code・Gemini CLI は、Codex のような OS のサンドボックスを使いません。コマンドの実行を制限するのは、推論の前のガードレール、AGENTS.md の禁止事項、各 CLI の権限の設定(OpenCode の許可、Claude Code の許可リストとウェブ取得の拒否、Gemini CLI の `yolo`)だけです。これらを選ぶと、管理画面に注意を表示します。**専用の OS ユーザー(ナレッジとデータ以外を読めない権限)か、コンテナで実行してください**。Claude Code のサンドボックスの機能は、導入に追加の部品(bubblewrap・socat)が要り、なくても警告だけで続行するため、このシステムでは使いません。
-- 設定の場所は方式ごとに分けます。Codex は共通の `DATA_DIR/agent/codex-home`、ほかの方式は `DATA_DIR/agent/<方式>-home/` に秘密を含まないひな形を置き、質問のたびに実行ディレクトリの `.agent-home/` へ写して使います(同時に動く質問が状態を共有しません)。API キーはどの方式でも設定ファイルに書かず、環境変数だけで渡します。
+- 設定の場所は方式ごとに分けます。Codex は共通の `DATA_DIR/agent/codex-home`、ほかの方式は `DATA_DIR/agent/<方式>-home/` に秘密を含まないひな形を置き、質問のたびに実行ディレクトリの `.agent-home/` へ写して使います(同時に動く質問が状態を共有しません)。API キーはどの方式でも設定ファイルに書きません。
+- **API キーの扱い**: OpenCode・Claude Code・Gemini CLI はシェルを実行できるため、本物の API キーを渡すと、利用者の指示(プロンプトインジェクション)で環境変数から読み出されるおそれがあります。そこでこれらには、質問ごとの**使い捨てトークン**だけを渡し、LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、同じプロセス内で追加のサービスは不要)が受けて、本物のキーを付けて接続先へ転送します。トークンは質問の終了(または時間切れ)で失効し、その質問の接続先・API の形式にしか使えません。中継はループバックからの要求だけを受け、`X-Forwarded-For` などのリバースプロキシ経由の要求は拒否します。リバースプロキシでは `/internal/` を外部へ公開しないでください。Codex は、コマンドへ環境変数を渡さない設定(`shell_environment_policy`)でキーを守るため、中継を使いません
+- 中継から接続先への通信は Shirube 本体の Node.js が行います。社内のプロキシ経由で届く場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1`(Node.js 22.21 以降または 24 以降)と `HTTPS_PROXY`・`NO_PROXY` を指定してください。CLI から中継(ループバック)への通信はプロキシを通しません
 - CLI には、サーバの環境変数のうち `PATH`・`HOME`・`LANG` と、設定されているプロキシ・証明書の変数(`HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`https_proxy`・`http_proxy`・`no_proxy`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS`)だけを渡します。社内のプロキシ経由で接続先へ届くときは、サービスの環境変数ファイルにこれらを書き、`NO_PROXY` に社内の接続先(LLM・LiteLLM など)を含めてください。
 
 ### OpenAI の API を使う
@@ -544,7 +546,7 @@ sheet: 2
 - **認証**: bcrypt でパスワードをハッシュ化。JWT は HttpOnly / SameSite=Strict の Cookie。パスワードを変更・再設定すると、そのユーザの発行済みのセッション(ほかの端末を含む)は無効になります(変更した画面はそのまま使えます)。状態変更 API は Double Submit Cookie で CSRF 対策。ログインとパスワード変更の失敗はレート制限(パスワード変更は利用者ごと)。
 - **ヘッダ**: helmet による CSP(`script-src 'self'`、インラインスクリプト禁止)、`X-Content-Type-Options: nosniff` など。生成ファイル・ナレッジの生ファイルは `CSP: sandbox` 付きで配信します。
 - **生成ファイルの上限**: AI の生成ファイルは 1 回の回答で 20 件まで、1 ファイルは添付と同じサイズ上限(`maxUploadMb`)までを登録します。超えたものは登録せず、監査ログ(`output_too_large`)に残します。
-- **AI の実行制限**: 推論の前にガードレールで判定。Codex は承認なし・ネットワーク無効のサンドボックスで起動し、配置されるのは管理者が登録した AGENTS.md と SKILL だけです。OpenCode・Claude Code・Gemini CLI は OS のサンドボックスがないため、専用の OS ユーザー・コンテナでの実行が前提です。環境変数は最小限(`PATH`・`HOME`・`LANG`・方式の設定の場所・API キー・設定されているプロキシ・証明書の変数)で、JWT 秘密鍵などは渡しません。
+- **AI の実行制限**: 推論の前にガードレールで判定。Codex は承認なし・ネットワーク無効のサンドボックスで起動し、配置されるのは管理者が登録した AGENTS.md と SKILL だけです。OpenCode・Claude Code・Gemini CLI は OS のサンドボックスがないため、専用の OS ユーザー・コンテナでの実行が前提です。環境変数は最小限(`PATH`・`HOME`・`LANG`・方式の設定の場所・API キー(OpenCode・Claude Code・Gemini CLI は使い捨てトークン)・設定されているプロキシ・証明書の変数)で、JWT 秘密鍵などは渡しません。
 - **運用上の推奨**:
   - Codex のサンドボックス(`read-only` / `workspace-write`)は書き込みとネットワークを制限しますが、ホスト上のファイルの**読み取り**は OS の権限に依存します(OpenCode・Claude Code・Gemini CLI は書き込みとネットワークも OS では制限されません)。本システムは専用の OS ユーザー(ナレッジ・データ以外を読めない権限)か、コンテナで実行してください。設定例は「[サービスとして起動する](#サービスとして起動する)」にあります。
   - 外部に公開する場合は TLS を終端するリバースプロキシの背後に置き、`COOKIE_SECURE=1` を設定してください。

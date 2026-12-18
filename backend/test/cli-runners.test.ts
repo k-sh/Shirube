@@ -10,6 +10,7 @@ import { AgentWorkspace } from '../src/services/agent/agent-workspace';
 import { CliRunner, type CliAdapter, type SpawnFn } from '../src/services/agent/cli-runner';
 import { defaultSettings } from '../src/services/settings.service';
 import { single, tmpDir } from './helpers';
+import { LlmProxy } from '../src/services/agent/llm-proxy';
 
 class FakeChild extends EventEmitter {
   stdout = new PassThrough();
@@ -25,6 +26,8 @@ const cases: Array<[CliAdapter, 'opencode' | 'claude-code' | 'gemini-cli', 'olla
   [claudeCodeAdapter, 'claude-code', 'ollama'],
   [geminiCliAdapter, 'gemini-cli', 'litellm'],
 ];
+
+const proxy = new LlmProxy('http://127.0.0.1:3000');
 
 describe('CLI ごとの実行(模擬の CLI)', () => {
   it.each(cases)('%# 質問が準備から回答まで通り、SKILL の通知・思考・設定の場所が働く', async (adapter, runner, provider) => {
@@ -60,7 +63,7 @@ describe('CLI ごとの実行(模擬の CLI)', () => {
       skills: prep.skills,
       configHome: prep.configHome,
     };
-    const p = new CliRunner(adapter, () => s, ws, spawn, 5).run(input);
+    const p = new CliRunner(adapter, () => s, ws, proxy, spawn, 5).run(input);
     const file = { opencode: 'opencode', 'claude-code': 'claude-code', 'gemini-cli': 'gemini-cli' }[runner];
     child.stdout.write(fs.readFileSync(path.join(__dirname, `fixtures/agent-cli/${file}.jsonl`), 'utf8'));
     child.emit('close', 0);
@@ -90,7 +93,7 @@ describe('CLI ごとの実行(模擬の CLI)', () => {
       signal: new AbortController().signal,
       onProgress: () => undefined,
     };
-    await expect(new CliRunner(claudeCodeAdapter, () => s, ws, spawn).run(input)).rejects.toBeInstanceOf(AgentError);
+    await expect(new CliRunner(claudeCodeAdapter, () => s, ws, proxy, spawn).run(input)).rejects.toBeInstanceOf(AgentError);
     expect(spawned).toBe(false);
   });
 });

@@ -12,6 +12,7 @@ import { designatedSystem, extractQuestion, MockRunner } from '../src/services/a
 import { renderPrompt } from '../src/services/context-builder.service';
 import { defaultSettings, type AppSettings } from '../src/services/settings.service';
 import { FakeLlm, single, tmpDir, write } from './helpers';
+import { LlmProxy } from '../src/services/agent/llm-proxy';
 
 function workspace() {
   const base = tmpDir();
@@ -20,6 +21,8 @@ function workspace() {
   const ws = new AgentWorkspace(path.join(base, 'data'), single(kd));
   return { base, kd, ws };
 }
+
+const proxy = new LlmProxy('http://127.0.0.1:3000');
 
 describe('AgentWorkspace', () => {
   it('既定の AGENTS.md とサンプルスキルを配置する(既存なら上書きしない)', () => {
@@ -391,7 +394,7 @@ describe('CodexRunner', () => {
     }) as unknown as SpawnFn;
     const runDir = path.join(base, 'run');
     fs.mkdirSync(runDir);
-    return { ws, s, child, calls, runner: new CodexRunner(() => s, ws, spawn, 10), runDir };
+    return { ws, s, child, calls, runner: new CodexRunner(() => s, ws, proxy, spawn, 10), runDir };
   }
 
   it('引数・最小環境変数で起動し、JSONL から進捗と最終メッセージを得る', async () => {
@@ -562,7 +565,7 @@ describe('CodexRunner', () => {
 
   it('起動失敗(同期例外・error イベント)', async () => {
     const m = make();
-    const throwing = new CodexRunner(() => m.s, m.ws, (() => {
+    const throwing = new CodexRunner(() => m.s, m.ws, proxy, (() => {
       throw new Error('ENOENT');
     }) as unknown as SpawnFn);
     await expect(throwing.run(runInput(m.runDir))).rejects.toThrow('Codex を起動できません: ENOENT');
@@ -603,7 +606,7 @@ describe('CodexRunner', () => {
 
   it('既定の spawn を使える', () => {
     const m = make();
-    expect(new CodexRunner(() => m.s, m.ws)).toBeInstanceOf(CodexRunner);
+    expect(new CodexRunner(() => m.s, m.ws, proxy)).toBeInstanceOf(CodexRunner);
   });
 });
 

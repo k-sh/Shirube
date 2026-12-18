@@ -658,6 +658,13 @@
   - _Boundary: container, admin.routes, DirectRunner_
   - _Requirements: 43.1, 43.2, 43.3, 43.9_
 
+- [x] 43.8 API キーの中継を作り、シェルを実行できる CLI に本物のキーを渡さない
+  - `LlmProxy` が、質問ごとの使い捨てトークンの発行・失効と、`/internal/llm/` での転送(ループバックのみ・リバースプロキシ経由は拒否・形式ごとの認証・ストリーム・切断で打ち切り)をする。`CliRunner` が `viaProxy` のアダプタ(OpenCode・Claude Code・Gemini CLI)へ使い捨てトークンと中継の URL を渡し、終了・時間切れ・中止・起動の失敗で失効させ、NO_PROXY にループバックを足す。Codex は変えない
+    単体テスト(カバレッジ 100%)と、CLI が入っている環境の契約テスト(中継を実際に待ち受けて経由する)が通る
+  - _Depends: 43.2, 43.4, 43.5, 43.6_
+  - _Boundary: llm-proxy, CliRunner, adapters, app, container_
+  - _Requirements: 43.11_
+
 - [x] 44. 検証とドキュメント
 - [x] 44.1 各 CLI の契約テストを用意する
   - 模擬 LLM(`fake-llm.js`)を `backend/test/` に置き、CLI が入っている環境では各 CLI をつないで、ツール呼び出しと本文の 2 往復でアダプタが事象と本文を取り出せることを確かめる契約テストが走る(CLI がなければ飛ばす)。通常の `npm test` と CI は CLI なしで通る

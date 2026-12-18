@@ -16,6 +16,8 @@ import { CliRunner, type CliAdapter } from '../src/services/agent/cli-runner';
 import type { AgentRunnerKind } from '../src/services/agent/runner-info';
 import { defaultSettings } from '../src/services/settings.service';
 import { single, tmpDir } from './helpers';
+import express from 'express';
+import { LlmProxy, PROXY_MOUNT } from '../src/services/agent/llm-proxy';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { start } = require('./fake-llm.js') as { start: (port?: number) => Promise<Server> };
@@ -40,18 +42,28 @@ const targets: Array<{
 
 describe('各 CLI の契約テスト(CLI が入っている環境だけ)', () => {
   let server: Server;
+  let proxyServer: Server;
+  let proxy: LlmProxy;
   let port: number;
   const savedNoProxy = { NO_PROXY: process.env.NO_PROXY, no_proxy: process.env.no_proxy };
 
   beforeAll(async () => {
     server = await start(0);
     port = (server.address() as AddressInfo).port;
+    // CLI は Shirube の中継(実際に待ち受ける)を経由して模擬の LLM につなぐ
+    const app = express();
+    app.use(PROXY_MOUNT, (req, res) => proxy.handler(req, res));
+    proxyServer = await new Promise<Server>((resolve) => {
+      const sv = app.listen(0, '127.0.0.1', () => resolve(sv));
+    });
+    proxy = new LlmProxy(`http://127.0.0.1:${(proxyServer.address() as AddressInfo).port}`);
     // 模擬の LLM(ローカル)へはプロキシを通さない
     process.env.NO_PROXY = `127.0.0.1,${process.env.NO_PROXY ?? ''}`;
     process.env.no_proxy = process.env.NO_PROXY;
   });
   afterAll(async () => {
     await new Promise((r) => server.close(r));
+    await new Promise((r) => proxyServer.close(r));
     for (const [k, v] of Object.entries(savedNoProxy)) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
@@ -77,7 +89,7 @@ describe('各 CLI の契約テスト(CLI が入っている環境だけ)', () =>
         const prep = ws.prepareRun(runDir, s.agent.configLayout, t.runner);
         const routes: string[] = [];
         const thoughts: string[] = [];
-        const result = await new CliRunner(t.adapter, () => s, ws).run({
+        const result = await new CliRunner(t.adapter, () => s, ws, proxy).run({
           prompt: 'スキルで調べて答えてください。質問: テスト\n',
           model: 'my-model',
           runDir,

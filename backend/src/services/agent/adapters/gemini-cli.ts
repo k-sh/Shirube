@@ -2,7 +2,6 @@ import path from 'node:path';
 import { skillFromCommand } from '../../route.service';
 import { AGENT_HOME } from '../agent-workspace';
 import { commonEnv, type CliAdapter, type CliContext, type CliEvent } from '../cli-runner';
-import { serverRoot } from '../runner-info';
 
 /**
  * Gemini CLI の設定(`GEMINI_CLI_HOME/.gemini/settings.json`)。
@@ -30,8 +29,9 @@ interface GeminiEvent {
 export const geminiCliAdapter: CliAdapter = {
   id: 'gemini-cli',
   label: 'Gemini CLI',
+  viaProxy: true,
   configFiles: () => ({ '.gemini/settings.json': GEMINI_SETTINGS }),
-  invocation({ s, input, workspace }: CliContext) {
+  invocation({ s, input, workspace, llm }: CliContext) {
     const home = input.configHome ?? path.join(input.runDir, AGENT_HOME);
     return {
       command: s.agent.geminiPath,
@@ -39,8 +39,8 @@ export const geminiCliAdapter: CliAdapter = {
       env: {
         ...commonEnv(workspace),
         GEMINI_CLI_HOME: home,
-        GOOGLE_GEMINI_BASE_URL: serverRoot(s.llm.baseUrl),
-        GEMINI_API_KEY: s.llm.apiKey || 'not-required',
+        GOOGLE_GEMINI_BASE_URL: llm.root,
+        GEMINI_API_KEY: llm.key,
       },
       stdin: input.prompt,
       cwd: input.runDir,

@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import type { AppSettings } from '../settings.service';
 import { AgentError, type AgentRunInput, type AgentRunner, type AgentRunResult, type ThoughtStep } from './agent-runner';
 import type { AgentWorkspace } from './agent-workspace';
-import { apiFormat, type AgentRunnerKind } from './runner-info';
+import type { LlmEndpoints, LlmProxy, ProxyLease } from './llm-proxy';
+import { apiFormat, serverRoot, type AgentRunnerKind } from './runner-info';
 
 export type SpawnFn = (cmd: string, args: string[], opts: SpawnOptionsWithoutStdio) => ChildProcessWithoutNullStreams;
 
@@ -40,11 +41,24 @@ export function commonEnv(workspace: AgentWorkspace): NodeJS.ProcessEnv {
   return env;
 }
 
+/**
+ * 中継(ループバック)への接続がプロキシを通らないよう、NO_PROXY にループバックを足す。
+ *
+ * @param env - CLI の環境変数
+ * @returns NO_PROXY・no_proxy にループバックを加えた環境変数
+ */
+export function withLoopbackNoProxy(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const add = (v: string | undefined): string => (v ? `${v},` : '') + '127.0.0.1,localhost,::1';
+  return { ...env, NO_PROXY: add(env.NO_PROXY), no_proxy: add(env.no_proxy) };
+}
+
 /** アダプタが CLI の起動を組み立てるための材料 */
 export interface CliContext {
   s: AppSettings;
   input: AgentRunInput;
   workspace: AgentWorkspace;
+  /** CLI に渡す接続先とキー(`viaProxy` のアダプタは Shirube の中継と使い捨てトークン。それ以外は設定のまま) */
+  llm: LlmEndpoints;
 }
 
 export interface CliInvocation {
@@ -71,6 +85,11 @@ export interface CliAdapter {
   readonly id: AgentRunnerKind;
   /** エラーの文言に使う名前(例: Codex) */
   readonly label: string;
+  /**
+   * 本物の API キーを CLI に渡さず、Shirube の中継(使い捨てトークン)を経由させるか。
+   * シェルを実行できる CLI(OpenCode・Claude Code・Gemini CLI)は、環境変数のキーを読み出されうるため true にする
+   */
+  readonly viaProxy?: boolean;
   invocation(ctx: CliContext): CliInvocation;
   /** 出力 1 行を事象にする。JSON でない行・知らない型は空にする */
   parse(line: string, skills: string[]): CliEvent[];
@@ -89,6 +108,7 @@ export class CliRunner implements AgentRunner {
     private readonly adapter: CliAdapter,
     protected readonly getSettings: () => AppSettings,
     protected readonly workspace: AgentWorkspace,
+    private readonly proxy: LlmProxy,
     private readonly spawnFn: SpawnFn = nodeSpawn as SpawnFn,
     private readonly killGraceMs = 3000,
   ) {}
@@ -96,16 +116,22 @@ export class CliRunner implements AgentRunner {
   run(input: AgentRunInput): Promise<AgentRunResult> {
     const s = this.getSettings();
     const { adapter } = this;
-    if (apiFormat(adapter.id, s.llm.provider) === null) {
+    const format = apiFormat(adapter.id, s.llm.provider);
+    if (format === null) {
       return Promise.reject(new AgentError(`この実行方式では使えない接続先です: ${adapter.id} / ${s.llm.provider}`));
     }
     return new Promise<AgentRunResult>((resolve, reject) => {
       let child: ChildProcessWithoutNullStreams;
       let inv: CliInvocation;
+      let lease: ProxyLease | undefined;
       try {
-        inv = adapter.invocation({ s, input, workspace: this.workspace });
+        lease = adapter.viaProxy ? this.proxy.issue(format, s.llm, s.llm.timeoutSec * 1000) : undefined;
+        const llm = lease?.endpoints ?? { base: s.llm.baseUrl, root: serverRoot(s.llm.baseUrl), key: s.llm.apiKey || 'not-required' };
+        inv = adapter.invocation({ s, input, workspace: this.workspace, llm });
+        if (lease) inv.env = withLoopbackNoProxy(inv.env);
         child = this.spawnFn(inv.command, inv.args, { cwd: inv.cwd, env: inv.env });
       } catch (e) {
+        lease?.release();
         reject(new AgentError(`${adapter.label} を起動できません: ${(e as Error).message}`));
         return;
       }
@@ -122,6 +148,7 @@ export class CliRunner implements AgentRunner {
       const finish = (err: Error | undefined, result?: string): void => {
         if (settled) return;
         settled = true;
+        lease?.release();
         clearTimeout(timer);
         input.signal.removeEventListener('abort', onAbort);
         if (err) reject(err);
