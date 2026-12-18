@@ -65,6 +65,7 @@ describe('loadEnv', () => {
     ['opencode', undefined, 'opencode'],
     ['claude-code', undefined, 'claude-code'],
     ['gemini-cli', undefined, 'gemini-cli'],
+    ['copilot-cli', undefined, 'copilot-cli'],
     ['mock', '1', 'mock'],
     [undefined, undefined, undefined],
     ['mock', undefined, undefined],

@@ -206,7 +206,7 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
 
   it('実行方式の情報: /settings に runners、/system に選んだ方式の configHome', async () => {
     const s = await a.agent.get('/api/admin/settings');
-    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'direct', 'mock']);
+    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'direct', 'mock']);
     expect(s.body.runners[2]).toMatchObject({
       id: 'claude-code',
       osSandbox: false,

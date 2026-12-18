@@ -34,6 +34,7 @@ const settings = (): AppSettings => ({
     opencodePath: 'opencode',
     claudePath: 'claude',
     geminiPath: 'gemini',
+    copilotPath: 'copilot',
     sandbox: 'workspace-write',
     extraConfigToml: '',
   },
@@ -124,6 +125,16 @@ const RUNNERS: RunnerInfo[] = [
     pathKey: 'geminiPath',
     configEnv: 'GEMINI_CLI_HOME',
     providers: { litellm: 'gemini' },
+  },
+  {
+    id: 'copilot-cli',
+    label: 'GitHub Copilot CLI',
+    instructions: 'AGENTS.md',
+    skillsDir: '.github/skills',
+    osSandbox: false,
+    pathKey: 'copilotPath',
+    configEnv: 'COPILOT_HOME',
+    providers: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'responses' },
   },
   {
     id: 'direct',
@@ -838,6 +849,7 @@ describe('管理画面', () => {
         'OpenCode(SKILL 使用)',
         'Claude Code(SKILL 使用)',
         'Gemini CLI(SKILL 使用)',
+        'GitHub Copilot CLI(SKILL 使用)',
         '直接呼び出し(SKILL なし)',
         'モック(テスト用)',
       ]);
@@ -866,6 +878,7 @@ describe('管理画面', () => {
         ['opencode', 'OpenCode', 'opencode', 'AGENTS.md'],
         ['claude-code', 'Claude Code', 'claude', 'CLAUDE.md'],
         ['gemini-cli', 'Gemini CLI', 'gemini', 'GEMINI.md'],
+        ['copilot-cli', 'GitHub Copilot CLI', 'copilot', 'AGENTS.md'],
       ] as const) {
         await pick(runner);
         expect(q('agent-runner-warning')?.textContent).toContain(`${label} はコマンドを OS のサンドボックスで制限しません`);

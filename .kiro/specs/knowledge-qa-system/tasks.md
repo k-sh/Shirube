@@ -679,7 +679,7 @@
   - _Requirements: 43.5, 43.8, 44.4, 44.5_
 
 - [ ] 45. GitHub Copilot CLI
-- [ ] 45.1 方式 `copilot-cli` を対応表・設定・環境変数・画面の型に加える
+- [x] 45.1 方式 `copilot-cli` を対応表・設定・環境変数・画面の型に加える
   - `runner-info.ts` に `copilot-cli`(指示ファイル `AGENTS.md`・SKILL `.github/skills`・サンドボックスなし・`pathKey: 'copilotPath'`・`configEnv: 'COPILOT_HOME'`・Ollama/LiteLLM/OpenAI 互換は Chat Completions、OpenAI は Responses)を加える。`settings.service.ts` の `agent.runner` と `copilotPath`(既定 `copilot`)、`env.ts` の `AGENT_RUNNER`、`frontend/src/app/core/models.ts` の型に値を加える
     `GET /api/admin/settings` の `runners` に出て、使えない組み合わせが保存できず、`AGENT_RUNNER=copilot-cli` が初期値になる。単体テスト(バックエンドのカバレッジ 100%・フロントエンド)が通る
   - _Boundary: runner-info, settings.service, env, frontend models_
