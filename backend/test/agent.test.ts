@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream';
 import { AgentError, Semaphore, type AgentRunInput } from '../src/services/agent/agent-runner';
 import { AgentWorkspace, DEFAULT_AGENTS_MD, SAMPLE_SKILL_MD } from '../src/services/agent/agent-workspace';
 import { CodexRunner, type SpawnFn } from '../src/services/agent/codex-runner';
+import { PROXY_ENV_KEYS } from '../src/services/agent/cli-runner';
 import { DirectRunner } from '../src/services/agent/direct-runner';
 import { designatedSystem, extractQuestion, MockRunner } from '../src/services/agent/mock-runner';
 import { renderPrompt } from '../src/services/context-builder.service';
@@ -271,7 +272,7 @@ describe('CodexRunner', () => {
   }
 
   it('引数・最小環境変数で起動し、JSONL から進捗と最終メッセージを得る', async () => {
-    const { child, calls, runner, runDir, ws } = make();
+    const { child, calls, runner, runDir, ws, s } = make();
     let stdin = '';
     child.stdin.on('data', (d) => (stdin += d));
     const input = runInput(runDir);
@@ -303,7 +304,12 @@ describe('CodexRunner', () => {
       path.join(runDir, '.last-message.txt'),
       '-',
     ]);
-    expect(Object.keys(calls[0].opts.env!).sort()).toEqual(['CODEX_HOME', 'HOME', 'LANG', 'PATH', 'QA_LLM_API_KEY']);
+    // プロキシ・証明書の変数(PROXY_ENV_KEYS)は、サーバに指定があるときだけ加わる
+    const keys = Object.keys(calls[0].opts.env!).filter((k) => !PROXY_ENV_KEYS.includes(k));
+    expect(keys.sort()).toEqual(['CODEX_HOME', 'HOME', 'LANG', 'PATH', 'QA_LLM_API_KEY']);
+    expect(runner.buildArgs(s, runDir, '/last', 'm')).toEqual(
+      calls[0].args.map((a) => (a === 'test-model' ? 'm' : a === path.join(runDir, '.last-message.txt') ? '/last' : a)),
+    );
     expect(calls[0].opts.env).toMatchObject({ CODEX_HOME: ws.codexHome, HOME: ws.homeDir, QA_LLM_API_KEY: 'not-required' });
     expect(calls[0].opts.env!.JWT_SECRET).toBeUndefined();
   });

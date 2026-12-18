@@ -617,7 +617,7 @@
   - _Requirements: 43.10_
 
 - [ ] 43. エージェント CLI の実行基盤
-- [ ] 43.1 Codex の起動処理を共通の `CliRunner` とアダプタに分ける
+- [x] 43.1 Codex の起動処理を共通の `CliRunner` とアダプタに分ける
   - `CliRunner` と `CliAdapter`・`CliEvent` が加わり、時間切れ・中止・SIGTERM → SIGKILL・標準エラーの末尾・終了後に届いた出力の破棄・`AgentError` の文言が Codex だけのときと変わらない。サーバに指定があるプロキシ・証明書の環境変数(`PROXY_ENV_KEYS`)がすべての CLI に渡り、それ以外のサーバの環境変数は渡らない。
     `CodexRunner` は `CliRunner` を継承した薄いクラスで、既存の `CodexRunner` のテストが通る。単体テスト(カバレッジ 100%)が通る
   - _Depends: 42.2_
