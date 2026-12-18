@@ -32,6 +32,7 @@ import type {
   Role,
   Skill,
   StatsDays,
+  RunnerInfo,
   SystemInfo,
   UsageStats,
   User,
@@ -63,8 +64,8 @@ export class AdminService {
     await firstValueFrom(this.http.delete(`/api/admin/users/${id}`));
   }
 
-  async settings(): Promise<{ settings: AppSettings; allowMockAgent: boolean }> {
-    return firstValueFrom(this.http.get<{ settings: AppSettings; allowMockAgent: boolean }>('/api/admin/settings'));
+  async settings(): Promise<{ settings: AppSettings; allowMockAgent: boolean; runners: RunnerInfo[] }> {
+    return firstValueFrom(this.http.get<{ settings: AppSettings; allowMockAgent: boolean; runners: RunnerInfo[] }>('/api/admin/settings'));
   }
   async saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
     return (await firstValueFrom(this.http.put<{ settings: AppSettings }>('/api/admin/settings', patch))).settings;

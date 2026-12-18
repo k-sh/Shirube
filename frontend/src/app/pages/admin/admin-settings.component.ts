@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
-import type { AppSettings, FormatRule, LlmProvider } from '../../core/models';
+import type { ApiFormat, AppSettings, FormatRule, LlmProvider, RunnerInfo } from '../../core/models';
 import { errorMessage, fromLines, toLines } from '../../core/util';
 import { LAYOUT_INFO, LAYOUT_ORDER } from './agent-labels';
 import { FormatRulesComponent, ruleErrors } from './format-rules.component';
@@ -10,12 +10,35 @@ import { ProviderModelsComponent } from './provider-models.component';
 
 type ListField = 'blockedPatterns' | 'blockedExamples' | 'allowedExtensions' | 'systems';
 
-/** 接続先種別ごとの既定値(バックエンドの WIRE_API_BY_PROVIDER と一致させる) */
-export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string; wireApi: AppSettings['llm']['wireApi'] }> = {
-  ollama: { baseUrl: 'http://127.0.0.1:11434/v1', wireApi: 'responses' },
-  litellm: { baseUrl: 'http://127.0.0.1:4000/v1', wireApi: 'responses' },
-  openai: { baseUrl: 'https://api.openai.com/v1', wireApi: 'responses' },
+/** 接続先種別ごとの既定のベース URL */
+export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string }> = {
+  ollama: { baseUrl: 'http://127.0.0.1:11434/v1' },
+  litellm: { baseUrl: 'http://127.0.0.1:4000/v1' },
+  'openai-compatible': { baseUrl: 'http://127.0.0.1:8000/v1' },
+  openai: { baseUrl: 'https://api.openai.com/v1' },
 };
+
+/** 接続先種別の表示名(選択肢の並び順も兼ねる) */
+export const PROVIDER_LABELS: Record<LlmProvider, string> = {
+  ollama: 'Ollama',
+  litellm: 'LiteLLM',
+  'openai-compatible': 'OpenAI 互換',
+  openai: 'OpenAI',
+};
+
+/** API 形式の表示名 */
+export const API_FORMAT_LABELS: Record<ApiFormat, string> = {
+  responses: 'Responses API(/v1/responses)',
+  'chat-completions': 'Chat Completions API(/v1/chat/completions)',
+  'anthropic-messages': 'Anthropic Messages API(/v1/messages)',
+  gemini: 'Gemini API(/v1beta/models/…)',
+};
+
+/** 設定の検証の誤り(欄ごと) */
+export interface FormErrors {
+  provider?: string;
+  apiKey?: string;
+}
 
 export { fromLines, toLines } from '../../core/util';
 
@@ -30,6 +53,12 @@ export class AdminSettingsComponent {
   readonly layouts = LAYOUT_ORDER;
   readonly layoutInfo = LAYOUT_INFO;
   readonly allowMock = signal(false);
+  /** 実行方式の情報(バックエンドの対応表) */
+  readonly runners = signal<RunnerInfo[]>([]);
+  /** 実行方式の選択肢(モックは許可されているときだけ) */
+  readonly runnerOptions = computed(() => this.runners().filter((r) => r.id !== 'mock' || this.allowMock()));
+  readonly providers = Object.keys(PROVIDER_LABELS) as LlmProvider[];
+  readonly providerLabel = (p: LlmProvider): string => PROVIDER_LABELS[p];
   readonly error = signal('');
   readonly message = signal('');
   readonly testResult = signal<Record<string, string>>({});
@@ -47,6 +76,7 @@ export class AdminSettingsComponent {
       const res = await this.admin.settings();
       this.form.set(res.settings);
       this.allowMock.set(res.allowMockAgent);
+      this.runners.set(res.runners);
       this.formatRules.set(structuredClone(res.settings.app.formatRules));
       this.lists = {
         blockedPatterns: toLines(res.settings.guardrail.blockedPatterns),
@@ -61,6 +91,7 @@ export class AdminSettingsComponent {
 
   async save(): Promise<void> {
     const f = this.form() as AppSettings;
+    if (!this.canSave(f)) return;
     this.error.set('');
     this.message.set('');
     this.ruleErrors.set({});
@@ -85,12 +116,80 @@ export class AdminSettingsComponent {
     return PROVIDER_DEFAULTS[provider].baseUrl;
   }
 
-  wireApiLabel(wireApi: string): string {
-    return wireApi === 'responses' ? 'Responses API' : wireApi;
+  /**
+   * 選んだ実行方式の情報を返す。
+   *
+   * @param f - 編集中の設定
+   * @returns 実行方式の情報(対応表がまだないときは undefined)
+   */
+  runnerInfo(f: AppSettings): RunnerInfo | undefined {
+    return this.runners().find((r) => r.id === f.agent.runner);
   }
 
   /**
-   * 接続先種別を変えたら API 形式を自動で設定し、ベース URL が空か他の種別の既定値なら置き換える。
+   * 実行方式の選択肢の文言を返す。
+   *
+   * @param r - 実行方式の情報
+   * @returns 文言(例: `OpenCode(SKILL 使用)`)
+   */
+  runnerOptionLabel(r: RunnerInfo): string {
+    if (r.id === 'mock') return 'モック(テスト用)';
+    return r.skillsDir ? `${r.label}(SKILL 使用)` : `${r.label}(SKILL なし)`;
+  }
+
+  /**
+   * 実行方式で使える接続先種別かを返す。
+   *
+   * @param f - 編集中の設定
+   * @param provider - 接続先種別
+   * @returns 使えるとき true(対応表がまだないときも true)
+   */
+  providerUsable(f: AppSettings, provider: LlmProvider): boolean {
+    const info = this.runnerInfo(f);
+    return !info || provider in info.providers;
+  }
+
+  /**
+   * 選んだ実行方式と接続先種別から決まる API 形式の表示名を返す。
+   *
+   * @param f - 編集中の設定
+   * @returns 表示名(使えない組み合わせのときは空)
+   */
+  apiFormatLabel(f: AppSettings): string {
+    const format = this.runnerInfo(f)?.providers[f.llm.provider];
+    return format ? API_FORMAT_LABELS[format] : '';
+  }
+
+  /**
+   * 設定の誤りを欄ごとに返す(サーバも同じ検証をする)。
+   *
+   * @param f - 編集中の設定
+   * @returns 誤りのある欄とその文言
+   */
+  formErrors(f: AppSettings): FormErrors {
+    const errors: FormErrors = {};
+    const info = this.runnerInfo(f);
+    if (info && !(f.llm.provider in info.providers)) {
+      const usable = (Object.keys(info.providers) as LlmProvider[]).map((p) => PROVIDER_LABELS[p]).join('・');
+      errors.provider = `${info.label} で使える接続先種別は ${usable} です`;
+    }
+    // 保存済みのキーは伏せ字のまま入っているため、空でなければ通る
+    if (f.llm.provider === 'openai' && !f.llm.apiKey.trim()) errors.apiKey = 'OpenAI では API キーが必要です';
+    return errors;
+  }
+
+  /**
+   * 保存できるかを返す。
+   *
+   * @param f - 編集中の設定
+   * @returns 誤りがなければ true
+   */
+  canSave(f: AppSettings): boolean {
+    return Object.keys(this.formErrors(f)).length === 0;
+  }
+
+  /**
+   * 接続先種別を変えたら、ベース URL が空か他の種別の既定値なら置き換える(API 形式は実行方式と接続先種別からサーバが決める)。
    *
    * @param f - 編集中の設定(この関数が書き換える)
    * @param provider - 選んだ接続先種別
@@ -98,7 +197,6 @@ export class AdminSettingsComponent {
   onProviderChange(f: AppSettings, provider: LlmProvider): void {
     const known = Object.values(PROVIDER_DEFAULTS).map((d) => d.baseUrl);
     f.llm.provider = provider;
-    f.llm.wireApi = PROVIDER_DEFAULTS[provider].wireApi;
     if (!f.llm.baseUrl.trim() || known.includes(f.llm.baseUrl.trim())) f.llm.baseUrl = PROVIDER_DEFAULTS[provider].baseUrl;
   }
 
