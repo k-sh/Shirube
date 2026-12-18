@@ -293,7 +293,7 @@ export interface ModelChoices {
 /** 接続先種別。`openai-compatible` が OpenAI 互換、`openai` が OpenAI の API */
 export type LlmProvider = 'ollama' | 'litellm' | 'openai-compatible' | 'openai';
 
-export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'direct' | 'mock';
+export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'direct' | 'mock';
 
 /** 接続先に対する API の形式 */
 export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';
@@ -309,7 +309,7 @@ export interface RunnerInfo {
   /** コマンドを OS の機能で制限するか(direct・mock は null) */
   osSandbox: boolean | null;
   /** 実行ファイルのパスを入れる設定の項目 */
-  pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | null;
+  pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | 'copilotPath' | null;
   configEnv: string | null;
   /** 使える接続先種別と、そのときの API の形式 */
   providers: Partial<Record<LlmProvider, ApiFormat>>;
@@ -338,6 +338,7 @@ export interface AppSettings {
     opencodePath: string;
     claudePath: string;
     geminiPath: string;
+    copilotPath: string;
     sandbox: 'read-only' | 'workspace-write';
     extraConfigToml: string;
   };

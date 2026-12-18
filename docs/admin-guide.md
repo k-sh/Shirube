@@ -1,6 +1,6 @@
 # 運用・管理ガイド
 
-Shirube を設置・運用する管理者向けに、環境変数、複数のナレッジ、サービスとしての起動、エージェント方式(Codex・OpenCode・Claude Code・Gemini CLI)と LLM の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新を説明します。
+Shirube を設置・運用する管理者向けに、環境変数、複数のナレッジ、サービスとしての起動、エージェント方式(Codex・OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI)と LLM の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新を説明します。
 導入の最短手順は [README のクイックスタート](../README.md#クイックスタート) を参照してください。
 
 ## 環境変数
@@ -16,7 +16,7 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 | `BASE_PATH` | なし(ルートで公開) | サブパスで公開するときのパス(例 `/knowledge`)。[サブパスで公開する](#サブパスで公開する)を参照 |
 | `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS のみで運用するとき。付けると http ではログインできません) |
 | `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | `admin` / 自動生成 | 初期管理者 |
-| `AGENT_RUNNER` | `codex` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `direct`)。以降は管理画面で変更 |
+| `AGENT_RUNNER` | `codex` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `copilot-cli` / `direct`)。以降は管理画面で変更 |
 | `LOGIN_RATE_LIMIT` | `10` | 15 分あたりのログイン失敗の上限(IP ごと)。パスワード変更の失敗にも同じ上限を利用者ごとに適用 |
 | `ALLOW_MOCK_AGENT` | なし | `1` でテスト用モックランナーを許可(**本番では設定しない**) |
 
@@ -89,7 +89,7 @@ Linux は systemd、macOS は launchd を使います。設定ファイルの例
 
 どちらの OS でも、次の点は共通です。
 
-- **Node.js と Codex CLI はシステム全体に入れる**: サービスの専用ユーザーからは、nvm などで個人のホームディレクトリに入れたものは使えません。Node.js は公式のインストーラ・パッケージマネージャ(Homebrew など)で入れ、`npm install -g @openai/codex` で Codex CLI を入れます(OpenCode・Claude Code・Gemini CLI を使うときは、「[エージェント方式](#エージェント方式と接続先の組み合わせ)」に書いた方法で同じように入れます)。両方のある場所を環境変数ファイルの `PATH` に書きます(Codex CLI は node で動くため、node も同じ `PATH` から見つかる必要があります)。
+- **Node.js と Codex CLI はシステム全体に入れる**: サービスの専用ユーザーからは、nvm などで個人のホームディレクトリに入れたものは使えません。Node.js は公式のインストーラ・パッケージマネージャ(Homebrew など)で入れ、`npm install -g @openai/codex` で Codex CLI を入れます(OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI を使うときは、「[エージェント方式](#エージェント方式と接続先の組み合わせ)」に書いた方法で同じように入れます)。両方のある場所を環境変数ファイルの `PATH` に書きます(Codex CLI は node で動くため、node も同じ `PATH` から見つかる必要があります)。
 - **アプリケーションは専用ユーザーから書き込めない場所に置く**: 例では `/opt/shirube` に置き、所有者は root のままにします。専用ユーザーが書き込むのは `DATA_DIR` だけです。
 - **ナレッジ・原本ディレクトリは読み取りだけを許す**: 専用ユーザーのグループに読み取り権限を与えます。
 - **環境変数ファイルには秘密の値が入る**: 所有者を root、グループを専用ユーザーのグループにし、権限を 640 にします。`INITIAL_ADMIN_PASSWORD` は最初の起動で管理者を作ったら消してください。
@@ -246,7 +246,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 
 - **モデル選択**: ユーザはチャット画面ヘッダのプルダウンで、会話(セッション)ごとにモデルを選べます。選択肢は「デフォルトモデル + 選択可能なモデル」です。未選択の会話や、管理者が一覧から外したモデルを選んでいた会話はデフォルトモデルで回答します。回答ごとに使用したモデルが表示されます(API: `GET /api/models`)。
 - **接続先種別**: `ollama`・`litellm`・`openai-compatible`(OpenAI 互換。社内の vLLM など、OpenAI 互換の API を話すサーバ)・`openai`(OpenAI の公式 API)から選びます。選べる種類はエージェント方式で変わります(次の表)。ベース URL が空欄か既定値のままなら、接続先種別の既定 URL も自動入力されます。
-- **Wire API**: エージェント方式と接続先種別から自動で決まります(編集不可。Codex は `responses`、OpenCode は `chat-completions`、Claude Code は `anthropic-messages`、Gemini CLI は `gemini`)。
+- **Wire API**: エージェント方式と接続先種別から自動で決まります(編集不可。Codex は `responses`、OpenCode は `chat-completions`、Claude Code は `anthropic-messages`、Gemini CLI は `gemini`、GitHub Copilot CLI は `chat-completions`(接続先種別 `openai` のときだけ `responses`))。
 - **同時接続数**: このソフト全体(全アカウント合計)で同時に実行する LLM 推論の上限です(1〜64)。超えた質問は順番待ちになり、画面に「順番待ち」と表示されます。
 - **タイムアウト**: 1 回の推論の上限時間です(10〜3600 秒)。超えるとプロセスを停止してエラーを返します。
 - 保存すると `DATA_DIR/agent/codex-home/config.toml` を再生成します(`approval_policy = "never"`、`web_search = "disabled"`、`[sandbox_workspace_write] network_access = false`)。API キーは設定ファイルに書かず、Codex プロセスの環境変数(`openai` では `CODEX_API_KEY`、それ以外は `QA_LLM_API_KEY`)だけで渡します。
@@ -270,15 +270,17 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 | `opencode`(OpenCode) | [OpenCode](https://opencode.ai/) の導入手順に従う(MIT) | 4 つすべて | Chat Completions API | **なし** |
 | `claude-code`(Claude Code) | `npm install -g @anthropic-ai/claude-code`(Anthropic の利用条件に従う) | `ollama` / `litellm` | Anthropic Messages API | **なし** |
 | `gemini-cli`(Gemini CLI) | `npm install -g @google/gemini-cli`(Apache-2.0) | `litellm` | Gemini API | **なし** |
+| `copilot-cli`(GitHub Copilot CLI) | `npm install -g @github/copilot`([GitHub Copilot CLI のライセンス](https://github.com/github/copilot-cli/blob/main/LICENSE.md)に従う) | 4 つすべて | Chat Completions API(`openai` は Responses API) | **なし** |
 | `direct` | 不要 | 4 つすべて | Chat Completions API | 対象外(SKILL・コマンドは使わない) |
 
-- 実行ファイルのパスは、設定の「エージェント」で `codexPath`・`opencodePath`・`claudePath`・`geminiPath` に指定できます(既定は `codex`・`opencode`・`claude`・`gemini`)。サービスの専用ユーザーから見つかる場所に入れてください。
+- 実行ファイルのパスは、設定の「エージェント」で `codexPath`・`opencodePath`・`claudePath`・`geminiPath`・`copilotPath` に指定できます(既定は `codex`・`opencode`・`claude`・`gemini`・`copilot`)。サービスの専用ユーザーから見つかる場所に入れてください。
 - **OpenCode**: OpenAI の API でも Chat Completions API を使います。Responses API でしか使えないモデルは、Codex で使ってください。
 - **Claude Code**: 接続先は Anthropic Messages API を話すものに限ります。LiteLLM は `/v1/messages` を、Ollama は Anthropic 互換の API を提供している必要があります。
 - **Gemini CLI**: LiteLLM の Gemini 互換の API(`/v1beta/models/<モデル>:streamGenerateContent`)が必要です。LiteLLM 側でそのエンドポイントを有効にしてください。
-- **OS のサンドボックスがない方式の注意**: OpenCode・Claude Code・Gemini CLI は、Codex のような OS のサンドボックスを使いません。コマンドの実行を制限するのは、推論の前のガードレール、AGENTS.md の禁止事項、各 CLI の権限の設定(OpenCode の許可、Claude Code の許可リストとウェブ取得の拒否、Gemini CLI の `yolo`)だけです。これらを選ぶと、管理画面に注意を表示します。**専用の OS ユーザー(ナレッジとデータ以外を読めない権限)か、コンテナで実行してください**。Claude Code のサンドボックスの機能は、導入に追加の部品(bubblewrap・socat)が要り、なくても警告だけで続行するため、このシステムでは使いません。
+- **GitHub Copilot CLI**: 独自のモデル(BYOK)だけで使い、GitHub のアカウントでのサインインや、GitHub がホストするモデル(Copilot のサブスクリプション)は使いません。GitHub への認証・接続はしません(`COPILOT_OFFLINE`)。ウェブの取得・GitHub MCP・同梱の組み込みスキルも使いません。GPT-5 系のように Responses API が要るモデルは、接続先種別 `openai` で使います(OpenAI 互換の接続先では Chat Completions API です)。CLI 自身のサンドボックス(`--sandbox`)は使いません
+- **OS のサンドボックスがない方式の注意**: OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI は、Codex のような OS のサンドボックスを使いません。コマンドの実行を制限するのは、推論の前のガードレール、AGENTS.md の禁止事項、各 CLI の権限の設定(OpenCode の許可、Claude Code の許可リストとウェブ取得の拒否、Gemini CLI の `yolo`、GitHub Copilot CLI の `--allow-tool shell`・`--allow-tool write`・使えるツールの許可リスト・ナレッジへのファイル書き込みの拒否・URL を許可しないこと)だけです。シェルからの書き込みは止められません。これらを選ぶと、管理画面に注意を表示します。**専用の OS ユーザー(ナレッジとデータ以外を読めない権限)か、コンテナで実行してください**。Claude Code のサンドボックスの機能は、導入に追加の部品(bubblewrap・socat)が要り、なくても警告だけで続行するため、このシステムでは使いません。
 - 設定の場所は方式ごとに分けます。Codex は共通の `DATA_DIR/agent/codex-home`、ほかの方式は `DATA_DIR/agent/<方式>-home/` に秘密を含まないひな形を置き、質問のたびに実行ディレクトリの `.agent-home/` へ写して使います(同時に動く質問が状態を共有しません)。API キーはどの方式でも設定ファイルに書きません。
-- **API キーの扱い**: OpenCode・Claude Code・Gemini CLI はシェルを実行できるため、本物の API キーを渡すと、利用者の指示(プロンプトインジェクション)で環境変数から読み出されるおそれがあります。そこでこれらには、質問ごとの**使い捨てトークン**だけを渡し、LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、同じプロセス内で追加のサービスは不要)が受けて、本物のキーを付けて接続先へ転送します。トークンは質問の終了(または時間切れ)で失効し、その質問の接続先・API の形式にしか使えません。中継はループバックからの要求だけを受け、`X-Forwarded-For` などのリバースプロキシ経由の要求は拒否します。リバースプロキシでは `/internal/` を外部へ公開しないでください。ただし中継が守るのは「CLI の環境変数」からの読み出しです。CLI のシェルは同じ OS ユーザーで動くため、そのユーザーが読める DB(`DATA_DIR/app.db` に API キーがあります)などは読めます。**専用の OS ユーザー・コンテナでの実行と、`DATA_DIR` の権限の制限は引き続き必要です**。Codex は、コマンドへ環境変数を渡さない設定(`shell_environment_policy`)でキーを守るため、中継を使いません
+- **API キーの扱い**: OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI はシェルを実行できるため、本物の API キーを渡すと、利用者の指示(プロンプトインジェクション)で環境変数から読み出されるおそれがあります。そこでこれらには、質問ごとの**使い捨てトークン**だけを渡し、LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、同じプロセス内で追加のサービスは不要)が受けて、本物のキーを付けて接続先へ転送します。トークンは質問の終了(または時間切れ)で失効し、その質問の接続先・API の形式にしか使えません。中継はループバックからの要求だけを受け、`X-Forwarded-For` などのリバースプロキシ経由の要求は拒否します。リバースプロキシでは `/internal/` を外部へ公開しないでください。ただし中継が守るのは「CLI の環境変数」からの読み出しです。CLI のシェルは同じ OS ユーザーで動くため、そのユーザーが読める DB(`DATA_DIR/app.db` に API キーがあります)などは読めます。**専用の OS ユーザー・コンテナでの実行と、`DATA_DIR` の権限の制限は引き続き必要です**。Codex は、コマンドへ環境変数を渡さない設定(`shell_environment_policy`)でキーを守るため、中継を使いません
 - 中継から接続先への通信は Shirube 本体の Node.js が行います。社内のプロキシ経由で届く場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1`(Node.js 22.21 以降または 24 以降)と `HTTPS_PROXY`・`NO_PROXY` を指定してください。CLI から中継(ループバック)への通信はプロキシを通しません
 - CLI には、サーバの環境変数のうち `PATH`・`HOME`・`LANG` と、設定されているプロキシ・証明書の変数(`HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`https_proxy`・`http_proxy`・`no_proxy`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS`)だけを渡します。社内のプロキシ経由で接続先へ届くときは、サービスの環境変数ファイルにこれらを書き、`NO_PROXY` に社内の接続先(LLM・LiteLLM など)を含めてください。
 
@@ -546,9 +548,9 @@ sheet: 2
 - **認証**: bcrypt でパスワードをハッシュ化。JWT は HttpOnly / SameSite=Strict の Cookie。パスワードを変更・再設定すると、そのユーザの発行済みのセッション(ほかの端末を含む)は無効になります(変更した画面はそのまま使えます)。状態変更 API は Double Submit Cookie で CSRF 対策。ログインとパスワード変更の失敗はレート制限(パスワード変更は利用者ごと)。
 - **ヘッダ**: helmet による CSP(`script-src 'self'`、インラインスクリプト禁止)、`X-Content-Type-Options: nosniff` など。生成ファイル・ナレッジの生ファイルは `CSP: sandbox` 付きで配信します。
 - **生成ファイルの上限**: AI の生成ファイルは 1 回の回答で 20 件まで、1 ファイルは添付と同じサイズ上限(`maxUploadMb`)までを登録します。超えたものは登録せず、監査ログ(`output_too_large`)に残します。
-- **AI の実行制限**: 推論の前にガードレールで判定。Codex は承認なし・ネットワーク無効のサンドボックスで起動し、配置されるのは管理者が登録した AGENTS.md と SKILL だけです。OpenCode・Claude Code・Gemini CLI は OS のサンドボックスがないため、専用の OS ユーザー・コンテナでの実行が前提です。環境変数は最小限(`PATH`・`HOME`・`LANG`・方式の設定の場所・API キー(OpenCode・Claude Code・Gemini CLI は使い捨てトークン)・設定されているプロキシ・証明書の変数)で、JWT 秘密鍵などは渡しません。
+- **AI の実行制限**: 推論の前にガードレールで判定。Codex は承認なし・ネットワーク無効のサンドボックスで起動し、配置されるのは管理者が登録した AGENTS.md と SKILL だけです。OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI は OS のサンドボックスがないため、専用の OS ユーザー・コンテナでの実行が前提です。環境変数は最小限(`PATH`・`HOME`・`LANG`・方式の設定の場所・API キー(OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI は使い捨てトークン)・設定されているプロキシ・証明書の変数)で、JWT 秘密鍵などは渡しません。
 - **運用上の推奨**:
-  - Codex のサンドボックス(`read-only` / `workspace-write`)は書き込みとネットワークを制限しますが、ホスト上のファイルの**読み取り**は OS の権限に依存します(OpenCode・Claude Code・Gemini CLI は書き込みとネットワークも OS では制限されません)。本システムは専用の OS ユーザー(ナレッジ・データ以外を読めない権限)か、コンテナで実行してください。設定例は「[サービスとして起動する](#サービスとして起動する)」にあります。
+  - Codex のサンドボックス(`read-only` / `workspace-write`)は書き込みとネットワークを制限しますが、ホスト上のファイルの**読み取り**は OS の権限に依存します(OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI は書き込みとネットワークも OS では制限されません)。本システムは専用の OS ユーザー(ナレッジ・データ以外を読めない権限)か、コンテナで実行してください。設定例は「[サービスとして起動する](#サービスとして起動する)」にあります。
   - 外部に公開する場合は TLS を終端するリバースプロキシの背後に置き、`COOKIE_SECURE=1` を設定してください。
   - `ALLOW_MOCK_AGENT` は本番で設定しないでください。
 

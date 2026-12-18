@@ -27,6 +27,7 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
         'OpenCode(SKILL 使用)',
         'Claude Code(SKILL 使用)',
         'Gemini CLI(SKILL 使用)',
+        'GitHub Copilot CLI(SKILL 使用)',
         '直接呼び出し(SKILL なし)',
       ]),
     );
@@ -50,6 +51,14 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
     await runner.selectOption('claude-code');
     await expect(page.getByTestId('agent-runner-info')).toContainText('CLAUDE.md');
     await expect(page.getByTestId('agent-runner-warning')).toBeVisible();
+
+    await runner.selectOption('copilot-cli');
+    await expect(page.getByTestId('agent-runner-info')).toContainText('.github/skills');
+    await expect(page.getByTestId('agent-runner-warning')).toContainText('GitHub Copilot CLI はコマンドを OS のサンドボックスで制限しません');
+    await expect(page.getByTestId('agent-runner-path')).toHaveValue('copilot');
+    // OpenAI の API も使える(接続先種別のエラーなし)
+    await page.getByTestId('llm-provider').selectOption('openai');
+    await expect(page.getByTestId('llm-provider-error')).toHaveCount(0);
 
     await runner.selectOption('direct');
     await expect(page.getByTestId('agent-runner-info')).toHaveCount(0);

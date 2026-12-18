@@ -206,7 +206,7 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
 
   it('実行方式の情報: /settings に runners、/system に選んだ方式の configHome', async () => {
     const s = await a.agent.get('/api/admin/settings');
-    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'direct', 'mock']);
+    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'direct', 'mock']);
     expect(s.body.runners[2]).toMatchObject({
       id: 'claude-code',
       osSandbox: false,
@@ -224,7 +224,7 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
 
   it('4 つの CLI と direct のランナーが登録され、設定を保存すると設定のひな形が書かれる', async () => {
     const runners = (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners;
-    expect(Object.keys(runners).sort()).toEqual(['claude-code', 'codex', 'direct', 'gemini-cli', 'mock', 'opencode']);
+    expect(Object.keys(runners).sort()).toEqual(['claude-code', 'codex', 'copilot-cli', 'direct', 'gemini-cli', 'mock', 'opencode']);
     await a.agent
       .put('/api/admin/settings')
       .set('x-xsrf-token', a.xsrf)
