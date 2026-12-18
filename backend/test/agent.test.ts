@@ -205,6 +205,17 @@ describe('AgentWorkspace', () => {
     expect(fs.existsSync(path.join(direct, '.opencode'))).toBe(false);
   });
 
+  it('knowledgeDirs: 存在するナレッジの実パス(リンクをたどった先)を返す', () => {
+    const { ws, kd, base } = workspace();
+    expect(ws.knowledgeDirs()).toEqual([fs.realpathSync(kd)]);
+    const link = path.join(base, 'link');
+    fs.symlinkSync(kd, link, 'dir');
+    const linked = new AgentWorkspace(path.join(base, 'data2'), single(link));
+    expect(linked.knowledgeDirs()).toEqual([fs.realpathSync(kd)]);
+    const missing = new AgentWorkspace(path.join(base, 'data3'), single(path.join(base, 'nothing')));
+    expect(missing.knowledgeDirs()).toEqual([]);
+  });
+
   it('設定のひな形: sync がアダプタの内容を <方式>-home に書き直し、実行ごとに .agent-home へ写す', () => {
     const { ws, base } = workspace();
     ws.seedDefaults();

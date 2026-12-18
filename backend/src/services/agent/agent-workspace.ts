@@ -715,6 +715,19 @@ export class AgentWorkspace {
   }
 
   /**
+   * ナレッジの実体のディレクトリ(実パス)を返す。作業ディレクトリの `knowledge/<名前>` はリンクのため、
+   * リンク先を読む許可が要る CLI(Claude Code の `--add-dir`)に渡す。
+   *
+   * @returns 存在するナレッジの実パス
+   */
+  knowledgeDirs(): string[] {
+    return this.bases
+      .list()
+      .filter((b) => fs.existsSync(b.dir))
+      .map((b) => fs.realpathSync(b.dir));
+  }
+
+  /**
    * 方式の設定のひな形を置く共通のディレクトリ(`DATA_DIR/agent/<方式>-home`)。
    *
    * @param runner - 実行方式

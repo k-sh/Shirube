@@ -634,18 +634,18 @@
   - _Depends: 43.1_
   - _Boundary: AgentWorkspace, agent-runner, AgentTrialService_
   - _Requirements: 43.4, 43.5, 43.9_
-- [ ] 43.4 (P) OpenCode のアダプタを作る
+- [x] 43.4 (P) OpenCode のアダプタを作る
   - `opencode run "<依頼>" --format json -m qa/<model> --dir <runDir> --title shirube -f .prompt.md` を起動し、設定を `OPENCODE_CONFIG_CONTENT`、API キーを `QA_LLM_API_KEY` で渡す(キーは設定の文字列に出ない)。`fixtures/agent-cli/opencode.jsonl` から、進捗・コマンドの思考・`skill` の通知・`reasoning`・本文(最後の `step_start` 以降の `text`)・エラーが取れ、知らない型・JSON でない行・空の本文は壊れずに扱われる。単体テスト(カバレッジ 100%)が通る
   - _Depends: 43.1, 43.3_
   - _Boundary: opencode adapter_
   - _Requirements: 43.2, 43.5, 43.6, 43.7_
-- [ ] 43.5 (P) Claude Code のアダプタを作る
+- [x] 43.5 (P) Claude Code のアダプタを作る
   - `claude -p --output-format stream-json --verbose --model <model> --settings <json> --setting-sources project --permission-mode dontAsk --allowedTools … --disallowedTools WebFetch WebSearch --add-dir …` を、プロンプトを標準入力で起動する。`ANTHROPIC_BASE_URL`(`serverRoot`)・`ANTHROPIC_AUTH_TOKEN`・補助のモデルの環境変数を渡し、登録した SKILL だけが `Skill(<名前>)` で許可される。`configFiles` が `settings.json`(`permissions.deny` だけ。サンドボックスの設定は入れない)を返す。
     `fixtures/agent-cli/claude-code.jsonl` から、進捗・コマンドの思考・`skill` の通知(`Skill` と `Read`/`Bash` の SKILL.md)・`thinking`・本文(`result`)・エラー(`is_error`)が取れ、`stream_event` など知らない行は読み飛ばされる。単体テスト(カバレッジ 100%)が通る
   - _Depends: 43.1, 43.3_
   - _Boundary: claude-code adapter_
   - _Requirements: 43.2, 43.5, 43.6, 43.7_
-- [ ] 43.6 (P) Gemini CLI のアダプタを作る
+- [x] 43.6 (P) Gemini CLI のアダプタを作る
   - `gemini -p "" -o stream-json -m <model> --approval-mode yolo --skip-trust` を、プロンプトを標準入力で起動する。`GOOGLE_GEMINI_BASE_URL`(`serverRoot`)・`GEMINI_API_KEY` と、認証方式・自動更新・利用状況の送信・ウェブのツールを止める設定のひな形(`configFiles` が `.gemini/settings.json` を返す)を使う。
     `fixtures/agent-cli/gemini-cli.jsonl` から、進捗・コマンドの思考・`skill` の通知(`activate_skill`)・本文(`delta` の連結)・エラー(`result.status`)が取れる。単体テスト(カバレッジ 100%)が通る
   - _Depends: 43.1, 43.3_

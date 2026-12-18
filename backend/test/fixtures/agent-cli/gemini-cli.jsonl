@@ -1,0 +1,6 @@
+{"type":"init","timestamp":"2026-12-18T01:27:34.392Z","session_id":"ce725253-423d-4c6f-87e9-cdf8345206f7","model":"my-model"}
+{"type":"message","timestamp":"2026-12-18T01:27:34.393Z","role":"user","content":"スキルで調べて答えてください。質問: テスト\n"}
+{"type":"tool_use","timestamp":"2026-12-18T01:27:34.436Z","tool_name":"run_shell_command","tool_id":"run_shell_command__run_shell_command_1797557254417_0","parameters":{"command":"cat .gemini/skills/knowledge-search/SKILL.md; echo hello","description":"read skill"}}
+{"type":"tool_result","timestamp":"2026-12-18T01:27:34.496Z","tool_id":"run_shell_command__run_shell_command_1797557254417_0","status":"success","output":"---\nname: knowledge-search\ndescription: ナレッジを検索する。質問では必ず使う。\n---\n# 手順\nrg で検索する。\nhello"}
+{"type":"message","timestamp":"2026-12-18T01:27:34.504Z","role":"assistant","content":"回答です。","delta":true}
+{"type":"result","timestamp":"2026-12-18T01:27:34.505Z","status":"success","stats":{"total_tokens":4,"input_tokens":2,"output_tokens":2,"cached":0,"input":2,"duration_ms":113,"tool_calls":1,"models":{"my-model":{"total_tokens":4,"input_tokens":2,"output_tokens":2,"cached":0,"input":2}}}}
