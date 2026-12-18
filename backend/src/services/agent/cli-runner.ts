@@ -45,10 +45,11 @@ export function commonEnv(workspace: AgentWorkspace): NodeJS.ProcessEnv {
  * 中継(ループバック)への接続がプロキシを通らないよう、NO_PROXY にループバックを足す。
  *
  * @param env - CLI の環境変数
- * @returns NO_PROXY・no_proxy にループバックを加えた環境変数
+ * @param host - 中継のホスト(HOST に具体的なアドレスを指定した場合は、そのアドレスも通さない)
+ * @returns NO_PROXY・no_proxy にループバックと中継のホストを加えた環境変数
  */
-export function withLoopbackNoProxy(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const add = (v: string | undefined): string => (v ? `${v},` : '') + '127.0.0.1,localhost,::1';
+export function withLoopbackNoProxy(env: NodeJS.ProcessEnv, host: string): NodeJS.ProcessEnv {
+  const add = (v: string | undefined): string => (v ? `${v},` : '') + `127.0.0.1,localhost,::1,${host}`;
   return { ...env, NO_PROXY: add(env.NO_PROXY), no_proxy: add(env.no_proxy) };
 }
 
@@ -128,7 +129,7 @@ export class CliRunner implements AgentRunner {
         lease = adapter.viaProxy ? this.proxy.issue(format, s.llm, s.llm.timeoutSec * 1000) : undefined;
         const llm = lease?.endpoints ?? { base: s.llm.baseUrl, root: serverRoot(s.llm.baseUrl), key: s.llm.apiKey || 'not-required' };
         inv = adapter.invocation({ s, input, workspace: this.workspace, llm });
-        if (lease) inv.env = withLoopbackNoProxy(inv.env);
+        if (lease) inv.env = withLoopbackNoProxy(inv.env, new URL(lease.endpoints.base).hostname);
         child = this.spawnFn(inv.command, inv.args, { cwd: inv.cwd, env: inv.env });
       } catch (e) {
         lease?.release();

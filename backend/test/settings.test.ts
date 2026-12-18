@@ -109,6 +109,13 @@ describe('SettingsService', () => {
     }
   });
 
+  it('知らない方式は、保存値なら既定値へ戻り、入力なら 400(例外で落ちない)', () => {
+    const { repo, s } = svc();
+    repo.set('app', { agent: { runner: 'foo' } });
+    expect(new SettingsService(repo, { allowMockAgent: false }).get()).toEqual(defaultSettings());
+    expect(() => s.update({ agent: { runner: 'foo' } as never })).toThrow(expect.objectContaining({ code: 'VALIDATION' }));
+  });
+
   it('openai は API キーが必要(llm.apiKey の 400)。伏せ字のまま送れば保存済みのキーを使う', () => {
     const { s } = svc();
     expect(() => s.update({ llm: { provider: 'openai' } })).toThrow(

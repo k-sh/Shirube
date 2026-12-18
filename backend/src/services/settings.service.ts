@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { AppError } from '../errors';
 import type { SettingsRepository } from '../repositories/settings.repository';
 import { RULE_FORMATS } from './text-format';
-import { API_FORMATS, apiFormat, type ApiFormat, compatibleProviders, runnerInfo, type AgentRunnerKind } from './agent/runner-info';
+import { API_FORMATS, apiFormat, type ApiFormat, compatibleProviders, isRunner, runnerInfo } from './agent/runner-info';
 
 export const SECRET_MASK = '********';
 
@@ -328,7 +328,9 @@ function normalize(raw: Record<string, Record<string, unknown>>): void {
  * @param s - 設定(この関数が直接書き換える)
  */
 function deriveWireApi(s: Record<string, Record<string, unknown>>): void {
-  s.llm.wireApi = apiFormat(s.agent.runner as AgentRunnerKind, s.llm.provider as LlmProvider) ?? 'responses';
+  // 知らない方式・接続先種別は、ここでは触らず、後のスキーマの検証で扱う(保存値なら既定値へ戻る・入力なら 400)
+  const { runner } = s.agent;
+  s.llm.wireApi = (isRunner(runner) ? apiFormat(runner, s.llm.provider as LlmProvider) : null) ?? 'responses';
 }
 
 /** アプリ設定の読み書き。保存値をデフォルトとマージして返す */

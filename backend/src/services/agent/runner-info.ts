@@ -114,6 +114,16 @@ export function runnerInfos(): RunnerInfo[] {
 }
 
 /**
+ * 値が、対応表にある実行方式かを調べる(保存値・入力のように、型を信用できない値の確認に使う)。
+ *
+ * @param value - 調べる値
+ * @returns 実行方式ならば true
+ */
+export function isRunner(value: unknown): value is AgentRunnerKind {
+  return RUNNERS.some((r) => r.id === value);
+}
+
+/**
  * 実行方式の情報を引く。
  *
  * @param runner - 実行方式

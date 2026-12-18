@@ -1,4 +1,4 @@
-import { apiFormat, compatibleProviders, runnerInfo, runnerInfos, serverRoot } from '../src/services/agent/runner-info';
+import { apiFormat, isRunner, compatibleProviders, runnerInfo, runnerInfos, serverRoot } from '../src/services/agent/runner-info';
 
 describe('runner-info', () => {
   it('6 つの方式が表にあり、コピーを変えても正本は変わらない', () => {
@@ -6,6 +6,12 @@ describe('runner-info', () => {
     expect(list.map((r) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'direct', 'mock']);
     list[0].label = 'x';
     expect(runnerInfo('codex').label).toBe('Codex CLI');
+  });
+
+  it('isRunner: 表にある方式だけ true', () => {
+    expect(isRunner('codex')).toBe(true);
+    expect(isRunner('foo')).toBe(false);
+    expect(isRunner(undefined)).toBe(false);
   });
 
   it('OS のサンドボックスがあるのは Codex だけ(direct・mock は対象外)', () => {

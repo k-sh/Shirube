@@ -141,7 +141,7 @@ describe('CliRunner', () => {
     expect(proxy.size).toBe(1);
     expect(llm.base).toBe('http://127.0.0.1:3000/internal/llm/base');
     expect(JSON.stringify(m.calls[0])).not.toContain('real-key');
-    expect(m.calls[0].opts.env).toMatchObject({ NO_PROXY: 'corp.local,127.0.0.1,localhost,::1', no_proxy: '127.0.0.1,localhost,::1' });
+    expect(m.calls[0].opts.env).toMatchObject({ NO_PROXY: 'corp.local,127.0.0.1,localhost,::1,127.0.0.1', no_proxy: '127.0.0.1,localhost,::1,127.0.0.1' });
     m.child.stdout.write(line({ t: 'ok' }));
     m.child.emit('close', 0);
     await expect(p).resolves.toEqual({ text: 'ok' });
@@ -169,8 +169,8 @@ describe('CliRunner', () => {
     expect(proxy.size).toBe(0);
   });
 
-  it('withLoopbackNoProxy: NO_PROXY がなければ、ループバックだけを入れる', () => {
-    expect(withLoopbackNoProxy({})).toEqual({ NO_PROXY: '127.0.0.1,localhost,::1', no_proxy: '127.0.0.1,localhost,::1' });
+  it('withLoopbackNoProxy: NO_PROXY がなければ、ループバックと中継のホストだけを入れる', () => {
+    expect(withLoopbackNoProxy({}, '10.0.0.5')).toEqual({ NO_PROXY: '127.0.0.1,localhost,::1,10.0.0.5', no_proxy: '127.0.0.1,localhost,::1,10.0.0.5' });
   });
 
   it('起動に失敗したら、発行したトークンも失効させる', async () => {
