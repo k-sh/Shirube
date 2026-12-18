@@ -115,17 +115,28 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
 
   it('接続テスト: llm / embedding / summary', async () => {
     const test = (target: string) => a.agent.post('/api/admin/settings/test').set('x-xsrf-token', a.xsrf).send({ target });
-    expect((await test('llm')).body).toEqual({ ok: true, message: '接続成功(モデル 1 件)', models: ['m1'] });
+    const llmOk = await test('llm');
+    expect(llmOk.body).toEqual({ ok: true, message: `接続成功(Responses API・モデル ${t.c.settings.get().llm.model})` });
+    expect(t.llm.probeCalls.at(-1)).toMatchObject({ format: 'responses', ep: { model: t.c.settings.get().llm.model } });
     expect((await test('embedding')).body).toEqual({ ok: true, message: '接続成功(次元数 4)' });
     expect((await test('summary')).body.ok).toBe(false);
     t.c.settings.update({ lightModel: { summaryModel: 'tiny' } });
     expect((await test('summary')).body).toEqual({ ok: true, message: '接続成功: chat-response' });
     t.c.settings.update({ lightModel: { embeddingModel: '' } });
     expect((await test('embedding')).body).toEqual({ ok: false, message: 'Embedding モデルが設定されていません' });
-    t.llm.listModelsImpl = () => {
+    t.llm.probeImpl = () => {
       throw new Error('ECONNREFUSED');
     };
     expect((await test('llm')).body).toEqual({ ok: false, message: 'ECONNREFUSED' });
+    t.llm.probeImpl = () => undefined;
+    // 実行方式の API 形式で確かめる。保存済みの設定が使えない組み合わせなら理由を返す
+    t.c.settings.update({ agent: { runner: 'claude-code' }, llm: { provider: 'ollama' } });
+    expect((await test('llm')).body.message).toMatch(/^接続成功\(Anthropic Messages API・/);
+    expect(t.llm.probeCalls.at(-1)?.format).toBe('anthropic-messages');
+    const cur = t.c.settings.get();
+    const spy = jest.spyOn(t.c.settings, 'get').mockReturnValue({ ...cur, llm: { ...cur.llm, provider: 'openai' } });
+    expect((await test('llm')).body).toEqual({ ok: false, message: 'Claude Code では openai を使えません' });
+    spy.mockRestore();
     expect((await test('bogus')).status).toBe(400);
   });
 

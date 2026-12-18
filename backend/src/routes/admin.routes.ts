@@ -11,6 +11,7 @@ import { toFeedbackDetail, toFeedbackSummary } from '../services/feedback.servic
 import { PROPOSAL_MAX_FEEDBACK } from '../services/improvement.service';
 import { resolveModel, validateModel } from '../services/settings.service';
 import { LAYOUTS } from '../services/agent/agent-layout';
+import { API_FORMAT_LABELS, apiFormat, runnerInfo } from '../services/agent/runner-info';
 import { shownDetail } from '../services/agent-history.service';
 import { STATS_DAYS, STATS_TZ_MAX, type StatsDays } from '../services/stats.service';
 
@@ -95,8 +96,11 @@ export function adminRoutes(c: Container): Router {
     const s = c.settings.get();
     try {
       if (target === 'llm') {
-        const { models } = await c.llm.listModels({ baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey });
-        res.json({ ok: true, message: `接続成功(モデル ${models.length} 件)`, models });
+        const { runner } = s.agent;
+        const format = apiFormat(runner, s.llm.provider);
+        if (!format) throw new Error(`${runnerInfo(runner).label} では ${s.llm.provider} を使えません`);
+        await c.llm.probe(format, { baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey, model: s.llm.model });
+        res.json({ ok: true, message: `接続成功(${API_FORMAT_LABELS[format]}・モデル ${s.llm.model})` });
       } else if (target === 'embedding') {
         const lm = s.lightModel;
         if (!lm.baseUrl || !lm.embeddingModel) throw new Error('Embedding モデルが設定されていません');

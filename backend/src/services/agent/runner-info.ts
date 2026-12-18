@@ -8,6 +8,14 @@ export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' 
 
 export const API_FORMATS: readonly ApiFormat[] = ['responses', 'chat-completions', 'anthropic-messages', 'gemini'];
 
+/** API の形式の表示名 */
+export const API_FORMAT_LABELS: Record<ApiFormat, string> = {
+  responses: 'Responses API',
+  'chat-completions': 'Chat Completions API',
+  'anthropic-messages': 'Anthropic Messages API',
+  gemini: 'Gemini API',
+};
+
 export interface RunnerInfo {
   id: AgentRunnerKind;
   label: string;

@@ -610,7 +610,7 @@
   - _Depends: 42.1_
   - _Boundary: runner-info, SettingsService, env_
   - _Requirements: 43.1, 43.3, 44.1, 44.3, 44.6_
-- [ ] 42.3 接続テストを実行方式の API 形式で行う
+- [x] 42.3 接続テストを実行方式の API 形式で行う
   - `LlmClient.probe` が `responses`・`chat-completions`・`anthropic-messages`・`gemini` の 4 形式で接続先と既定のモデルを確かめ、`/api/admin/settings/test` の `llm` が `接続成功(<形式>・モデル <モデル>)` を返す。応答の形が違う・HTTP エラー・使えない組み合わせは `ok: false` と理由。単体テスト(カバレッジ 100%)が通る
   - _Depends: 42.2_
   - _Boundary: LlmClient, admin.routes(/settings/test)_
