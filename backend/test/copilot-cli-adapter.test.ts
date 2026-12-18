@@ -129,6 +129,11 @@ describe('GitHub Copilot CLI アダプタ', () => {
     expect(parse(start('create', { path: 'outputs/a.md' }))).toEqual([{ kind: 'progress', text: 'ファイルを作成しています…' }]);
     expect(parse(start('edit', { path: 'outputs/a.md' }))).toEqual([{ kind: 'progress', text: 'ファイルを作成しています…' }]);
     expect(parse(start('grep', { pattern: 'x' }))).toEqual([{ kind: 'progress', text: 'ツールを実行しています…' }]);
+    // SKILL を読まないコマンドは、思考だけ(SKILL の通知なし)
+    expect(parse(start('bash', { command: 'ls' }))).toEqual([
+      { kind: 'progress', text: 'スキルを実行しています…' },
+      { kind: 'thought', step: { kind: 'command', text: 'ls' } },
+    ]);
     // 引数のないシェル・SKILL は、ツールの進捗にとどめる
     expect(parse(start('bash', {}))).toEqual([{ kind: 'progress', text: 'ツールを実行しています…' }]);
     expect(parse({ type: 'tool.execution_start' })).toEqual([{ kind: 'progress', text: 'ツールを実行しています…' }]);
