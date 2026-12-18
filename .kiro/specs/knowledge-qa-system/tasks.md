@@ -628,7 +628,7 @@
   - _Depends: 43.1_
   - _Boundary: AgentWorkspace.buildConfigToml, codex adapter_
   - _Requirements: 44.2, 44.3_
-- [ ] 43.3 方式ごとの配置・設定のひな形・実行ごとの設定の場所を作る
+- [x] 43.3 方式ごとの配置・設定のひな形・実行ごとの設定の場所を作る
   - `prepareRun` が今の配置に加えて、方式の指示ファイルと SKILL のディレクトリ(`CLAUDE.md`・`GEMINI.md`・`.opencode/skills`・`.claude/skills`・`.gemini/skills`)を置く(同じ場所は 1 回だけ)。`CliAdapter.configFiles(s)`(秘密を含まない設定のひな形の相対パスと内容。なければ空)を `sync` が `DATA_DIR/agent/<方式>-home/` に書き、実行のたびに `<runDir>/.agent-home/` へ写せる(内容は各アダプタが持つ)。
     `AgentRunInput.codexHome` が `configHome` に変わり、試し実行(`prepareTrialRun`)は方式ごとの設定の場所を作り直して共通の場所を変えない。`pathMasks` は選んだ方式の設定の場所を `$<環境変数名>` に置き換える。単体テスト(カバレッジ 100%)が通る
   - _Depends: 43.1_

@@ -151,8 +151,9 @@ export class ChatService {
 
       // 3. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
-      const { outputDir, attachmentsDir, skills } = this.d.workspace.prepareRun(runDir, this.d.getSettings().agent.configLayout);
-      thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir));
+      const agent = this.d.getSettings().agent;
+      const { outputDir, attachmentsDir, skills, configHome } = this.d.workspace.prepareRun(runDir, agent.configLayout, agent.runner);
+      thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir, agent.runner));
       const collector = thoughts;
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
       const prompt = renderPrompt(ctx, q.content, attachmentNames, system);
@@ -181,6 +182,7 @@ export class ChatService {
             if (added) emit({ type: 'thought', step: added });
           },
           skills,
+          configHome,
         }));
       } finally {
         release();

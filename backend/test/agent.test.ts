@@ -5,11 +5,12 @@ import { PassThrough } from 'node:stream';
 import { AgentError, Semaphore, type AgentRunInput } from '../src/services/agent/agent-runner';
 import { AgentWorkspace, DEFAULT_AGENTS_MD, SAMPLE_SKILL_MD } from '../src/services/agent/agent-workspace';
 import { CodexRunner, type SpawnFn } from '../src/services/agent/codex-runner';
-import { PROXY_ENV_KEYS } from '../src/services/agent/cli-runner';
+import { PROXY_ENV_KEYS, type CliAdapter } from '../src/services/agent/cli-runner';
+import type { AgentRunnerKind } from '../src/services/agent/runner-info';
 import { DirectRunner } from '../src/services/agent/direct-runner';
 import { designatedSystem, extractQuestion, MockRunner } from '../src/services/agent/mock-runner';
 import { renderPrompt } from '../src/services/context-builder.service';
-import { defaultSettings } from '../src/services/settings.service';
+import { defaultSettings, type AppSettings } from '../src/services/settings.service';
 import { FakeLlm, single, tmpDir, write } from './helpers';
 
 function workspace() {
@@ -178,6 +179,94 @@ describe('AgentWorkspace', () => {
     expect(fs.existsSync(path.join(copilot, 'CLAUDE.md'))).toBe(false);
   });
 
+  it('prepareRun: 方式ごとの指示ファイルと SKILL のディレクトリを置く(同じ場所は 1 回だけ)', () => {
+    const { ws, base } = workspace();
+    ws.seedDefaults();
+    const cases: Array<[AgentRunnerKind, string, string]> = [
+      ['opencode', '.opencode/skills', 'AGENTS.md'],
+      ['claude-code', '.claude/skills', 'CLAUDE.md'],
+      ['gemini-cli', '.gemini/skills', 'GEMINI.md'],
+    ];
+    for (const [runner, skills, instructions] of cases) {
+      const run = path.join(base, `run-${runner}`);
+      ws.prepareRun(run, 'codex', runner);
+      expect(fs.existsSync(path.join(run, skills, 'knowledge-search/SKILL.md'))).toBe(true);
+      expect(fs.existsSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'))).toBe(true);
+      expect(fs.readFileSync(path.join(run, instructions), 'utf8')).toBe(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8'));
+    }
+    // 構成と方式が同じ指示ファイル・SKILL の場所でも壊れない
+    const same = path.join(base, 'run-same');
+    expect(() => ws.prepareRun(same, 'claude-code', 'claude-code')).not.toThrow();
+    expect(fs.existsSync(path.join(same, 'CLAUDE.md'))).toBe(true);
+    // direct・mock は専用の置き場所を足さない
+    const direct = path.join(base, 'run-direct');
+    ws.prepareRun(direct, 'codex', 'direct');
+    expect(fs.existsSync(path.join(direct, 'CLAUDE.md'))).toBe(false);
+    expect(fs.existsSync(path.join(direct, '.opencode'))).toBe(false);
+  });
+
+  it('設定のひな形: sync がアダプタの内容を <方式>-home に書き直し、実行ごとに .agent-home へ写す', () => {
+    const { ws, base } = workspace();
+    ws.seedDefaults();
+    let n = 0;
+    ws.registerAdapter({ id: 'claude-code', configFiles: () => ({ 'settings.json': `{"n":${++n}}`, 'sub/x.txt': 'x' }) } as unknown as CliAdapter);
+    ws.registerAdapter({ id: 'opencode' } as unknown as CliAdapter); // configFiles なしは登録しない
+    ws.sync(defaultSettings());
+    const home = ws.runnerHome('claude-code');
+    expect(home).toBe(path.join(ws.baseDir, 'claude-code-home'));
+    expect(fs.readFileSync(path.join(home, 'settings.json'), 'utf8')).toBe('{"n":1}');
+    fs.writeFileSync(path.join(home, 'stale.txt'), 's');
+    ws.sync(defaultSettings());
+    expect(fs.readFileSync(path.join(home, 'settings.json'), 'utf8')).toBe('{"n":2}');
+    expect(fs.existsSync(path.join(home, 'stale.txt'))).toBe(false);
+    expect(fs.existsSync(ws.runnerHome('opencode'))).toBe(false);
+
+    const run = path.join(base, 'run-cc');
+    const r = ws.prepareRun(run, 'codex', 'claude-code');
+    expect(r.configHome).toBe(path.join(run, '.agent-home'));
+    expect(fs.readFileSync(path.join(run, '.agent-home/settings.json'), 'utf8')).toBe('{"n":2}');
+    expect(fs.readFileSync(path.join(run, '.agent-home/sub/x.txt'), 'utf8')).toBe('x');
+    // ひな形がまだない方式でも、空の実行ごとの設定の場所を作る
+    const run2 = path.join(base, 'run-oc');
+    expect(ws.prepareRun(run2, 'codex', 'opencode').configHome).toBe(path.join(run2, '.agent-home'));
+    expect(fs.readdirSync(path.join(run2, '.agent-home'))).toEqual([]);
+    // Codex(共通の CODEX_HOME を使う)・direct・mock は実行ごとの場所を作らない
+    for (const k of ['codex', 'direct', 'mock'] as const) expect(ws.prepareRun(path.join(base, `run-${k}`), 'codex', k).configHome).toBeUndefined();
+  });
+
+  it('pathMasks: 選んだ方式の設定の場所を $<環境変数名> に置き換える', () => {
+    const { ws, base } = workspace();
+    const run = path.join(base, 'run');
+    expect(ws.pathMasks(run)).toEqual(expect.arrayContaining([{ from: ws.codexHome, to: '$CODEX_HOME' }]));
+    const gm = ws.pathMasks(run, 'gemini-cli');
+    expect(gm).toEqual(
+      expect.arrayContaining([
+        { from: path.join(run, '.agent-home'), to: '$GEMINI_CLI_HOME' },
+        { from: ws.runnerHome('gemini-cli'), to: '$GEMINI_CLI_HOME' },
+      ]),
+    );
+    expect(gm.some((m) => m.to === '$CODEX_HOME')).toBe(false);
+    expect(ws.pathMasks(run, 'direct').some((m) => m.to.startsWith('$'))).toBe(false);
+  });
+
+  it('試し実行: Codex 以外は実行ごとの設定の場所を作り、共通のひな形は変えない', () => {
+    const { ws, base } = workspace();
+    ws.seedDefaults();
+    ws.registerAdapter({ id: 'claude-code', configFiles: (s: AppSettings) => ({ 'settings.json': s.llm.model }) } as unknown as CliAdapter);
+    const saved = defaultSettings('claude-code');
+    saved.llm.model = 'saved';
+    ws.sync(saved);
+    const s = defaultSettings('claude-code');
+    s.llm.model = 'draft';
+    const run = path.join(base, 'trial-cc');
+    const r = ws.prepareTrialRun(run, path.join(base, 'trial-cc-home'), 'codex', s, null);
+    expect(r.configHome).toBe(path.join(run, '.agent-home'));
+    expect(fs.readFileSync(path.join(r.configHome, 'settings.json'), 'utf8')).toBe('draft');
+    expect(fs.readFileSync(path.join(ws.runnerHome('claude-code'), 'settings.json'), 'utf8')).toBe('saved');
+    expect(r.masks).toEqual(expect.arrayContaining([{ from: r.configHome, to: '$CLAUDE_CONFIG_DIR' }]));
+    expect(fs.existsSync(path.join(run, 'CLAUDE.md'))).toBe(true);
+  });
+
   describe('prepareTrialRun', () => {
     function trial() {
       const w = workspace();
@@ -203,12 +292,12 @@ describe('AgentWorkspace', () => {
       expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('draft outputs/');
       expect(fs.readFileSync(path.join(run, 'CLAUDE.md'), 'utf8')).toBe('draft outputs/');
       expect(fs.existsSync(path.join(run, '.claude/skills/extra/bin.dat'))).toBe(true);
-      expect(r.codexHome.startsWith(home)).toBe(true);
-      expect(fs.readFileSync(path.join(r.codexHome, 'config.toml'), 'utf8')).toBe(ws.buildConfigToml(s));
-      expect(fs.existsSync(path.join(r.codexHome, 'skills/knowledge-search/SKILL.md'))).toBe(true);
+      expect(r.configHome.startsWith(home)).toBe(true);
+      expect(fs.readFileSync(path.join(r.configHome, 'config.toml'), 'utf8')).toBe(ws.buildConfigToml(s));
+      expect(fs.existsSync(path.join(r.configHome, 'skills/knowledge-search/SKILL.md'))).toBe(true);
       expect(r.masks).toEqual(
         expect.arrayContaining([
-          { from: r.codexHome, to: '$CODEX_HOME' },
+          { from: r.configHome, to: '$CODEX_HOME' },
           { from: ws.homeDir, to: '~' },
           { from: run, to: '.' },
         ]),
@@ -226,7 +315,7 @@ describe('AgentWorkspace', () => {
       });
       expect(fs.readFileSync(path.join(run, '.agents/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
       expect(fs.readFileSync(path.join(run, '.github/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
-      expect(fs.readFileSync(path.join(r.codexHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
+      expect(fs.readFileSync(path.join(r.configHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
       expect(fs.readFileSync(path.join(ws.codexHome, 'skills/extra/SKILL.md'), 'utf8')).not.toContain('draft');
       expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/default/');
       const run2 = path.join(home, '..', 'trial2');
@@ -400,7 +489,7 @@ describe('CodexRunner', () => {
   it('CODEX_HOME を差し替えられる', async () => {
     const { child, calls, runner, runDir, ws } = make();
     expect(runner.buildEnv(defaultSettings()).CODEX_HOME).toBe(ws.codexHome);
-    const p = runner.run({ ...runInput(runDir), codexHome: '/trial-home' });
+    const p = runner.run({ ...runInput(runDir), configHome: '/trial-home' });
     child.stdout.end();
     child.emit('close', 0);
     await p.catch(() => undefined);

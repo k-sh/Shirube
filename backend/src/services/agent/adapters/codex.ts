@@ -56,7 +56,7 @@ export const codexAdapter: CliAdapter = {
     return {
       command: s.agent.codexPath,
       args: codexArgs(s, input.runDir, lastFile, input.model),
-      env: codexEnv(s, workspace, input.codexHome),
+      env: codexEnv(s, workspace, input.configHome),
       stdin: input.prompt,
       cwd: input.runDir,
       finalFile: lastFile,

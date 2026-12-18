@@ -74,6 +74,8 @@ export interface CliAdapter {
   invocation(ctx: CliContext): CliInvocation;
   /** 出力 1 行を事象にする。JSON でない行・知らない型は空にする */
   parse(line: string, skills: string[]): CliEvent[];
+  /** 秘密を含まない設定のひな形(設定の場所からの相対パス → 内容)。`AgentWorkspace.sync` が書き、実行のたびに実行ディレクトリへ写す */
+  configFiles?(s: AppSettings): Record<string, string>;
   /** この行を読む前に、それまでの `text` を捨てるか(OpenCode: 最後の step_start 以降だけを本文にするため)。省略時は捨てない */
   readonly resetTextOn?: (line: string) => boolean;
 }
