@@ -274,5 +274,6 @@ describe('HTML の表示用配信口', () => {
   it('画面の CSP は upgrade-insecure-requests を付けない(http で公開しても CSS・JS を https で取りに行かない)', async () => {
     const r = await a.agent.get('/api/health');
     expect(r.headers['content-security-policy']).not.toContain('upgrade-insecure-requests');
+    expect(r.headers['strict-transport-security']).toBeUndefined();
   });
 });

@@ -226,7 +226,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 </VirtualHost>
 ```
 
-- Shirube 側は `BASE_PATH=/knowledge`、`COOKIE_SECURE=1`(HTTPS のとき)を環境変数に書いて再起動します。`HOST` と `PORT` は変えません。
+- Shirube 側は `BASE_PATH=/knowledge`、`COOKIE_SECURE=1`(HTTPS のときだけ。http でもログインさせるなら書かない)を環境変数に書いて再起動します。http と https のどちらでも開けます(HSTS と `upgrade-insecure-requests` は Shirube 側では付けません)。`HOST` と `PORT` は変えません。
 - 画面の読み込みが遅いなど、回答が最後にまとめて表示されるときは、`ProxyPass` の行に `flushpackets=on` を付けて試してください。
 - サーバに直接つないで確かめるときも、パスを付けます(例 `curl http://127.0.0.1:3000/knowledge/api/health`)。
 - 接頭辞を取り除いて転送する構成(`ProxyPass /knowledge/ http://127.0.0.1:3000/`)は使えません。

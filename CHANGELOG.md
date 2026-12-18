@@ -32,7 +32,7 @@ Shirube の変更をバージョンごとに記録します。
 
 ### 修正
 
-- http で公開(リバースプロキシが TLS を終端しない構成。サブパスの `BASE_PATH` を含む)したとき、ブラウザが CSS・JS を https で取りに行って画面が崩れる問題を直しました。CSP の `upgrade-insecure-requests` を付けないようにしました
+- http で公開(リバースプロキシが TLS を終端しない構成。サブパスの `BASE_PATH` を含む)したとき、ブラウザが CSS・JS を https で取りに行って画面が崩れる問題を直しました。CSP の `upgrade-insecure-requests` と HSTS(`Strict-Transport-Security`)を付けないようにし、http でも https でも開けます(https のみで公開する場合の HSTS は、リバースプロキシで付けてください)
 
 ### 更新時の作業
 
