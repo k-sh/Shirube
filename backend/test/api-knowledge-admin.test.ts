@@ -115,17 +115,28 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
 
   it('接続テスト: llm / embedding / summary', async () => {
     const test = (target: string) => a.agent.post('/api/admin/settings/test').set('x-xsrf-token', a.xsrf).send({ target });
-    expect((await test('llm')).body).toEqual({ ok: true, message: '接続成功(モデル 1 件)', models: ['m1'] });
+    const llmOk = await test('llm');
+    expect(llmOk.body).toEqual({ ok: true, message: `接続成功(Responses API・モデル ${t.c.settings.get().llm.model})` });
+    expect(t.llm.probeCalls.at(-1)).toMatchObject({ format: 'responses', ep: { model: t.c.settings.get().llm.model } });
     expect((await test('embedding')).body).toEqual({ ok: true, message: '接続成功(次元数 4)' });
     expect((await test('summary')).body.ok).toBe(false);
     t.c.settings.update({ lightModel: { summaryModel: 'tiny' } });
     expect((await test('summary')).body).toEqual({ ok: true, message: '接続成功: chat-response' });
     t.c.settings.update({ lightModel: { embeddingModel: '' } });
     expect((await test('embedding')).body).toEqual({ ok: false, message: 'Embedding モデルが設定されていません' });
-    t.llm.listModelsImpl = () => {
+    t.llm.probeImpl = () => {
       throw new Error('ECONNREFUSED');
     };
     expect((await test('llm')).body).toEqual({ ok: false, message: 'ECONNREFUSED' });
+    t.llm.probeImpl = () => undefined;
+    // 実行方式の API 形式で確かめる。保存済みの設定が使えない組み合わせなら理由を返す
+    t.c.settings.update({ agent: { runner: 'claude-code' }, llm: { provider: 'ollama' } });
+    expect((await test('llm')).body.message).toMatch(/^接続成功\(Anthropic Messages API・/);
+    expect(t.llm.probeCalls.at(-1)?.format).toBe('anthropic-messages');
+    const cur = t.c.settings.get();
+    const spy = jest.spyOn(t.c.settings, 'get').mockReturnValue({ ...cur, llm: { ...cur.llm, provider: 'openai' } });
+    expect((await test('llm')).body).toEqual({ ok: false, message: 'Claude Code では openai を使えません' });
+    spy.mockRestore();
     expect((await test('bogus')).status).toBe(400);
   });
 
@@ -191,6 +202,42 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect((await a.agent.get('/api/admin/skills')).body.skills).toHaveLength(1);
     const actions = t.c.repos.audit.list(20).map((l) => l.action);
     expect(actions).toEqual(expect.arrayContaining(['skill_created', 'skill_file_saved', 'skill_file_deleted', 'skill_deleted']));
+  });
+
+  it('実行方式の情報: /settings に runners、/system に選んだ方式の configHome', async () => {
+    const s = await a.agent.get('/api/admin/settings');
+    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'direct', 'mock']);
+    expect(s.body.runners[2]).toMatchObject({
+      id: 'claude-code',
+      osSandbox: false,
+      providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages' },
+    });
+    const home = async () => (await a.agent.get('/api/admin/system')).body;
+    t.c.settings.update({ agent: { runner: 'codex' } });
+    expect(await home()).toMatchObject({ configHome: { name: 'CODEX_HOME', path: t.c.workspace.codexHome } });
+    expect(await home()).not.toHaveProperty('codexHome');
+    t.c.settings.update({ agent: { runner: 'opencode' } });
+    expect((await home()).configHome).toEqual({ name: 'OPENCODE_CONFIG_DIR', path: t.c.workspace.runnerHome('opencode') });
+    t.c.settings.update({ agent: { runner: 'direct' } });
+    expect((await home()).configHome).toBeNull();
+  });
+
+  it('4 つの CLI と direct のランナーが登録され、設定を保存すると設定のひな形が書かれる', async () => {
+    const runners = (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners;
+    expect(Object.keys(runners).sort()).toEqual(['claude-code', 'codex', 'direct', 'gemini-cli', 'mock', 'opencode']);
+    await a.agent
+      .put('/api/admin/settings')
+      .set('x-xsrf-token', a.xsrf)
+      .send({ agent: { runner: 'gemini-cli' }, llm: { provider: 'litellm' } })
+      .expect(200);
+    expect(fs.readFileSync(path.join(t.c.workspace.runnerHome('gemini-cli'), '.gemini/settings.json'), 'utf8')).toContain('gemini-api-key');
+    expect(fs.readFileSync(path.join(t.c.workspace.runnerHome('claude-code'), 'settings.json'), 'utf8')).toContain('WebFetch');
+    const bad = await a.agent
+      .put('/api/admin/settings')
+      .set('x-xsrf-token', a.xsrf)
+      .send({ llm: { provider: 'ollama' } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.details[0].path).toBe('llm.provider');
   });
 
   it('監査ログ・システム情報・手動クリーンアップ', async () => {

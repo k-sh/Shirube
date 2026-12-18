@@ -8,7 +8,7 @@
 **その問いに、たどるべき知を。** ― ナレッジの AI 司書
 
 Shirube は、システムごとに用意したナレッジ検索エージェント(SKILL)の中から、質問にふさわしいものを選び、根拠となる資料まで案内する Web QA システムです。
-AI の実行には **Codex CLI** と **GitHub Copilot 互換の SKILL** を使い、LLM には Ollama または LiteLLM 経由の API を接続します。
+AI の実行には **Codex CLI**(ほかに OpenCode・Claude Code・Gemini CLI も選べます)と **GitHub Copilot 互換の SKILL** を使い、LLM には Ollama・LiteLLM・OpenAI 互換の API・OpenAI の API を接続します。
 
 ## 主な機能
 
@@ -19,7 +19,7 @@ AI の実行には **Codex CLI** と **GitHub Copilot 互換の SKILL** を使�
 
 - **会話**: セッション単位で管理し、同じセッションの履歴を踏まえて回答します。会話ごとに使用モデルを選べ、長い履歴は自動で要約して送ります。回答は Markdown・mermaid・画像・色分けしたコードで表示し、Markdown のままコピーできます。
 - **道案内**: 質問から対象のシステムと環境を見極め、ふさわしいナレッジ検索エージェント(SKILL)を選んで回答します。選んだ経路と理由を表示し、判断できないときは選択肢で確認します。
-- **根拠**: 回答中のナレッジ参照をリンク化し、章の位置まで開けます。変換元の原本(Excel・PDF など)も表示し、Excel は対応するシートで開きます。
+- **根拠**: 回答中のナレッジ参照をリンク化し、章の位置まで開けます。Excel などの文書を AI 用に Markdown へ変換してナレッジにした場合は、変換元の原本(Excel・PDF など)も表示し、Excel は対応するシートで開きます。
 - **ファイル**: 質問へのファイル添付と、AI が生成したファイルのダウンロードができます(設定日数で自動削除)。
 - **安全性**: 推論前のガードレール(文字数・禁止パターン・Embedding 類似度)で危険な要求を遮断します。AI は登録された SKILL だけを使い、ネットワーク無効のサンドボックスで実行します。
 
@@ -48,10 +48,11 @@ AI の実行には **Codex CLI** と **GitHub Copilot 互換の SKILL** を使�
 ### 必要なもの
 
 - Node.js 24(LTS。22.22.3 以上の 22 系でも動きます)
-- [Codex CLI](https://github.com/openai/codex)(`npm install -g @openai/codex`。Apache-2.0)
+- [Codex CLI](https://github.com/openai/codex)(`npm install -g @openai/codex`。Apache-2.0)。OpenCode・Claude Code・Gemini CLI を使うときは、それぞれの CLI を入れます([運用・管理ガイド](docs/admin-guide.md#エージェント方式と接続先の組み合わせ))
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`
   - LiteLLM Proxy … 任意のプロバイダを OpenAI 互換 API として公開
+  - OpenAI 互換の API(vLLM など)、または OpenAI の API
 
 あると良いもの:
 
@@ -129,7 +130,7 @@ flowchart LR
 | 資料 | 対象 | 内容 |
 |---|---|---|
 | [利用ガイド](docs/user-guide.md) | 利用者 | ファイルの表示形式、HTML・Word・PowerPoint・PDF の表示、ナレッジの検索 |
-| [運用・管理ガイド](docs/admin-guide.md) | 管理者 | 環境変数、サービスとしての起動(systemd・launchd)、LLM / Codex の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新 |
+| [運用・管理ガイド](docs/admin-guide.md) | 管理者 | 環境変数、サービスとしての起動(systemd・launchd)、エージェント方式と LLM の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 管理者・開発者 | バージョンごとの変更と、更新時の作業 |
 | [開発者ガイド](docs/development.md) | 開発者 | 開発の進め方(仕様駆動)、ディレクトリ構成、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、バージョンとリリース、ライセンス確認 |
 | [`DESIGN.md`](DESIGN.md) | 開発者 | デザインシステム |

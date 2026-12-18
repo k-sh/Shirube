@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: エージェント方式と接続先の組み合わせ(admin-view 要件 22)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- アプリと同じ見た目にするため、フロントエンドのスタイルをそのまま読む(リポジトリの中で開く) -->
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<style>
+  /* ---- 提案するスタイル(実装で styles.css に加える) ---- */
+  select[aria-invalid='true'] { border-color: var(--danger); }
+  .runner-info { margin: 4px 0 0; }
+  /* ---- モックの説明用(実装しない) ---- */
+  .mock-banner { background: #fff8db; border-bottom: 1px solid #ecd98a; padding: 12px 24px; font-size: 14px; }
+  .mock-screen { max-width: 1200px; margin: 32px auto; padding: 0 24px; }
+  .mock-caption { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+  .mock-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #8c2341; color: #fff; font-size: 14px; flex: none; }
+  .mock-notes { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
+  .mock-frame { border: 1px dashed var(--border-strong); border-radius: 12px; padding: 16px; }
+  .mock-static .topbar { position: static; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 2px; border-radius: 4px; }
+  .mock-omit { color: var(--text-muted, #777); font-size: 13px; text-align: center; padding: 8px; border: 1px dashed var(--border); border-radius: 8px; }
+</style></head><body>
+<div class="mock-banner"><strong>画面イメージ案(モック)</strong>: エージェント方式に OpenCode・Claude Code・Gemini CLI を加え、接続先種別に OpenAI を加える案です(admin-view 要件 22、knowledge-qa-system 要件 43・44)。黄色の枠が新しく加わる・変わる部分です。ボタンは動きません。</div>
+<div class="mock-static"><header class="topbar"><a class="brand" href="#"><img src="../../../../frontend/public/favicon.svg" alt="" width="24" height="24" class="brand-mark"><span class="brand-name">Shirube</span></a><nav aria-label="画面の切替"><a href="#">チャット</a><a href="#">ナレッジ</a><a href="#" class="active">管理</a></nav><div class="user-menu"><a class="user-name" href="#">管理者</a><button type="button" class="subtle">ログアウト</button></div></header></div>
+
+<section class="mock-screen" id="s1"><h2 class="mock-caption"><span class="mock-no">1</span>Codex CLI + OpenAI(OpenAI の API のモデルを使う)</h2>
+<ul class="mock-notes"><li>接続先種別に「OpenAI」を加えます。今の「OpenAI 互換」はそのまま残します(保存済みの設定の意味は変わりません)</li><li>「OpenAI」を選ぶとベース URL に <code>https://api.openai.com/v1</code> が入ります。中継のプロキシを使うときは書き換えられます。API キーは必須です</li><li>Codex CLI のときだけ、サンドボックスと追加 config.toml を出します(今のまま)</li><li class="">「エージェント」を「AI 接続先」より上に移します。実行方式を先に選び、その方式で使える接続先を続けて設定します</li></ul>
+<div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" class="tabs"><button type="button" role="tab">アカウント</button><button type="button" role="tab" class="active" aria-selected="true">設定</button><button type="button" role="tab">ハーネス設計</button><button type="button" role="tab">統計</button><button type="button" role="tab">監査ログ / システム</button></nav>
+<form class="settings">
+  <fieldset>
+    <legend>エージェント</legend>
+    <label>実行方式
+      <select class="mock-new"><option selected>Codex CLI(SKILL 使用)</option><option>OpenCode(SKILL 使用)</option><option>Claude Code(SKILL 使用)</option><option>Gemini CLI(SKILL 使用)</option><option>直接呼び出し(SKILL なし)</option></select>
+    </label>
+    <p class="muted small runner-info mock-new">指示ファイル <code>AGENTS.md</code>・SKILL <code>.agents/skills/</code>。コマンドは Codex のサンドボックスで制限します</p>
+    <label>AGENT 設定のディレクトリ構成 <select><option>Codex(AGENTS.md・.agents/skills)</option></select></label>
+    <p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p>
+    <label>Codex 実行ファイル <input value="codex"></label>
+    <label>サンドボックス <select><option>workspace-write(出力ファイル可・ネットワーク無効)</option></select></label>
+    <label>追加 config.toml <textarea rows="3"></textarea></label>
+  </fieldset>
+  <fieldset>
+    <legend class="mock-new">AI 接続先(エージェントが使用)</legend>
+    <label>接続先種別
+      <select class="mock-new"><option>Ollama</option><option>LiteLLM</option><option>OpenAI 互換</option><option selected>OpenAI</option></select>
+    </label>
+    <label>ベース URL <input value="https://api.openai.com/v1"></label>
+    <label>API 形式(実行方式と接続先種別から自動設定)
+      <input class="mock-new" value="Responses API(/v1/responses)" readonly>
+    </label>
+    <label>API キー <input type="password" value="sk-xxxxxxxx" autocomplete="off"></label>
+    <p class="mock-omit">(モデルの表・同時接続数・タイムアウト・接続テストは今のまま)</p>
+  </fieldset>
+  <p class="mock-omit">(以下、今の項目のまま)</p>
+  <div class="save-bar"><button class="primary" type="button">保存</button></div>
+</form></main></div></section>
+
+<section class="mock-screen" id="s2"><h2 class="mock-caption"><span class="mock-no">2</span>Claude Code + LiteLLM</h2>
+<ul class="mock-notes"><li>実行方式を変えると、その方式の実行ファイルの欄だけを出します(サンドボックス・追加 config.toml は Codex CLI だけ)</li><li>API 形式は、Claude Code では Anthropic Messages API になります</li><li>Claude Code も OS のサンドボックスを使わないため、OpenCode と同じ注意を出します(注意を出すだけで、動作は止めません)</li></ul>
+<div class="mock-frame"><main class="page">
+<form class="settings">
+  <fieldset>
+    <legend>エージェント</legend>
+    <label>実行方式
+      <select><option>Codex CLI(SKILL 使用)</option><option>OpenCode(SKILL 使用)</option><option selected>Claude Code(SKILL 使用)</option><option>Gemini CLI(SKILL 使用)</option><option>直接呼び出し(SKILL なし)</option></select>
+    </label>
+    <p class="muted small runner-info mock-new">指示ファイル <code>CLAUDE.md</code>・SKILL <code>.claude/skills/</code></p>
+    <p class="warning banner mock-new" role="note">Claude Code はコマンドを OS のサンドボックスで制限しません。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かしてください</p>
+    <label>AGENT 設定のディレクトリ構成 <select><option>Claude Code(CLAUDE.md・.claude/skills)</option></select></label>
+    <label class="mock-new">Claude Code 実行ファイル <input value="claude"></label>
+  </fieldset>
+  <fieldset>
+    <legend>AI 接続先(エージェントが使用)</legend>
+    <label>接続先種別
+      <select><option>Ollama</option><option selected>LiteLLM</option><option>OpenAI 互換(Claude Code では使えません)</option><option>OpenAI(Claude Code では使えません)</option></select>
+    </label>
+    <label>ベース URL <input value="http://127.0.0.1:4000/v1"></label>
+    <label>API 形式(実行方式と接続先種別から自動設定)
+      <input class="mock-new" value="Anthropic Messages API(/v1/messages)" readonly>
+    </label>
+    <label>API キー <input type="password" value="" autocomplete="off"></label>
+    <p class="mock-omit">(今のまま)</p>
+  </fieldset>
+</form></main></div></section>
+
+<section class="mock-screen" id="s3"><h2 class="mock-caption"><span class="mock-no">3</span>OpenCode(サンドボックスで制限しない方式)</h2>
+<ul class="mock-notes"><li>OpenCode・Claude Code・Gemini CLI は、この QA システムからは OS のサンドボックスを使いません。注意を出し、専用の OS ユーザーで動かすよう促します</li><li>OpenCode は Ollama・LiteLLM・OpenAI 互換・OpenAI のどれでも使えます(Chat Completions API。OpenAI の API でも同じ。Responses API でしか使えないモデルは Codex CLI で使います)</li></ul>
+<div class="mock-frame"><main class="page">
+<form class="settings">
+  <fieldset>
+    <legend>エージェント</legend>
+    <label>実行方式
+      <select><option>Codex CLI(SKILL 使用)</option><option selected>OpenCode(SKILL 使用)</option><option>Claude Code(SKILL 使用)</option><option>Gemini CLI(SKILL 使用)</option><option>直接呼び出し(SKILL なし)</option></select>
+    </label>
+    <p class="muted small runner-info mock-new">指示ファイル <code>AGENTS.md</code>・SKILL <code>.opencode/skills/</code></p>
+    <p class="warning banner mock-new" role="note">OpenCode はコマンドを OS のサンドボックスで制限しません。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かしてください</p>
+    <label>AGENT 設定のディレクトリ構成 <select><option>Codex(AGENTS.md・.agents/skills)</option></select></label>
+    <label class="mock-new">OpenCode 実行ファイル <input value="opencode"></label>
+  </fieldset>
+</form></main></div></section>
+
+<section class="mock-screen" id="s4"><h2 class="mock-caption"><span class="mock-no">4</span>使えない組み合わせ(Gemini CLI + Ollama)・OpenAI の API キーが空</h2>
+<ul class="mock-notes"><li>選んだ方式で使えない接続先種別なら、欄にエラーを出して保存できなくします(サーバも同じ検証をします)</li><li>Gemini CLI は Gemini API の形式でしか話せないため、閉域では LiteLLM だけが使えます</li><li>接続先種別が OpenAI で API キーが空なら、同じく保存できません</li></ul>
+<div class="mock-frame"><main class="page">
+<form class="settings">
+  <fieldset>
+    <legend>エージェント</legend>
+    <label>実行方式 <select><option selected>Gemini CLI(SKILL 使用)</option></select></label>
+    <p class="muted small runner-info">指示ファイル <code>GEMINI.md</code>・SKILL <code>.gemini/skills/</code></p>
+    <p class="warning banner" role="note">Gemini CLI はコマンドを OS のサンドボックスで制限しません。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かしてください</p>
+    <label>Gemini CLI 実行ファイル <input value="gemini"></label>
+  </fieldset>
+  <fieldset>
+    <legend>AI 接続先(エージェントが使用)</legend>
+    <label>接続先種別
+      <select aria-invalid="true" class="mock-new"><option selected>Ollama(Gemini CLI では使えません)</option><option>LiteLLM</option><option>OpenAI 互換(Gemini CLI では使えません)</option><option>OpenAI(Gemini CLI では使えません)</option></select>
+    </label>
+    <p class="field-error mock-new" role="alert">Gemini CLI で使える接続先種別は LiteLLM(Gemini API 互換)だけです</p>
+    <label>ベース URL <input value="http://127.0.0.1:11434/v1"></label>
+    <label>API 形式(実行方式と接続先種別から自動設定) <input value="—" readonly></label>
+  </fieldset>
+  <fieldset>
+    <legend>AI 接続先(別の例: OpenAI で API キーが空)</legend>
+    <label>接続先種別 <select><option selected>OpenAI</option></select></label>
+    <label>API キー <input type="password" value="" aria-invalid="true" class="mock-new"></label>
+    <p class="field-error mock-new" role="alert">OpenAI では API キーが必要です</p>
+  </fieldset>
+  <div class="save-bar"><button class="primary" type="button" disabled>保存</button></div>
+</form></main></div></section>
+
+<section class="mock-screen" id="s5"><h2 class="mock-caption"><span class="mock-no">5</span>監査ログ / システム: 方式ごとの設定の場所</h2>
+<ul class="mock-notes"><li>CODEX_HOME の代わりに、選んだ方式の設定の場所を出します(Codex CLI なら今と同じ CODEX_HOME)</li></ul>
+<div class="mock-frame"><main class="page">
+<section class="card"><h3>システム情報</h3>
+  <table class="grid small"><tbody>
+    <tr><th>KNOWLEDGE_DIR1(system1)</th><td><code>/srv/shirube/knowledge/system1</code></td></tr>
+    <tr class="mock-new"><th>CLAUDE_CONFIG_DIR(Claude Code)</th><td><code>/var/lib/shirube/agent/claude-home</code></td></tr>
+    <tr><th>実行中 / 待機中</th><td>0 / 0</td></tr>
+  </tbody></table>
+</section>
+</main></div></section>
+</body></html>

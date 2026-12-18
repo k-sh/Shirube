@@ -62,6 +62,11 @@ describe('loadEnv', () => {
   it.each([
     ['codex', undefined, 'codex'],
     ['direct', undefined, 'direct'],
+    ['opencode', undefined, 'opencode'],
+    ['claude-code', undefined, 'claude-code'],
+    ['gemini-cli', undefined, 'gemini-cli'],
+    ['mock', '1', 'mock'],
+    [undefined, undefined, undefined],
     ['mock', undefined, undefined],
     ['bogus', '1', undefined],
   ])('AGENT_RUNNER=%s (mock許可=%s) → %s', (runner, allow, expected) => {
@@ -76,10 +81,37 @@ describe('database', () => {
     const file = path.join(tmpDir(), 'sub', 'a.db');
     const db = openDatabase(file);
     expect(fs.existsSync(file)).toBe(true);
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     db.close();
+  });
+  it('v16: 保存済みの接続先種別 openai(OpenAI 互換)を openai-compatible に移し、移行の後の openai は変えない', () => {
+    const db = openDatabase(':memory:');
+    const set = (v: unknown): void => void db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('app', ?)").run(JSON.stringify(v));
+    const read = (): unknown => JSON.parse((db.prepare("SELECT value FROM settings WHERE key = 'app'").get() as { value: string }).value);
+    const restore = (): void => void db.pragma('user_version = 15');
+    // 互換として使っていた設定は移り、ほかの項目は変わらない
+    set({ llm: { provider: 'openai', baseUrl: 'http://h/v1', apiKey: 'k', model: 'm' }, app: { title: 'T' } });
+    restore();
+    migrate(db);
+    expect(read()).toEqual({ llm: { provider: 'openai-compatible', baseUrl: 'http://h/v1', apiKey: 'k', model: 'm' }, app: { title: 'T' } });
+    // 2 回目(user_version が 16)は何もしない: 移行の後に保存した openai(OpenAI の API)は変わらない
+    set({ llm: { provider: 'openai', baseUrl: 'https://api.openai.com/v1' } });
+    migrate(db);
+    expect(read()).toEqual({ llm: { provider: 'openai', baseUrl: 'https://api.openai.com/v1' } });
+    // ほかの値・llm のない設定は変わらない
+    for (const v of [{ llm: { provider: 'ollama' } }, { app: { title: 'T' } }, { llm: { provider: 'litellm' } }]) {
+      set(v);
+      restore();
+      migrate(db);
+      expect(read()).toEqual(v);
+    }
+    // 設定のない DB でも落ちない
+    db.exec('DELETE FROM settings');
+    restore();
+    expect(() => migrate(db)).not.toThrow();
+    expect(db.prepare('SELECT COUNT(*) AS n FROM settings').get()).toEqual({ n: 0 });
   });
   it('v5〜v8: 既存の行の回答にかかった時間・思考の過程・対象システム・ピン留めは null になる', () => {
     const db = openDatabase(':memory:');
@@ -103,7 +135,7 @@ describe('database', () => {
     db.pragma('user_version = 4');
     db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     expect(db.prepare('SELECT duration_ms, thoughts, system FROM messages').get()).toEqual({ duration_ms: null, thoughts: null, system: null });
     expect(db.prepare('SELECT system, pinned_at FROM chat_sessions').get()).toEqual({ system: null, pinned_at: null });
   });
@@ -129,7 +161,7 @@ describe('database', () => {
     add.run('s', 'assistant', 'a2', 'ok', 'm', null, '{"question":"どれ","options":["a","b"]}', null, null, '2026-01-01T00:00:03.000Z');
     add.run('s', 'assistant', 'a3', 'error', null, null, null, 5, null, '2026-01-01T00:00:04.000Z');
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(15);
+    expect(db.pragma('user_version', { simple: true })).toBe(16);
     expect(
       db
         .prepare('SELECT message_id, user_id, status, clarify, model, system, routes, duration_ms, agent_version, created_at FROM answer_stats ORDER BY id')

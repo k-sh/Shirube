@@ -290,7 +290,30 @@ export interface ModelChoices {
   defaultModel: string;
 }
 
-export type LlmProvider = 'ollama' | 'litellm' | 'openai';
+/** 接続先種別。`openai-compatible` が OpenAI 互換、`openai` が OpenAI の API */
+export type LlmProvider = 'ollama' | 'litellm' | 'openai-compatible' | 'openai';
+
+export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'direct' | 'mock';
+
+/** 接続先に対する API の形式 */
+export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';
+
+/** 実行方式の情報(バックエンドの対応表。`GET /api/admin/settings` の `runners`) */
+export interface RunnerInfo {
+  id: AgentRunnerKind;
+  label: string;
+  /** この方式が読む指示ファイル(direct・mock は null) */
+  instructions: string | null;
+  /** この方式が SKILL を探すディレクトリ(direct・mock は null) */
+  skillsDir: string | null;
+  /** コマンドを OS の機能で制限するか(direct・mock は null) */
+  osSandbox: boolean | null;
+  /** 実行ファイルのパスを入れる設定の項目 */
+  pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | null;
+  configEnv: string | null;
+  /** 使える接続先種別と、そのときの API の形式 */
+  providers: Partial<Record<LlmProvider, ApiFormat>>;
+}
 
 export interface AppSettings {
   llm: {
@@ -301,16 +324,20 @@ export interface AppSettings {
     model: string;
     /** 利用者が選択できるモデル */
     models: string[];
-    wireApi: 'responses';
+    /** 実行方式と接続先種別から決まる API の形式(サーバが導出する) */
+    wireApi: ApiFormat;
     /** LLM への同時接続数(システム全体) */
     maxConcurrent: number;
     timeoutSec: number;
   };
   lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
   agent: {
-    runner: 'codex' | 'direct' | 'mock';
+    runner: AgentRunnerKind;
     configLayout: AgentConfigLayout;
     codexPath: string;
+    opencodePath: string;
+    claudePath: string;
+    geminiPath: string;
     sandbox: 'read-only' | 'workspace-write';
     extraConfigToml: string;
   };
@@ -382,7 +409,8 @@ export interface AuditLog {
 export interface SystemInfo {
   /** 登録されたナレッジ(番号順) */
   knowledgeBases: KnowledgeBaseInfo[];
-  codexHome: string;
+  /** 選んだ実行方式の設定の場所(環境変数の名前と値)。direct・mock は null */
+  configHome: { name: string; path: string } | null;
   runningAgents: number;
   waitingAgents: number;
   nodeVersion: string;

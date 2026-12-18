@@ -4,19 +4,84 @@
 @if (form(); as f) {
   <form class="settings" (ngSubmit)="save()">
     <fieldset>
-      <legend>AI 接続先(Codex が使用)</legend>
-      <label>接続先種別
-        <select name="provider" [ngModel]="f.llm.provider" (ngModelChange)="onProviderChange(f, $event)" data-testid="llm-provider">
-          <option value="ollama">Ollama</option>
-          <option value="litellm">LiteLLM</option>
-          <option value="openai">OpenAI 互換</option>
+      <legend>エージェント</legend>
+      <label>実行方式
+        <select name="runner" [(ngModel)]="f.agent.runner" data-testid="agent-runner">
+          @for (r of runnerOptions(); track r.id) {
+            <option [value]="r.id">{{ runnerOptionLabel(r) }}</option>
+          }
         </select>
       </label>
-      <label>ベース URL <input name="llmBaseUrl" [(ngModel)]="f.llm.baseUrl" [placeholder]="defaultBaseUrl(f.llm.provider)" data-testid="llm-baseurl" /></label>
-      <label>API 形式(接続先種別から自動設定)
-        <input name="wireApi" [value]="wireApiLabel(f.llm.wireApi)" readonly data-testid="llm-wireapi" />
+      @if (runnerInfo(f); as info) {
+        @if (info.instructions) {
+          <p class="muted small runner-info" data-testid="agent-runner-info">
+            指示ファイル <code>{{ info.instructions }}</code>・SKILL <code>{{ info.skillsDir }}/</code>@if (info.osSandbox === true) {。コマンドは {{ info.label }} のサンドボックスで制限します}
+          </p>
+        }
+        @if (info.osSandbox === false) {
+          <p class="warning banner" role="note" data-testid="agent-runner-warning">
+            {{ info.label }} はコマンドを OS のサンドボックスで制限しません。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かしてください。
+          </p>
+        }
+        @if (info.pathKey; as pathKey) {
+          <label>{{ info.label }} 実行ファイル <input [name]="pathKey" [(ngModel)]="f.agent[pathKey]" data-testid="agent-runner-path" /></label>
+        }
+      }
+      <label>AGENT 設定のディレクトリ構成
+        <select name="configLayout" [(ngModel)]="f.agent.configLayout" data-testid="agent-config-layout">
+          @for (l of layouts; track l) {
+            <option [value]="l">{{ layoutInfo[l].label }}({{ layoutInfo[l].instructions }}・{{ layoutInfo[l].skillsDir }})</option>
+          }
+        </select>
       </label>
-      <label>API キー <input name="llmApiKey" type="password" [(ngModel)]="f.llm.apiKey" autocomplete="off" /></label>
+      <p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p>
+      @if (f.agent.runner === 'codex') {
+        <label>サンドボックス
+          <select name="sandbox" [(ngModel)]="f.agent.sandbox">
+            <option value="workspace-write">workspace-write(出力ファイル可・ネットワーク無効)</option>
+            <option value="read-only">read-only</option>
+          </select>
+        </label>
+        <label>追加 config.toml <textarea name="extraConfigToml" rows="3" [(ngModel)]="f.agent.extraConfigToml"></textarea></label>
+      }
+    </fieldset>
+
+    <fieldset>
+      <legend>AI 接続先(エージェントが使用)</legend>
+      @let errors = formErrors(f);
+      <label>接続先種別
+        <select
+          name="provider"
+          [ngModel]="f.llm.provider"
+          (ngModelChange)="onProviderChange(f, $event)"
+          [attr.aria-invalid]="errors.provider ? 'true' : null"
+          data-testid="llm-provider"
+        >
+          @for (p of providers; track p) {
+            <option [value]="p">{{ providerLabel(p) }}{{ providerUsable(f, p) ? '' : '(' + (runnerInfo(f)?.label ?? '') + ' では使えません)' }}</option>
+          }
+        </select>
+      </label>
+      @if (errors.provider) {
+        <p class="field-error" role="alert" data-testid="llm-provider-error">{{ errors.provider }}</p>
+      }
+      <label>ベース URL <input name="llmBaseUrl" [(ngModel)]="f.llm.baseUrl" [placeholder]="defaultBaseUrl(f.llm.provider)" data-testid="llm-baseurl" /></label>
+      <label>API 形式(実行方式と接続先種別から自動設定)
+        <input name="wireApi" [value]="apiFormatLabel(f)" readonly data-testid="llm-wireapi" />
+      </label>
+      <label>API キー
+        <input
+          name="llmApiKey"
+          type="password"
+          [(ngModel)]="f.llm.apiKey"
+          autocomplete="off"
+          [attr.aria-invalid]="errors.apiKey ? 'true' : null"
+          data-testid="llm-apikey"
+        />
+      </label>
+      @if (errors.apiKey) {
+        <p class="field-error" role="alert" data-testid="llm-apikey-error">{{ errors.apiKey }}</p>
+      }
       <div class="field-group" role="group" aria-labelledby="llm-models-heading">
         <p class="field-group-title" id="llm-models-heading">
           モデル(既定のモデルは利用者が選ばなかった場合に使用し、常に選択可能。選択可能にしたモデルを利用者が選べます)
@@ -40,35 +105,6 @@
       <label>要約用 chat モデル(空欄なら Embedding による抽出型要約) <input name="summaryModel" [(ngModel)]="f.lightModel.summaryModel" /></label>
       <button type="button" (click)="test('embedding')">Embedding テスト</button> <span class="muted" data-testid="test-result-embedding">{{ testResult()['embedding'] }}</span>
       <button type="button" (click)="test('summary')">要約モデルテスト</button> <span class="muted" data-testid="test-result-summary">{{ testResult()['summary'] }}</span>
-    </fieldset>
-
-    <fieldset>
-      <legend>エージェント</legend>
-      <label>実行方式
-        <select name="runner" [(ngModel)]="f.agent.runner" data-testid="agent-runner">
-          <option value="codex">Codex CLI(SKILL 使用)</option>
-          <option value="direct">直接呼び出し(SKILL なし)</option>
-          @if (allowMock()) {
-            <option value="mock">モック(テスト用)</option>
-          }
-        </select>
-      </label>
-      <label>AGENT 設定のディレクトリ構成
-        <select name="configLayout" [(ngModel)]="f.agent.configLayout" data-testid="agent-config-layout">
-          @for (l of layouts; track l) {
-            <option [value]="l">{{ layoutInfo[l].label }}({{ layoutInfo[l].instructions }}・{{ layoutInfo[l].skillsDir }})</option>
-          }
-        </select>
-      </label>
-      <p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p>
-      <label>Codex 実行ファイル <input name="codexPath" [(ngModel)]="f.agent.codexPath" /></label>
-      <label>サンドボックス
-        <select name="sandbox" [(ngModel)]="f.agent.sandbox">
-          <option value="workspace-write">workspace-write(出力ファイル可・ネットワーク無効)</option>
-          <option value="read-only">read-only</option>
-        </select>
-      </label>
-      <label>追加 config.toml <textarea name="extraConfigToml" rows="3" [(ngModel)]="f.agent.extraConfigToml"></textarea></label>
     </fieldset>
 
     <fieldset>
@@ -139,7 +175,7 @@
       @if (message()) {
         <p class="success" role="status" data-testid="settings-saved">{{ message() }}</p>
       }
-      <button class="primary" type="submit" data-testid="save-settings">保存</button>
+      <button class="primary" type="submit" data-testid="save-settings" [disabled]="!canSave(f)">保存</button>
     </div>
   </form>
 }

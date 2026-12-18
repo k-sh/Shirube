@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
-import type { AppConfig, AppSettings, KnowledgeBaseInfo, Skill, User } from '../../core/models';
+import type { ApiFormat, AppConfig, AppSettings, KnowledgeBaseInfo, RunnerInfo, Skill, User } from '../../core/models';
 import { AdminAuditComponent } from './admin-audit.component';
 import { AdminSettingsComponent, fromLines, PROVIDER_DEFAULTS, toLines } from './admin-settings.component';
 import { AdminUsersComponent } from './admin-users.component';
@@ -27,7 +27,16 @@ const user = (id: number, username: string, extra: Partial<User> = {}): User => 
 const settings = (): AppSettings => ({
   llm: { provider: 'ollama', baseUrl: 'http://x/v1', apiKey: '', model: 'm', models: ['m2'], wireApi: 'responses', maxConcurrent: 2, timeoutSec: 300 },
   lightModel: { baseUrl: 'http://x/v1', apiKey: '', embeddingModel: 'e', summaryModel: '' },
-  agent: { runner: 'codex', configLayout: 'codex', codexPath: 'codex', sandbox: 'workspace-write', extraConfigToml: '' },
+  agent: {
+    runner: 'codex',
+    configLayout: 'codex',
+    codexPath: 'codex',
+    opencodePath: 'opencode',
+    claudePath: 'claude',
+    geminiPath: 'gemini',
+    sandbox: 'workspace-write',
+    extraConfigToml: '',
+  },
   history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
   guardrail: {
     enabled: true,
@@ -65,7 +74,69 @@ const kbInfo = (index: number, name: string, originalsDir: string | null): Knowl
   workspacePath: `knowledge/${name}/`,
 });
 
-const systemInfo = (knowledgeBases: KnowledgeBaseInfo[]) => ({ knowledgeBases, codexHome: '/c', runningAgents: 0, waitingAgents: 0, nodeVersion: 'v22' });
+const systemInfo = (knowledgeBases: KnowledgeBaseInfo[]) => ({
+  knowledgeBases,
+  configHome: { name: 'CODEX_HOME', path: '/c' },
+  runningAgents: 0,
+  waitingAgents: 0,
+  nodeVersion: 'v22',
+});
+
+const allProviders = (format: ApiFormat): RunnerInfo['providers'] => ({ ollama: format, litellm: format, 'openai-compatible': format, openai: format });
+/** バックエンドの対応表(`GET /api/admin/settings` の `runners`)の写し */
+const RUNNERS: RunnerInfo[] = [
+  {
+    id: 'codex',
+    label: 'Codex CLI',
+    instructions: 'AGENTS.md',
+    skillsDir: '.agents/skills',
+    osSandbox: true,
+    pathKey: 'codexPath',
+    configEnv: 'CODEX_HOME',
+    providers: allProviders('responses'),
+  },
+  {
+    id: 'opencode',
+    label: 'OpenCode',
+    instructions: 'AGENTS.md',
+    skillsDir: '.opencode/skills',
+    osSandbox: false,
+    pathKey: 'opencodePath',
+    configEnv: 'OPENCODE_CONFIG_DIR',
+    providers: allProviders('chat-completions'),
+  },
+  {
+    id: 'claude-code',
+    label: 'Claude Code',
+    instructions: 'CLAUDE.md',
+    skillsDir: '.claude/skills',
+    osSandbox: false,
+    pathKey: 'claudePath',
+    configEnv: 'CLAUDE_CONFIG_DIR',
+    providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages' },
+  },
+  {
+    id: 'gemini-cli',
+    label: 'Gemini CLI',
+    instructions: 'GEMINI.md',
+    skillsDir: '.gemini/skills',
+    osSandbox: false,
+    pathKey: 'geminiPath',
+    configEnv: 'GEMINI_CLI_HOME',
+    providers: { litellm: 'gemini' },
+  },
+  {
+    id: 'direct',
+    label: '直接呼び出し',
+    instructions: null,
+    skillsDir: null,
+    osSandbox: null,
+    pathKey: null,
+    configEnv: null,
+    providers: allProviders('chat-completions'),
+  },
+  { id: 'mock', label: 'モック', instructions: null, skillsDir: null, osSandbox: null, pathKey: null, configEnv: null, providers: allProviders('responses') },
+];
 
 describe('管理画面', () => {
   let admin: Record<string, ReturnType<typeof vi.fn>>;
@@ -78,7 +149,7 @@ describe('管理画面', () => {
       updateUser: vi.fn().mockResolvedValue({}),
       resetPassword: vi.fn().mockResolvedValue(undefined),
       deleteUser: vi.fn().mockResolvedValue(undefined),
-      settings: vi.fn().mockResolvedValue({ settings: settings(), allowMockAgent: true }),
+      settings: vi.fn().mockResolvedValue({ settings: settings(), allowMockAgent: true, runners: RUNNERS }),
       saveSettings: vi.fn(async (s: AppSettings) => s),
       autoProposals: vi.fn().mockResolvedValue([]),
       testConnection: vi.fn().mockResolvedValue({ ok: true, message: '接続成功' }),
@@ -631,7 +702,7 @@ describe('管理画面', () => {
     });
 
     it('保存失敗・読込失敗・mock 非許可', async () => {
-      admin['settings'].mockResolvedValue({ settings: settings(), allowMockAgent: false });
+      admin['settings'].mockResolvedValue({ settings: settings(), allowMockAgent: false, runners: RUNNERS });
       const { c, f, el } = await create(AdminSettingsComponent);
       expect(el.querySelector('option[value=mock]')).toBeNull();
       admin['saveSettings'].mockRejectedValue(new Error('設定値が不正です'));
@@ -736,15 +807,17 @@ describe('管理画面', () => {
     it('接続先種別の変更で API 形式とベース URL(空・既定値のとき)を自動入力する', async () => {
       const { c, f, el } = await create(AdminSettingsComponent);
       const form = c.form()!;
-      expect((el.querySelector('[data-testid=llm-wireapi]') as HTMLInputElement).value).toBe('Responses API');
-      expect(c.wireApiLabel('other')).toBe('other');
+      expect((el.querySelector('[data-testid=llm-wireapi]') as HTMLInputElement).value).toBe('Responses API(/v1/responses)');
       // 独自の URL は維持
       c.onProviderChange(form, 'litellm');
-      expect(form.llm).toMatchObject({ provider: 'litellm', wireApi: 'responses', baseUrl: 'http://x/v1' });
+      expect(form.llm).toMatchObject({ provider: 'litellm', baseUrl: 'http://x/v1' });
       // 既定値なら置き換え
       form.llm.baseUrl = PROVIDER_DEFAULTS.litellm.baseUrl;
       c.onProviderChange(form, 'openai');
       expect(form.llm.baseUrl).toBe('https://api.openai.com/v1');
+      form.llm.baseUrl = PROVIDER_DEFAULTS.openai.baseUrl;
+      c.onProviderChange(form, 'openai-compatible');
+      expect(form.llm.baseUrl).toBe('http://127.0.0.1:8000/v1');
       // 空なら設定
       form.llm.baseUrl = ' ';
       const select = el.querySelector('[data-testid=llm-provider]') as HTMLSelectElement;
@@ -753,6 +826,133 @@ describe('管理画面', () => {
       await f.whenStable();
       expect(form.llm).toMatchObject({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1' });
       expect(c.defaultBaseUrl('litellm')).toBe('http://127.0.0.1:4000/v1');
+    });
+
+    it('エージェントが AI 接続先より上に並び、実行方式の選択肢は対応表から作る(モックは許可時だけ)', async () => {
+      const { el } = await create(AdminSettingsComponent);
+      const legends = Array.from(el.querySelectorAll('legend')).map((l) => l.textContent?.trim());
+      expect(legends.slice(0, 3)).toEqual(['エージェント', 'AI 接続先(エージェントが使用)', '軽量モデル(ガードレール・要約)']);
+      const options = Array.from(el.querySelectorAll('[data-testid=agent-runner] option')).map((o) => o.textContent?.trim());
+      expect(options).toEqual([
+        'Codex CLI(SKILL 使用)',
+        'OpenCode(SKILL 使用)',
+        'Claude Code(SKILL 使用)',
+        'Gemini CLI(SKILL 使用)',
+        '直接呼び出し(SKILL なし)',
+        'モック(テスト用)',
+      ]);
+      const providers = Array.from(el.querySelectorAll('[data-testid=llm-provider] option')).map((o) => o.textContent?.trim());
+      expect(providers).toEqual(['Ollama', 'LiteLLM', 'OpenAI 互換', 'OpenAI']);
+    });
+
+    it('実行方式ごとに、実行ファイルの欄・指示ファイルと SKILL の説明・サンドボックスの注意が変わる', async () => {
+      const { f, el } = await create(AdminSettingsComponent);
+      const q = (id: string) => el.querySelector(`[data-testid=${id}]`);
+      const pick = async (runner: string) => {
+        const sel = q('agent-runner') as HTMLSelectElement;
+        sel.value = runner;
+        sel.dispatchEvent(new Event('change'));
+        await f.whenStable();
+      };
+      // Codex CLI: サンドボックスの説明・サンドボックスと追加 config.toml の欄・注意なし
+      expect(q('agent-runner-info')?.textContent).toContain('AGENTS.md');
+      expect(q('agent-runner-info')?.textContent).toContain('.agents/skills/');
+      expect(q('agent-runner-info')?.textContent).toContain('Codex CLI のサンドボックスで制限します');
+      expect(q('agent-runner-warning')).toBeNull();
+      expect(el.querySelector('textarea[name=extraConfigToml]')).not.toBeNull();
+      expect((q('agent-runner-path') as HTMLInputElement).value).toBe('codex');
+      // OpenCode・Claude Code・Gemini CLI: 注意あり・サンドボックスと追加 config.toml なし
+      for (const [runner, label, path, file] of [
+        ['opencode', 'OpenCode', 'opencode', 'AGENTS.md'],
+        ['claude-code', 'Claude Code', 'claude', 'CLAUDE.md'],
+        ['gemini-cli', 'Gemini CLI', 'gemini', 'GEMINI.md'],
+      ] as const) {
+        await pick(runner);
+        expect(q('agent-runner-warning')?.textContent).toContain(`${label} はコマンドを OS のサンドボックスで制限しません`);
+        expect(q('agent-runner-info')?.textContent).toContain(file);
+        expect(q('agent-runner-info')?.textContent).not.toContain('サンドボックスで制限します');
+        expect((q('agent-runner-path') as HTMLInputElement).value).toBe(path);
+        expect(el.querySelector('textarea[name=extraConfigToml]')).toBeNull();
+        expect(el.querySelector('select[name=sandbox]')).toBeNull();
+      }
+      // direct・mock: 欄も説明も注意も出さない
+      for (const runner of ['direct', 'mock']) {
+        await pick(runner);
+        expect(q('agent-runner-info')).toBeNull();
+        expect(q('agent-runner-warning')).toBeNull();
+        expect(q('agent-runner-path')).toBeNull();
+      }
+    });
+
+    it('API 形式は実行方式と接続先種別から決まり、使えない組み合わせは欄のエラーと保存の無効化・選択肢の注記になる', async () => {
+      const { c, f, el } = await create(AdminSettingsComponent);
+      const q = (id: string) => el.querySelector(`[data-testid=${id}]`);
+      const save = () => q('save-settings') as HTMLButtonElement;
+      const choose = async (id: string, value: string) => {
+        const sel = q(id) as HTMLSelectElement;
+        sel.value = value;
+        sel.dispatchEvent(new Event('change'));
+        await f.whenStable();
+      };
+      expect(save().disabled).toBe(false);
+      // Claude Code + Ollama: Anthropic Messages API。OpenAI 互換は使えない
+      await choose('agent-runner', 'claude-code');
+      expect((q('llm-wireapi') as HTMLInputElement).value).toBe('Anthropic Messages API(/v1/messages)');
+      expect(q('llm-provider-error')).toBeNull();
+      const options = Array.from(el.querySelectorAll('[data-testid=llm-provider] option')).map((o) => o.textContent?.trim());
+      expect(options).toEqual(['Ollama', 'LiteLLM', 'OpenAI 互換(Claude Code では使えません)', 'OpenAI(Claude Code では使えません)']);
+      await choose('llm-provider', 'openai-compatible');
+      expect(q('llm-provider-error')?.textContent).toContain('Claude Code で使える接続先種別は Ollama・LiteLLM です');
+      expect((q('llm-provider') as HTMLSelectElement).getAttribute('aria-invalid')).toBe('true');
+      expect((q('llm-wireapi') as HTMLInputElement).value).toBe('');
+      expect(save().disabled).toBe(true);
+      await c.save();
+      expect(admin['saveSettings']).not.toHaveBeenCalled();
+      // LiteLLM にすると保存できる
+      await choose('llm-provider', 'litellm');
+      expect(q('llm-provider-error')).toBeNull();
+      expect((q('llm-provider') as HTMLSelectElement).getAttribute('aria-invalid')).toBeNull();
+      expect(save().disabled).toBe(false);
+      // Gemini CLI は LiteLLM だけ(Gemini API)。Ollama はエラー
+      await choose('agent-runner', 'gemini-cli');
+      expect((q('llm-wireapi') as HTMLInputElement).value).toBe('Gemini API(/v1beta/models/…)');
+      await choose('llm-provider', 'ollama');
+      expect(q('llm-provider-error')?.textContent).toContain('Gemini CLI で使える接続先種別は LiteLLM です');
+      // OpenCode は Chat Completions API
+      await choose('agent-runner', 'opencode');
+      expect((q('llm-wireapi') as HTMLInputElement).value).toBe('Chat Completions API(/v1/chat/completions)');
+      expect(save().disabled).toBe(false);
+    });
+
+    it('OpenAI は API キーが必須: 空ならエラーで保存できず、入れると保存できる', async () => {
+      const { c, f, el } = await create(AdminSettingsComponent);
+      const q = (id: string) => el.querySelector(`[data-testid=${id}]`);
+      const sel = q('llm-provider') as HTMLSelectElement;
+      sel.value = 'openai';
+      sel.dispatchEvent(new Event('change'));
+      await f.whenStable();
+      expect(q('llm-apikey-error')?.textContent).toContain('OpenAI では API キーが必要です');
+      expect((q('llm-apikey') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true');
+      expect((q('save-settings') as HTMLButtonElement).disabled).toBe(true);
+      const key = q('llm-apikey') as HTMLInputElement;
+      key.value = 'sk-1';
+      key.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect(q('llm-apikey-error')).toBeNull();
+      expect((q('save-settings') as HTMLButtonElement).disabled).toBe(false);
+      await c.save();
+      expect((admin['saveSettings'].mock.calls[0][0] as AppSettings).llm).toMatchObject({ provider: 'openai', apiKey: 'sk-1' });
+    });
+
+    it('対応表を受け取る前は検証しない', () => {
+      const f = TestBed.createComponent(AdminSettingsComponent).componentInstance;
+      const form = settings();
+      form.llm.provider = 'openai-compatible';
+      form.agent.runner = 'gemini-cli';
+      expect(f.runnerInfo(form)).toBeUndefined();
+      expect(f.providerUsable(form, 'openai')).toBe(true);
+      expect(f.apiFormatLabel(form)).toBe('');
+      expect(f.formErrors(form)).toEqual({});
     });
 
     it('接続テスト(成功・失敗応答・例外)', async () => {
@@ -769,6 +969,22 @@ describe('管理画面', () => {
   });
 
   describe('AdminAuditComponent', () => {
+    it('システム情報に、選んだ方式の設定の場所を出す(direct・mock は行を出さない)', async () => {
+      const dts = (el: HTMLElement) => [...el.querySelectorAll('dl.kv dt')].map((d) => d.textContent?.trim());
+      let { el } = await create(AdminAuditComponent);
+      expect(dts(el)).toContain('CODEX_HOME');
+      expect(el.textContent).toContain('/c');
+      admin['system'].mockResolvedValue({ ...systemInfo([]), configHome: { name: 'CLAUDE_CONFIG_DIR', path: '/data/agent/claude-code-home' } });
+      ({ el } = await create(AdminAuditComponent));
+      expect(dts(el)).toContain('CLAUDE_CONFIG_DIR');
+      expect(dts(el)).not.toContain('CODEX_HOME');
+      expect(el.textContent).toContain('/data/agent/claude-code-home');
+      admin['system'].mockResolvedValue({ ...systemInfo([]), configHome: null });
+      ({ el } = await create(AdminAuditComponent));
+      expect(dts(el).filter((d) => d?.endsWith('_HOME') || d?.endsWith('_DIR'))).toEqual([]);
+      expect(dts(el)).toContain('Node.js');
+    });
+
     it('監査ログ・システム情報・クリーンアップ', async () => {
       const { c, f, el } = await create(AdminAuditComponent);
       expect(el.querySelectorAll('[data-testid=audit-table] tbody tr').length).toBe(2);

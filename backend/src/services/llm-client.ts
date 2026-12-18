@@ -1,4 +1,6 @@
-/** OpenAI 互換 API(Ollama / LiteLLM)の最小クライアント */
+import { serverRoot, type ApiFormat } from './agent/runner-info';
+
+/** OpenAI 互換 API(Ollama / LiteLLM / OpenAI)の最小クライアント */
 export interface Endpoint {
   baseUrl: string;
   apiKey: string;
@@ -43,6 +45,41 @@ export class LlmClient {
   }
 
   /**
+   * 接続先とモデルが、指定した API の形式で応答するかを確かめる(接続テスト用。1 回だけ短い要求を送る)。
+   *
+   * @param format - 実行方式が使う API の形式
+   * @param ep - 接続先のベース URL(OpenAI 互換の `/v1` を含む形)・API キー・モデル
+   * @throws Error 接続できない・時間切れ・HTTP エラー・応答の形が違うとき
+   */
+  async probe(format: ApiFormat, ep: Endpoint): Promise<void> {
+    const key = ep.apiKey;
+    let json: unknown;
+    let valid: boolean;
+    if (format === 'chat-completions') {
+      await this.chat(ep, [{ role: 'user', content: 'OK' }]);
+      return;
+    }
+    if (format === 'responses') {
+      json = await this.post(ep, '/responses', { model: ep.model, input: 'OK', max_output_tokens: 16 });
+      valid = Array.isArray((json as { output?: unknown } | null)?.output);
+    } else if (format === 'anthropic-messages') {
+      json = await this.send(
+        `${serverRoot(ep.baseUrl)}/v1/messages`,
+        { ...(key ? { 'x-api-key': key, ...headers(key) } : {}), 'anthropic-version': '2023-06-01' },
+        { model: ep.model, max_tokens: 16, messages: [{ role: 'user', content: 'OK' }] },
+      );
+      valid = Array.isArray((json as { content?: unknown } | null)?.content);
+    } else {
+      json = await this.send(`${serverRoot(ep.baseUrl)}/v1beta/models/${encodeURIComponent(ep.model)}:generateContent`, key ? { 'x-goog-api-key': key } : {}, {
+        contents: [{ role: 'user', parts: [{ text: 'OK' }] }],
+        generationConfig: { maxOutputTokens: 16 },
+      });
+      valid = Array.isArray((json as { candidates?: unknown } | null)?.candidates);
+    }
+    if (!valid) throw new Error('応答形式が不正です');
+  }
+
+  /**
    * OpenAI 互換 API のモデル一覧(`GET <ベース URL>/models`)を取得する。接続テストにも使う。
    *
    * 前後の空白を除いた ID から、空のもの・{@link MODEL_ID_MAX_LENGTH} 文字を超えるもの・重複を除き、名前順に並べて
@@ -76,12 +113,21 @@ export class LlmClient {
     return { models: [...ids].sort().slice(0, MODEL_LIST_MAX), truncated: tooLong || ids.size > MODEL_LIST_MAX };
   }
 
-  private async post(ep: Endpoint, path: string, body: unknown, opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<unknown> {
+  private post(ep: Endpoint, path: string, body: unknown, opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<unknown> {
+    return this.send(joinUrl(ep.baseUrl, path), headers(ep.apiKey), body, opts);
+  }
+
+  private async send(
+    url: string,
+    extraHeaders: Record<string, string>,
+    body: unknown,
+    opts: { signal?: AbortSignal; timeoutMs?: number } = {},
+  ): Promise<unknown> {
     const timeout = AbortSignal.timeout(opts.timeoutMs ?? this.defaultTimeoutMs);
     const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
-    const res = await this.fetchFn(joinUrl(ep.baseUrl, path), {
+    const res = await this.fetchFn(url, {
       method: 'POST',
-      headers: { ...headers(ep.apiKey), 'Content-Type': 'application/json' },
+      headers: { ...extraHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal,
     });

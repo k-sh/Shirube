@@ -34,7 +34,7 @@ describe('AGENT 設定の試し実行 API', () => {
     t.runner.impl = async (input) => {
       seen = {
         md: fs.readFileSync(path.join(input.runDir, 'AGENTS.md'), 'utf8'),
-        codexHome: input.codexHome!,
+        codexHome: input.configHome!,
         prompt: input.prompt,
         runDir: input.runDir,
       };
