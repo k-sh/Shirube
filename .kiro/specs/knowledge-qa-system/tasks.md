@@ -598,7 +598,7 @@
   - _Requirements: 12.3_
 
 - [ ] 42. 接続先種別とエージェント方式の設定
-- [ ] 42.1 接続先種別の値を改名し、保存済みの設定を移す
+- [x] 42.1 接続先種別の値を改名し、保存済みの設定を移す
   - `llm.provider` が `ollama | litellm | openai-compatible | openai` になり、DB マイグレーション v16 が `llm.provider` の `openai` を `openai-compatible` に書き換える。ほかの値・ほかの項目・設定のない DB は変わらず、2 回目は何もしない。
     移行の後に保存した `openai`(OpenAI の API)は読み込みで変わらない。ベース URL・API キー・モデルは変わらない。単体テスト(カバレッジ 100%)が通る
   - _Boundary: database(MIGRATIONS), SettingsService_

@@ -78,7 +78,7 @@ describe('SettingsService', () => {
 
   it('Wire API は接続先種別から決まり、指定値や旧保存値(chat)は無視する', () => {
     const { repo, s } = svc();
-    for (const provider of ['ollama', 'litellm', 'openai'] as const) {
+    for (const provider of ['ollama', 'litellm', 'openai-compatible', 'openai'] as const) {
       expect(s.update({ llm: { provider, wireApi: 'chat' } }).llm.wireApi).toBe('responses');
     }
     repo.set('app', { llm: { provider: 'litellm', wireApi: 'chat' } });
