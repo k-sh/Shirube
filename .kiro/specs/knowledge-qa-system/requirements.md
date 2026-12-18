@@ -603,3 +603,18 @@
 | 17(案)1〜7 | 15.6(画像の権限) | knowledge-view 3 |
 | 18(案)1〜9 | 9.6(根拠リンクの章) | knowledge-view 4 |
 | —(新規) | 8.7〜8.10(DESIGN.md の反映)、18(選択経路と問い返し) | 表示 → chat-view 2.7・7・8、設定 → admin-view 2.10 |
+
+### Requirement 45: GitHub Copilot CLI
+**Objective:** As a 管理者, I want Codex CLI・OpenCode・Claude Code・Gemini CLI に加えて GitHub Copilot CLI でも SKILL を使って回答させたい, so that GitHub Copilot 互換の SKILL を使う組織が、同じ CLI を閉域の LLM でも選べる
+
+**対象外:** GitHub のアカウントでのサインイン・GitHub がホストするモデル(Copilot のサブスクリプション)・GitHub への接続を要する機能(GitHub MCP サーバ・クラウドエージェント・セッションの共有)、MCP サーバ・プラグイン・拡張機能・フック・カスタムエージェントの設定、セッションの再開。
+
+#### Acceptance Criteria
+1. The QA システム shall エージェント方式として GitHub Copilot CLI(`copilot-cli`)を選べるようにする。環境変数 `AGENT_RUNNER` の初期値にも `copilot-cli` を受け付ける。CLI の実行ファイルのパスは設定でき、既定は `copilot` とする
+2. The QA システム shall GitHub Copilot CLI を、独自のモデルの接続先(BYOK)だけで動かし、GitHub への認証・接続を必要としない(オフラインのモード)。使える接続先種別は Ollama・LiteLLM・OpenAI 互換・OpenAI の 4 つとし、API の形式は OpenAI 互換の 3 つ(Ollama・LiteLLM・OpenAI 互換)で Chat Completions API、OpenAI で Responses API とする
+3. The QA システム shall 実行ディレクトリに、指示ファイル `AGENTS.md` と SKILL(`.github/skills/`)を置く。選んだ「AGENT 設定のディレクトリ構成」(要件 31)の配置にも、これまでどおり置く。CLI に同梱された SKILL(組み込みのスキル)は使わせない
+4. The QA システム shall GitHub Copilot CLI を、確認を求めずに非対話モードで実行させ、ウェブの取得・ウェブ検索・MCP サーバ(GitHub MCP を含む)を使わせない。設定・状態の置き場所は、`DATA_DIR/agent/` の下の方式ごとの場所のひな形と、実行ごとのその写し(実行ディレクトリの中)とし、サーバの利用者の HOME やホストにある CLI の設定・SKILL・指示ファイルを読ませない。自動更新・テレメトリ・不要な外部通信は止める
+5. The QA システム shall GitHub Copilot CLI の出力から、他の方式と同じく、進捗・思考の過程(要件 23)・選んだエージェントの途中通知(要件 18.6)・回答の本文を取り出す。起動の失敗・0 以外の終了・エラー・本文なしは、他の方式と同じ形のエラーにし、時間切れ・中止・同時実行数の制限・環境変数の制限(要件 7.4〜7.6)も同じとする
+6. The QA システム shall GitHub Copilot CLI にも、本物の API キーを渡さず、質問ごとの使い捨てトークンを渡して、Shirube 本体の中継(要件 43.11)を経由させる
+7. The QA システム shall GitHub Copilot CLI では、コマンドの書き込み・ネットワークを OS の機能で制限することをしない(CLI 自身のサンドボックス機能は使わない)。その代わりに、管理画面でその旨の注意を出し、ドキュメントで専用の OS ユーザー・コンテナでの実行を求める(要件 43.8 と同じ)
+8. The QA システム shall 試し実行(要件 32)・思考の過程のパスの置き換え(要件 23)・SKILL の同期(要件 7.3)・システム情報の表示・接続テスト(要件 43.10)を、他の方式と同じく、選んだ方式の設定の場所・API の形式で行う
