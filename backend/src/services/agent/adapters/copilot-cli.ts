@@ -13,7 +13,7 @@ export const COPILOT_SETTINGS = JSON.stringify({ disabledSkills: ['customize-clo
  * モデルに見せるツール(許可リスト)。シェル・ファイルの読み書き・検索・SKILL だけ。
  * CLI の新しい版が組み込みのツール(ドキュメントの取得・ワークフロー・サブエージェント等)を足しても、ここになければ使われない。
  */
-const AVAILABLE_TOOLS = ['bash', 'read_bash', 'stop_bash', 'list_bash', 'view', 'create', 'edit', 'skill', 'grep', 'glob'];
+const AVAILABLE_TOOLS = ['bash', 'read_bash', 'stop_bash', 'list_bash', 'powershell', 'view', 'create', 'edit', 'skill', 'grep', 'glob'];
 
 /** シェルを実行するツール名(OS により違う) */
 const SHELL_TOOLS = ['bash', 'powershell'];
@@ -29,6 +29,14 @@ interface CopilotEvent {
     arguments?: { command?: string; skill?: string; path?: string };
   };
 }
+
+/**
+ * `--deny-tool write(<パス>/**)` のパスの書き方。`*`・`?`・`[` は `[ ]` で包んで文字そのものにする。
+ * `(`・`)` は規則の書式を壊す(CLI が起動しない)ため、任意の 1 文字(`?`)にする(実機で確認。余分に当たるのは安全側)。
+ * @param dir - ナレッジの実体のディレクトリ
+ * @returns 書き込みを拒否する規則
+ */
+export const denyWriteRule = (dir: string): string => `write(${dir.replace(/[*?[]/g, (c) => `[${c}]`).replace(/[()]/g, '?')}/**)`;
 
 export const copilotCliAdapter: CliAdapter = {
   id: 'copilot-cli',
@@ -57,7 +65,7 @@ export const copilotCliAdapter: CliAdapter = {
         ...workspace.knowledgeDirs().flatMap((dir) => ['--add-dir', dir]),
         // ナレッジは読み取り専用: ファイルの作成・編集ツールでは書けないようにする(リンク先の実体のパスで照合される)。
         // シェルからの書き込みは止められない(OS のサンドボックスがないため。専用の OS ユーザー・コンテナで動かす前提)
-        ...workspace.knowledgeDirs().flatMap((dir) => ['--deny-tool', `write(${dir}/**)`]),
+        ...workspace.knowledgeDirs().flatMap((dir) => ['--deny-tool', denyWriteRule(dir)]),
       ],
       env: {
         ...commonEnv(workspace),

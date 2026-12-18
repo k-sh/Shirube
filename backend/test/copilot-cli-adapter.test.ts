@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { COPILOT_SETTINGS, copilotCliAdapter } from '../src/services/agent/adapters/copilot-cli';
+import { COPILOT_SETTINGS, copilotCliAdapter, denyWriteRule } from '../src/services/agent/adapters/copilot-cli';
 import type { AgentRunInput } from '../src/services/agent/agent-runner';
 import type { CliEvent } from '../src/services/agent/cli-runner';
 import { defaultSettings } from '../src/services/settings.service';
@@ -57,6 +57,7 @@ describe('GitHub Copilot CLI アダプタ', () => {
       'read_bash',
       'stop_bash',
       'list_bash',
+      'powershell',
       'view',
       'create',
       'edit',
@@ -177,6 +178,11 @@ describe('GitHub Copilot CLI アダプタ', () => {
     const builtin = (loaded?.data?.skills ?? []).map((k) => k.name).filter((n) => n !== 'knowledge-search');
     expect(builtin.length).toBeGreaterThan(0);
     expect((JSON.parse(COPILOT_SETTINGS) as { disabledSkills: string[] }).disabledSkills.sort()).toEqual(builtin.sort());
+  });
+
+  it('書き込みの拒否の規則: パターンの文字は文字そのものにし、括弧は 1 文字の任意に置き換える', () => {
+    expect(denyWriteRule('/data/kb')).toBe('write(/data/kb/**)');
+    expect(denyWriteRule('/data/kb (v2)/a*b?c[1]')).toBe('write(/data/kb ?v2?/a[*]b[?]c[[]1]/**)');
   });
 
   it('JSON でない行・オブジェクトでない行・知らない型は無視する', () => {
