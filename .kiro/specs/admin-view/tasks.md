@@ -323,7 +323,7 @@
   - _Boundary: e2e, docs_
   - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5_
 
-- [ ] 24. エージェント方式と接続先の組み合わせ
+- [x] 24. エージェント方式と接続先の組み合わせ
   > 前提: `knowledge-qa-system` のタスク 42.1・42.2・43.7(`runners`・`configHome`・接続先種別の新しい値)。
 - [x] 24.1 画面の型と API の応答を新しい形にそろえる
   - `core/models.ts` の `LlmProvider`(`ollama | litellm | openai-compatible | openai`)・`AppSettings`(実行方式 6 つ・`opencodePath`・`claudePath`・`geminiPath`・`wireApi` 4 つ)・`RunnerInfo`・`SystemInfo.configHome` が API と合い、`AdminService.settings()` が `runners` を返す。`PROVIDER_DEFAULTS` が `openai`(`https://api.openai.com/v1`)と `openai-compatible`(`http://127.0.0.1:8000/v1`)になる。単体テストが通る
@@ -340,7 +340,7 @@
   - _Depends: 24.1_
   - _Boundary: AdminAuditComponent_
   - _Requirements: 5.1, 22.9_
-- [ ] 24.4 E2E とドキュメントを追随させる
+- [x] 24.4 E2E とドキュメントを追随させる
   - E2E(`agent-runner.spec.ts`)で、エージェントの区分が AI 接続先より上にあり、Claude Code + OpenAI 互換はエラーで保存できず、LiteLLM にすると API 形式が `Anthropic Messages API` になって保存でき、Gemini CLI + Ollama はエラー、OpenCode で注意が出て、OpenAI は API キー必須であることが確かめられる(終わりに実行方式をモックへ戻す)。
     管理者ガイド・CHANGELOG・テスト仕様書が追随している
   - _Depends: 24.2, 24.3_
