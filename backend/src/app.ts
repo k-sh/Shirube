@@ -37,6 +37,9 @@ export function createApp(c: Container): Express {
           // HTML の枠(ナレッジの HTML 表示)が外部サイトへ移動しないようにする
           frameSrc: ["'self'"],
           frameAncestors: ["'none'"],
+          // helmet の既定の upgrade-insecure-requests は、http で公開する(リバースプロキシが TLS を終端しない)構成で、
+          // CSS・JS を https で取りに行かせて読み込みに失敗させる。https での公開では不要なため付けない
+          upgradeInsecureRequests: null,
         },
       },
       crossOriginEmbedderPolicy: false,
