@@ -54,7 +54,7 @@
 </form></main></div></section>
 
 <section class="mock-screen" id="s2"><h2 class="mock-caption"><span class="mock-no">2</span>Claude Code + LiteLLM</h2>
-<ul class="mock-notes"><li>実行方式を変えると、その方式の実行ファイルの欄だけを出します(サンドボックス・追加 config.toml は Codex CLI だけ)</li><li>API 形式は、Claude Code では Anthropic Messages API になります</li><li>Claude Code は自身のサンドボックス(Linux は bubblewrap)を有効にして起動します。使えない環境では質問がエラーになります</li></ul>
+<ul class="mock-notes"><li>実行方式を変えると、その方式の実行ファイルの欄だけを出します(サンドボックス・追加 config.toml は Codex CLI だけ)</li><li>API 形式は、Claude Code では Anthropic Messages API になります</li><li>Claude Code も OS のサンドボックスを使わないため、OpenCode と同じ注意を出します(注意を出すだけで、動作は止めません)</li></ul>
 <div class="mock-frame"><main class="page">
 <form class="settings">
   <fieldset>
@@ -62,7 +62,8 @@
     <label>実行方式
       <select><option>Codex CLI(SKILL 使用)</option><option>OpenCode(SKILL 使用)</option><option selected>Claude Code(SKILL 使用)</option><option>Gemini CLI(SKILL 使用)</option><option>直接呼び出し(SKILL なし)</option></select>
     </label>
-    <p class="muted small runner-info mock-new">指示ファイル <code>CLAUDE.md</code>・SKILL <code>.claude/skills/</code>。コマンドは Claude Code のサンドボックスで制限します(Linux は bubblewrap が必要)</p>
+    <p class="muted small runner-info mock-new">指示ファイル <code>CLAUDE.md</code>・SKILL <code>.claude/skills/</code></p>
+    <p class="warning banner mock-new" role="note">Claude Code はコマンドを OS のサンドボックスで制限しません。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かしてください</p>
     <label>AGENT 設定のディレクトリ構成 <select><option>Claude Code(CLAUDE.md・.claude/skills)</option></select></label>
     <label class="mock-new">Claude Code 実行ファイル <input value="claude"></label>
   </fieldset>
@@ -81,7 +82,7 @@
 </form></main></div></section>
 
 <section class="mock-screen" id="s3"><h2 class="mock-caption"><span class="mock-no">3</span>OpenCode(サンドボックスで制限しない方式)</h2>
-<ul class="mock-notes"><li>OpenCode と Gemini CLI は、この QA システムからは OS のサンドボックスを使いません。注意を出し、専用の OS ユーザーで動かすよう促します</li><li>OpenCode は Ollama・LiteLLM・OpenAI 互換・OpenAI のどれでも使えます(Chat Completions API。OpenAI の API でも同じ。Responses API でしか使えないモデルは Codex CLI で使います)</li></ul>
+<ul class="mock-notes"><li>OpenCode・Claude Code・Gemini CLI は、この QA システムからは OS のサンドボックスを使いません。注意を出し、専用の OS ユーザーで動かすよう促します</li><li>OpenCode は Ollama・LiteLLM・OpenAI 互換・OpenAI のどれでも使えます(Chat Completions API。OpenAI の API でも同じ。Responses API でしか使えないモデルは Codex CLI で使います)</li></ul>
 <div class="mock-frame"><main class="page">
 <form class="settings">
   <fieldset>

@@ -6,7 +6,7 @@
 | ファイル | CLI(確認した版) | 記録したときの呼び出し |
 |---|---|---|
 | `opencode.jsonl` | OpenCode 1.19.6 | `opencode run "<依頼>" --format json -m qa/my-model --dir <runDir> --title t -f .prompt.md` |
-| `claude-code.jsonl` | Claude Code 2.1.352 | `claude -p --output-format stream-json --verbose --model my-model --settings <json> --setting-sources project --permission-mode dontAsk --allowedTools … `(プロンプトは stdin)。この記録はサンドボックスの依存がない環境のため `sandbox_enabled` が `false` |
+| `claude-code.jsonl` | Claude Code 2.1.352 | `claude -p --output-format stream-json --verbose --model my-model --settings <json> --setting-sources project --permission-mode dontAsk --allowedTools … `(プロンプトは stdin)。この記録はサンドボックスの依存がない環境のため `init.sandbox_enabled` が `false`(本システムは Claude Code のサンドボックスを使わないので参照しない) |
 | `gemini-cli.jsonl` | Gemini CLI 0.74.1 | `gemini -p "" -o stream-json -m my-model --approval-mode yolo --skip-trust`(プロンプトは stdin) |
 
 - `fake-llm.js`: `node fake-llm.js`(127.0.0.1:18081)。`POST /v1/chat/completions`(OpenCode)、`POST /v1/messages`(Claude Code)、`POST /v1beta/models/<model>:streamGenerateContent`(Gemini CLI)に応え、ツールの結果がまだなければシェルを呼び、結果が来たら「回答です。」を返す

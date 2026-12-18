@@ -29,7 +29,7 @@
 - `AppSettings` の形・検証エラーの `details` 形式の変更
 - `SkillSummary`(`knowledge` / `missingVars`)・`SystemInfo`(`knowledgeBases`)・`AgentsMd`(`missingVars`)の形の変更
 - 管理 API の URL・応答の変更
-- `GET /api/admin/settings` の `runners`(`RunnerInfo`)と `GET /api/admin/system` の `configHome` の形、`llm.provider`(`openai-api`)・`llm.wireApi` の値の変更(`knowledge-qa-system` 43・44)
+- `GET /api/admin/settings` の `runners`(`RunnerInfo`)と `GET /api/admin/system` の `configHome` の形、`llm.provider`(`openai-compatible`・`openai`)・`llm.wireApi` の値の変更(`knowledge-qa-system` 43・44)
 
 ## Architecture
 - `AdminPage` が `tab` signal でタブを切り替え、各タブはスタンドアロンコンポーネントとして自分のデータを読み込む
@@ -87,8 +87,8 @@ frontend/src/app/pages/admin/
 | 1.1〜1.8 | アカウントタブ | AdminUsersComponent(create, update, resetPassword, remove, me) |
 | 2.1〜2.3 | 設定の表示・保存・エラー | AdminSettingsComponent(save, error, message) |
 | 2.1 | 設定の区分の並び(エージェント → AI 接続先 → …) | admin-settings.component.html(fieldset の順) |
-| 2.4 | 接続先種別の自動入力 | AdminSettingsComponent.onProviderChange, PROVIDER_DEFAULTS(`openai-api` を加える) |
-| 22.1〜22.3 | 実行方式の選択肢・方式ごとの欄と説明・注意 | AdminSettingsComponent(`runners`・`runnerInfo`・`runnerNotes`)、admin-settings.component.html |
+| 2.4 | 接続先種別の自動入力 | AdminSettingsComponent.onProviderChange, PROVIDER_DEFAULTS(`openai` を OpenAI の API、`openai-compatible` を OpenAI 互換にする) |
+| 22.1〜22.3 | 実行方式の選択肢・方式ごとの欄と説明・注意 | AdminSettingsComponent(`runners`・`runnerInfo`)、admin-settings.component.html |
 | 22.4、22.5 | 接続先の見出し・OpenAI の選択肢・API 形式の表示 | AdminSettingsComponent(`apiFormatLabel`)、PROVIDER_DEFAULTS |
 | 22.6、22.7 | 使えない組み合わせ・OpenAI の API キー必須のエラーと保存の無効化 | AdminSettingsComponent(`formErrors`・`canSave`) |
 | 22.8 | 方式ごとの設定の場所の表示順の説明(エージェントを上に) | admin-settings.component.html |
@@ -135,7 +135,7 @@ class AdminFeedbackComponent {
   propose(): Promise<void>; apply(change: ProposalChange): Promise<void>; markDone(): Promise<void>;
   proposal: Signal<ProposalResult | null>; proposing: Signal<boolean>; model: WritableSignal<string>;
 }
-export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string }>;   // ollama・litellm・openai(互換。vLLM などの例 `http://127.0.0.1:8000/v1`)・openai-api(`https://api.openai.com/v1`)
+export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string }>;   // ollama・litellm・openai-compatible(OpenAI 互換。vLLM などの例 `http://127.0.0.1:8000/v1`)・openai(OpenAI の API。`https://api.openai.com/v1`)
 /** 表示形式の規則の編集。行は上から評価される。値の検証はサーバ(knowledge-qa-system 19.5)が行い、エラーの項目(app.formatRules.N.value など)を表示する */
 class FormatRulesComponent { rules: ModelSignal<FormatRule[]>; add(): void; remove(i: number): void; move(i: number, delta: -1 | 1): void }
 /** ナレッジのプレースホルダと環境変数の表(AGENTS.md・SKILL タブ) */
@@ -355,10 +355,10 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - 並び(2.1、22.8): `admin-settings.component.html` の `<fieldset>` を「エージェント」「AI 接続先(エージェントが使用)」「軽量モデル」「会話履歴の圧縮」「ガードレール」「改善案の自動作成」「一時ファイル」「画面」の順にする(今は「AI 接続先」「軽量モデル」「エージェント」…)。接続先種別の選択肢の可否が実行方式で決まるため、方式を先に選ぶ
 - 実行方式(22.1): `<select name="runner" data-testid="agent-runner">` の選択肢は `runners()` から作る。文言は `<label>(SKILL 使用)`(`skillsDir` があるもの)・直接呼び出しは「直接呼び出し(SKILL なし)」・モックは「モック(テスト用)」(`allowMockAgent` のときだけ)
 - 方式ごとの欄と説明(22.2、22.3): 選んだ方式の `pathKey` の欄だけを `<label>{{label}} 実行ファイル <input [(ngModel)]="f.agent[pathKey]">` で出す(direct・mock は出さない)。「サンドボックス」と「追加 config.toml」は Codex CLI(`runner === 'codex'`)のときだけ出す。`AGENT 設定のディレクトリ構成` は全方式で出す
-  - 説明 1 行(`data-testid="agent-runner-info"`、`.muted.small.runner-info`): `指示ファイル <code>{{instructions}}</code>・SKILL <code>{{skillsDir}}/</code>`。`osSandbox === true` なら `。コマンドは <label> のサンドボックスで制限します` を続け、Claude Code は `(Linux は bubblewrap・socat が必要)` も続ける(`runnerNotes` の定数。方式の `id` から引く文言だけで、判断は `osSandbox`)
+  - 説明 1 行(`data-testid="agent-runner-info"`、`.muted.small.runner-info`): `指示ファイル <code>{{instructions}}</code>・SKILL <code>{{skillsDir}}/</code>`。`osSandbox === true`(Codex CLI だけ)なら `。コマンドは <label> のサンドボックスで制限します` を続ける(判断は `osSandbox` だけで、方式の名前では分けない)
   - 注意(`data-testid="agent-runner-warning"`、`.warning.banner`): `osSandbox === false` のとき「<label> はコマンドを OS のサンドボックスで制限しません。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かしてください」(22.3)。direct・mock(`osSandbox === null`)は説明も注意も出さない
-- 接続先(22.4、22.5): 見出しを「AI 接続先(エージェントが使用)」にする。選択肢は「Ollama」「LiteLLM」「OpenAI 互換」「OpenAI」。`PROVIDER_DEFAULTS` に `openai-api`(`https://api.openai.com/v1`)を加え、`openai`(互換)の既定を `http://127.0.0.1:8000/v1` に変える(保存済みの値は変えない。`onProviderChange` の「空欄か他の接続先種別の既定値なら置き換える」の規則はそのまま)。「API 形式」の欄は `apiFormatLabel(f)`(`runnerInfo().providers[f.llm.provider]` を `Responses API(/v1/responses)`・`Chat Completions API(/v1/chat/completions)`・`Anthropic Messages API(/v1/messages)`・`Gemini API(/v1beta/models/…)` に変えた文言)を読み取り専用で出す
-- 検証(22.6、22.7): `formErrors` は、`runnerInfo()` があり `providers[provider]` がなければ `provider` に「<label> で使える接続先種別は <一覧> です」(一覧は `providers` のキーを `providerLabel` の名前にしたもの)、`provider === 'openai-api'` で `llm.apiKey` が空なら `apiKey` に「OpenAI では API キーが必要です」を返す(保存済みのキーは伏せ字のまま入っているため、空でなければ通る)。エラーは該当欄の下に `<p class="field-error" role="alert" data-testid="llm-provider-error">` / `data-testid="llm-apikey-error"` で出し、欄に `aria-invalid="true"` を付ける。使えない接続先種別の選択肢は選べるままにして文言に「(<label> では使えません)」を付ける。保存ボタンは `canSave()` が偽なら無効にする。サーバも同じ検証をする(`knowledge-qa-system` 43.3、44.6)ため、画面の検証をすり抜けた誤りは `details` の `llm.provider`・`llm.apiKey` として既存のエラー表示に出る
+- 接続先(22.4、22.5): 見出しを「AI 接続先(エージェントが使用)」にする。選択肢は「Ollama」「LiteLLM」「OpenAI 互換」「OpenAI」。`PROVIDER_DEFAULTS` は `openai`(OpenAI の API。`https://api.openai.com/v1`)と `openai-compatible`(OpenAI 互換。`http://127.0.0.1:8000/v1`)にする(保存済みの値は、`knowledge-qa-system` の DB マイグレーション v16 で `openai` → `openai-compatible` に移る。`onProviderChange` の「空欄か他の接続先種別の既定値なら置き換える」の規則はそのまま)。「API 形式」の欄は `apiFormatLabel(f)`(`runnerInfo().providers[f.llm.provider]` を `Responses API(/v1/responses)`・`Chat Completions API(/v1/chat/completions)`・`Anthropic Messages API(/v1/messages)`・`Gemini API(/v1beta/models/…)` に変えた文言)を読み取り専用で出す
+- 検証(22.6、22.7): `formErrors` は、`runnerInfo()` があり `providers[provider]` がなければ `provider` に「<label> で使える接続先種別は <一覧> です」(一覧は `providers` のキーを `providerLabel` の名前にしたもの)、`provider === 'openai'` で `llm.apiKey` が空なら `apiKey` に「OpenAI では API キーが必要です」を返す(保存済みのキーは伏せ字のまま入っているため、空でなければ通る)。エラーは該当欄の下に `<p class="field-error" role="alert" data-testid="llm-provider-error">` / `data-testid="llm-apikey-error"` で出し、欄に `aria-invalid="true"` を付ける。使えない接続先種別の選択肢は選べるままにして文言に「(<label> では使えません)」を付ける。保存ボタンは `canSave()` が偽なら無効にする。サーバも同じ検証をする(`knowledge-qa-system` 43.3、44.6)ため、画面の検証をすり抜けた誤りは `details` の `llm.provider`・`llm.apiKey` として既存のエラー表示に出る
 - 実行方式を変えたとき: 接続先種別・ベース URL は自動では変えない(使えなければエラーが出る。管理者が選び直す)。API 形式の表示とエラーは `form()` の変更に追従する(signal の `computed`)
 - システム情報(22.9、5.1): `AdminAuditComponent` は `GET /api/admin/system` の `configHome`(`{ name, path } | null`)があれば `<name>`(例 `CLAUDE_CONFIG_DIR`)と値の行を出し、null なら行を出さない(今の `CODEX_HOME` の行を置き換える)
 - スタイル: `.runner-info`(説明の余白)、`select[aria-invalid='true']` の枠(提案するスタイルを `styles.css` に加える)
@@ -411,7 +411,7 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - Unit(`config-trial.spec.ts`): 欄の開閉と閉じたときの中止、モデル・システムの選択肢、「編集中の内容で試す」の有効・既定・送る `file`、実行中のボタンと Ctrl+Enter、イベントの表示(進捗・経路・思考・結果・確認・出力・使った内容)、止める、400・409・`error` イベントの表示、別のファイルを開いても結果が残ること(11.1〜11.7)。`AdminService.agentTrial` の送る内容・SSE の読み取り・SSE の前のエラー
 - E2E: `agent-config.spec.ts` の試し実行(AGENTS.md の先頭を保存せずに変えて試すと、モックの進捗に変えた先頭が出て、回答と「AGENTS.md の編集中の内容で実行」が出る。`GET /api/admin/agent-config/file` の内容と履歴の版は変わらず、セッションの一覧も増えない。チェックを外すと保存済みの先頭が出る)
 - E2E: `admin-stats.spec.ts`(チャットで質問しフィードバックを付けると、統計タブの質問の数・SKILL の利用回数・評価に反映され、会話を削除しても数が変わらないこと)
-- Unit(`admin.spec.ts`、`testing-templates.spec.ts`): 実行方式と接続先(要件 22): 区分の並び(エージェントが接続先より上)、選択肢が `runners` から作られモックは許可時だけ、方式ごとの欄(実行ファイル・Codex のときだけサンドボックスと追加 config.toml)と説明・注意(サンドボックスの有無・direct の非表示)、API 形式の表示、使えない組み合わせのエラーと保存ボタンの無効化と選択肢の文言、`openai-api` の API キー必須(伏せ字の保存済みのキーは通る)、`openai-api` の既定 URL の自動入力、システム情報の `configHome`(あり・null)(22.1〜22.9)。
+- Unit(`admin.spec.ts`、`testing-templates.spec.ts`): 実行方式と接続先(要件 22): 区分の並び(エージェントが接続先より上)、選択肢が `runners` から作られモックは許可時だけ、方式ごとの欄(実行ファイル・Codex のときだけサンドボックスと追加 config.toml)と説明・注意(サンドボックスの有無・direct の非表示)、API 形式の表示、使えない組み合わせのエラーと保存ボタンの無効化と選択肢の文言、`openai` の API キー必須(伏せ字の保存済みのキーは通る)、`openai` の既定 URL の自動入力、システム情報の `configHome`(あり・null)(22.1〜22.9)。
 - Unit(`admin.spec.ts`、`testing-templates.spec.ts`): タブ、アカウント操作と自分の行の無効化、設定の保存・検証エラー・一覧の変換・自動入力・接続テスト、
   AGENTS.md、SKILL の操作、監査ログ・クリーンアップ、案内できるシステムの 1 行 1 件の変換(1.1〜5.3、2.10)、
   表示形式の規則の追加・削除・並べ替え(端での移動の無効化)・保存内容・検証エラーの表示(2.11)、
