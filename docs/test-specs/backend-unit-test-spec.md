@@ -26,24 +26,24 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | テストファイル | 対象 | 主な観点 | 対応要件 | 件数 |
 |---|---|---|---|---|
-| `agent.test.ts` | エージェント | AGENTS.md / SKILL の配置(選んだディレクトリ構成の場所を含む)と検証、試し実行の写し(編集中のファイルの重ね・試し実行用の CODEX_HOME・拒否)、CODEX_HOME の差し替え、config.toml 生成と同期、Codex 起動引数・最小環境変数、タイムアウト・中断、direct 方式、同時実行数、モック | 6.7, 7.1〜7.7, 13.3〜13.5, 32.1, 32.5 | 33 |
+| `agent.test.ts` | エージェント | AGENTS.md / SKILL の配置(選んだディレクトリ構成の場所を含む)と検証、試し実行の写し(編集中のファイルの重ね・試し実行用の CODEX_HOME・拒否)、CODEX_HOME の差し替え、config.toml 生成と同期、Codex 起動引数・最小環境変数、タイムアウト・中断、direct 方式、同時実行数、モック | 6.7, 7.1〜7.7, 13.3〜13.5, 32.1, 32.5 | 40 |
 | `api-auth.test.ts` | 認証・アカウント API | ログイン/ログアウト、Cookie 属性、CSRF、停止ユーザ、レート制限(429)、パスワード変更、管理者による CRUD と自己操作・最後の管理者の保護、一般ユーザの 403 | 1.1〜1.8, 2.1〜2.8, 14.3 | 19 |
 | `api-chat.test.ts` | セッション・チャット API | セッション CRUD と他ユーザ 404、SSE イベント、自動タイトル、同時送信 409、モデル一覧 API・セッションのモデル指定と検証・既定モデルへのフォールバック、全体同時接続数による順番待ち、ガードレール遮断と監査ログ、エラー保存、添付と生成ファイル | 3.1〜3.7, 4.1〜4.5, 6.6, 7.6, 9.1〜9.4, 16.1〜16.5 | 20 |
-| `api-knowledge-admin.test.ts` | ナレッジ・管理 API / 配信 | ナレッジ API のパス検証、生ファイルのヘッダ(リンクはリンクそのものの名前で Content-Type・ファイル名を決める)、管理設定・AGENTS.md・SKILL・監査・クリーンアップ API、静的配信の範囲とセキュリティヘッダ、単一構成のシステム情報(名前 `default` のナレッジ) | 11, 12, 13.1〜13.7, 14.1〜14.5, 22.5 | 26 |
+| `api-knowledge-admin.test.ts` | ナレッジ・管理 API / 配信 | ナレッジ API のパス検証、生ファイルのヘッダ(リンクはリンクそのものの名前で Content-Type・ファイル名を決める)、管理設定・AGENTS.md・SKILL・監査・クリーンアップ API、静的配信の範囲とセキュリティヘッダ、単一構成のシステム情報(名前 `default` のナレッジ) | 11, 12, 13.1〜13.7, 14.1〜14.5, 22.5 | 28 |
 | `citation.test.ts` | 根拠リンク化 | 作業ディレクトリからの相対パスの Markdown リンク(`./`・`..`・`<…>`・`%20`・タイトル・画像)の解決、ナレッジ外(`../AGENTS.md`・`attachments/` など)と存在しないファイルの非リンク化、互換形式(knowledge:// ・絶対パス・裸のパス)、コードブロック除外、章の指定(`#章`)の保持と存在確認の範囲、outputs/ のダウンロード URL 化、リンクのファイルはリンクのパスで根拠にする | 9.3, 9.6, 11.1, 11.4 | 10 |
 | `coverage-extra.test.ts` | 例外系の補完 | 通常の操作では発生しにくい分岐(FIFO・ディレクトリを Excel とみなすケース・スキル内のシンボリックリンク・引数省略時の既定値など) | 各要件の異常系 | 10 |
 | `excel.test.ts` | Excel の表示用データと画像 API | 列幅・行の高さの換算、非表示の行・列、結合(範囲外の切り詰め)、書式(ARGB・テーマ色と tint・インデックス色・罫線・配置)、画像の位置と大きさ・表示可否(EMF・画像数と画像サイズの上限)、画像だけのシート、解析結果のキャッシュ(件数上限・更新時の読み直し)、画像 API の権限・ヘッダ・パス検証 | 13.3, 15.6 | 17 |
-| `env-db.test.ts` | 設定読込・DB | 環境変数の既定値と反映(単一構成のナレッジ)、JWT 秘密鍵の生成・永続化、エージェント方式の選択制限、マイグレーション(冪等)、エラーコードと HTTP ステータス | 2.8, 14.5 | 11 |
+| `env-db.test.ts` | 設定読込・DB | 環境変数の既定値と反映(単一構成のナレッジ)、JWT 秘密鍵の生成・永続化、エージェント方式の選択制限、マイグレーション(冪等)、エラーコードと HTTP ステータス | 2.8, 14.5 | 17 |
 | `file-store.test.ts` | 一時ファイル | 拡張子・サイズ検証、有効期限の記録、所有者チェック、期限切れ 404、定期クリーンアップ | 9.2, 9.4, 9.5, 10.1〜10.4 | 9 |
 | `guardrail.test.ts` | ガードレール | 最大文字数、禁止パターン(NFKC 正規化)、Embedding 類似度、キャッシュ、fail-open / fail-closed | 6.1〜6.5 | 18 |
 | `text-format.test.ts` | テキストファイルの表示形式 | 既定の拡張子・ファイル名、規則(上から評価・既定より優先・ディレクトリはパス区切り単位・原本では使わない・Markdown 指定)、内容による判定(UTF-8・NUL・Shift_JIS・末尾で切れた多バイト文字・先頭 4KB)、一覧と表示の `format`、画像は規則の対象外 | 13.2, 19.1〜19.4, 19.6 | 26 |
 | `office-html.test.ts` | HTML・Word・PowerPoint | XML・HTML の判定(既定・規則)、HTML の表示用 URL、Word・PowerPoint の事前確認(正常・必須パーツなし・壊れた ZIP・旧形式・サイズ・エントリ数・展開後サイズの上限・キャッシュ)、一覧と表示用データ、リンクのファイルはリンクそのものの名前で種類・名前・プレビュー可否を決める、中身が読めない .xlsx、ディレクトリ規則を要求された論理パスで判定(リンク経由)、HTML の配信口(Content-Type・CSP・X-Frame-Options・相対パスの資源・未ログイン・ルート外・隠しファイル)、画面の CSP の frame-src | 13.2, 19.1, 20.1〜20.3, 20.5 | 15 |
 | `search.test.ts` | ナレッジの検索 | 検索語・ディレクトリ条件の正規表現の生成と誤りの欄、上位ディレクトリでの絞り込み、行内の一致(長さ 0・サロゲートペア)、行の切り詰めと位置の補正、テキスト系だけの全文検索(バイナリ・画像・Office・隠しファイル・ルート外・隠しディレクトリ内を指すリンク・循環リンク・名前付きパイプの除外、別名リンクと実体の両方、読めないディレクトリ・ファイル(内容で種類を判定するファイルを含む)の読み飛ばし、BOM・CRLF、規則)、ファイル名検索、サイズ超過の数、各上限(ファイル数・行数・走査数・深さ(`depth` で通知)・時間)、照合しないファイルの途中の集計、Worker での実行・破滅的な正規表現の停止とイベントループの継続、同時実行数の 429、同じ利用者の新しい検索による中止(409。混雑・起動失敗で始められないときは中止しない)、切断された要求の中止と枠の解放、`u` なしでの正規表現の生成し直し、区切りを含むディレクトリ条件、ナレッジディレクトリなしの 404、Worker の起動失敗(枠を使わない)・異常終了、検索 API(未ログイン・パラメータ・入力の誤り・利用者ごとの回数の 429・入力の誤りは回数に数えない) | 21.1〜21.10 | 35 |
 | `knowledge.test.ts` | ナレッジ | ツリー(隠しファイル除外・並び順)、種別ごとの読込、Excel 変換、原本の探索(フロントマターは種類を問わない/同一パス・同名は Excel)、フロントマター `sheet`(Excel のときだけ)、BOM 付きのフロントマター | 11.3, 12.1〜12.6, 14.1 | 15 |
-| `llm-client.test.ts` | LLM クライアント | Embedding / chat / 疎通確認の呼び出し、認証ヘッダ、応答形式不正・HTTP エラー、URL 結合、コサイン類似度 | 6.3, 5.5, 13.7 | 11 |
+| `llm-client.test.ts` | LLM クライアント | Embedding / chat / 疎通確認の呼び出し、認証ヘッダ、応答形式不正・HTTP エラー、URL 結合、コサイン類似度 | 6.3, 5.5, 13.7 | 13 |
 | `route.test.ts` | 経路と確認 | 経路ブロックの取り出し(最後のブロック・本文からの除去・不正 JSON・件数と長さの上限・SKILL とシステムの照合)、コマンドからの SKILL 検出、保存と取得、SSE の順序、確認の選択肢を次の質問として送信、ログイン時のみの案内できるシステム、設定の検証 | 18.1〜18.8 | 12 |
 | `safe-path.test.ts` | パス検証 | `..`・絶対パス・NUL・ドットセグメント・シンボリックリンクによるルート外参照の拒否 | 14.1, 14.2 | 13 |
-| `settings.test.ts` | 設定サービス | 既定値とのマージ、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件、選択可能モデルの検証・正規化、Wire API の自動決定、旧設定(エージェント側の同時実行数・タイムアウト)の移行、表示形式の規則の正規化・検証(拡張子・ファイル名・ディレクトリ・表示形式・100 件) | 13.1, 13.2, 13.6, 13.8, 16.4, 16.5, 19.5 | 19 |
+| `settings.test.ts` | 設定サービス | 既定値とのマージ、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件、選択可能モデルの検証・正規化、Wire API の自動決定、旧設定(エージェント側の同時実行数・タイムアウト)の移行、表示形式の規則の正規化・検証(拡張子・ファイル名・ディレクトリ・表示形式・100 件) | 13.1, 13.2, 13.6, 13.8, 16.4, 16.5, 19.5 | 23 |
 | `summarizer-context.test.ts` | 要約・コンテキスト構築 | 閾値以下はそのまま、超過時の要約と増分更新、要約の文字数上限、chat→Embedding→先頭抽出のフォールバック、他セッションを含めない | 4.1, 4.5, 5.1〜5.6 | 12 |
 | `knowledge-bases.test.ts` | 複数のナレッジの環境変数と解決 | `KNOWLEDGE_DIR<番号>` / `KNOWLEDGE_NAME<番号>` / `ORIGINALS_DIR<番号>` の番号順・番号の飛び・空の値、名前のない・ディレクトリのない番号、番号と名前の規則違反・名前の重複、新旧の指定の併用で起動しない、単一構成の互換、番号での取得、ナレッジパスの解決(名前だけ・未登録・空)と組み立て | 22.1〜22.3, 22.5 | 22 |
 | `knowledge-multi.test.ts` | 複数構成の結合 | ツリー(登録順のナレッジの一覧・ナレッジパス)・表示・生ファイル・HTML 配信口・Excel 画像、ナレッジごとの原本と原本のないナレッジの 404、ナレッジをまたぐ `..` の拒否、検索の `kb`(必須・未登録・名前だけ)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、根拠のリンク化(ナレッジパス・絶対パスの読み替え)、作業ディレクトリの `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}` の置換(AGENTS.md とスキルで同じ値)と `{{KNOWLEDGE_LIST}}`、未設定の番号の保存の拒否・保存済みのスキルを渡さない・AGENTS.md でエラー、AI に渡る内容のプレビュー(置換・渡す / 渡さない SKILL・未設定の番号)、サンプルスキルの番号、モックの根拠、管理 API(未設定の番号の 400・`missingVars`・廃止した参照ナレッジ API)、`/api/config` の `knowledge` と `/api/admin/system` の `knowledgeBases` | 22.4〜22.12 | 29 |
@@ -55,6 +55,14 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `agent-lint.test.ts` | AGENT 設定の点検の規則 | SKILL.md のフロントマター・name・description(長さ・既定・重複)・本文(空・既定・長さ)・参照されていないファイル、設定されていない番号・知られていないプレースホルダ(指示ファイルの `{{KNOWLEDGE_LIST}}`)、相対リンクの先(対象外のリンク・コード・作業ディレクトリ・SKILL の外)、重さと行の順 | 34.2〜34.5 | 8 |
 | `skill-archive.test.ts` | SKILL の zip の書き出しと読み込み | 書き出し(すべて・1 つ・名前の前方一致・ない SKILL の 404・名前の 400)、読み込み(フォルダの SKILL・ほかの構成のパス・内側の SKILL.md・一番上の SKILL.md の名前)、取り込まないファイルの理由(不要・不正・隠し・リンク・テキストでない・1MB 超・フォルダの外)、SKILL ごと除く理由、上限(zip でない・SKILL なし・エントリ数・展開後の合計)、API(multipart・保存しない・監査ログ・413・403・401) | 39.1〜39.6 | 12 |
 | `eval.test.ts` | 確認用の質問集 | 質問の登録・一覧・変更・削除(前後の空白、空・重複の語句と SKILL の除去)、入力の誤り・ない質問・100 件の上限、まとめての実行(登録順、保存済みの設定、版・モデルの記録、会話・統計に残さない)、合否(経路の SKILL、本文と確認の問い・選択肢の語句、大文字と小文字、エラー)、実行中の経過・重複の拒否・止める(止めた質問の結果を残さない)、使えないシステム・想定外のエラー・書き込みの失敗、20 回の上限、起動時の中断、監査ログ、403 | 36.1〜36.7 | 12 |
+| `runner-info.test.ts` | 実行方式の対応表 | 6 方式の表、OS のサンドボックスの有無(Codex だけ)、`apiFormat`・`compatibleProviders`、`serverRoot` | 43.1, 43.3, 43.8 | 4 |
+| `cli-runner.test.ts` | 共通ランナー | 事象の通知・本文の決め方(text の連結・final・終了ファイル)、起動失敗、時間切れ・中止(SIGTERM → SIGKILL)・終了後の出力の破棄、標準エラー、使えない接続先、プロキシ・証明書の環境変数の受け渡し、使い捨てトークンの発行・失効と NO_PROXY | 43.2, 43.5, 43.6, 43.7, 43.11, 44.4, 7.4〜7.6 | 11 |
+| `llm-proxy.test.ts` | API キーの中継 | トークンの発行・期限・失効、形式ごとの転送先と認証ヘッダー、ストリームの中継、切断・失効での打ち切り、401・403・404・405・502 | 43.11 | 25 |
+| `opencode-adapter.test.ts` | OpenCode アダプタ | 起動引数(メッセージを先に置く)・プロンプトのファイル・設定の JSON(キーが出ない)・環境変数、出力の記録の読み取り(最後の step_start 以降の本文)、各ツール・エラー・知らない行 | 43.2, 43.5, 43.6, 43.7 | 4 |
+| `claude-code-adapter.test.ts` | Claude Code アダプタ | 起動引数(許可・拒否・`--add-dir`・`Skill(<名前>)`)・接続先と補助のモデルの環境変数、設定のひな形(deny のみ)、出力の記録の読み取り、各ツール・thinking・エラー | 43.2, 43.5, 43.6, 43.7 | 6 |
+| `gemini-cli-adapter.test.ts` | Gemini CLI アダプタ | 起動引数・環境変数、設定のひな形、出力の記録の読み取り(ツールの前の発言を本文にしない)、各ツール・エラー | 43.2, 43.5, 43.6, 43.7 | 5 |
+| `cli-runners.test.ts` | CLI ごとの実行(模擬の CLI) | 方式ごとに準備(配置・設定の場所)から回答まで通ること、使えない組み合わせは起動しない | 43.2, 43.4, 43.9 | 4 |
+| `contract-cli.test.ts` | 各 CLI の契約テスト | 模擬 LLM に実際の CLI をつなぎ、2 往復で事象と本文を取り出せること(CLI がなければスキップ) | 43.2, 43.6 | 4 |
 
 テスト環境の工夫:
 - 一時ディレクトリは `os.tmpdir()/.qa-tests/` 配下に作成する。配置先の親パスにドットディレクトリがあっても、ナレッジ画像やファイルを配信できることを常に検証するため(E2E で見つかった不具合の再発防止)。
@@ -64,7 +72,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 518 件中 518 件合格 |
+| テストケース | 603 件中 601 件合格(2 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -90,32 +98,39 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 5 | AgentWorkspace > スキルの作成・ファイル編集・削除 | 合格 |
 | 6 | AgentWorkspace > スキル名・パス・サイズ・件数の検証 | 合格 |
 | 7 | AgentWorkspace > 一覧は不正名ディレクトリ・隠しファイルを無視し、SKILL.md 無しも扱う | 合格 |
-| 8 | AgentWorkspace > config.toml を生成し、skills を同期する | 合格 |
-| 9 | AgentWorkspace > prepareRun: AGENTS.md / skills(2 形式)/ attachments / outputs / knowledge リンク | 合格 |
-| 10 | AgentWorkspace > prepareRun: 選んだ構成の配置でも指示ファイルと SKILL を置く | 合格 |
-| 11 | AgentWorkspace > prepareTrialRun > 編集中の指示ファイルを重ね、保存済みの設定と共通の CODEX_HOME は変えない | 合格 |
-| 12 | AgentWorkspace > prepareTrialRun > 編集中の SKILL のファイル(既存・新しいパス)を重ね、共通の CODEX_HOME の SKILL は変えない | 合格 |
-| 13 | AgentWorkspace > prepareTrialRun > AGENTS.md がなくても作れる | 合格 |
-| 14 | CodexRunner > 引数・最小環境変数で起動し、JSONL から進捗と最終メッセージを得る | 合格 |
-| 15 | CodexRunner > 登録済みスキルの SKILL.md を読んだら、そのエージェントを 1 回だけ途中通知する | 合格 |
-| 16 | CodexRunner > 思考の要約の完了とコマンドの開始を思考の過程として知らせる | 合格 |
-| 17 | CodexRunner > 登録済みスキルが渡されなければ途中通知しない | 合格 |
-| 18 | CodexRunner > CODEX_HOME を差し替えられる | 合格 |
-| 19 | CodexRunner > API キーと LANG を渡す | 合格 |
-| 20 | CodexRunner > -o ファイルの内容を優先する | 合格 |
-| 21 | CodexRunner > 失敗時はイベントのエラー、stderr、終了コードの順で理由を示す | 合格 |
-| 22 | CodexRunner > 起動失敗(同期例外・error イベント) | 合格 |
-| 23 | CodexRunner > タイムアウトで SIGTERM→SIGKILL | 合格 |
-| 24 | CodexRunner > 中断シグナルで停止 | 合格 |
-| 25 | CodexRunner > 既定の spawn を使える | 合格 |
-| 26 | DirectRunner > AGENTS.md をシステムプロンプトにし、テキスト添付を同梱する | 合格 |
-| 27 | MockRunner > extractQuestion | 合格 |
-| 28 | MockRunner > 根拠・mermaid・履歴数・添付・ファイル生成を模擬する | 合格 |
-| 29 | MockRunner > エラー指定とナレッジ不在 | 合格 |
-| 30 | MockRunner > レンダリング検証用のトリガ語 | 合格 |
-| 31 | MockRunner > 経路・確認を模擬する(先頭スキルを途中通知、システムは根拠の先頭ディレクトリ) | 合格 |
-| 32 | MockRunner > 実行ディレクトリの AGENTS.md とスキルを報告する | 合格 |
-| 33 | Semaphore > 上限を超えると待機し、解放で次を実行する(二重解放は無視) | 合格 |
+| 8 | AgentWorkspace > OpenAI の API: 組み込みの openai を使い、API キーは config.toml に書かない | 合格 |
+| 9 | AgentWorkspace > config.toml を生成し、skills を同期する | 合格 |
+| 10 | AgentWorkspace > prepareRun: AGENTS.md / skills(2 形式)/ attachments / outputs / knowledge リンク | 合格 |
+| 11 | AgentWorkspace > prepareRun: 選んだ構成の配置でも指示ファイルと SKILL を置く | 合格 |
+| 12 | AgentWorkspace > prepareRun: 方式ごとの指示ファイルと SKILL のディレクトリを置く(同じ場所は 1 回だけ) | 合格 |
+| 13 | AgentWorkspace > knowledgeDirs: 存在するナレッジの実パス(リンクをたどった先)を返す | 合格 |
+| 14 | AgentWorkspace > 設定のひな形: sync がアダプタの内容を <方式>-home に書き直し、実行ごとに .agent-home へ写す | 合格 |
+| 15 | AgentWorkspace > pathMasks: 選んだ方式の設定の場所を $<環境変数名> に置き換える | 合格 |
+| 16 | AgentWorkspace > 試し実行: Codex 以外は実行ごとの設定の場所を作り、共通のひな形は変えない | 合格 |
+| 17 | AgentWorkspace > prepareTrialRun > 編集中の指示ファイルを重ね、保存済みの設定と共通の CODEX_HOME は変えない | 合格 |
+| 18 | AgentWorkspace > prepareTrialRun > 編集中の SKILL のファイル(既存・新しいパス)を重ね、共通の CODEX_HOME の SKILL は変えない | 合格 |
+| 19 | AgentWorkspace > prepareTrialRun > AGENTS.md がなくても作れる | 合格 |
+| 20 | CodexRunner > 引数・最小環境変数で起動し、JSONL から進捗と最終メッセージを得る | 合格 |
+| 21 | CodexRunner > OpenAI の API では CODEX_API_KEY だけでキーを渡し、QA_LLM_API_KEY は渡さない | 合格 |
+| 22 | CodexRunner > 登録済みスキルの SKILL.md を読んだら、そのエージェントを 1 回だけ途中通知する | 合格 |
+| 23 | CodexRunner > 思考の要約の完了とコマンドの開始を思考の過程として知らせる | 合格 |
+| 24 | CodexRunner > 登録済みスキルが渡されなければ途中通知しない | 合格 |
+| 25 | CodexRunner > CODEX_HOME を差し替えられる | 合格 |
+| 26 | CodexRunner > API キーと LANG を渡す | 合格 |
+| 27 | CodexRunner > -o ファイルの内容を優先する | 合格 |
+| 28 | CodexRunner > 失敗時はイベントのエラー、stderr、終了コードの順で理由を示す | 合格 |
+| 29 | CodexRunner > 起動失敗(同期例外・error イベント) | 合格 |
+| 30 | CodexRunner > タイムアウトで SIGTERM→SIGKILL | 合格 |
+| 31 | CodexRunner > 中断シグナルで停止 | 合格 |
+| 32 | CodexRunner > 既定の spawn を使える | 合格 |
+| 33 | DirectRunner > AGENTS.md をシステムプロンプトにし、テキスト添付を同梱する | 合格 |
+| 34 | MockRunner > extractQuestion | 合格 |
+| 35 | MockRunner > 根拠・mermaid・履歴数・添付・ファイル生成を模擬する | 合格 |
+| 36 | MockRunner > エラー指定とナレッジ不在 | 合格 |
+| 37 | MockRunner > レンダリング検証用のトリガ語 | 合格 |
+| 38 | MockRunner > 経路・確認を模擬する(先頭スキルを途中通知、システムは根拠の先頭ディレクトリ) | 合格 |
+| 39 | MockRunner > 実行ディレクトリの AGENTS.md とスキルを報告する | 合格 |
+| 40 | Semaphore > 上限を超えると待機し、解放で次を実行する(二重解放は無視) | 合格 |
 
 ### api-auth.test.ts
 
@@ -191,11 +206,13 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 19 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > AGENTS.md の取得・保存 | 合格 |
 | 20 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > AGENTS.md の自動生成: 保存せずに返し、そのまま保存できる(単一構成) | 合格 |
 | 21 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > SKILL の作成・ファイル編集・削除と同期 | 合格 |
-| 22 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 監査ログ・システム情報・手動クリーンアップ | 合格 |
-| 23 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 原本ディレクトリ未設定時は null | 合格 |
-| 24 | アプリ全般 > セキュリティヘッダ・未定義 API は 404・JSON 不正は 400・巨大 JSON は 413 | 合格 |
-| 25 | アプリ全般 > SPA の静的配信はビルド成果物のみ、その他のファイルは配信しない | 合格 |
-| 26 | アプリ全般 > 想定外エラーは 500 で詳細を隠す・multer の他エラーは 400 | 合格 |
+| 22 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 実行方式の情報: /settings に runners、/system に選んだ方式の configHome | 合格 |
+| 23 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 4 つの CLI と direct のランナーが登録され、設定を保存すると設定のひな形が書かれる | 合格 |
+| 24 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 監査ログ・システム情報・手動クリーンアップ | 合格 |
+| 25 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 原本ディレクトリ未設定時は null | 合格 |
+| 26 | アプリ全般 > セキュリティヘッダ・未定義 API は 404・JSON 不正は 400・巨大 JSON は 413 | 合格 |
+| 27 | アプリ全般 > SPA の静的配信はビルド成果物のみ、その他のファイルは配信しない | 合格 |
+| 28 | アプリ全般 > 想定外エラーは 500 で詳細を隠す・multer の他エラーは 400 | 合格 |
 
 ### citation.test.ts
 
@@ -235,13 +252,19 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 2 | loadEnv > 環境変数を反映する | 合格 |
 | 3 | loadEnv > AGENT_RUNNER=codex (mock許可=undefined) → codex | 合格 |
 | 4 | loadEnv > AGENT_RUNNER=direct (mock許可=undefined) → direct | 合格 |
-| 5 | loadEnv > AGENT_RUNNER=mock (mock許可=undefined) → undefined | 合格 |
-| 6 | loadEnv > AGENT_RUNNER=bogus (mock許可=1) → undefined | 合格 |
-| 7 | database > ファイル DB を作成しマイグレーションを適用する(再適用は冪等) | 合格 |
-| 8 | database > v5〜v8: 既存の行の回答にかかった時間・思考の過程・対象システム・ピン留めは null になる | 合格 |
-| 9 | database > v10: 既存の回答から統計用の記録を作る(対象システムは直前の質問の指定) | 合格 |
-| 10 | database > インメモリ DB | 合格 |
-| 11 | errors > コードに応じた HTTP ステータス | 合格 |
+| 5 | loadEnv > AGENT_RUNNER=opencode (mock許可=undefined) → opencode | 合格 |
+| 6 | loadEnv > AGENT_RUNNER=claude-code (mock許可=undefined) → claude-code | 合格 |
+| 7 | loadEnv > AGENT_RUNNER=gemini-cli (mock許可=undefined) → gemini-cli | 合格 |
+| 8 | loadEnv > AGENT_RUNNER=mock (mock許可=1) → mock | 合格 |
+| 9 | loadEnv > AGENT_RUNNER=undefined (mock許可=undefined) → undefined | 合格 |
+| 10 | loadEnv > AGENT_RUNNER=mock (mock許可=undefined) → undefined | 合格 |
+| 11 | loadEnv > AGENT_RUNNER=bogus (mock許可=1) → undefined | 合格 |
+| 12 | database > ファイル DB を作成しマイグレーションを適用する(再適用は冪等) | 合格 |
+| 13 | database > v16: 保存済みの接続先種別 openai(OpenAI 互換)を openai-compatible に移し、移行の後の openai は変えない | 合格 |
+| 14 | database > v5〜v8: 既存の行の回答にかかった時間・思考の過程・対象システム・ピン留めは null になる | 合格 |
+| 15 | database > v10: 既存の回答から統計用の記録を作る(対象システムは直前の質問の指定) | 合格 |
+| 16 | database > インメモリ DB | 合格 |
+| 17 | errors > コードに応じた HTTP ステータス | 合格 |
 
 ### file-store.test.ts
 
@@ -313,8 +336,10 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 7 | LlmClient > listModels: 空白・空・長すぎる ID と重複を除き、名前順に上限の件数まで返す | 合格 |
 | 8 | LlmClient > listModels: 応答の形式が不正なら例外 | 合格 |
 | 9 | LlmClient > 既定の fetch を使える | 合格 |
-| 10 | utils > cosine | 合格 |
-| 11 | utils > joinUrl | 合格 |
+| 10 | LlmClient > probe: 形式ごとの URL・ヘッダ・本文で 1 回だけ要求し、応答の形を確かめる | 合格 |
+| 11 | LlmClient > probe: 応答の形が違う・HTTP エラーは失敗にする | 合格 |
+| 12 | utils > cosine | 合格 |
+| 13 | utils > joinUrl | 合格 |
 
 ### safe-path.test.ts
 
@@ -343,20 +368,24 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 3 | SettingsService > 保存値に欠けたキーは既定値で補完、不正な保存値は既定値 | 合格 |
 | 4 | SettingsService > 対象システム: 案内できるシステムだけを許し、外されたものは指定なしへ解決 | 合格 |
 | 5 | SettingsService > 選択可能なモデル: 既定のモデルを先頭に重複なし、空白除去、許可外は拒否・既定へ解決 | 合格 |
-| 6 | SettingsService > Wire API は接続先種別から決まり、指定値や旧保存値(chat)は無視する | 合格 |
-| 7 | SettingsService > 同時接続数・タイムアウトは llm セクション。旧形式(agent セクション)の保存値を引き継ぐ | 合格 |
-| 8 | SettingsService > API キーはマスクして返し、マスク値で更新しても保持する | 合格 |
-| 9 | SettingsService > 形式不正 null | 合格 |
-| 10 | SettingsService > 形式不正 [] | 合格 |
-| 11 | SettingsService > 形式不正 {"unknown": [Object]} | 合格 |
-| 12 | SettingsService > 形式不正 {"llm": 1} | 合格 |
-| 13 | SettingsService > 形式不正 {"llm": null} | 合格 |
-| 14 | SettingsService > 値の検証エラーは details 付き | 合格 |
-| 15 | SettingsService > mock ランナーは許可時のみ | 合格 |
-| 16 | SettingsService > 既定の禁止パターンはすべて正規表現として有効 | 合格 |
-| 17 | 表示形式の規則(app.formatRules) > 正規化して保存する | 合格 |
-| 18 | 表示形式の規則(app.formatRules) > 不正な値は項目を特定できるエラーになる | 合格 |
-| 19 | 表示形式の規則(app.formatRules) > 100 件まで | 合格 |
+| 6 | SettingsService > Wire API は実行方式と接続先種別から決まり、指定値や旧保存値(chat)は無視する | 合格 |
+| 7 | SettingsService > 実行方式と接続先種別の全組み合わせ: 使えるものは API 形式を導出し、使えないものは llm.provider の 400 | 合格 |
+| 8 | SettingsService > openai は API キーが必要(llm.apiKey の 400)。伏せ字のまま送れば保存済みのキーを使う | 合格 |
+| 9 | SettingsService > get() は使えない組み合わせの保存値でも落とさず、新しい項目は既定値で補う | 合格 |
+| 10 | SettingsService > 既定値は方式で使える最初の接続先とそのベース URL(gemini-cli は LiteLLM) | 合格 |
+| 11 | SettingsService > 同時接続数・タイムアウトは llm セクション。旧形式(agent セクション)の保存値を引き継ぐ | 合格 |
+| 12 | SettingsService > API キーはマスクして返し、マスク値で更新しても保持する | 合格 |
+| 13 | SettingsService > 形式不正 null | 合格 |
+| 14 | SettingsService > 形式不正 [] | 合格 |
+| 15 | SettingsService > 形式不正 {"unknown": [Object]} | 合格 |
+| 16 | SettingsService > 形式不正 {"llm": 1} | 合格 |
+| 17 | SettingsService > 形式不正 {"llm": null} | 合格 |
+| 18 | SettingsService > 値の検証エラーは details 付き | 合格 |
+| 19 | SettingsService > mock ランナーは許可時のみ | 合格 |
+| 20 | SettingsService > 既定の禁止パターンはすべて正規表現として有効 | 合格 |
+| 21 | 表示形式の規則(app.formatRules) > 正規化して保存する | 合格 |
+| 22 | 表示形式の規則(app.formatRules) > 不正な値は項目を特定できるエラーになる | 合格 |
+| 23 | 表示形式の規則(app.formatRules) > 100 件まで | 合格 |
 
 ### summarizer-context.test.ts
 
@@ -771,3 +800,106 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 5 | BASE_PATH(サブパスでの公開) > Cookie: CSRF・ログインとログアウトの消去の Path が <サブパス>/ になる | 合格 |
 | 6 | BASE_PATH(サブパスでの公開) > BASE_PATH が空のときは、これまでと同じ(ルートで配信し、Cookie の Path は /) | 合格 |
 | 7 | BASE_PATH(サブパスでの公開) > <base href> のない画面は、BASE_PATH が設定されているときだけ起動を止める | 合格 |
+
+### runner-info.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | runner-info > 6 つの方式が表にあり、コピーを変えても正本は変わらない | 合格 |
+| 2 | runner-info > OS のサンドボックスがあるのは Codex だけ(direct・mock は対象外) | 合格 |
+| 3 | runner-info > apiFormat / compatibleProviders | 合格 |
+| 4 | runner-info > serverRoot は末尾の / と /v1 を除く | 合格 |
+
+### llm-proxy.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | LlmProxy: 発行 > トークンは実行ごとに別で、接続先は中継の URL。本物のキー・接続先は含まない | 合格 |
+| 2 | LlmProxy: 発行 > 期限が切れたトークンは、次の発行のときに掃除される | 合格 |
+| 3 | LlmProxy: 中継 > Chat Completions: ベース URL の下へ、本物のキーを付けて本文ごと転送し、応答をそのまま返す | 合格 |
+| 4 | LlmProxy: 中継 > Responses 形式も、ベース URL の下へ転送する | 合格 |
+| 5 | LlmProxy: 中継 > Anthropic Messages: サーバのルートの下へ、x-api-key と Bearer を付けて転送する | 合格 |
+| 6 | LlmProxy: 中継 > Anthropic Messages: x-api-key でもトークンを受け取る | 合格 |
+| 7 | LlmProxy: 中継 > Gemini: サーバのルートの下へ、クエリを保ち、x-goog-api-key を付けて転送する(GET も可) | 合格 |
+| 8 | LlmProxy: 中継 > キーが空なら、認証のヘッダーを付けない | 合格 |
+| 9 | LlmProxy: 中継 > 応答の本文は段階的に流し、圧縮・長さ・転送先の Location のヘッダーは返さない | 合格 |
+| 10 | LlmProxy: 中継 > 本文のない応答も返せる | 合格 |
+| 11 | LlmProxy: 中継 > 本物の接続先の HTTP エラーは、状態と本文をそのまま返す | 合格 |
+| 12 | LlmProxy: 中継 > 接続できなければ 502(本物のキー・接続先を含めない) | 合格 |
+| 13 | LlmProxy: 中継 > リダイレクトは中継しない(502) | 合格 |
+| 14 | LlmProxy: 中継 > 応答の途中で本物の接続先が切れたら、接続を切る | 合格 |
+| 15 | LlmProxy: 中継 > 応答の本文を読めない形で返されたら、ヘッダー送信後でも接続を切る | 合格 |
+| 16 | LlmProxy: 中継 > トークンの失効で、処理中の要求を打ち切る | 合格 |
+| 17 | LlmProxy: 中継 > CLI が切断したら、本物の接続先への要求も打ち切る | 合格 |
+| 18 | LlmProxy: 拒否 > トークンがない・違う・失効・期限切れは 401(本物の接続先へ転送しない) | 合格 |
+| 19 | LlmProxy: 拒否 > リバースプロキシを経由した要求(転送のヘッダー付き)は 403 | 合格 |
+| 20 | LlmProxy: 拒否 > GET・POST 以外は 405 | 合格 |
+| 21 | LlmProxy: 拒否 > 形式に合わない種類・知らないパス・危険なパスは 404 | 合格 |
+| 22 | 補助 > isLocalSocket: ループバックと、サーバ自身のアドレスだけ true | 合格 |
+| 23 | 補助 > proxyOrigin: 全アドレスの待ち受けは 127.0.0.1、IPv6 は括弧で囲む | 合格 |
+| 24 | 補助 > isSafePath | 合格 |
+| 25 | 補助 > 既定の fetch を使える | 合格 |
+
+### cli-runner.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | CliRunner > 事象を通知し、本文は text の連結・final 優先・終了ファイル最優先で決まる | 合格 |
+| 2 | CliRunner > 標準入力なしでも起動でき、最後の行(改行なし)も読む。error は最後のものが理由になる | 合格 |
+| 3 | CliRunner > 使えない接続先種別の組み合わせは起動せずに失敗する | 合格 |
+| 4 | CliRunner > viaProxy のアダプタには使い捨てトークンを渡し、終了で失効させ、ループバックはプロキシを通さない | 合格 |
+| 5 | CliRunner > viaProxy でないアダプタ(Codex)には設定の接続先とキーをそのまま渡し、トークンは発行しない | 合格 |
+| 6 | CliRunner > withLoopbackNoProxy: NO_PROXY がなければ、ループバックだけを入れる | 合格 |
+| 7 | CliRunner > 起動に失敗したら、発行したトークンも失効させる | 合格 |
+| 8 | CliRunner > 起動の失敗は CLI の名前を付けて返す | 合格 |
+| 9 | CliRunner > 時間切れ・中止は SIGTERM のあと SIGKILL で止め、その後に届いた出力は捨てる | 合格 |
+| 10 | CliRunner > 標準エラーの末尾が理由になり、本文が空なら exit code を返す | 合格 |
+| 11 | commonEnv / PROXY_ENV_KEYS > PATH・HOME・LANG と、サーバに指定があるプロキシ・証明書の変数だけを渡す | 合格 |
+
+### opencode-adapter.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | OpenCode アダプタ > 起動: メッセージを先に置き、プロンプトはファイルで渡し、キーは設定の文字列に出さない | 合格 |
+| 2 | OpenCode アダプタ > 起動: キーが空ならダミー値、設定の場所の指定がなければ実行ディレクトリの .agent-home | 合格 |
+| 3 | OpenCode アダプタ > 出力の記録から進捗・コマンドの思考・SKILL の通知・本文が取れ、本文は最後の step_start 以降の text | 合格 |
+| 4 | OpenCode アダプタ > 各ツール・reasoning・エラーを読み、知らない型・JSON でない行・空の本文は無視する | 合格 |
+
+### claude-code-adapter.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | Claude Code アダプタ > 中継を使う(本物のキーを CLI に渡さない) | 合格 |
+| 2 | Claude Code アダプタ > 起動: 許可・拒否・読む場所を引数で絞り、接続先と補助のモデルを環境変数で渡す | 合格 |
+| 3 | Claude Code アダプタ > 起動: SKILL もナレッジもなく、キーが空・設定の場所の指定がない場合 | 合格 |
+| 4 | Claude Code アダプタ > 設定のひな形は permissions.deny だけ(サンドボックスの設定を入れず、キーも書かない) | 合格 |
+| 5 | Claude Code アダプタ > 出力の記録から SKILL の通知・コマンドの思考・本文が取れ、stream_event などは読み飛ばす | 合格 |
+| 6 | Claude Code アダプタ > 各ツール・thinking・エラーを読み、知らない型・JSON でない行は無視する | 合格 |
+
+### gemini-cli-adapter.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | Gemini CLI アダプタ > 起動: プロンプトは標準入力、接続先とキーは環境変数で渡す | 合格 |
+| 2 | Gemini CLI アダプタ > 起動: キーが空ならダミー値、設定の場所の指定がなければ実行ディレクトリの .agent-home | 合格 |
+| 3 | Gemini CLI アダプタ > 設定のひな形: 認証方式・自動更新・利用状況の送信・ウェブのツールを止め、キーは書かない | 合格 |
+| 4 | Gemini CLI アダプタ > 出力の記録からコマンドの思考・SKILL の通知・本文が取れ、ツールの前の発言は本文に含めない | 合格 |
+| 5 | Gemini CLI アダプタ > 各ツール・エラーを読み、知らない型・JSON でない行は無視する | 合格 |
+
+### cli-runners.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | CLI ごとの実行(模擬の CLI) > 0 質問が準備から回答まで通り、SKILL の通知・思考・設定の場所が働く | 合格 |
+| 2 | CLI ごとの実行(模擬の CLI) > 1 質問が準備から回答まで通り、SKILL の通知・思考・設定の場所が働く | 合格 |
+| 3 | CLI ごとの実行(模擬の CLI) > 2 質問が準備から回答まで通り、SKILL の通知・思考・設定の場所が働く | 合格 |
+| 4 | CLI ごとの実行(模擬の CLI) > 使えない組み合わせの設定は AgentError(起動しない) | 合格 |
+
+### contract-cli.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | 各 CLI の契約テスト(CLI が入っている環境だけ) > opencode: 2 往復で SKILL の通知・思考・本文を取り出せる | スキップ(CLI が入っている環境のみ) |
+| 2 | 各 CLI の契約テスト(CLI が入っている環境だけ) > claude-code: 2 往復で SKILL の通知・思考・本文を取り出せる | 合格 |
+| 3 | 各 CLI の契約テスト(CLI が入っている環境だけ) > gemini-cli: 2 往復で SKILL の通知・思考・本文を取り出せる | スキップ(CLI が入っている環境のみ) |
+| 4 | 各 CLI の契約テスト(CLI が入っている環境だけ) > CLI が 1 つもなくても、このテストファイル自体は通る | 合格 |

@@ -100,6 +100,51 @@ describe('LlmClient', () => {
   it('既定の fetch を使える', () => {
     expect(new LlmClient()).toBeInstanceOf(LlmClient);
   });
+  it('probe: 形式ごとの URL・ヘッダ・本文で 1 回だけ要求し、応答の形を確かめる', async () => {
+    const run = async (format: 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini', body: unknown, e = ep) => {
+      const f = jest.fn().mockResolvedValue(res(body));
+      await new LlmClient(f as unknown as typeof fetch).probe(format, e);
+      expect(f).toHaveBeenCalledTimes(1);
+      return f.mock.calls[0] as [string, { headers: Record<string, string>; body: string }];
+    };
+    const [u1, i1] = await run('responses', { output: [] });
+    expect(u1).toBe('http://h/v1/responses');
+    expect(i1.headers.Authorization).toBe('Bearer k');
+    expect(JSON.parse(i1.body)).toEqual({ model: 'm', input: 'OK', max_output_tokens: 16 });
+
+    const [u2] = await run('chat-completions', { choices: [{ message: { content: 'x' } }] });
+    expect(u2).toBe('http://h/v1/chat/completions');
+
+    const [u3, i3] = await run('anthropic-messages', { content: [] });
+    expect(u3).toBe('http://h/v1/messages');
+    expect(i3.headers).toMatchObject({ 'x-api-key': 'k', Authorization: 'Bearer k', 'anthropic-version': '2023-06-01' });
+    expect(JSON.parse(i3.body)).toMatchObject({ model: 'm', max_tokens: 16 });
+
+    const [u4, i4] = await run('gemini', { candidates: [] }, { ...ep, model: 'gemini/pro 1' });
+    expect(u4).toBe('http://h/v1beta/models/gemini%2Fpro%201:generateContent');
+    expect(i4.headers['x-goog-api-key']).toBe('k');
+    expect(JSON.parse(i4.body).generationConfig).toEqual({ maxOutputTokens: 16 });
+
+    // API キーが空なら認証ヘッダを付けない
+    const [, i5] = await run('anthropic-messages', { content: [] }, { ...ep, apiKey: '' });
+    expect(i5.headers).toEqual({ 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' });
+    const [, i6] = await run('gemini', { candidates: [] }, { ...ep, apiKey: '' });
+    expect(i6.headers).toEqual({ 'Content-Type': 'application/json' });
+  });
+
+  it('probe: 応答の形が違う・HTTP エラーは失敗にする', async () => {
+    for (const [format, body] of [
+      ['responses', {}],
+      ['responses', null],
+      ['anthropic-messages', { choices: [] }],
+      ['gemini', { content: [] }],
+    ] as const) {
+      const c = new LlmClient(jest.fn().mockResolvedValue(res(body)) as unknown as typeof fetch);
+      await expect(c.probe(format, ep)).rejects.toThrow('応答形式が不正です');
+    }
+    const bad = new LlmClient(jest.fn().mockResolvedValue(res('no', false, 404)) as unknown as typeof fetch);
+    await expect(bad.probe('gemini', ep)).rejects.toThrow('HTTP 404');
+  });
 });
 
 describe('utils', () => {

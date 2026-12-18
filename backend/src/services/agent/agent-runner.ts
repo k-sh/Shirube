@@ -21,8 +21,11 @@ export interface AgentRunInput {
   onThought?: (step: ThoughtStep) => void;
   /** 登録済みのスキル名(途中通知の照合に使う) */
   skills?: string[];
-  /** Codex の CODEX_HOME(試し実行で差し替える。省略時は共通の CODEX_HOME) */
-  codexHome?: string;
+  /**
+   * 実行ごとの設定の場所(Codex は CODEX_HOME。試し実行だけが渡し、省略時は共通の CODEX_HOME)。
+   * Codex 以外の CLI は、実行ディレクトリの `.agent-home` を渡す
+   */
+  configHome?: string;
 }
 
 export interface AgentRunResult {

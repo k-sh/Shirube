@@ -2,6 +2,7 @@ import { openDatabase } from '../src/db/database';
 import { SettingsRepository } from '../src/repositories/settings.repository';
 import {
   availableModels,
+  DEFAULT_BASE_URLS,
   defaultSettings,
   resolveModel,
   resolveSystem,
@@ -76,13 +77,75 @@ describe('SettingsService', () => {
     expect(() => s.update({ llm: { models: ['  '] } })).toThrow(expect.objectContaining({ code: 'VALIDATION' }));
   });
 
-  it('Wire API は接続先種別から決まり、指定値や旧保存値(chat)は無視する', () => {
+  it('Wire API は実行方式と接続先種別から決まり、指定値や旧保存値(chat)は無視する', () => {
     const { repo, s } = svc();
-    for (const provider of ['ollama', 'litellm', 'openai'] as const) {
-      expect(s.update({ llm: { provider, wireApi: 'chat' } }).llm.wireApi).toBe('responses');
+    for (const provider of ['ollama', 'litellm', 'openai-compatible', 'openai'] as const) {
+      expect(s.update({ llm: { provider, apiKey: 'k', wireApi: 'chat' } }).llm.wireApi).toBe('responses');
     }
     repo.set('app', { llm: { provider: 'litellm', wireApi: 'chat' } });
     expect(new SettingsService(repo, { allowMockAgent: false }).get().llm).toMatchObject({ provider: 'litellm', wireApi: 'responses' });
+  });
+
+  it('実行方式と接続先種別の全組み合わせ: 使えるものは API 形式を導出し、使えないものは llm.provider の 400', () => {
+    const providers = ['ollama', 'litellm', 'openai-compatible', 'openai'] as const;
+    const expected: Record<string, Record<string, string | null>> = {
+      codex: { ollama: 'responses', litellm: 'responses', 'openai-compatible': 'responses', openai: 'responses' },
+      opencode: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'chat-completions' },
+      'claude-code': { ollama: 'anthropic-messages', litellm: 'anthropic-messages', 'openai-compatible': null, openai: null },
+      'gemini-cli': { ollama: null, litellm: 'gemini', 'openai-compatible': null, openai: null },
+      direct: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'chat-completions' },
+      mock: { ollama: 'responses', litellm: 'responses', 'openai-compatible': 'responses', openai: 'responses' },
+    };
+    for (const [runner, byProvider] of Object.entries(expected)) {
+      for (const provider of providers) {
+        const { s } = svc(true);
+        const patch = { agent: { runner }, llm: { provider, apiKey: 'k' } };
+        if (byProvider[provider] === null) {
+          expect(() => s.update(patch)).toThrow(expect.objectContaining({ code: 'VALIDATION', details: [expect.objectContaining({ path: 'llm.provider' })] }));
+        } else {
+          expect(s.update(patch).llm.wireApi).toBe(byProvider[provider]);
+        }
+      }
+    }
+  });
+
+  it('知らない方式は、保存値なら既定値へ戻り、入力なら 400(例外で落ちない)', () => {
+    const { repo, s } = svc();
+    repo.set('app', { agent: { runner: 'foo' } });
+    expect(new SettingsService(repo, { allowMockAgent: false }).get()).toEqual(defaultSettings());
+    expect(() => s.update({ agent: { runner: 'foo' } as never })).toThrow(expect.objectContaining({ code: 'VALIDATION' }));
+  });
+
+  it('openai は API キーが必要(llm.apiKey の 400)。伏せ字のまま送れば保存済みのキーを使う', () => {
+    const { s } = svc();
+    expect(() => s.update({ llm: { provider: 'openai' } })).toThrow(
+      expect.objectContaining({ details: [{ path: 'llm.apiKey', message: 'OpenAI では API キーが必要です' }] }),
+    );
+    // 空白だけのキーも空として扱う
+    expect(() => s.update({ llm: { provider: 'openai', apiKey: '   ' } })).toThrow(
+      expect.objectContaining({ details: [expect.objectContaining({ path: 'llm.apiKey' })] }),
+    );
+    s.update({ llm: { provider: 'openai', apiKey: 'sk-1' } });
+    expect(s.update({ llm: { apiKey: SECRET_MASK } }).llm.apiKey).toBe('sk-1');
+    // 使えない組み合わせとキーなしが重なれば両方を返す
+    expect(() => s.update({ agent: { runner: 'claude-code' }, llm: { provider: 'openai', apiKey: '' } })).toThrow(
+      expect.objectContaining({ details: [expect.objectContaining({ path: 'llm.provider' }), expect.objectContaining({ path: 'llm.apiKey' })] }),
+    );
+  });
+
+  it('get() は使えない組み合わせの保存値でも落とさず、新しい項目は既定値で補う', () => {
+    const { repo } = svc();
+    repo.set('app', { agent: { runner: 'gemini-cli' }, llm: { provider: 'openai', apiKey: '' } });
+    const g = new SettingsService(repo, { allowMockAgent: false }).get();
+    expect(g.agent).toMatchObject({ runner: 'gemini-cli', opencodePath: 'opencode', claudePath: 'claude', geminiPath: 'gemini' });
+    expect(g.llm).toMatchObject({ provider: 'openai', wireApi: 'responses' });
+  });
+
+  it('既定値は方式で使える最初の接続先とそのベース URL(gemini-cli は LiteLLM)', () => {
+    expect(defaultSettings('codex').llm).toMatchObject({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1', wireApi: 'responses' });
+    expect(defaultSettings('claude-code').llm).toMatchObject({ provider: 'ollama', wireApi: 'anthropic-messages' });
+    expect(defaultSettings('gemini-cli').llm).toMatchObject({ provider: 'litellm', baseUrl: 'http://127.0.0.1:4000/v1', wireApi: 'gemini' });
+    expect(DEFAULT_BASE_URLS.openai).toBe('https://api.openai.com/v1');
   });
 
   it('同時接続数・タイムアウトは llm セクション。旧形式(agent セクション)の保存値を引き継ぐ', () => {

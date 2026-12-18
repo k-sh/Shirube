@@ -322,3 +322,27 @@
   - _Depends: 23.1_
   - _Boundary: e2e, docs_
   - _Requirements: 21.1, 21.2, 21.3, 21.4, 21.5_
+
+- [x] 24. エージェント方式と接続先の組み合わせ
+  > 前提: `knowledge-qa-system` のタスク 42.1・42.2・43.7(`runners`・`configHome`・接続先種別の新しい値)。
+- [x] 24.1 画面の型と API の応答を新しい形にそろえる
+  - `core/models.ts` の `LlmProvider`(`ollama | litellm | openai-compatible | openai`)・`AppSettings`(実行方式 6 つ・`opencodePath`・`claudePath`・`geminiPath`・`wireApi` 4 つ)・`RunnerInfo`・`SystemInfo.configHome` が API と合い、`AdminService.settings()` が `runners` を返す。`PROVIDER_DEFAULTS` が `openai`(`https://api.openai.com/v1`)と `openai-compatible`(`http://127.0.0.1:8000/v1`)になる。単体テストが通る
+  - _Boundary: core/models.ts, AdminService, PROVIDER_DEFAULTS_
+  - _Requirements: 22.1, 22.4_
+- [x] 24.2 設定タブの「エージェント」と「AI 接続先」を作り直す
+  - 「エージェント」が「AI 接続先(エージェントが使用)」より上に並び、実行方式の選択肢が `runners` から作られる(モックは許可時だけ)。選んだ方式の実行ファイルの欄と指示ファイル・SKILL の説明が出て、サンドボックスと追加 config.toml は Codex CLI のときだけ出る。OS のサンドボックスを使わない方式(OpenCode・Claude Code・Gemini CLI)に注意が出る。
+    「API 形式」に方式と接続先種別から決まる形式が出る。使えない組み合わせと、`openai` で API キーが空のときは、欄にエラーが出て保存ボタンが無効になり、使えない選択肢に「(<方式> では使えません)」が付く。単体テストが通る
+  - _Depends: 24.1_
+  - _Boundary: AdminSettingsComponent, admin-settings.component.html, styles.css_
+  - _Requirements: 2.1, 2.4, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 22.7, 22.8_
+- [x] 24.3 システム情報に方式ごとの設定の場所を出す
+  - システム情報が、選んだ方式の設定の場所の名前と値(例 `CLAUDE_CONFIG_DIR`)を出し、`configHome` が null(direct・mock)なら行を出さない。単体テストが通る
+  - _Depends: 24.1_
+  - _Boundary: AdminAuditComponent_
+  - _Requirements: 5.1, 22.9_
+- [x] 24.4 E2E とドキュメントを追随させる
+  - E2E(`agent-runner.spec.ts`)で、エージェントの区分が AI 接続先より上にあり、Claude Code + OpenAI 互換はエラーで保存できず、LiteLLM にすると API 形式が `Anthropic Messages API` になって保存でき、Gemini CLI + Ollama はエラー、OpenCode で注意が出て、OpenAI は API キー必須であることが確かめられる(終わりに実行方式をモックへ戻す)。
+    管理者ガイド・CHANGELOG・テスト仕様書が追随している
+  - _Depends: 24.2, 24.3_
+  - _Boundary: e2e, docs_
+  - _Requirements: 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 22.7, 22.9_

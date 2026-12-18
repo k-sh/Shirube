@@ -79,13 +79,13 @@ test.describe('Requirement 13 / 7: LLM 接続設定', () => {
     await page.goto('/admin');
     await page.getByTestId('tab-settings').click();
     const wireApi = page.getByTestId('llm-wireapi');
-    await expect(wireApi).toHaveValue('Responses API');
+    await expect(wireApi).toHaveValue('Responses API(/v1/responses)');
     await expect(wireApi).toHaveAttribute('readonly', '');
     await expect(page.getByTestId('llm-baseurl')).toHaveValue('http://127.0.0.1:11434/v1');
 
     await page.getByTestId('llm-provider').selectOption('litellm');
     await expect(page.getByTestId('llm-baseurl')).toHaveValue('http://127.0.0.1:4000/v1');
-    await expect(wireApi).toHaveValue('Responses API');
+    await expect(wireApi).toHaveValue('Responses API(/v1/responses)');
     for (const m of ['model-a', 'model-b']) {
       await page.getByTestId('provider-model-new').fill(m);
       await page.getByTestId('provider-model-add').click();

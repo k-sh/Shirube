@@ -214,6 +214,12 @@ const MIGRATIONS: string[] = [
     error TEXT
   );
   `,
+  // v16: 接続先種別の値の改名。これまでの 'openai'(OpenAI 互換)を 'openai-compatible' に移す(新しい 'openai' は OpenAI の API)。
+  // マイグレーションは 1 回だけ実行されるため、移行の後に保存された新しい 'openai' は書き換わらない
+  `
+  UPDATE settings SET value = json_set(value, '$.llm.provider', 'openai-compatible')
+    WHERE key = 'app' AND json_extract(value, '$.llm.provider') = 'openai';
+  `,
 ];
 
 /**

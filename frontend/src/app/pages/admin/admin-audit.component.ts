@@ -35,7 +35,9 @@ import { errorMessage } from '../../core/util';
           </tbody>
         </table>
         <dl class="kv">
-          <dt>CODEX_HOME</dt><dd>{{ s.codexHome }}</dd>
+          @if (s.configHome; as home) {
+            <dt>{{ home.name }}</dt><dd>{{ home.path }}</dd>
+          }
           <dt>実行中 / 待機中のエージェント</dt><dd>{{ s.runningAgents }} / {{ s.waitingAgents }}</dd>
           <dt>Node.js</dt><dd>{{ s.nodeVersion }}</dd>
         </dl>

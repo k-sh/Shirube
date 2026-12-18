@@ -16,6 +16,25 @@ Shirube の変更をバージョンごとに記録します。
 
 ## [Unreleased]
 
+### 追加
+
+- エージェント方式に OpenCode・Claude Code・Gemini CLI を加えました(`AGENT_RUNNER` と設定の「エージェント」で選べます)。方式ごとに使える接続先種別が決まり、使えない組み合わせは保存できません。どの方式でも、SKILL と AGENTS.md(Claude Code は `CLAUDE.md`、Gemini CLI は `GEMINI.md`)は質問ごとの実行ディレクトリに置き、設定の場所は質問ごとに分けます
+- 接続先種別に `openai`(OpenAI の API)を加えました。Codex では組み込みの OpenAI の接続先を使い、API キーは環境変数 `CODEX_API_KEY` で渡します。API キーは必須です
+- 接続先種別に `openai-compatible`(OpenAI 互換)を加えました(これまでの `openai` の名前を改めたものです)
+- 設定の「エージェント」を「AI 接続先」の上に表示し、選んだ方式に合う接続先種別・API の形式を表示するようにしました。OS のサンドボックスがない方式(OpenCode・Claude Code・Gemini CLI)を選ぶと、注意を表示します
+- 接続テストを、選んだエージェント方式が使う API の形式(Responses・Chat Completions・Anthropic Messages・Gemini)で行うようにしました
+- CLI に渡す環境変数に、サーバに設定があるプロキシ・証明書の変数(`HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS` など)を加えました
+
+### 変更
+
+- OpenCode・Claude Code・Gemini CLI には、本物の API キーではなく、質問ごとの使い捨てトークンを渡すようにしました。LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、ループバックのみ)が受け、本物のキーを付けて転送します。シェルを実行できる CLI から環境変数経由でキーを読み出されることを防ぎます。社内プロキシ経由の場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1` が必要です
+- `GET /api/admin/system` の `codexHome` を、選んだ方式の設定の場所 `configHome`(`{ name, path }`。`direct` では `null`)に変えました。`GET /api/admin/settings` に、方式の情報 `runners` が加わります
+
+### 更新時の作業
+
+- 保存済みの接続先種別 `openai`(OpenAI 互換)は、起動時の DB の移行で `openai-compatible` に書き換わります。**更新の前に `DATA_DIR` の DB(`app.db`)のバックアップを取ってください**。古い版へ戻すと、設定が既定値に戻ります
+- OpenCode・Claude Code・Gemini CLI は OS のサンドボックスがありません。使うときは、専用の OS ユーザーかコンテナで実行してください
+
 ## [0.7.0] - 2026-12-17
 
 ### 追加

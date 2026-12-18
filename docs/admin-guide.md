@@ -1,6 +1,6 @@
 # 運用・管理ガイド
 
-Shirube を設置・運用する管理者向けに、環境変数、複数のナレッジ、サービスとしての起動、LLM と Codex の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新を説明します。
+Shirube を設置・運用する管理者向けに、環境変数、複数のナレッジ、サービスとしての起動、エージェント方式(Codex・OpenCode・Claude Code・Gemini CLI)と LLM の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新を説明します。
 導入の最短手順は [README のクイックスタート](../README.md#クイックスタート) を参照してください。
 
 ## 環境変数
@@ -16,7 +16,7 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 | `BASE_PATH` | なし(ルートで公開) | サブパスで公開するときのパス(例 `/knowledge`)。[サブパスで公開する](#サブパスで公開する)を参照 |
 | `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS 運用時は必須) |
 | `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | `admin` / 自動生成 | 初期管理者 |
-| `AGENT_RUNNER` | `codex` | 初期のエージェント方式(`codex` / `direct`)。以降は管理画面で変更 |
+| `AGENT_RUNNER` | `codex` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `direct`)。以降は管理画面で変更 |
 | `LOGIN_RATE_LIMIT` | `10` | 15 分あたりのログイン失敗の上限(IP ごと)。パスワード変更の失敗にも同じ上限を利用者ごとに適用 |
 | `ALLOW_MOCK_AGENT` | なし | `1` でテスト用モックランナーを許可(**本番では設定しない**) |
 
@@ -89,7 +89,7 @@ Linux は systemd、macOS は launchd を使います。設定ファイルの例
 
 どちらの OS でも、次の点は共通です。
 
-- **Node.js と Codex CLI はシステム全体に入れる**: サービスの専用ユーザーからは、nvm などで個人のホームディレクトリに入れたものは使えません。Node.js は公式のインストーラ・パッケージマネージャ(Homebrew など)で入れ、`npm install -g @openai/codex` で Codex CLI を入れます。両方のある場所を環境変数ファイルの `PATH` に書きます(Codex CLI は node で動くため、node も同じ `PATH` から見つかる必要があります)。
+- **Node.js と Codex CLI はシステム全体に入れる**: サービスの専用ユーザーからは、nvm などで個人のホームディレクトリに入れたものは使えません。Node.js は公式のインストーラ・パッケージマネージャ(Homebrew など)で入れ、`npm install -g @openai/codex` で Codex CLI を入れます(OpenCode・Claude Code・Gemini CLI を使うときは、「[エージェント方式](#エージェント方式と接続先の組み合わせ)」に書いた方法で同じように入れます)。両方のある場所を環境変数ファイルの `PATH` に書きます(Codex CLI は node で動くため、node も同じ `PATH` から見つかる必要があります)。
 - **アプリケーションは専用ユーザーから書き込めない場所に置く**: 例では `/opt/shirube` に置き、所有者は root のままにします。専用ユーザーが書き込むのは `DATA_DIR` だけです。
 - **ナレッジ・原本ディレクトリは読み取りだけを許す**: 専用ユーザーのグループに読み取り権限を与えます。
 - **環境変数ファイルには秘密の値が入る**: 所有者を root、グループを専用ユーザーのグループにし、権限を 640 にします。`INITIAL_ADMIN_PASSWORD` は最初の起動で管理者を作ったら消してください。
@@ -231,7 +231,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 - サーバに直接つないで確かめるときも、パスを付けます(例 `curl http://127.0.0.1:3000/knowledge/api/health`)。
 - 接頭辞を取り除いて転送する構成(`ProxyPass /knowledge/ http://127.0.0.1:3000/`)は使えません。
 
-## LLM / Codex の設定(管理画面 → 設定)
+## エージェント方式と LLM の設定(管理画面 → 設定)
 
 | 項目 | Ollama の例 | LiteLLM の例 |
 |---|---|---|
@@ -245,11 +245,12 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 | タイムアウト(秒) | `300` | `300` |
 
 - **モデル選択**: ユーザはチャット画面ヘッダのプルダウンで、会話(セッション)ごとにモデルを選べます。選択肢は「デフォルトモデル + 選択可能なモデル」です。未選択の会話や、管理者が一覧から外したモデルを選んでいた会話はデフォルトモデルで回答します。回答ごとに使用したモデルが表示されます(API: `GET /api/models`)。
-- **Wire API**: 接続先種別を選ぶと自動入力されます(編集不可)。Codex CLI は `wire_api = "chat"` をサポートしなくなったため、どの接続先でも `responses` を使います。ベース URL が空欄か既定値のままなら、接続先種別の既定 URL も自動入力されます。
+- **接続先種別**: `ollama`・`litellm`・`openai-compatible`(OpenAI 互換。社内の vLLM など、OpenAI 互換の API を話すサーバ)・`openai`(OpenAI の公式 API)から選びます。選べる種類はエージェント方式で変わります(次の表)。ベース URL が空欄か既定値のままなら、接続先種別の既定 URL も自動入力されます。
+- **Wire API**: エージェント方式と接続先種別から自動で決まります(編集不可。Codex は `responses`、OpenCode は `chat-completions`、Claude Code は `anthropic-messages`、Gemini CLI は `gemini`)。
 - **同時接続数**: このソフト全体(全アカウント合計)で同時に実行する LLM 推論の上限です(1〜64)。超えた質問は順番待ちになり、画面に「順番待ち」と表示されます。
 - **タイムアウト**: 1 回の推論の上限時間です(10〜3600 秒)。超えるとプロセスを停止してエラーを返します。
-- 保存すると `DATA_DIR/agent/codex-home/config.toml` を再生成します(`approval_policy = "never"`、`web_search = "disabled"`、`[sandbox_workspace_write] network_access = false`)。API キーは設定ファイルに書かず、Codex プロセスの環境変数 `QA_LLM_API_KEY` だけで渡します。
-- 「接続テスト」で LLM / Embedding / 要約モデルへの疎通を確認できます。
+- 保存すると `DATA_DIR/agent/codex-home/config.toml` を再生成します(`approval_policy = "never"`、`web_search = "disabled"`、`[sandbox_workspace_write] network_access = false`)。API キーは設定ファイルに書かず、Codex プロセスの環境変数(`openai` では `CODEX_API_KEY`、それ以外は `QA_LLM_API_KEY`)だけで渡します。
+- 「接続テスト」で LLM / Embedding / 要約モデルへの疎通を確認できます。LLM は、選んだエージェント方式が使う API の形式で 1 回だけ短い要求を送り、`接続成功(Responses API・モデル <モデル>)` のように表示します。
 - **モデルの表**: デフォルトモデルと選択可能なモデルは、AI 接続先の「モデル」の表で設定します。表には保存済みのデフォルト・選択可能なモデルが最初から出ており、各行のラジオボタンでデフォルト(1 つ)を、チェックボックスで選択可能(複数)を選びます。デフォルトモデルは常に選択可能です。選択可能にできるのは(デフォルトを除いて)50 件までで、表の上に件数を表示します。保存ボタンで保存します。
   - 「接続先からモデルを取得」で、保存済みの接続先(ベース URL・API キー)の `GET <ベース URL>/models`(OpenAI 互換)から一覧を取得し、表に行を加えます。ベース URL や API キーを変えたときは、先に保存してから取得してください。
   - 表の下の欄にモデル名を入れて「追加」(または Enter)で行を追加できます。追加した行は選択可能になります。一覧を取得できない接続先(LiteLLM の設定によってはモデル一覧を返さない場合など)では、こちらで設定します。
@@ -257,7 +258,37 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
   - 接続先にない行・未確認の行は削除(ごみ箱のボタン)できます。デフォルトモデルの行と、接続先にある行は削除できません(選択可能を外してください)。デフォルトを変えても、接続先にない(未確認の)前のデフォルトの行は削除するまで表に残ります。
   - 表はモデル名の一部で絞り込めます(大文字・小文字は区別しません)。取得する一覧は最大 1,000 件で、200 文字を超える名前は表示しません。一部を表示していないときはその旨を示し、一覧にない行は未確認として扱います。
   - 取得できないとき(接続できない・HTTP エラー・応答の形式が不正)は理由を表示します。行の追加で設定を続けられます。
-- エージェント方式 `direct` は Codex を使わず、OpenAI 互換の chat API を直接呼び出します(SKILL は使えません)。
+- エージェント方式 `direct` は CLI を使わず、OpenAI 互換の chat API を直接呼び出します(SKILL は使えません)。
+
+### エージェント方式と接続先の組み合わせ
+
+エージェント方式は管理画面 → 設定 → エージェントで選びます(「AI 接続先」より上に表示します)。使えない組み合わせは、保存できません(接続先種別の欄にエラーを表示します)。
+
+| エージェント方式 | 導入 | 使える接続先種別 | API の形式 | OS のサンドボックス |
+|---|---|---|---|---|
+| `codex`(Codex CLI) | `npm install -g @openai/codex` | `ollama` / `litellm` / `openai-compatible` / `openai` | Responses API | あり |
+| `opencode`(OpenCode) | [OpenCode](https://opencode.ai/) の導入手順に従う(MIT) | 4 つすべて | Chat Completions API | **なし** |
+| `claude-code`(Claude Code) | `npm install -g @anthropic-ai/claude-code`(Anthropic の利用条件に従う) | `ollama` / `litellm` | Anthropic Messages API | **なし** |
+| `gemini-cli`(Gemini CLI) | `npm install -g @google/gemini-cli`(Apache-2.0) | `litellm` | Gemini API | **なし** |
+| `direct` | 不要 | 4 つすべて | Chat Completions API | 対象外(SKILL・コマンドは使わない) |
+
+- 実行ファイルのパスは、設定の「エージェント」で `codexPath`・`opencodePath`・`claudePath`・`geminiPath` に指定できます(既定は `codex`・`opencode`・`claude`・`gemini`)。サービスの専用ユーザーから見つかる場所に入れてください。
+- **OpenCode**: OpenAI の API でも Chat Completions API を使います。Responses API でしか使えないモデルは、Codex で使ってください。
+- **Claude Code**: 接続先は Anthropic Messages API を話すものに限ります。LiteLLM は `/v1/messages` を、Ollama は Anthropic 互換の API を提供している必要があります。
+- **Gemini CLI**: LiteLLM の Gemini 互換の API(`/v1beta/models/<モデル>:streamGenerateContent`)が必要です。LiteLLM 側でそのエンドポイントを有効にしてください。
+- **OS のサンドボックスがない方式の注意**: OpenCode・Claude Code・Gemini CLI は、Codex のような OS のサンドボックスを使いません。コマンドの実行を制限するのは、推論の前のガードレール、AGENTS.md の禁止事項、各 CLI の権限の設定(OpenCode の許可、Claude Code の許可リストとウェブ取得の拒否、Gemini CLI の `yolo`)だけです。これらを選ぶと、管理画面に注意を表示します。**専用の OS ユーザー(ナレッジとデータ以外を読めない権限)か、コンテナで実行してください**。Claude Code のサンドボックスの機能は、導入に追加の部品(bubblewrap・socat)が要り、なくても警告だけで続行するため、このシステムでは使いません。
+- 設定の場所は方式ごとに分けます。Codex は共通の `DATA_DIR/agent/codex-home`、ほかの方式は `DATA_DIR/agent/<方式>-home/` に秘密を含まないひな形を置き、質問のたびに実行ディレクトリの `.agent-home/` へ写して使います(同時に動く質問が状態を共有しません)。API キーはどの方式でも設定ファイルに書きません。
+- **API キーの扱い**: OpenCode・Claude Code・Gemini CLI はシェルを実行できるため、本物の API キーを渡すと、利用者の指示(プロンプトインジェクション)で環境変数から読み出されるおそれがあります。そこでこれらには、質問ごとの**使い捨てトークン**だけを渡し、LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、同じプロセス内で追加のサービスは不要)が受けて、本物のキーを付けて接続先へ転送します。トークンは質問の終了(または時間切れ)で失効し、その質問の接続先・API の形式にしか使えません。中継はループバックからの要求だけを受け、`X-Forwarded-For` などのリバースプロキシ経由の要求は拒否します。リバースプロキシでは `/internal/` を外部へ公開しないでください。ただし中継が守るのは「CLI の環境変数」からの読み出しです。CLI のシェルは同じ OS ユーザーで動くため、そのユーザーが読める DB(`DATA_DIR/app.db` に API キーがあります)などは読めます。**専用の OS ユーザー・コンテナでの実行と、`DATA_DIR` の権限の制限は引き続き必要です**。Codex は、コマンドへ環境変数を渡さない設定(`shell_environment_policy`)でキーを守るため、中継を使いません
+- 中継から接続先への通信は Shirube 本体の Node.js が行います。社内のプロキシ経由で届く場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1`(Node.js 22.21 以降または 24 以降)と `HTTPS_PROXY`・`NO_PROXY` を指定してください。CLI から中継(ループバック)への通信はプロキシを通しません
+- CLI には、サーバの環境変数のうち `PATH`・`HOME`・`LANG` と、設定されているプロキシ・証明書の変数(`HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`https_proxy`・`http_proxy`・`no_proxy`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS`)だけを渡します。社内のプロキシ経由で接続先へ届くときは、サービスの環境変数ファイルにこれらを書き、`NO_PROXY` に社内の接続先(LLM・LiteLLM など)を含めてください。
+
+### OpenAI の API を使う
+
+接続先種別 `openai` を選び、ベース URL(既定 `https://api.openai.com/v1`。社内のゲートウェイ経由なら変更できます)・モデル・API キーを入力します(API キーは必須です)。Codex では、組み込みの OpenAI の接続先を使い、API キーは環境変数 `CODEX_API_KEY` で渡します。
+
+### 接続先種別 `openai-compatible` への移行
+
+これまで `openai`(OpenAI 互換)だった接続先種別は、更新のときに、DB の移行で自動的に `openai-compatible` へ書き換わります(ベース URL・API キー・モデルは変わりません)。**更新の前に `DATA_DIR` の DB(`app.db`)のバックアップを取ってください**。古い版へ戻すと、`openai-compatible` を読めない版では設定が既定値に戻ります。
 
 ## SKILL(ナレッジ検索スキル)の登録
 
@@ -515,9 +546,9 @@ sheet: 2
 - **認証**: bcrypt でパスワードをハッシュ化。JWT は HttpOnly / SameSite=Strict の Cookie。パスワードを変更・再設定すると、そのユーザの発行済みのセッション(ほかの端末を含む)は無効になります(変更した画面はそのまま使えます)。状態変更 API は Double Submit Cookie で CSRF 対策。ログインとパスワード変更の失敗はレート制限(パスワード変更は利用者ごと)。
 - **ヘッダ**: helmet による CSP(`script-src 'self'`、インラインスクリプト禁止)、`X-Content-Type-Options: nosniff` など。生成ファイル・ナレッジの生ファイルは `CSP: sandbox` 付きで配信します。
 - **生成ファイルの上限**: AI の生成ファイルは 1 回の回答で 20 件まで、1 ファイルは添付と同じサイズ上限(`maxUploadMb`)までを登録します。超えたものは登録せず、監査ログ(`output_too_large`)に残します。
-- **AI の実行制限**: 推論の前にガードレールで判定。Codex は承認なし・ネットワーク無効のサンドボックスで起動し、配置されるのは管理者が登録した AGENTS.md と SKILL だけです。環境変数は最小限(`PATH`・`HOME`・`CODEX_HOME`・`LANG`・`QA_LLM_API_KEY`)で、JWT 秘密鍵などは渡しません。
+- **AI の実行制限**: 推論の前にガードレールで判定。Codex は承認なし・ネットワーク無効のサンドボックスで起動し、配置されるのは管理者が登録した AGENTS.md と SKILL だけです。OpenCode・Claude Code・Gemini CLI は OS のサンドボックスがないため、専用の OS ユーザー・コンテナでの実行が前提です。環境変数は最小限(`PATH`・`HOME`・`LANG`・方式の設定の場所・API キー(OpenCode・Claude Code・Gemini CLI は使い捨てトークン)・設定されているプロキシ・証明書の変数)で、JWT 秘密鍵などは渡しません。
 - **運用上の推奨**:
-  - Codex のサンドボックス(`read-only` / `workspace-write`)は書き込みとネットワークを制限しますが、ホスト上のファイルの**読み取り**は OS の権限に依存します。本システムは専用の OS ユーザー(ナレッジ・データ以外を読めない権限)か、コンテナで実行してください。設定例は「[サービスとして起動する](#サービスとして起動する)」にあります。
+  - Codex のサンドボックス(`read-only` / `workspace-write`)は書き込みとネットワークを制限しますが、ホスト上のファイルの**読み取り**は OS の権限に依存します(OpenCode・Claude Code・Gemini CLI は書き込みとネットワークも OS では制限されません)。本システムは専用の OS ユーザー(ナレッジ・データ以外を読めない権限)か、コンテナで実行してください。設定例は「[サービスとして起動する](#サービスとして起動する)」にあります。
   - 外部に公開する場合は TLS を終端するリバースプロキシの背後に置き、`COOKIE_SECURE=1` を設定してください。
   - `ALLOW_MOCK_AGENT` は本番で設定しないでください。
 

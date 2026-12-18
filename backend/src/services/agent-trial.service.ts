@@ -211,7 +211,7 @@ export class AgentTrialService {
             if (added) emit({ type: 'thought', step: added });
           },
           skills: run.skills,
-          codexHome: run.codexHome,
+          configHome: run.configHome,
         }));
       } finally {
         release();

@@ -3,6 +3,8 @@ import path from 'node:path';
 import { AppError } from '../../errors';
 import type { KnowledgeBase, KnowledgeBases } from '../knowledge-bases';
 import { LAYOUTS, type AgentConfigLayout } from './agent-layout';
+import type { CliAdapter } from './cli-runner';
+import { runnerInfo, type AgentRunnerKind } from './runner-info';
 import type { AppSettings } from '../settings.service';
 import { resolveWithin } from '../safe-path';
 import { buildAgentsMd } from './agents-md-template';
@@ -10,6 +12,9 @@ import type { PathMask } from './thoughts';
 import { lintConfigFile, type LintFinding } from './agent-lint';
 
 export const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+/** 実行ディレクトリの中の、実行ごとの設定の場所 */
+export const AGENT_HOME = '.agent-home';
+
 const MAX_SKILL_FILE_BYTES = 1024 * 1024;
 const MAX_SKILL_FILES = 100;
 /** 版のパスでの AGENTS.md */
@@ -116,6 +121,8 @@ export class AgentWorkspace {
   readonly agentsMdPath: string;
   readonly codexHome: string;
   readonly homeDir: string;
+  /** 方式ごとの設定のひな形を作る関数(アダプタが持つ。`registerAdapter` で登録) */
+  private configFiles = new Map<AgentRunnerKind, (s: AppSettings) => Record<string, string>>();
 
   constructor(
     dataDir: string,
@@ -643,21 +650,28 @@ export class AgentWorkspace {
    * @returns config.toml の内容
    */
   buildConfigToml(s: AppSettings): string {
+    // OpenAI の API は Codex 組み込みの接続先(`openai`)を使う。API キーは環境変数 CODEX_API_KEY で渡し、ここには書かない
+    const official = s.llm.provider === 'openai';
     const lines = [
       '# このファイルは管理画面の設定から自動生成されます。直接編集しないでください。',
       `model = ${tomlString(s.llm.model)}`,
-      'model_provider = "qa"',
+      official ? 'model_provider = "openai"' : 'model_provider = "qa"',
+      ...(official ? [`openai_base_url = ${tomlString(s.llm.baseUrl)}`] : []),
       'approval_policy = "never"',
       `sandbox_mode = ${tomlString(s.agent.sandbox)}`,
       'web_search = "disabled"',
       'check_for_update_on_startup = false',
       '',
-      '[model_providers.qa]',
-      `name = ${tomlString(s.llm.provider)}`,
-      `base_url = ${tomlString(s.llm.baseUrl)}`,
-      'env_key = "QA_LLM_API_KEY"',
-      `wire_api = ${tomlString(s.llm.wireApi)}`,
-      '',
+      ...(official
+        ? []
+        : [
+            '[model_providers.qa]',
+            `name = ${tomlString(s.llm.provider)}`,
+            `base_url = ${tomlString(s.llm.baseUrl)}`,
+            'env_key = "QA_LLM_API_KEY"',
+            `wire_api = ${tomlString(s.llm.wireApi)}`,
+            '',
+          ]),
       '[sandbox_workspace_write]',
       'network_access = false',
       '',
@@ -679,6 +693,54 @@ export class AgentWorkspace {
     const dest = path.join(this.codexHome, 'skills');
     fs.rmSync(dest, { recursive: true, force: true });
     this.copySkills(dest);
+    for (const [runner, build] of this.configFiles) {
+      const home = this.runnerHome(runner);
+      // 実行の準備(`prepareRun`)が写している最中に消えないよう、ディレクトリは消さず、ファイルごとに置き換える
+      const files = Object.entries(build(s));
+      fs.mkdirSync(home, { recursive: true });
+      for (const [rel, content] of files) {
+        const file = path.join(home, rel);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        const tmp = `${file}.${process.pid}.tmp`;
+        fs.writeFileSync(tmp, content);
+        fs.renameSync(tmp, file);
+      }
+      // ひな形にないもの(前の版が書いたファイルなど)は消す
+      const keep = new Set(files.map(([rel]) => rel.split('/')[0]));
+      for (const name of fs.readdirSync(home)) if (!keep.has(name)) fs.rmSync(path.join(home, name), { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * アダプタの設定のひな形(秘密を含まない)を、`sync` が書く対象に登録する。
+   *
+   * @param adapter - CLI のアダプタ。`configFiles` がなければ何もしない
+   */
+  registerAdapter(adapter: CliAdapter): void {
+    if (adapter.configFiles) this.configFiles.set(adapter.id, adapter.configFiles.bind(adapter));
+  }
+
+  /**
+   * ナレッジの実体のディレクトリ(実パス)を返す。作業ディレクトリの `knowledge/<名前>` はリンクのため、
+   * リンク先を読む許可が要る CLI(Claude Code の `--add-dir`)に渡す。
+   *
+   * @returns 存在するナレッジの実パス
+   */
+  knowledgeDirs(): string[] {
+    return this.bases
+      .list()
+      .filter((b) => fs.existsSync(b.dir))
+      .map((b) => fs.realpathSync(b.dir));
+  }
+
+  /**
+   * 方式の設定のひな形を置く共通のディレクトリ(`DATA_DIR/agent/<方式>-home`)。
+   *
+   * @param runner - 実行方式
+   * @returns ディレクトリの絶対パス
+   */
+  runnerHome(runner: AgentRunnerKind): string {
+    return path.join(this.baseDir, `${runner}-home`);
   }
 
   /**
@@ -721,12 +783,13 @@ export class AgentWorkspace {
 
   /**
    * 思考の過程から取り除くサーバの絶対パスと、その作業ディレクトリからの相対表記を返す。
-   * 作業ディレクトリ(実体のパスを含む)と、作業ディレクトリにリンクしたナレッジディレクトリ(実体のパスを含む)、Codex の HOME・CODEX_HOME を対象にする。
+   * 作業ディレクトリ(実体のパスを含む)と、作業ディレクトリにリンクしたナレッジディレクトリ(実体のパスを含む)、HOME と選んだ方式の設定の場所を対象にする。
    *
    * @param runDir - 作業ディレクトリの絶対パス
+   * @param runner - 実行方式(その設定の場所を `$<環境変数名>` に置き換える)
    * @returns 置き換えるパスと代わりの表記
    */
-  pathMasks(runDir: string): PathMask[] {
+  pathMasks(runDir: string, runner: AgentRunnerKind = 'codex'): PathMask[] {
     const real = (p: string): string[] => {
       try {
         const r = fs.realpathSync(p);
@@ -740,7 +803,13 @@ export class AgentWorkspace {
       const to = `./${this.bases.workspacePath(b)}`;
       for (const from of real(b.dir)) masks.push({ from, to });
     }
-    for (const from of real(this.codexHome)) masks.push({ from, to: '$CODEX_HOME' });
+    const { configEnv } = runnerInfo(runner);
+    if (runner === 'codex') {
+      for (const from of real(this.codexHome)) masks.push({ from, to: '$CODEX_HOME' });
+    } else if (configEnv) {
+      // 実行ごとの写し(実行ディレクトリの中)と、共通のひな形の場所
+      for (const from of [...real(path.join(runDir, AGENT_HOME)), ...real(this.runnerHome(runner))]) masks.push({ from, to: `$${configEnv}` });
+    }
     for (const from of real(this.homeDir)) masks.push({ from, to: '~' });
     return masks;
   }
@@ -752,10 +821,16 @@ export class AgentWorkspace {
    *
    * @param runDir - 作る実行ディレクトリ
    * @param layout - AGENT 設定のディレクトリ構成(その配置でも指示ファイルと SKILL を置く)
-   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前
+   * @param runner - 実行方式(その方式の指示ファイル・SKILL のディレクトリも置き、Codex 以外は設定の場所を実行ディレクトリへ写す)
+   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、実行ごとの設定の場所(Codex・direct・mock は undefined)
    * @throws AppError(VALIDATION) 保存済みの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
    */
-  prepareRun(runDir: string, layout: AgentConfigLayout = 'codex'): { outputDir: string; attachmentsDir: string; skills: string[] } {
+  prepareRun(
+    runDir: string,
+    layout: AgentConfigLayout = 'codex',
+    runner: AgentRunnerKind = 'codex',
+  ): { outputDir: string; attachmentsDir: string; skills: string[]; configHome: string | undefined } {
+    const info = runnerInfo(runner);
     const outputDir = path.join(runDir, 'outputs');
     const attachmentsDir = path.join(runDir, 'attachments');
     fs.mkdirSync(outputDir, { recursive: true });
@@ -765,29 +840,38 @@ export class AgentWorkspace {
     const instructions = this.renderAgentsMd('outputs/', all);
     fs.writeFileSync(path.join(runDir, 'AGENTS.md'), instructions);
     const skillDirs = new Set(['.agents/skills', '.github/skills', LAYOUTS[layout].skillsDir]);
+    if (info.skillsDir) skillDirs.add(info.skillsDir);
     for (const d of skillDirs) this.copySkills(path.join(runDir, ...d.split('/')), usable);
-    const extra = LAYOUTS[layout].instructions;
-    if (extra !== 'AGENTS.md') {
+    for (const extra of new Set([LAYOUTS[layout].instructions, info.instructions])) {
+      if (!extra || extra === 'AGENTS.md') continue;
       fs.mkdirSync(path.dirname(path.join(runDir, extra)), { recursive: true });
       fs.writeFileSync(path.join(runDir, extra), instructions);
+    }
+    // Codex 以外の CLI は、設定のひな形を実行ごとの場所へ写す(同時に動く実行が状態を共有しない)
+    let configHome: string | undefined;
+    if (runner !== 'codex' && info.configEnv) {
+      configHome = path.join(runDir, AGENT_HOME);
+      const shared = this.runnerHome(runner);
+      if (fs.existsSync(shared)) fs.cpSync(shared, configHome, { recursive: true });
+      else fs.mkdirSync(configHome, { recursive: true });
     }
     const link = path.join(runDir, 'knowledge');
     fs.mkdirSync(link);
     for (const b of this.bases.list()) if (fs.existsSync(b.dir)) fs.symlinkSync(b.dir, path.join(link, b.name), 'dir');
-    return { outputDir, attachmentsDir, skills: usable.map((s) => s.name) };
+    return { outputDir, attachmentsDir, skills: usable.map((s) => s.name), configHome };
   }
 
   /**
    * 試し実行用の実行ディレクトリを準備する。
    * 保存済みの AGENTS.md と SKILL を `homeBase` の下に写し、編集中の変更を重ねてから、`prepareRun` と同じ配置を作る。
-   * 写しの CODEX_HOME には config.toml と、写しから置換した SKILL を置く。保存済みの設定と共通の CODEX_HOME は読むだけにする。
+   * 写しの設定の場所(Codex は CODEX_HOME に config.toml と置換した SKILL、ほかの CLI は写しのひな形から作る実行ごとの場所)を作る。保存済みの設定と共通の設定の場所は読むだけにする。
    *
    * @param runDir - 作る実行ディレクトリ
    * @param homeBase - 写しと試し実行用の CODEX_HOME を置くディレクトリ(終わったら呼び出し側で消す)
    * @param layout - AGENT 設定のディレクトリ構成
    * @param settings - 現在の設定(config.toml に使う)
    * @param plan - 重ねる編集中の変更(書くファイルと消すファイル。内部のパス。`planConfigChanges` の結果)。null なら保存済みのまま
-   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、試し実行用の CODEX_HOME、思考の過程から取り除くパス
+   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、試し実行用の設定の場所、思考の過程から取り除くパス
    * @throws AppError(VALIDATION) 写しの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
    */
   prepareTrialRun(
@@ -796,15 +880,17 @@ export class AgentWorkspace {
     layout: AgentConfigLayout,
     settings: AppSettings,
     plan: { writes: Map<string, string>; removes: string[] } | null,
-  ): { outputDir: string; attachmentsDir: string; skills: string[]; codexHome: string; masks: PathMask[] } {
+  ): { outputDir: string; attachmentsDir: string; skills: string[]; configHome: string; masks: PathMask[] } {
     const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems);
+    shadow.configFiles = new Map(this.configFiles);
+    const { runner } = settings.agent;
     if (fs.existsSync(this.agentsMdPath)) fs.copyFileSync(this.agentsMdPath, shadow.agentsMdPath);
     fs.cpSync(this.skillsDir, shadow.skillsDir, { recursive: true });
     if (plan) shadow.writeConfigFiles(plan.writes, plan.removes);
-    const run = shadow.prepareRun(runDir, layout);
     shadow.sync(settings);
-    const masks = shadow.pathMasks(runDir);
+    const run = shadow.prepareRun(runDir, layout, runner);
+    const masks = shadow.pathMasks(runDir, runner);
     masks.push({ from: this.homeDir, to: '~' });
-    return { ...run, codexHome: shadow.codexHome, masks };
+    return { ...run, configHome: run.configHome ?? shadow.codexHome, masks };
   }
 }

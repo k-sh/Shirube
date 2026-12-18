@@ -8,7 +8,7 @@
 **その問いに、たどるべき知を。** ― ナレッジの AI 司書
 
 Shirube は、システムごとに用意したナレッジ検索エージェント(SKILL)の中から、質問にふさわしいものを選び、根拠となる資料まで案内する Web QA システムです。
-AI の実行には **Codex CLI** と **GitHub Copilot 互換の SKILL** を使い、LLM には Ollama または LiteLLM 経由の API を接続します。
+AI の実行には **Codex CLI**(ほかに OpenCode・Claude Code・Gemini CLI も選べます)と **GitHub Copilot 互換の SKILL** を使い、LLM には Ollama・LiteLLM・OpenAI 互換の API・OpenAI の API を接続します。
 
 ## 主な機能
 
@@ -48,10 +48,11 @@ AI の実行には **Codex CLI** と **GitHub Copilot 互換の SKILL** を使�
 ### 必要なもの
 
 - Node.js 24(LTS。22.22.3 以上の 22 系でも動きます)
-- [Codex CLI](https://github.com/openai/codex)(`npm install -g @openai/codex`。Apache-2.0)
+- [Codex CLI](https://github.com/openai/codex)(`npm install -g @openai/codex`。Apache-2.0)。OpenCode・Claude Code・Gemini CLI を使うときは、それぞれの CLI を入れます([運用・管理ガイド](docs/admin-guide.md#エージェント方式と接続先の組み合わせ))
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`
   - LiteLLM Proxy … 任意のプロバイダを OpenAI 互換 API として公開
+  - OpenAI 互換の API(vLLM など)、または OpenAI の API
 
 あると良いもの:
 
@@ -129,7 +130,7 @@ flowchart LR
 | 資料 | 対象 | 内容 |
 |---|---|---|
 | [利用ガイド](docs/user-guide.md) | 利用者 | ファイルの表示形式、HTML・Word・PowerPoint・PDF の表示、ナレッジの検索 |
-| [運用・管理ガイド](docs/admin-guide.md) | 管理者 | 環境変数、サービスとしての起動(systemd・launchd)、LLM / Codex の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新 |
+| [運用・管理ガイド](docs/admin-guide.md) | 管理者 | 環境変数、サービスとしての起動(systemd・launchd)、エージェント方式と LLM の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 管理者・開発者 | バージョンごとの変更と、更新時の作業 |
 | [開発者ガイド](docs/development.md) | 開発者 | 開発の進め方(仕様駆動)、ディレクトリ構成、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、バージョンとリリース、ライセンス確認 |
 | [`DESIGN.md`](DESIGN.md) | 開発者 | デザインシステム |

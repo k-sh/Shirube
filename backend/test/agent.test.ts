@@ -5,11 +5,14 @@ import { PassThrough } from 'node:stream';
 import { AgentError, Semaphore, type AgentRunInput } from '../src/services/agent/agent-runner';
 import { AgentWorkspace, DEFAULT_AGENTS_MD, SAMPLE_SKILL_MD } from '../src/services/agent/agent-workspace';
 import { CodexRunner, type SpawnFn } from '../src/services/agent/codex-runner';
+import { PROXY_ENV_KEYS, type CliAdapter } from '../src/services/agent/cli-runner';
+import type { AgentRunnerKind } from '../src/services/agent/runner-info';
 import { DirectRunner } from '../src/services/agent/direct-runner';
 import { designatedSystem, extractQuestion, MockRunner } from '../src/services/agent/mock-runner';
 import { renderPrompt } from '../src/services/context-builder.service';
-import { defaultSettings } from '../src/services/settings.service';
+import { defaultSettings, type AppSettings } from '../src/services/settings.service';
 import { FakeLlm, single, tmpDir, write } from './helpers';
+import { LlmProxy } from '../src/services/agent/llm-proxy';
 
 function workspace() {
   const base = tmpDir();
@@ -18,6 +21,8 @@ function workspace() {
   const ws = new AgentWorkspace(path.join(base, 'data'), single(kd));
   return { base, kd, ws };
 }
+
+const proxy = new LlmProxy('http://127.0.0.1:3000');
 
 describe('AgentWorkspace', () => {
   it('既定の AGENTS.md とサンプルスキルを配置する(既存なら上書きしない)', () => {
@@ -102,6 +107,29 @@ describe('AgentWorkspace', () => {
     expect(ws.listSkills()).toEqual([{ name: 'nomd', description: '', files: [], knowledge: [], missingVars: [] }]);
   });
 
+  it('OpenAI の API: 組み込みの openai を使い、API キーは config.toml に書かない', () => {
+    const { ws } = workspace();
+    const s = defaultSettings();
+    s.llm.provider = 'openai';
+    s.llm.baseUrl = 'https://api.openai.com/v1';
+    s.llm.apiKey = 'sk-secret';
+    s.llm.model = 'gpt-5';
+    const toml = ws.buildConfigToml(s);
+    expect(toml).toContain('model_provider = "openai"');
+    expect(toml).toContain('openai_base_url = "https://api.openai.com/v1"');
+    expect(toml).not.toContain('[model_providers.qa]');
+    expect(toml).not.toContain('QA_LLM_API_KEY');
+    expect(toml).not.toContain('sk-secret');
+    // openai_base_url は最初の表(`[...]`)より前(トップレベル)にある
+    expect(toml.indexOf('openai_base_url')).toBeLessThan(toml.indexOf('[sandbox_workspace_write]'));
+    // ほかの接続先は今までどおり
+    s.llm.provider = 'litellm';
+    const other = ws.buildConfigToml(s);
+    expect(other).toContain('model_provider = "qa"');
+    expect(other).toContain('env_key = "QA_LLM_API_KEY"');
+    expect(other).not.toContain('openai_base_url');
+  });
+
   it('config.toml を生成し、skills を同期する', () => {
     const { ws } = workspace();
     ws.seedDefaults();
@@ -154,6 +182,105 @@ describe('AgentWorkspace', () => {
     expect(fs.existsSync(path.join(copilot, 'CLAUDE.md'))).toBe(false);
   });
 
+  it('prepareRun: 方式ごとの指示ファイルと SKILL のディレクトリを置く(同じ場所は 1 回だけ)', () => {
+    const { ws, base } = workspace();
+    ws.seedDefaults();
+    const cases: Array<[AgentRunnerKind, string, string]> = [
+      ['opencode', '.opencode/skills', 'AGENTS.md'],
+      ['claude-code', '.claude/skills', 'CLAUDE.md'],
+      ['gemini-cli', '.gemini/skills', 'GEMINI.md'],
+    ];
+    for (const [runner, skills, instructions] of cases) {
+      const run = path.join(base, `run-${runner}`);
+      ws.prepareRun(run, 'codex', runner);
+      expect(fs.existsSync(path.join(run, skills, 'knowledge-search/SKILL.md'))).toBe(true);
+      expect(fs.existsSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'))).toBe(true);
+      expect(fs.readFileSync(path.join(run, instructions), 'utf8')).toBe(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8'));
+    }
+    // 構成と方式が同じ指示ファイル・SKILL の場所でも壊れない
+    const same = path.join(base, 'run-same');
+    expect(() => ws.prepareRun(same, 'claude-code', 'claude-code')).not.toThrow();
+    expect(fs.existsSync(path.join(same, 'CLAUDE.md'))).toBe(true);
+    // direct・mock は専用の置き場所を足さない
+    const direct = path.join(base, 'run-direct');
+    ws.prepareRun(direct, 'codex', 'direct');
+    expect(fs.existsSync(path.join(direct, 'CLAUDE.md'))).toBe(false);
+    expect(fs.existsSync(path.join(direct, '.opencode'))).toBe(false);
+  });
+
+  it('knowledgeDirs: 存在するナレッジの実パス(リンクをたどった先)を返す', () => {
+    const { ws, kd, base } = workspace();
+    expect(ws.knowledgeDirs()).toEqual([fs.realpathSync(kd)]);
+    const link = path.join(base, 'link');
+    fs.symlinkSync(kd, link, 'dir');
+    const linked = new AgentWorkspace(path.join(base, 'data2'), single(link));
+    expect(linked.knowledgeDirs()).toEqual([fs.realpathSync(kd)]);
+    const missing = new AgentWorkspace(path.join(base, 'data3'), single(path.join(base, 'nothing')));
+    expect(missing.knowledgeDirs()).toEqual([]);
+  });
+
+  it('設定のひな形: sync がアダプタの内容を <方式>-home に書き直し、実行ごとに .agent-home へ写す', () => {
+    const { ws, base } = workspace();
+    ws.seedDefaults();
+    let n = 0;
+    ws.registerAdapter({ id: 'claude-code', configFiles: () => ({ 'settings.json': `{"n":${++n}}`, 'sub/x.txt': 'x' }) } as unknown as CliAdapter);
+    ws.registerAdapter({ id: 'opencode' } as unknown as CliAdapter); // configFiles なしは登録しない
+    ws.sync(defaultSettings());
+    const home = ws.runnerHome('claude-code');
+    expect(home).toBe(path.join(ws.baseDir, 'claude-code-home'));
+    expect(fs.readFileSync(path.join(home, 'settings.json'), 'utf8')).toBe('{"n":1}');
+    fs.writeFileSync(path.join(home, 'stale.txt'), 's');
+    ws.sync(defaultSettings());
+    expect(fs.readFileSync(path.join(home, 'settings.json'), 'utf8')).toBe('{"n":2}');
+    expect(fs.existsSync(path.join(home, 'stale.txt'))).toBe(false);
+    expect(fs.existsSync(ws.runnerHome('opencode'))).toBe(false);
+
+    const run = path.join(base, 'run-cc');
+    const r = ws.prepareRun(run, 'codex', 'claude-code');
+    expect(r.configHome).toBe(path.join(run, '.agent-home'));
+    expect(fs.readFileSync(path.join(run, '.agent-home/settings.json'), 'utf8')).toBe('{"n":2}');
+    expect(fs.readFileSync(path.join(run, '.agent-home/sub/x.txt'), 'utf8')).toBe('x');
+    // ひな形がまだない方式でも、空の実行ごとの設定の場所を作る
+    const run2 = path.join(base, 'run-oc');
+    expect(ws.prepareRun(run2, 'codex', 'opencode').configHome).toBe(path.join(run2, '.agent-home'));
+    expect(fs.readdirSync(path.join(run2, '.agent-home'))).toEqual([]);
+    // Codex(共通の CODEX_HOME を使う)・direct・mock は実行ごとの場所を作らない
+    for (const k of ['codex', 'direct', 'mock'] as const) expect(ws.prepareRun(path.join(base, `run-${k}`), 'codex', k).configHome).toBeUndefined();
+  });
+
+  it('pathMasks: 選んだ方式の設定の場所を $<環境変数名> に置き換える', () => {
+    const { ws, base } = workspace();
+    const run = path.join(base, 'run');
+    expect(ws.pathMasks(run)).toEqual(expect.arrayContaining([{ from: ws.codexHome, to: '$CODEX_HOME' }]));
+    const gm = ws.pathMasks(run, 'gemini-cli');
+    expect(gm).toEqual(
+      expect.arrayContaining([
+        { from: path.join(run, '.agent-home'), to: '$GEMINI_CLI_HOME' },
+        { from: ws.runnerHome('gemini-cli'), to: '$GEMINI_CLI_HOME' },
+      ]),
+    );
+    expect(gm.some((m) => m.to === '$CODEX_HOME')).toBe(false);
+    expect(ws.pathMasks(run, 'direct').some((m) => m.to.startsWith('$'))).toBe(false);
+  });
+
+  it('試し実行: Codex 以外は実行ごとの設定の場所を作り、共通のひな形は変えない', () => {
+    const { ws, base } = workspace();
+    ws.seedDefaults();
+    ws.registerAdapter({ id: 'claude-code', configFiles: (s: AppSettings) => ({ 'settings.json': s.llm.model }) } as unknown as CliAdapter);
+    const saved = defaultSettings('claude-code');
+    saved.llm.model = 'saved';
+    ws.sync(saved);
+    const s = defaultSettings('claude-code');
+    s.llm.model = 'draft';
+    const run = path.join(base, 'trial-cc');
+    const r = ws.prepareTrialRun(run, path.join(base, 'trial-cc-home'), 'codex', s, null);
+    expect(r.configHome).toBe(path.join(run, '.agent-home'));
+    expect(fs.readFileSync(path.join(r.configHome, 'settings.json'), 'utf8')).toBe('draft');
+    expect(fs.readFileSync(path.join(ws.runnerHome('claude-code'), 'settings.json'), 'utf8')).toBe('saved');
+    expect(r.masks).toEqual(expect.arrayContaining([{ from: r.configHome, to: '$CLAUDE_CONFIG_DIR' }]));
+    expect(fs.existsSync(path.join(run, 'CLAUDE.md'))).toBe(true);
+  });
+
   describe('prepareTrialRun', () => {
     function trial() {
       const w = workspace();
@@ -179,12 +306,12 @@ describe('AgentWorkspace', () => {
       expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('draft outputs/');
       expect(fs.readFileSync(path.join(run, 'CLAUDE.md'), 'utf8')).toBe('draft outputs/');
       expect(fs.existsSync(path.join(run, '.claude/skills/extra/bin.dat'))).toBe(true);
-      expect(r.codexHome.startsWith(home)).toBe(true);
-      expect(fs.readFileSync(path.join(r.codexHome, 'config.toml'), 'utf8')).toBe(ws.buildConfigToml(s));
-      expect(fs.existsSync(path.join(r.codexHome, 'skills/knowledge-search/SKILL.md'))).toBe(true);
+      expect(r.configHome.startsWith(home)).toBe(true);
+      expect(fs.readFileSync(path.join(r.configHome, 'config.toml'), 'utf8')).toBe(ws.buildConfigToml(s));
+      expect(fs.existsSync(path.join(r.configHome, 'skills/knowledge-search/SKILL.md'))).toBe(true);
       expect(r.masks).toEqual(
         expect.arrayContaining([
-          { from: r.codexHome, to: '$CODEX_HOME' },
+          { from: r.configHome, to: '$CODEX_HOME' },
           { from: ws.homeDir, to: '~' },
           { from: run, to: '.' },
         ]),
@@ -202,7 +329,7 @@ describe('AgentWorkspace', () => {
       });
       expect(fs.readFileSync(path.join(run, '.agents/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
       expect(fs.readFileSync(path.join(run, '.github/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
-      expect(fs.readFileSync(path.join(r.codexHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
+      expect(fs.readFileSync(path.join(r.configHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
       expect(fs.readFileSync(path.join(ws.codexHome, 'skills/extra/SKILL.md'), 'utf8')).not.toContain('draft');
       expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/default/');
       const run2 = path.join(home, '..', 'trial2');
@@ -267,11 +394,11 @@ describe('CodexRunner', () => {
     }) as unknown as SpawnFn;
     const runDir = path.join(base, 'run');
     fs.mkdirSync(runDir);
-    return { ws, s, child, calls, runner: new CodexRunner(() => s, ws, spawn, 10), runDir };
+    return { ws, s, child, calls, runner: new CodexRunner(() => s, ws, proxy, spawn, 10), runDir };
   }
 
   it('引数・最小環境変数で起動し、JSONL から進捗と最終メッセージを得る', async () => {
-    const { child, calls, runner, runDir, ws } = make();
+    const { child, calls, runner, runDir, ws, s } = make();
     let stdin = '';
     child.stdin.on('data', (d) => (stdin += d));
     const input = runInput(runDir);
@@ -303,9 +430,26 @@ describe('CodexRunner', () => {
       path.join(runDir, '.last-message.txt'),
       '-',
     ]);
-    expect(Object.keys(calls[0].opts.env!).sort()).toEqual(['CODEX_HOME', 'HOME', 'LANG', 'PATH', 'QA_LLM_API_KEY']);
+    // プロキシ・証明書の変数(PROXY_ENV_KEYS)は、サーバに指定があるときだけ加わる
+    const keys = Object.keys(calls[0].opts.env!).filter((k) => !PROXY_ENV_KEYS.includes(k));
+    expect(keys.sort()).toEqual(['CODEX_HOME', 'HOME', 'LANG', 'PATH', 'QA_LLM_API_KEY']);
+    expect(runner.buildArgs(s, runDir, '/last', 'm')).toEqual(
+      calls[0].args.map((a) => (a === 'test-model' ? 'm' : a === path.join(runDir, '.last-message.txt') ? '/last' : a)),
+    );
     expect(calls[0].opts.env).toMatchObject({ CODEX_HOME: ws.codexHome, HOME: ws.homeDir, QA_LLM_API_KEY: 'not-required' });
     expect(calls[0].opts.env!.JWT_SECRET).toBeUndefined();
+  });
+
+  it('OpenAI の API では CODEX_API_KEY だけでキーを渡し、QA_LLM_API_KEY は渡さない', () => {
+    const { runner, s } = make();
+    s.llm.provider = 'openai';
+    s.llm.apiKey = 'sk-1';
+    const env = runner.buildEnv(s);
+    expect(env.CODEX_API_KEY).toBe('sk-1');
+    expect(env.QA_LLM_API_KEY).toBeUndefined();
+    expect(env.OPENAI_API_KEY).toBeUndefined();
+    s.llm.provider = 'ollama';
+    expect(runner.buildEnv(s).CODEX_API_KEY).toBeUndefined();
   });
 
   it('登録済みスキルの SKILL.md を読んだら、そのエージェントを 1 回だけ途中通知する', async () => {
@@ -359,7 +503,7 @@ describe('CodexRunner', () => {
   it('CODEX_HOME を差し替えられる', async () => {
     const { child, calls, runner, runDir, ws } = make();
     expect(runner.buildEnv(defaultSettings()).CODEX_HOME).toBe(ws.codexHome);
-    const p = runner.run({ ...runInput(runDir), codexHome: '/trial-home' });
+    const p = runner.run({ ...runInput(runDir), configHome: '/trial-home' });
     child.stdout.end();
     child.emit('close', 0);
     await p.catch(() => undefined);
@@ -421,7 +565,7 @@ describe('CodexRunner', () => {
 
   it('起動失敗(同期例外・error イベント)', async () => {
     const m = make();
-    const throwing = new CodexRunner(() => m.s, m.ws, (() => {
+    const throwing = new CodexRunner(() => m.s, m.ws, proxy, (() => {
       throw new Error('ENOENT');
     }) as unknown as SpawnFn);
     await expect(throwing.run(runInput(m.runDir))).rejects.toThrow('Codex を起動できません: ENOENT');
@@ -462,7 +606,7 @@ describe('CodexRunner', () => {
 
   it('既定の spawn を使える', () => {
     const m = make();
-    expect(new CodexRunner(() => m.s, m.ws)).toBeInstanceOf(CodexRunner);
+    expect(new CodexRunner(() => m.s, m.ws, proxy)).toBeInstanceOf(CodexRunner);
   });
 });
 
