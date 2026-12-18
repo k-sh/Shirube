@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { AgentRunnerKind } from '../services/agent/runner-info';
 import { KNOWLEDGE_NAME_RE, type KnowledgeBase } from '../services/knowledge-bases';
 
 /** サーバ起動時に固定される設定(管理画面からは変更できない値) */
@@ -19,7 +20,7 @@ export interface EnvConfig {
   secureCookie: boolean;
   allowMockAgent: boolean;
   initialAdmin: { username: string; password: string | undefined };
-  defaultRunner: 'codex' | 'direct' | 'mock' | undefined;
+  defaultRunner: AgentRunnerKind | undefined;
   loginRateLimit: number;
 }
 
@@ -113,6 +114,21 @@ export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases
  * @param cwd - 相対パスで書かれたディレクトリの基準にするディレクトリ
  * @returns サーバ起動時に固定される設定
  */
+const RUNNER_VALUES: readonly string[] = ['codex', 'opencode', 'claude-code', 'gemini-cli', 'direct'];
+
+/**
+ * 環境変数 AGENT_RUNNER の値を実行方式に直す。
+ *
+ * @param raw - 環境変数の値
+ * @param allowMock - mock を許すか(ALLOW_MOCK_AGENT=1)
+ * @returns 実行方式。未指定・不明な値・許されない mock は undefined
+ */
+export function parseRunner(raw: string | undefined, allowMock: boolean): AgentRunnerKind | undefined {
+  if (raw === undefined) return undefined;
+  if (RUNNER_VALUES.includes(raw) || (raw === 'mock' && allowMock)) return raw as AgentRunnerKind;
+  return undefined;
+}
+
 export function loadEnv(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): EnvConfig {
   const dataDir = abs(env.DATA_DIR ?? './data', cwd);
   const knowledge = parseKnowledgeDirs(env, cwd);
@@ -148,7 +164,7 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env, cwd: string = proc
       username: env.INITIAL_ADMIN_USERNAME ?? 'admin',
       password: env.INITIAL_ADMIN_PASSWORD,
     },
-    defaultRunner: runner === 'codex' || runner === 'direct' || (runner === 'mock' && env.ALLOW_MOCK_AGENT === '1') ? runner : undefined,
+    defaultRunner: parseRunner(runner, env.ALLOW_MOCK_AGENT === '1'),
     loginRateLimit: Number(env.LOGIN_RATE_LIMIT ?? 10),
   };
 }

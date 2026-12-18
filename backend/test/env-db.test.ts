@@ -62,6 +62,11 @@ describe('loadEnv', () => {
   it.each([
     ['codex', undefined, 'codex'],
     ['direct', undefined, 'direct'],
+    ['opencode', undefined, 'opencode'],
+    ['claude-code', undefined, 'claude-code'],
+    ['gemini-cli', undefined, 'gemini-cli'],
+    ['mock', '1', 'mock'],
+    [undefined, undefined, undefined],
     ['mock', undefined, undefined],
     ['bogus', '1', undefined],
   ])('AGENT_RUNNER=%s (mock許可=%s) → %s', (runner, allow, expected) => {

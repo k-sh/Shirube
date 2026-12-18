@@ -603,7 +603,7 @@
     移行の後に保存した `openai`(OpenAI の API)は読み込みで変わらない。ベース URL・API キー・モデルは変わらない。単体テスト(カバレッジ 100%)が通る
   - _Boundary: database(MIGRATIONS), SettingsService_
   - _Requirements: 44.1, 44.5_
-- [ ] 42.2 実行方式と接続先の対応表を作り、設定の検証に使う
+- [x] 42.2 実行方式と接続先の対応表を作り、設定の検証に使う
   - `runner-info.ts` に `RunnerInfo` の対応表・`apiFormat`・`compatibleProviders`・`serverRoot` が入る。`agent.runner` に 4 つの CLI が加わり、`opencodePath`・`claudePath`・`geminiPath` が既定値(`opencode`・`claude`・`gemini`)で補われる。
     `llm.wireApi` が実行方式と接続先種別から導出され、`update()` は使えない組み合わせを `llm.provider` の、`openai` で API キーが空のときを `llm.apiKey` の `details` で 400 にする(`get()` では落とさない)。`defaultSettings` と `AGENT_RUNNER` が 6 つの値に対応し、`openai` の既定のベース URL は `https://api.openai.com/v1`。
     全組み合わせの単体テスト(カバレッジ 100%)が通る
