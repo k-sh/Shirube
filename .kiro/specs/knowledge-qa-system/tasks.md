@@ -623,7 +623,7 @@
   - _Depends: 42.2_
   - _Boundary: cli-runner, codex adapter, CodexRunner_
   - _Requirements: 43.2, 43.5, 43.6, 43.7, 44.4, 7.4, 7.5, 7.6_
-- [ ] 43.2 Codex で OpenAI の API を使えるようにする
+- [x] 43.2 Codex で OpenAI の API を使えるようにする
   - 接続先種別が `openai` のとき、`config.toml` が `model_provider = "openai"` と `openai_base_url` を書き(`[model_providers.qa]` は書かない)、API キーは環境変数 `CODEX_API_KEY` だけで渡り、`QA_LLM_API_KEY` は渡らない。ほかの接続先種別の `config.toml` と環境変数は変わらない。API キーが設定ファイルに出ないことを単体テストで確かめる(カバレッジ 100%)
   - _Depends: 43.1_
   - _Boundary: AgentWorkspace.buildConfigToml, codex adapter_

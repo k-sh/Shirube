@@ -103,6 +103,29 @@ describe('AgentWorkspace', () => {
     expect(ws.listSkills()).toEqual([{ name: 'nomd', description: '', files: [], knowledge: [], missingVars: [] }]);
   });
 
+  it('OpenAI の API: 組み込みの openai を使い、API キーは config.toml に書かない', () => {
+    const { ws } = workspace();
+    const s = defaultSettings();
+    s.llm.provider = 'openai';
+    s.llm.baseUrl = 'https://api.openai.com/v1';
+    s.llm.apiKey = 'sk-secret';
+    s.llm.model = 'gpt-5';
+    const toml = ws.buildConfigToml(s);
+    expect(toml).toContain('model_provider = "openai"');
+    expect(toml).toContain('openai_base_url = "https://api.openai.com/v1"');
+    expect(toml).not.toContain('[model_providers.qa]');
+    expect(toml).not.toContain('QA_LLM_API_KEY');
+    expect(toml).not.toContain('sk-secret');
+    // openai_base_url は最初の表(`[...]`)より前(トップレベル)にある
+    expect(toml.indexOf('openai_base_url')).toBeLessThan(toml.indexOf('[sandbox_workspace_write]'));
+    // ほかの接続先は今までどおり
+    s.llm.provider = 'litellm';
+    const other = ws.buildConfigToml(s);
+    expect(other).toContain('model_provider = "qa"');
+    expect(other).toContain('env_key = "QA_LLM_API_KEY"');
+    expect(other).not.toContain('openai_base_url');
+  });
+
   it('config.toml を生成し、skills を同期する', () => {
     const { ws } = workspace();
     ws.seedDefaults();
@@ -312,6 +335,18 @@ describe('CodexRunner', () => {
     );
     expect(calls[0].opts.env).toMatchObject({ CODEX_HOME: ws.codexHome, HOME: ws.homeDir, QA_LLM_API_KEY: 'not-required' });
     expect(calls[0].opts.env!.JWT_SECRET).toBeUndefined();
+  });
+
+  it('OpenAI の API では CODEX_API_KEY だけでキーを渡し、QA_LLM_API_KEY は渡さない', () => {
+    const { runner, s } = make();
+    s.llm.provider = 'openai';
+    s.llm.apiKey = 'sk-1';
+    const env = runner.buildEnv(s);
+    expect(env.CODEX_API_KEY).toBe('sk-1');
+    expect(env.QA_LLM_API_KEY).toBeUndefined();
+    expect(env.OPENAI_API_KEY).toBeUndefined();
+    s.llm.provider = 'ollama';
+    expect(runner.buildEnv(s).CODEX_API_KEY).toBeUndefined();
   });
 
   it('登録済みスキルの SKILL.md を読んだら、そのエージェントを 1 回だけ途中通知する', async () => {

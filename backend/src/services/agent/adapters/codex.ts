@@ -41,12 +41,11 @@ export function codexArgs(s: AppSettings, runDir: string, lastFile: string, mode
  * @returns 環境変数
  */
 export function codexEnv(s: AppSettings, workspace: AgentWorkspace, codexHome: string = workspace.codexHome): NodeJS.ProcessEnv {
-  return {
-    ...commonEnv(workspace),
-    CODEX_HOME: codexHome,
-    // Ollama などキー不要の接続先でも env_key は必須のためダミー値を入れる
-    QA_LLM_API_KEY: s.llm.apiKey || 'not-required',
-  };
+  const env = { ...commonEnv(workspace), CODEX_HOME: codexHome };
+  // OpenAI の API(組み込みの接続先)は CODEX_API_KEY だけを読む(OPENAI_API_KEY は読まれない)
+  if (s.llm.provider === 'openai') return { ...env, CODEX_API_KEY: s.llm.apiKey };
+  // Ollama などキー不要の接続先でも env_key は必須のためダミー値を入れる
+  return { ...env, QA_LLM_API_KEY: s.llm.apiKey || 'not-required' };
 }
 
 export const codexAdapter: CliAdapter = {

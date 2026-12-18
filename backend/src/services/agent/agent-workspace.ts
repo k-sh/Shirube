@@ -643,21 +643,28 @@ export class AgentWorkspace {
    * @returns config.toml の内容
    */
   buildConfigToml(s: AppSettings): string {
+    // OpenAI の API は Codex 組み込みの接続先(`openai`)を使う。API キーは環境変数 CODEX_API_KEY で渡し、ここには書かない
+    const official = s.llm.provider === 'openai';
     const lines = [
       '# このファイルは管理画面の設定から自動生成されます。直接編集しないでください。',
       `model = ${tomlString(s.llm.model)}`,
-      'model_provider = "qa"',
+      official ? 'model_provider = "openai"' : 'model_provider = "qa"',
+      ...(official ? [`openai_base_url = ${tomlString(s.llm.baseUrl)}`] : []),
       'approval_policy = "never"',
       `sandbox_mode = ${tomlString(s.agent.sandbox)}`,
       'web_search = "disabled"',
       'check_for_update_on_startup = false',
       '',
-      '[model_providers.qa]',
-      `name = ${tomlString(s.llm.provider)}`,
-      `base_url = ${tomlString(s.llm.baseUrl)}`,
-      'env_key = "QA_LLM_API_KEY"',
-      `wire_api = ${tomlString(s.llm.wireApi)}`,
-      '',
+      ...(official
+        ? []
+        : [
+            '[model_providers.qa]',
+            `name = ${tomlString(s.llm.provider)}`,
+            `base_url = ${tomlString(s.llm.baseUrl)}`,
+            'env_key = "QA_LLM_API_KEY"',
+            `wire_api = ${tomlString(s.llm.wireApi)}`,
+            '',
+          ]),
       '[sandbox_workspace_write]',
       'network_access = false',
       '',
