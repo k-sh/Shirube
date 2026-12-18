@@ -597,7 +597,7 @@
   - _Depends: 41.1_
   - _Requirements: 12.3_
 
-- [ ] 42. 接続先種別とエージェント方式の設定
+- [x] 42. 接続先種別とエージェント方式の設定
 - [x] 42.1 接続先種別の値を改名し、保存済みの設定を移す
   - `llm.provider` が `ollama | litellm | openai-compatible | openai` になり、DB マイグレーション v16 が `llm.provider` の `openai` を `openai-compatible` に書き換える。ほかの値・ほかの項目・設定のない DB は変わらず、2 回目は何もしない。
     移行の後に保存した `openai`(OpenAI の API)は読み込みで変わらない。ベース URL・API キー・モデルは変わらない。単体テスト(カバレッジ 100%)が通る
@@ -658,13 +658,13 @@
   - _Boundary: container, admin.routes, DirectRunner_
   - _Requirements: 43.1, 43.2, 43.3, 43.9_
 
-- [ ] 44. 検証とドキュメント
+- [x] 44. 検証とドキュメント
 - [x] 44.1 各 CLI の契約テストを用意する
   - 模擬 LLM(`fake-llm.js`)を `backend/test/` に置き、CLI が入っている環境では各 CLI をつないで、ツール呼び出しと本文の 2 往復でアダプタが事象と本文を取り出せることを確かめる契約テストが走る(CLI がなければ飛ばす)。通常の `npm test` と CI は CLI なしで通る
   - _Depends: 43.7_
   - _Boundary: backend/test(contract)_
   - _Requirements: 43.2, 43.6_
-- [ ] 44.2 ドキュメントとテスト仕様書を追随させる
+- [x] 44.2 ドキュメントとテスト仕様書を追随させる
   - 運用・管理ガイドに、方式ごとの導入(各 CLI のインストール、OpenCode・Claude Code・Gemini CLI は OS のサンドボックスを使わないため専用 OS ユーザー・コンテナで動かすこと、Gemini CLI は LiteLLM の Gemini 互換が要ること、OpenCode は Responses API 専用のモデルが使えないこと)、OpenAI の API の設定とプロキシ(`HTTPS_PROXY`・`NO_PROXY`・`SSL_CERT_FILE`)、接続先種別 `openai-compatible` への移行と更新前の DB のバックアップが書かれる。
     README・CHANGELOG・`deploy/shirube.env.example`・テスト仕様書が追随し、ライセンスの確認が通る
   - _Depends: 43.7_
