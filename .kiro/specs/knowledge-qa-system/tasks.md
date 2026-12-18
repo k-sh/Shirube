@@ -684,7 +684,7 @@
     `GET /api/admin/settings` の `runners` に出て、使えない組み合わせが保存できず、`AGENT_RUNNER=copilot-cli` が初期値になる。単体テスト(バックエンドのカバレッジ 100%・フロントエンド)が通る
   - _Boundary: runner-info, settings.service, env, frontend models_
   - _Requirements: 45.1, 45.2, 45.7_
-- [ ] 45.2 Copilot CLI のアダプタを作り、つなぐ
+- [x] 45.2 Copilot CLI のアダプタを作り、つなぐ
   - `adapters/copilot-cli.ts`(`viaProxy: true`)を作り、`container.ts` で `CliRunner` を登録し、`workspace.registerAdapter` する。標準入力にプロンプト、`--output-format json --allow-tool shell --allow-tool write --no-ask-user --disable-builtin-mcps --disable-client-telemetry --no-auto-update --add-dir <各ナレッジの実体>`、環境変数 `COPILOT_PROVIDER_BASE_URL`(中継の `base`)・`COPILOT_PROVIDER_TYPE=openai`・`COPILOT_PROVIDER_WIRE_API`・`COPILOT_PROVIDER_BEARER_TOKEN`(使い捨てトークン)・`COPILOT_MODEL`・`COPILOT_OFFLINE=true`・`COPILOT_HOME`・`COPILOT_DISABLE_LOGIN_SHELL_ENV=1`・`COPILOT_AUTO_UPDATE=false` を渡す。設定のひな形 `settings.json`(`disabledSkills`)を書く。実機の出力を `fixtures/agent-cli/copilot-cli.jsonl` に記録する
     記録した出力から、進捗・コマンドの思考・`skill` の通知・本文(`toolRequests` が空の `assistant.message`)・エラー(`session.error`)が取れ、知らない行・ephemeral の行は読み飛ばされる。本物の API キーが引数・環境変数・設定に出ない。チャットの質問が模擬の CLI(`spawn` の差し替え)で回答まで通る。単体テスト(カバレッジ 100%)が通る
   - _Depends: 45.1_
