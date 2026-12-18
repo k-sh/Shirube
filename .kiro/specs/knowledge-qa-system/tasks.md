@@ -659,7 +659,7 @@
   - _Requirements: 43.1, 43.2, 43.3, 43.9_
 
 - [ ] 44. 検証とドキュメント
-- [ ] 44.1 各 CLI の契約テストを用意する
+- [x] 44.1 各 CLI の契約テストを用意する
   - 模擬 LLM(`fake-llm.js`)を `backend/test/` に置き、CLI が入っている環境では各 CLI をつないで、ツール呼び出しと本文の 2 往復でアダプタが事象と本文を取り出せることを確かめる契約テストが走る(CLI がなければ飛ばす)。通常の `npm test` と CI は CLI なしで通る
   - _Depends: 43.7_
   - _Boundary: backend/test(contract)_
