@@ -37,9 +37,14 @@ export function createApp(c: Container): Express {
           // HTML の枠(ナレッジの HTML 表示)が外部サイトへ移動しないようにする
           frameSrc: ["'self'"],
           frameAncestors: ["'none'"],
+          // helmet の既定の upgrade-insecure-requests は、http で公開する(リバースプロキシが TLS を終端しない)構成で、
+          // CSS・JS を https で取りに行かせて読み込みに失敗させる。https での公開では不要なため付けない
+          upgradeInsecureRequests: null,
         },
       },
       crossOriginEmbedderPolicy: false,
+      // HSTS は付けない(一度 https で開いたブラウザが http に戻れなくなるため)。https のみで公開するなら、リバースプロキシで付ける
+      strictTransportSecurity: false,
     }),
   );
   // CLI 向けの LLM 中継(ループバック・使い捨てトークンのみ。本文をそのまま流すため、本文の解析より前につなぐ)

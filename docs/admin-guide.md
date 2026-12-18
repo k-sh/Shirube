@@ -14,7 +14,7 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 | `FRONTEND_DIST` | なし | Angular のビルド成果物。指定時はこのディレクトリのみ静的配信 |
 | `JWT_SECRET` | 自動生成 | 未指定時は `DATA_DIR/.jwt-secret` に生成・保存 |
 | `BASE_PATH` | なし(ルートで公開) | サブパスで公開するときのパス(例 `/knowledge`)。[サブパスで公開する](#サブパスで公開する)を参照 |
-| `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS 運用時は必須) |
+| `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS のみで運用するとき。付けると http ではログインできません) |
 | `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | `admin` / 自動生成 | 初期管理者 |
 | `AGENT_RUNNER` | `codex` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `direct`)。以降は管理画面で変更 |
 | `LOGIN_RATE_LIMIT` | `10` | 15 分あたりのログイン失敗の上限(IP ごと)。パスワード変更の失敗にも同じ上限を利用者ごとに適用 |
@@ -226,7 +226,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 </VirtualHost>
 ```
 
-- Shirube 側は `BASE_PATH=/knowledge`、`COOKIE_SECURE=1`(HTTPS のとき)を環境変数に書いて再起動します。`HOST` と `PORT` は変えません。
+- Shirube 側は `BASE_PATH=/knowledge`、`COOKIE_SECURE=1`(HTTPS のときだけ。http でもログインさせるなら書かない)を環境変数に書いて再起動します。http と https のどちらでも開けます(HSTS と `upgrade-insecure-requests` は Shirube 側では付けません)。`HOST` と `PORT` は変えません。
 - 画面の読み込みが遅いなど、回答が最後にまとめて表示されるときは、`ProxyPass` の行に `flushpackets=on` を付けて試してください。
 - サーバに直接つないで確かめるときも、パスを付けます(例 `curl http://127.0.0.1:3000/knowledge/api/health`)。
 - 接頭辞を取り除いて転送する構成(`ProxyPass /knowledge/ http://127.0.0.1:3000/`)は使えません。

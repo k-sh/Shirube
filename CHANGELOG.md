@@ -30,6 +30,10 @@ Shirube の変更をバージョンごとに記録します。
 - OpenCode・Claude Code・Gemini CLI には、本物の API キーではなく、質問ごとの使い捨てトークンを渡すようにしました。LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、ループバックのみ)が受け、本物のキーを付けて転送します。シェルを実行できる CLI から環境変数経由でキーを読み出されることを防ぎます。社内プロキシ経由の場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1` が必要です
 - `GET /api/admin/system` の `codexHome` を、選んだ方式の設定の場所 `configHome`(`{ name, path }`。`direct` では `null`)に変えました。`GET /api/admin/settings` に、方式の情報 `runners` が加わります
 
+### 修正
+
+- http で公開(リバースプロキシが TLS を終端しない構成。サブパスの `BASE_PATH` を含む)したとき、ブラウザが CSS・JS を https で取りに行って画面が崩れる問題を直しました。CSP の `upgrade-insecure-requests` と HSTS(`Strict-Transport-Security`)を付けないようにし、http でも https でも開けます(https のみで公開する場合の HSTS は、リバースプロキシで付けてください)
+
 ### 更新時の作業
 
 - 保存済みの接続先種別 `openai`(OpenAI 互換)は、起動時の DB の移行で `openai-compatible` に書き換わります。**更新の前に `DATA_DIR` の DB(`app.db`)のバックアップを取ってください**。古い版へ戻すと、設定が既定値に戻ります
