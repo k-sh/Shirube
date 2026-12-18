@@ -678,7 +678,7 @@
   - _Boundary: docs, deploy, README, CHANGELOG_
   - _Requirements: 43.5, 43.8, 44.4, 44.5_
 
-- [ ] 45. GitHub Copilot CLI
+- [x] 45. GitHub Copilot CLI
 - [x] 45.1 方式 `copilot-cli` を対応表・設定・環境変数・画面の型に加える
   - `runner-info.ts` に `copilot-cli`(指示ファイル `AGENTS.md`・SKILL `.github/skills`・サンドボックスなし・`pathKey: 'copilotPath'`・`configEnv: 'COPILOT_HOME'`・Ollama/LiteLLM/OpenAI 互換は Chat Completions、OpenAI は Responses)を加える。`settings.service.ts` の `agent.runner` と `copilotPath`(既定 `copilot`)、`env.ts` の `AGENT_RUNNER`、`frontend/src/app/core/models.ts` の型に値を加える
     `GET /api/admin/settings` の `runners` に出て、使えない組み合わせが保存できず、`AGENT_RUNNER=copilot-cli` が初期値になる。単体テスト(バックエンドのカバレッジ 100%・フロントエンド)が通る
@@ -690,7 +690,7 @@
   - _Depends: 45.1_
   - _Boundary: copilot-cli adapter, container, agent-workspace(ひな形)_
   - _Requirements: 45.3, 45.4, 45.5, 45.6, 45.8_
-- [ ] 45.3 契約テスト・ドキュメント・テスト仕様書を追随させる
+- [x] 45.3 契約テスト・ドキュメント・テスト仕様書を追随させる
   - `contract-cli.test.ts` に `copilot`(入っている環境だけ)を加え、模擬 LLM に BYOK でつないだ 2 往復を確かめる。E2E の `agent-runner.spec.ts` で方式の選択肢に GitHub Copilot CLI が出ることを確かめる。管理者ガイド(方式の表・導入 `npm install -g @github/copilot`・ライセンス・サンドボックスなしの注意・独自モデル(BYOK)だけで GitHub の認証は使わないこと)・README・CHANGELOG・`deploy/shirube.env.example`・テスト仕様書を直し、ライセンスの確認が通る
     バックエンド・フロントエンド・E2E の全テストと、型・lint・build が通る
   - _Depends: 45.2_

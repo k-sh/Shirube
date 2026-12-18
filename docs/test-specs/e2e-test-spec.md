@@ -357,7 +357,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 
 | AC | 内容 | 検証 | 該当テスト |
 |---|---|---|---|
-| AV 22.1・22.8 | 実行方式の選択肢に 4 つの CLI があり、「エージェント」が「AI 接続先」より上にある | E2E + UT(F) | agent-runner.spec.ts「22.8」、admin.spec.ts |
+| AV 22.1・22.8 | 実行方式の選択肢に 5 つの CLI があり、「エージェント」が「AI 接続先」より上にある | E2E + UT(F) | agent-runner.spec.ts「22.8」、admin.spec.ts |
 | AV 22.2・22.3 | 方式ごとの実行ファイルの欄・指示ファイルと SKILL の説明・OS のサンドボックスがない方式の注意 | E2E + UT(F) | agent-runner.spec.ts「22.2・22.3」、admin.spec.ts |
 | AV 22.4〜22.6 | API 形式の表示、使えない組み合わせのエラー・保存の無効化・選択肢の注記 | E2E + UT(F) + UT(B) | agent-runner.spec.ts「22.4〜22.6」「22.6」、admin.spec.ts、settings.test.ts |
 | AV 22.7・44.6 | OpenAI の API は API キー必須 | E2E + UT(F) + UT(B) | agent-runner.spec.ts「22.7」、admin.spec.ts、settings.test.ts |
