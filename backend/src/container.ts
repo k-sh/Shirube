@@ -4,6 +4,10 @@ import { openDatabase, type Db } from './db/database';
 import { createRepositories, type Repositories } from './repositories';
 import { Semaphore, type AgentRunner } from './services/agent/agent-runner';
 import { AgentWorkspace } from './services/agent/agent-workspace';
+import { claudeCodeAdapter } from './services/agent/adapters/claude-code';
+import { geminiCliAdapter } from './services/agent/adapters/gemini-cli';
+import { opencodeAdapter } from './services/agent/adapters/opencode';
+import { CliRunner } from './services/agent/cli-runner';
 import { CodexRunner } from './services/agent/codex-runner';
 import { DirectRunner } from './services/agent/direct-runner';
 import { MockRunner } from './services/agent/mock-runner';
@@ -78,8 +82,13 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const workspace = new AgentWorkspace(env.dataDir, bases, () => getSettings().app.systems);
   const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);
+  // 設定のひな形(Claude Code・Gemini CLI)は、アダプタを登録すると sync が書く
+  for (const adapter of [opencodeAdapter, claudeCodeAdapter, geminiCliAdapter]) workspace.registerAdapter(adapter);
   const runners: Partial<Record<AppSettings['agent']['runner'], AgentRunner>> = {
     codex: new CodexRunner(getSettings, workspace),
+    opencode: new CliRunner(opencodeAdapter, getSettings, workspace),
+    'claude-code': new CliRunner(claudeCodeAdapter, getSettings, workspace),
+    'gemini-cli': new CliRunner(geminiCliAdapter, getSettings, workspace),
     direct: new DirectRunner(getSettings, workspace, llm),
     ...(env.allowMockAgent ? { mock: new MockRunner(bases) } : {}),
     ...overrides.runners,

@@ -616,7 +616,7 @@
   - _Boundary: LlmClient, admin.routes(/settings/test)_
   - _Requirements: 43.10_
 
-- [ ] 43. エージェント CLI の実行基盤
+- [x] 43. エージェント CLI の実行基盤
 - [x] 43.1 Codex の起動処理を共通の `CliRunner` とアダプタに分ける
   - `CliRunner` と `CliAdapter`・`CliEvent` が加わり、時間切れ・中止・SIGTERM → SIGKILL・標準エラーの末尾・終了後に届いた出力の破棄・`AgentError` の文言が Codex だけのときと変わらない。サーバに指定があるプロキシ・証明書の環境変数(`PROXY_ENV_KEYS`)がすべての CLI に渡り、それ以外のサーバの環境変数は渡らない。
     `CodexRunner` は `CliRunner` を継承した薄いクラスで、既存の `CodexRunner` のテストが通る。単体テスト(カバレッジ 100%)が通る
@@ -651,7 +651,7 @@
   - _Depends: 43.1, 43.3_
   - _Boundary: gemini-cli adapter_
   - _Requirements: 43.2, 43.5, 43.6, 43.7_
-- [ ] 43.7 4 つの CLI をつなぎ、管理 API に方式の情報を出す
+- [x] 43.7 4 つの CLI をつなぎ、管理 API に方式の情報を出す
   - `container.ts` が `codex`・`opencode`・`claude-code`・`gemini-cli` の `CliRunner` を `runners` に登録し、チャットと試し実行が選んだ方式で動く(`DirectRunner` は `apiFormat` を確かめる)。`GET /api/admin/settings` に `runners`、`GET /api/admin/system` に `configHome`(`{ name, path }`、direct・mock は null)が入り、`codexHome` は残さない。
     模擬の CLI(`spawn` の差し替え)で、方式ごとにチャットの質問が回答まで通り、使えない組み合わせは `AgentError` になる。単体テスト(カバレッジ 100%)が通る
   - _Depends: 43.2, 43.4, 43.5, 43.6_

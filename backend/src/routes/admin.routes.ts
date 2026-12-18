@@ -11,7 +11,7 @@ import { toFeedbackDetail, toFeedbackSummary } from '../services/feedback.servic
 import { PROPOSAL_MAX_FEEDBACK } from '../services/improvement.service';
 import { resolveModel, validateModel } from '../services/settings.service';
 import { LAYOUTS } from '../services/agent/agent-layout';
-import { API_FORMAT_LABELS, apiFormat, runnerInfo } from '../services/agent/runner-info';
+import { API_FORMAT_LABELS, apiFormat, runnerInfo, runnerInfos } from '../services/agent/runner-info';
 import { shownDetail } from '../services/agent-history.service';
 import { STATS_DAYS, STATS_TZ_MAX, type StatsDays } from '../services/stats.service';
 
@@ -83,7 +83,7 @@ export function adminRoutes(c: Container): Router {
 
   // ---- settings
   r.get('/settings', (_req, res) => {
-    res.json({ settings: c.settings.getMasked(), allowMockAgent: c.env.allowMockAgent });
+    res.json({ settings: c.settings.getMasked(), allowMockAgent: c.env.allowMockAgent, runners: runnerInfos() });
   });
   r.put('/settings', (req, res) => {
     c.settings.update(req.body);
@@ -262,10 +262,17 @@ export function adminRoutes(c: Container): Router {
     const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 1000);
     res.json({ logs: c.repos.audit.list(limit) });
   });
+  // 選んだ方式の設定の場所(環境変数の名前と、サーバ上の共通の場所)。direct・mock は null
+  const configHome = (): { name: string; path: string } | null => {
+    const { runner } = c.settings.get().agent;
+    const name = runnerInfo(runner).configEnv;
+    if (!name) return null;
+    return { name, path: runner === 'codex' ? c.workspace.codexHome : c.workspace.runnerHome(runner) };
+  };
   r.get('/system', (_req, res) => {
     res.json({
       knowledgeBases: c.knowledge.bases.info(),
-      codexHome: c.workspace.codexHome,
+      configHome: configHome(),
       runningAgents: c.semaphore.running,
       waitingAgents: c.semaphore.waiting,
       nodeVersion: process.version,

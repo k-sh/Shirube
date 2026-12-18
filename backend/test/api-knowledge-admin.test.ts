@@ -204,6 +204,42 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect(actions).toEqual(expect.arrayContaining(['skill_created', 'skill_file_saved', 'skill_file_deleted', 'skill_deleted']));
   });
 
+  it('実行方式の情報: /settings に runners、/system に選んだ方式の configHome', async () => {
+    const s = await a.agent.get('/api/admin/settings');
+    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'direct', 'mock']);
+    expect(s.body.runners[2]).toMatchObject({
+      id: 'claude-code',
+      osSandbox: false,
+      providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages' },
+    });
+    const home = async () => (await a.agent.get('/api/admin/system')).body;
+    t.c.settings.update({ agent: { runner: 'codex' } });
+    expect(await home()).toMatchObject({ configHome: { name: 'CODEX_HOME', path: t.c.workspace.codexHome } });
+    expect(await home()).not.toHaveProperty('codexHome');
+    t.c.settings.update({ agent: { runner: 'opencode' } });
+    expect((await home()).configHome).toEqual({ name: 'OPENCODE_CONFIG_DIR', path: t.c.workspace.runnerHome('opencode') });
+    t.c.settings.update({ agent: { runner: 'direct' } });
+    expect((await home()).configHome).toBeNull();
+  });
+
+  it('4 つの CLI と direct のランナーが登録され、設定を保存すると設定のひな形が書かれる', async () => {
+    const runners = (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners;
+    expect(Object.keys(runners).sort()).toEqual(['claude-code', 'codex', 'direct', 'gemini-cli', 'mock', 'opencode']);
+    await a.agent
+      .put('/api/admin/settings')
+      .set('x-xsrf-token', a.xsrf)
+      .send({ agent: { runner: 'gemini-cli' }, llm: { provider: 'litellm' } })
+      .expect(200);
+    expect(fs.readFileSync(path.join(t.c.workspace.runnerHome('gemini-cli'), '.gemini/settings.json'), 'utf8')).toContain('gemini-api-key');
+    expect(fs.readFileSync(path.join(t.c.workspace.runnerHome('claude-code'), 'settings.json'), 'utf8')).toContain('WebFetch');
+    const bad = await a.agent
+      .put('/api/admin/settings')
+      .set('x-xsrf-token', a.xsrf)
+      .send({ llm: { provider: 'ollama' } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.details[0].path).toBe('llm.provider');
+  });
+
   it('監査ログ・システム情報・手動クリーンアップ', async () => {
     const logs = await a.agent.get('/api/admin/audit-logs?limit=1');
     expect(logs.body.logs).toHaveLength(1);
