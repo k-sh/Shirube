@@ -52,14 +52,25 @@ describe('GitHub Copilot CLI アダプタ', () => {
       '--disable-builtin-mcps',
       '--disable-client-telemetry',
       '--no-auto-update',
-      '--excluded-tools',
-      'fetch_copilot_cli_documentation',
-      'run_dynamic_workflow',
-      'dynamic_workflows_manage',
+      '--available-tools',
+      'bash',
+      'read_bash',
+      'stop_bash',
+      'list_bash',
+      'view',
+      'create',
+      'edit',
+      'skill',
+      'grep',
+      'glob',
       '--add-dir',
       '/k1',
       '--add-dir',
       '/k2',
+      '--deny-tool',
+      'write(/k1/**)',
+      '--deny-tool',
+      'write(/k2/**)',
     ]);
     // プロンプトを引数に出さない(標準入力)。`-p`・`--allow-all`・`--yolo` は使わない
     expect(inv.args).not.toContain('-p');
@@ -93,6 +104,7 @@ describe('GitHub Copilot CLI アダプタ', () => {
     expect(inv.env.COPILOT_PROVIDER_WIRE_API).toBe('responses');
     expect(inv.env.COPILOT_HOME).toBe(path.join(dir, '.agent-home'));
     expect(inv.args).not.toContain('--add-dir');
+    expect(inv.args).not.toContain('--deny-tool');
   });
 
   it('設定のひな形: 同梱の組み込みスキルを止め、キーは書かない', () => {
@@ -145,6 +157,26 @@ describe('GitHub Copilot CLI アダプタ', () => {
     expect(parse({ type: 'assistant.message' })).toEqual([]);
     expect(parse({ type: 'assistant.message', data: { content: '回答' } })).toEqual([{ kind: 'final', text: '回答' }]);
     expect(parse({ type: 'session.error' })).toEqual([{ kind: 'error', message: 'unknown error' }]);
+  });
+
+  it('シェルのツール名は OS により違う(powershell も同じに扱う)。意図の報告は進捗にしない。サブエージェントの発言は読み飛ばす', () => {
+    const start = (toolName: string, extra: object = {}): object => ({
+      type: 'tool.execution_start',
+      data: { toolName, arguments: { command: 'cat skills/knowledge-search/SKILL.md' }, ...extra },
+    });
+    expect(parse(start('powershell'))).toContainEqual({ kind: 'skill', name: 'knowledge-search' });
+    expect(parse(start('report_intent'))).toEqual([]);
+    expect(parse(start('bash', { parentToolCallId: 'p1' }))).toEqual([]);
+    expect(parse({ type: 'assistant.message', data: { content: 'サブの回答', parentToolCallId: 'p1' } })).toEqual([]);
+  });
+
+  it('同梱の組み込みスキルは、記録した CLI の一覧と同じものをすべて止めている(CLI の更新で増えたら、記録を取り直してここで気づく)', () => {
+    const loaded = read('copilot-cli')
+      .map((l) => JSON.parse(l) as { type: string; data?: { skills?: { name: string }[] } })
+      .find((e) => e.type === 'session.skills_loaded');
+    const builtin = (loaded?.data?.skills ?? []).map((k) => k.name).filter((n) => n !== 'knowledge-search');
+    expect(builtin.length).toBeGreaterThan(0);
+    expect((JSON.parse(COPILOT_SETTINGS) as { disabledSkills: string[] }).disabledSkills.sort()).toEqual(builtin.sort());
   });
 
   it('JSON でない行・オブジェクトでない行・知らない型は無視する', () => {

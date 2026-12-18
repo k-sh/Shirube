@@ -9,16 +9,22 @@ import { commonEnv, type CliAdapter, type CliContext, type CliEvent } from '../c
  */
 export const COPILOT_SETTINGS = JSON.stringify({ disabledSkills: ['customize-cloud-agent', 'github-pr-media', 'pr-stack'] });
 
-/** モデルに見せないツール(GitHub のドキュメントの取得・ワークフロー。回答に使わせない) */
-const EXCLUDED_TOOLS = ['fetch_copilot_cli_documentation', 'run_dynamic_workflow', 'dynamic_workflows_manage'];
+/**
+ * モデルに見せるツール(許可リスト)。シェル・ファイルの読み書き・検索・SKILL だけ。
+ * CLI の新しい版が組み込みのツール(ドキュメントの取得・ワークフロー・サブエージェント等)を足しても、ここになければ使われない。
+ */
+const AVAILABLE_TOOLS = ['bash', 'read_bash', 'stop_bash', 'list_bash', 'view', 'create', 'edit', 'skill', 'grep', 'glob'];
+
+/** シェルを実行するツール名(OS により違う) */
+const SHELL_TOOLS = ['bash', 'powershell'];
 
 interface CopilotEvent {
   type?: string;
-  ephemeral?: boolean;
   data?: {
     content?: string;
     message?: string;
     toolName?: string;
+    parentToolCallId?: string;
     toolRequests?: unknown[];
     arguments?: { command?: string; skill?: string; path?: string };
   };
@@ -45,10 +51,13 @@ export const copilotCliAdapter: CliAdapter = {
         '--disable-builtin-mcps',
         '--disable-client-telemetry',
         '--no-auto-update',
-        '--excluded-tools',
-        ...EXCLUDED_TOOLS,
+        '--available-tools',
+        ...AVAILABLE_TOOLS,
         // 作業ディレクトリの knowledge/<名前> はリンクのため、実体のディレクトリも読めるようにする
         ...workspace.knowledgeDirs().flatMap((dir) => ['--add-dir', dir]),
+        // ナレッジは読み取り専用: ファイルの作成・編集ツールでは書けないようにする(リンク先の実体のパスで照合される)。
+        // シェルからの書き込みは止められない(OS のサンドボックスがないため。専用の OS ユーザー・コンテナで動かす前提)
+        ...workspace.knowledgeDirs().flatMap((dir) => ['--deny-tool', `write(${dir}/**)`]),
       ],
       env: {
         ...commonEnv(workspace),
@@ -77,12 +86,14 @@ export const copilotCliAdapter: CliAdapter = {
     }
     if (typeof ev !== 'object' || ev === null) return [];
     const data = ev.data;
+    // サブエージェントの発言・ツールは、この回答の本文や進捗にしない
+    if (data?.parentToolCallId) return [];
     if (ev.type === 'session.error') return [{ kind: 'error', message: data?.message ?? 'unknown error' }];
     // ツールを呼ぶ途中のメッセージは本文にしない(ツールの要求がない最後のメッセージが回答)
     if (ev.type === 'assistant.message') return data?.content && !data.toolRequests?.length ? [{ kind: 'final', text: data.content }] : [];
     if (ev.type !== 'tool.execution_start') return [];
     const args = data?.arguments;
-    if (data?.toolName === 'bash' && args?.command) {
+    if (SHELL_TOOLS.includes(data?.toolName ?? '') && args?.command) {
       const out: CliEvent[] = [
         { kind: 'progress', text: 'スキルを実行しています…' },
         { kind: 'thought', step: { kind: 'command', text: args.command } },
@@ -99,6 +110,8 @@ export const copilotCliAdapter: CliAdapter = {
       return skill ? [{ kind: 'skill', name: skill }] : [];
     }
     if (data?.toolName === 'create' || data?.toolName === 'edit') return [{ kind: 'progress', text: 'ファイルを作成しています…' }];
+    // 内部のツール(意図の報告など)は、利用者に見せる情報がない
+    if (data?.toolName === 'report_intent') return [];
     return [{ kind: 'progress', text: 'ツールを実行しています…' }];
   },
 };
