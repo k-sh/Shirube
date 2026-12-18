@@ -16,6 +16,8 @@ Shirube の変更をバージョンごとに記録します。
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-18
+
 ### 追加
 
 - エージェント方式に OpenCode・Claude Code・Gemini CLI を加えました(`AGENT_RUNNER` と設定の「エージェント」で選べます)。方式ごとに使える接続先種別が決まり、使えない組み合わせは保存できません。どの方式でも、SKILL と AGENTS.md(Claude Code は `CLAUDE.md`、Gemini CLI は `GEMINI.md`)は質問ごとの実行ディレクトリに置き、設定の場所は質問ごとに分けます
