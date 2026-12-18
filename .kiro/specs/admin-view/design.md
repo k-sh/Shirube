@@ -3,7 +3,7 @@
 ## Overview
 **Purpose**: 管理画面(`/admin`)で、管理者がアカウント・設定・AGENTS.md・SKILL を管理し、監査ログとシステム情報を確認できるようにする。
 **Users**: 管理者。
-**Impact**: 既存実装(`AdminPage` と各タブのコンポーネント)を本 spec の設計として記録する。設定タブの「画面」に「案内できるシステム」(2.10)と「表示形式の規則」(2.11)を加える。見た目の DESIGN.md への変更(カード・2 列の並び・下端の保存の帯)は実装済み。複数のナレッジ(`knowledge-qa-system` 22)に合わせ、SKILL タブにスキルごとの参照するナレッジ(4.8〜4.10)を、システム情報にナレッジごとのディレクトリ(5.1)を加える。AI 接続先の既定のモデルと選択可能モデルの入力を、接続先から取得した一覧と手で追加した行からなる 1 つのモデルの表(2.12〜2.16)にする。AGENTS.md タブに設定からの自動生成(3.6〜3.8)を加える。AGENTS.md タブ・SKILL タブは、ハーネス設計タブの「AGENT 設定」の画面(要件 9。ファイルツリー・履歴・編集エリア)にまとめる。以下で「AGENTS.md タブ」「SKILL タブ」と書いた振る舞い(読み込みに成功するまで保存できない、プレースホルダの表など)は、その画面の編集エリアに引き継ぐ。
+**Impact**: 既存実装(`AdminPage` と各タブのコンポーネント)を本 spec の設計として記録する。設定タブの「画面」に「案内できるシステム」(2.10)と「表示形式の規則」(2.11)を加える。見た目の DESIGN.md への変更(カード・2 列の並び・下端の保存の帯)は実装済み。複数のナレッジ(`knowledge-qa-system` 22)に合わせ、SKILL タブにスキルごとの参照するナレッジ(4.8〜4.10)を、システム情報にナレッジごとのディレクトリ(5.1)を加える。AI 接続先の既定のモデルと選択可能モデルの入力を、接続先から取得した一覧と手で追加した行からなる 1 つのモデルの表(2.12〜2.16)にする。設定タブの「エージェント」を「AI 接続先」より上に出し、実行方式(Codex CLI・OpenCode・Claude Code・Gemini CLI・直接呼び出し)と接続先種別(Ollama・LiteLLM・OpenAI 互換・OpenAI)の組み合わせの確かめと、方式ごとの表示を加える(要件 22、2.1)。AGENTS.md タブに設定からの自動生成(3.6〜3.8)を加える。AGENTS.md タブ・SKILL タブは、ハーネス設計タブの「AGENT 設定」の画面(要件 9。ファイルツリー・履歴・編集エリア)にまとめる。以下で「AGENTS.md タブ」「SKILL タブ」と書いた振る舞い(読み込みに成功するまで保存できない、プレースホルダの表など)は、その画面の編集エリアに引き継ぐ。
 
 ### Goals
 - タブごとの表示と操作を要件 1〜5 に対応付け、`knowledge-qa-system` の管理 API との境界を明確にする
@@ -29,6 +29,7 @@
 - `AppSettings` の形・検証エラーの `details` 形式の変更
 - `SkillSummary`(`knowledge` / `missingVars`)・`SystemInfo`(`knowledgeBases`)・`AgentsMd`(`missingVars`)の形の変更
 - 管理 API の URL・応答の変更
+- `GET /api/admin/settings` の `runners`(`RunnerInfo`)と `GET /api/admin/system` の `configHome` の形、`llm.provider`(`openai-api`)・`llm.wireApi` の値の変更(`knowledge-qa-system` 43・44)
 
 ## Architecture
 - `AdminPage` が `tab` signal でタブを切り替え、各タブはスタンドアロンコンポーネントとして自分のデータを読み込む
@@ -85,7 +86,13 @@ frontend/src/app/pages/admin/
 |---|---|---|
 | 1.1〜1.8 | アカウントタブ | AdminUsersComponent(create, update, resetPassword, remove, me) |
 | 2.1〜2.3 | 設定の表示・保存・エラー | AdminSettingsComponent(save, error, message) |
-| 2.4 | 接続先種別の自動入力 | AdminSettingsComponent.onProviderChange, PROVIDER_DEFAULTS |
+| 2.1 | 設定の区分の並び(エージェント → AI 接続先 → …) | admin-settings.component.html(fieldset の順) |
+| 2.4 | 接続先種別の自動入力 | AdminSettingsComponent.onProviderChange, PROVIDER_DEFAULTS(`openai-api` を加える) |
+| 22.1〜22.3 | 実行方式の選択肢・方式ごとの欄と説明・注意 | AdminSettingsComponent(`runners`・`runnerInfo`・`runnerNotes`)、admin-settings.component.html |
+| 22.4、22.5 | 接続先の見出し・OpenAI の選択肢・API 形式の表示 | AdminSettingsComponent(`apiFormatLabel`)、PROVIDER_DEFAULTS |
+| 22.6、22.7 | 使えない組み合わせ・OpenAI の API キー必須のエラーと保存の無効化 | AdminSettingsComponent(`formErrors`・`canSave`) |
+| 22.8 | 方式ごとの設定の場所の表示順の説明(エージェントを上に) | admin-settings.component.html |
+| 22.9 | システム情報の設定の場所 | AdminAuditComponent(`configHome`) |
 | 2.5, 2.6 | モデル・同時接続数・タイムアウト、1 行 1 件 | AdminSettingsComponent(lists, fromLines) |
 | 2.7 | API キーの伏せ字 | AdminSettingsComponent(password 入力、マスク値をそのまま送信) |
 | 2.8 | 接続テスト | AdminSettingsComponent.test |
@@ -95,7 +102,7 @@ frontend/src/app/pages/admin/
 | 2.10 | 案内できるシステム | AdminSettingsComponent(「画面」の `lists.systems` ⇔ `app.systems`、fromLines) |
 | 3.1〜3.5 | 指示ファイルの編集 | ConfigEditorComponent |
 | 4.1〜4.7、4.12 | SKILL の管理 | ConfigTreeComponent(メニュー)、AgentConfigComponent(createSkill, createFile, rename, remove)、ConfigEditorComponent |
-| 5.1〜5.3 | 監査ログ・システム情報 | AdminAuditComponent(system, cleanup, load。5.1 は knowledgeBases の表) |
+| 5.1〜5.3 | 監査ログ・システム情報 | AdminAuditComponent(system, cleanup, load。5.1 は knowledgeBases の表と、選んだ方式の設定の場所 `configHome`) |
 | 4.8〜4.11 | スキルの参照するナレッジ・未設定の番号 | ConfigTreeComponent(警告の印)、ConfigEditorComponent、KnowledgeVarsComponent |
 | 3.1、3.4、3.5 | プレースホルダの説明と表・未設定の警告 | ConfigEditorComponent、KnowledgeVarsComponent |
 | 6.1〜6.5 | フィードバックタブ | AdminFeedbackComponent(load, open, setStatus, remove)、AdminService(`feedback*`) |
@@ -128,7 +135,7 @@ class AdminFeedbackComponent {
   propose(): Promise<void>; apply(change: ProposalChange): Promise<void>; markDone(): Promise<void>;
   proposal: Signal<ProposalResult | null>; proposing: Signal<boolean>; model: WritableSignal<string>;
 }
-export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string; wireApi: 'responses' }>;
+export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string }>;   // ollama・litellm・openai(互換。vLLM などの例 `http://127.0.0.1:8000/v1`)・openai-api(`https://api.openai.com/v1`)
 /** 表示形式の規則の編集。行は上から評価される。値の検証はサーバ(knowledge-qa-system 19.5)が行い、エラーの項目(app.formatRules.N.value など)を表示する */
 class FormatRulesComponent { rules: ModelSignal<FormatRule[]>; add(): void; remove(i: number): void; move(i: number, delta: -1 | 1): void }
 /** ナレッジのプレースホルダと環境変数の表(AGENTS.md・SKILL タブ) */
@@ -153,6 +160,17 @@ class ProviderModelsComponent {
   remove(m: string): void;             // 'found' 以外で既定でない行だけ。選択可能と手で追加した行から除く
 }
 class AdminSettingsComponent { onProviderChange(f: AppSettings, provider: LlmProvider): void; save(): Promise<void>; test(kind: 'llm' | 'embedding' | 'summary'): Promise<void> }
+// エージェント方式と接続先の組み合わせ(要件 22)。型は core/models.ts(`RunnerInfo` は GET /api/admin/settings の `runners`)
+type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';
+interface RunnerInfo { id: AppSettings['agent']['runner']; label: string; instructions: string | null; skillsDir: string | null; osSandbox: boolean | null;
+                     pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | null; configEnv: string | null; providers: Partial<Record<LlmProvider, ApiFormat>> }
+// AdminSettingsComponent に加える
+readonly runners: WritableSignal<RunnerInfo[]>;                     // GET /api/admin/settings の応答(モックの方式は allowMockAgent のときだけ選択肢に出す)
+readonly runnerInfo: Signal<RunnerInfo | undefined>;                // 選んだ実行方式
+readonly formErrors: Signal<{ provider?: string; apiKey?: string }>; // 22.6、22.7
+readonly canSave: Signal<boolean>;                                  // formErrors が空で、保存中でない
+apiFormatLabel(f: AppSettings): string;                             // 22.5。組み合わせが使えなければ '—'
+providerLabel(f: AppSettings, p: LlmProvider): string;              // 選択肢の文言。使えなければ「(<方式> では使えません)」を付ける
 ```
 
 ### フィードバックタブと改善案(要件 6、7)
@@ -331,6 +349,20 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - 数(21.3): `AdminHarnessComponent` は初めの表示と `autoChanged` を受けたとき、および AGENT 設定の保存の後(`draft.feedbackIds` を対応済みにした後。`AgentConfigComponent` の出力 `feedbackDone` を受けて)に `autoProposals()` を読み、`status === 'open'` の数をサブタブの名前の横に `<span class="chip brand subtab-count">`(`data-testid="auto-count"`、title「確かめていない自動の改善案」)で出す。0 なら出さない。読めなければ出さない
 - エラー(21.6): 表・改善案を読めなければ `proposal-error` にエラーを出す
 
+### エージェント方式と接続先の組み合わせ(要件 22)
+- 画面イメージ案: [`mockups/agent-clis.html`](mockups/agent-clis.html)(画面 1〜5: Codex CLI + OpenAI・Claude Code + LiteLLM・OpenCode の注意・使えない組み合わせと API キー必須・システム情報)
+- 正本はバックエンドの対応表(`knowledge-qa-system` の `RunnerInfo`)で、`GET /api/admin/settings` の `runners` として受け取る。画面に対応表を複製しない(方式や接続先を増やしても画面の表は API から変わる)。`AdminService.settings()` の戻り値に `runners` を加える
+- 並び(2.1、22.8): `admin-settings.component.html` の `<fieldset>` を「エージェント」「AI 接続先(エージェントが使用)」「軽量モデル」「会話履歴の圧縮」「ガードレール」「改善案の自動作成」「一時ファイル」「画面」の順にする(今は「AI 接続先」「軽量モデル」「エージェント」…)。接続先種別の選択肢の可否が実行方式で決まるため、方式を先に選ぶ
+- 実行方式(22.1): `<select name="runner" data-testid="agent-runner">` の選択肢は `runners()` から作る。文言は `<label>(SKILL 使用)`(`skillsDir` があるもの)・直接呼び出しは「直接呼び出し(SKILL なし)」・モックは「モック(テスト用)」(`allowMockAgent` のときだけ)
+- 方式ごとの欄と説明(22.2、22.3): 選んだ方式の `pathKey` の欄だけを `<label>{{label}} 実行ファイル <input [(ngModel)]="f.agent[pathKey]">` で出す(direct・mock は出さない)。「サンドボックス」と「追加 config.toml」は Codex CLI(`runner === 'codex'`)のときだけ出す。`AGENT 設定のディレクトリ構成` は全方式で出す
+  - 説明 1 行(`data-testid="agent-runner-info"`、`.muted.small.runner-info`): `指示ファイル <code>{{instructions}}</code>・SKILL <code>{{skillsDir}}/</code>`。`osSandbox === true` なら `。コマンドは <label> のサンドボックスで制限します` を続け、Claude Code は `(Linux は bubblewrap・socat が必要)` も続ける(`runnerNotes` の定数。方式の `id` から引く文言だけで、判断は `osSandbox`)
+  - 注意(`data-testid="agent-runner-warning"`、`.warning.banner`): `osSandbox === false` のとき「<label> はコマンドを OS のサンドボックスで制限しません。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かしてください」(22.3)。direct・mock(`osSandbox === null`)は説明も注意も出さない
+- 接続先(22.4、22.5): 見出しを「AI 接続先(エージェントが使用)」にする。選択肢は「Ollama」「LiteLLM」「OpenAI 互換」「OpenAI」。`PROVIDER_DEFAULTS` に `openai-api`(`https://api.openai.com/v1`)を加え、`openai`(互換)の既定を `http://127.0.0.1:8000/v1` に変える(保存済みの値は変えない。`onProviderChange` の「空欄か他の接続先種別の既定値なら置き換える」の規則はそのまま)。「API 形式」の欄は `apiFormatLabel(f)`(`runnerInfo().providers[f.llm.provider]` を `Responses API(/v1/responses)`・`Chat Completions API(/v1/chat/completions)`・`Anthropic Messages API(/v1/messages)`・`Gemini API(/v1beta/models/…)` に変えた文言)を読み取り専用で出す
+- 検証(22.6、22.7): `formErrors` は、`runnerInfo()` があり `providers[provider]` がなければ `provider` に「<label> で使える接続先種別は <一覧> です」(一覧は `providers` のキーを `providerLabel` の名前にしたもの)、`provider === 'openai-api'` で `llm.apiKey` が空なら `apiKey` に「OpenAI では API キーが必要です」を返す(保存済みのキーは伏せ字のまま入っているため、空でなければ通る)。エラーは該当欄の下に `<p class="field-error" role="alert" data-testid="llm-provider-error">` / `data-testid="llm-apikey-error"` で出し、欄に `aria-invalid="true"` を付ける。使えない接続先種別の選択肢は選べるままにして文言に「(<label> では使えません)」を付ける。保存ボタンは `canSave()` が偽なら無効にする。サーバも同じ検証をする(`knowledge-qa-system` 43.3、44.6)ため、画面の検証をすり抜けた誤りは `details` の `llm.provider`・`llm.apiKey` として既存のエラー表示に出る
+- 実行方式を変えたとき: 接続先種別・ベース URL は自動では変えない(使えなければエラーが出る。管理者が選び直す)。API 形式の表示とエラーは `form()` の変更に追従する(signal の `computed`)
+- システム情報(22.9、5.1): `AdminAuditComponent` は `GET /api/admin/system` の `configHome`(`{ name, path } | null`)があれば `<name>`(例 `CLAUDE_CONFIG_DIR`)と値の行を出し、null なら行を出さない(今の `CODEX_HOME` の行を置き換える)
+- スタイル: `.runner-info`(説明の余白)、`select[aria-invalid='true']` の枠(提案するスタイルを `styles.css` に加える)
+
 ### 確認用の質問集(要件 15)
 - 切り替え(15.1): `AdminHarnessComponent` の `HarnessTab` に `'eval'`(「確認用の質問集」、`data-testid="tab-eval"`)。中身は新しい `AdminEvalComponent`
 - 質問の一覧(15.2、15.6): 表(`eval-cases`、行 `eval-case-row`)。列は 質問(2 行で切り詰め、`title` に全文)・システム(なしは「—」)・SKILL(`<code>`)・語句(「」で囲んで並べる)・メモ・最新の結果(合格 / 不合格 / 未実行。最新の実行にその質問の結果があれば)・操作(編集・削除)。空なら「確認用の質問はまだありません。「質問を追加」から、AGENT 設定を変えても答えられるべき質問を登録してください。」
@@ -379,6 +411,7 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - Unit(`config-trial.spec.ts`): 欄の開閉と閉じたときの中止、モデル・システムの選択肢、「編集中の内容で試す」の有効・既定・送る `file`、実行中のボタンと Ctrl+Enter、イベントの表示(進捗・経路・思考・結果・確認・出力・使った内容)、止める、400・409・`error` イベントの表示、別のファイルを開いても結果が残ること(11.1〜11.7)。`AdminService.agentTrial` の送る内容・SSE の読み取り・SSE の前のエラー
 - E2E: `agent-config.spec.ts` の試し実行(AGENTS.md の先頭を保存せずに変えて試すと、モックの進捗に変えた先頭が出て、回答と「AGENTS.md の編集中の内容で実行」が出る。`GET /api/admin/agent-config/file` の内容と履歴の版は変わらず、セッションの一覧も増えない。チェックを外すと保存済みの先頭が出る)
 - E2E: `admin-stats.spec.ts`(チャットで質問しフィードバックを付けると、統計タブの質問の数・SKILL の利用回数・評価に反映され、会話を削除しても数が変わらないこと)
+- Unit(`admin.spec.ts`、`testing-templates.spec.ts`): 実行方式と接続先(要件 22): 区分の並び(エージェントが接続先より上)、選択肢が `runners` から作られモックは許可時だけ、方式ごとの欄(実行ファイル・Codex のときだけサンドボックスと追加 config.toml)と説明・注意(サンドボックスの有無・direct の非表示)、API 形式の表示、使えない組み合わせのエラーと保存ボタンの無効化と選択肢の文言、`openai-api` の API キー必須(伏せ字の保存済みのキーは通る)、`openai-api` の既定 URL の自動入力、システム情報の `configHome`(あり・null)(22.1〜22.9)。
 - Unit(`admin.spec.ts`、`testing-templates.spec.ts`): タブ、アカウント操作と自分の行の無効化、設定の保存・検証エラー・一覧の変換・自動入力・接続テスト、
   AGENTS.md、SKILL の操作、監査ログ・クリーンアップ、案内できるシステムの 1 行 1 件の変換(1.1〜5.3、2.10)、
   表示形式の規則の追加・削除・並べ替え(端での移動の無効化)・保存内容・検証エラーの表示(2.11)、
@@ -398,6 +431,7 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - E2E: `agent-config.spec.ts`(AGENTS.md の編集・新しいファイル・ファイルの名前の変更・削除を溜め、ツリーの印と帯の一覧を確かめてから、メモを添えて「変更を保存」すると 1 つの版になり、履歴にメモが出る。履歴で直す・消すができる。SKILL の名前の変更だけを保存すると「名前を変更」の版になる。すべて破棄で元に戻る)、`admin-stats.spec.ts`(メモを付けた版で質問すると、統計の版ごとの表にメモが出る)。既存の AGENT 設定の E2E は「変更を保存」で保存するように直す
 - E2E: `admin-eval.spec.ts`(質問を 2 件登録し、1 件は満たせない語句にしてすべて実行すると「合格 1 / 2」になり、不合格の行に含まれない語句が出る。編集・削除ができる)
 - Unit(`agent-config.spec.ts`・`config-import.spec.ts`): メニューの項目(置き場所・保存済みの SKILL・新しい SKILL と削除した SKILL には出さない)、書き出しのリンクと未保存の変更の確認、取り込み(ファイルの選択・新規 / 置き換え・取り込まないファイル・取り消し・未保存の変更の確認・新規は追加・置き換えは編集と削除と追加・メモ・開くファイルと一覧・失敗)(19.1〜19.6)。`AdminService` の送る内容
+- E2E: `agent-runner.spec.ts`(設定タブで、エージェントの区分が AI 接続先より上にある。実行方式を Claude Code にして接続先種別を OpenAI 互換にするとエラーが出て保存できず、LiteLLM にすると API 形式が `Anthropic Messages API` になって保存でき、再読み込みしても残る。Gemini CLI にして Ollama を選ぶとエラーが出る。OpenCode を選ぶとサンドボックスなしの注意が出る。OpenAI を選び API キーが空だとエラーが出て、キーを入れると保存できる。最後に実行方式をモックに戻して終える)(22.1〜22.7)
 - E2E: `agent-config.spec.ts`(SKILL を zip で書き出し、名前を変えた zip を取り込むと新しい SKILL として未保存の変更に加わり、保存すると 1 つの版になる。既にある SKILL の zip を取り込むと置き換えになり、zip にないファイルが削除になる。SKILL.md のない zip はエラー)
 - Unit(`agent-config-draft.spec.ts`・`agent-config.spec.ts`・`config-draft-bar.spec.ts`): 保存済みの一覧の取り込み(追加・削除・変えたファイル)、作業の元と保存の base、確かめる時機(30 秒・フォーカス・表示・破棄で止める・重ねない)、未保存の変更がないときの読み直し、重ならないときの取り込み、重なるときの警告・差分・保存の無効・上書きを承知で続ける、409 の確かめ、比べられないとき(20.1〜20.7)
 - E2E: `agent-config.spec.ts`(画面で AGENTS.md を編集中に API で同じファイルを保存すると、画面に戻ったときに警告が出て保存できず、「上書きを承知で続ける」で保存できる。別のファイルを API で保存すると取り込まれ、未保存の変更が残る)

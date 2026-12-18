@@ -1,7 +1,7 @@
 # Design Document
 
 ## Overview
-**Purpose**: ナレッジを根拠に回答するウェブ QA システムを、Angular SPA + Node.js(Express/TypeScript)+ SQLite + Codex CLI で提供する。
+**Purpose**: ナレッジを根拠に回答するウェブ QA システムを、Angular SPA + Node.js(Express/TypeScript)+ SQLite + エージェントの CLI(Codex CLI・OpenCode・Claude Code・Gemini CLI のいずれか)で提供する。
 本 spec はシステム全体の規則(API・データ・AI 実行・セキュリティ・品質)と、全画面に共通する UI(画面共通の枠・Markdown の表示)を設計する。
 各画面の UI は画面ごとの spec(`login-view` / `account-view` / `chat-view` / `knowledge-view` / `admin-view`)が設計し、本 spec の API と共通部品に依存する。
 
@@ -27,7 +27,7 @@
 
 ### This Spec Owns
 - 認証・ユーザ・セッション・メッセージ・一時ファイル・設定・監査ログの永続化(SQLite)とその REST / SSE API
-- Codex 用ワークスペース(AGENTS.md / skills / config.toml)の生成と同期、AI 実行、ガードレール、履歴圧縮
+- エージェントの CLI 用ワークスペース(AGENTS.md・CLAUDE.md・GEMINI.md / skills / 各 CLI の設定)の生成と同期、AI 実行(Codex CLI・OpenCode・Claude Code・Gemini CLI・direct)、実行方式と接続先種別の組み合わせの検証、ガードレール、履歴圧縮
 - ナレッジ / 原本ディレクトリの読み取り専用公開 API(Excel の表示用データと画像 API を含む)
 - フロントエンドの共通基盤: `core/`(API クライアント・認証状態・ガード・インターセプタ・共通関数・型)、画面共通の枠(`app.*`)、
   `MarkdownComponent` / `MermaidService` / `HighlightService`(コードの色分け)/ `IconComponent`、全体のスタイル(`styles.css` のトークンと共通部品)、ファビコン
@@ -41,7 +41,7 @@
 - LLM サーバの可用性。接続不可時はエラーを返すのみ
 
 ### Allowed Dependencies
-- Codex CLI(`codex exec`)、OpenAI 互換 HTTP API(Ollama / LiteLLM)
+- エージェントの CLI(`codex exec`・`opencode run`・`claude -p`・`gemini -p`)、HTTP API(OpenAI 互換の Responses / Chat Completions、Anthropic Messages 互換、Gemini 互換。Ollama / LiteLLM / OpenAI)
 - ローカルファイルシステム(`DATA_DIR`, `KNOWLEDGE_DIR<番号>`・`KNOWLEDGE_NAME<番号>`, `ORIGINALS_DIR<番号>`)
 - フロントエンド: marked、DOMPurify、mermaid、github-slugger(見出しの章の名前。ISC)、lucide(線のアイコン。ISC)、highlight.js(コードの色分け。BSD-3-Clause)、docx-preview(Word の表示。Apache-2.0)、@aiden0z/pptx-renderer(PowerPoint の表示。Apache-2.0)
 - 見た目の正本: プロジェクト直下の `DESIGN.md`(YAML のトークンと規則)
@@ -49,6 +49,7 @@
 
 ### Revalidation Triggers
 - Codex CLI のフラグ・JSONL イベント形式・skills 探索パス・wire_api の対応の変更
+- OpenCode・Claude Code・Gemini CLI のフラグ・非対話の出力(JSON の行)の形式・設定の項目・SKILL の探索パス・認証の環境変数の変更(要件 43。確認した版と出力の例は `research.md` と `fixtures/agent-cli/`)。Claude Code のサンドボックスの既定の動き(依存がなくても続行する)、Gemini CLI の `tools.exclude` の廃止(1.0)は特に注意
 - Agent Skills(SKILL.md)仕様の変更
 - REST API / SSE イベント / `core/models.ts` の型(特に `SheetView`、`Message`、`ChatSession`、`RouteStep`、`Clarify`、`ThoughtStep`)の変更 → 依存する画面 spec を再確認
 - 経路・確認の出力形式(` ```shirube ` ブロックの JSON)の変更 → 既存の AGENTS.md を使っている環境の案内(`docs/admin-guide.md`)と `chat-view` を再確認
@@ -101,7 +102,7 @@ flowchart LR
 | Frontend | Angular 22 / marked / DOMPurify / mermaid / github-slugger / lucide / highlight.js / docx-preview / @aiden0z/pptx-renderer | SPA、Markdown・図のレンダリング、見出しの章の名前、アイコン、コードの色分け、Word・PowerPoint の表示 |
 | Backend | Express 5 / zod / multer / exceljs | API、検証、アップロード、Excel 解析 |
 | Data | SQLite (better-sqlite3, WAL) | 永続化 |
-| AI | Codex CLI + Ollama / LiteLLM | SKILL 実行・推論 |
+| AI | Codex CLI / OpenCode / Claude Code / Gemini CLI + Ollama / LiteLLM / OpenAI | SKILL 実行・推論 |
 | Test | jest + supertest / Angular unit-test(vitest)/ Playwright | 各層テスト |
 
 ## File Structure Plan
@@ -930,6 +931,121 @@ class AutoProposalService {
 - 安全: `BASE_PATH` は環境変数で、`<base href>` に入れる前に 41.2 の形に限る(引用符・`<`・空白を含められない)。Cookie の Path を絞るので、同じホストの別のアプリに Cookie を送らず、別のアプリの Cookie と衝突しにくい
 - テスト(41.1〜41.7): バックエンドは設定の検証・ルーティング(`BASE_PATH` の下だけが応答し、外は 404)・`<base>` の置き換え・`/knowledge` の向け直し・Cookie の Path を supertest で、フロントエンドは `basePath`・`appUrl`・インターセプタ・各 URL を単体で、E2E は `BASE_PATH=/knowledge` のサーバに直接つないで、ログイン・質問(生成中の受信)・ナレッジ(画像・HTML)・再読み込み・Cookie の Path を確かめる(project `subpath`。プロキシは使わない)
 
+### Codex 以外のエージェント CLI と OpenAI(要件 43・44)
+方式: 4 つの CLI の違い(引数・環境変数・設定・出力の形)を「アダプタ」に閉じ込め、プロセスの管理(標準入力・行の切り出し・時間切れ・中止・強制終了)は 1 つの `CliRunner` に共通化する。`ChatService`・`AgentTrialService` は今までどおり `AgentRunner` の契約(`run(input)`)だけを使い、変えない。確認した各 CLI の出力は `fixtures/agent-cli/`(模擬の LLM につないで記録したもの)に残し、アダプタの単体テストと、CLI を入れた環境での契約テストに使う。
+
+#### 型と対応表
+```typescript
+type CliRunnerId = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli';       // CLI を使う方式
+type AgentRunnerKind = CliRunnerId | 'direct' | 'mock';                         // settings.agent.runner(要件 43.1)
+type LlmProvider = 'ollama' | 'litellm' | 'openai' | 'openai-api';             // 'openai' は従来どおり「OpenAI 互換」(44.5)、'openai-api' が OpenAI の API(44.1)
+type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';   // settings.llm.wireApi(導出値)
+interface RunnerInfo {                                                           // services/agent/runner-info.ts(バックエンドの唯一の正本)
+  id: AgentRunnerKind; label: string;
+  instructions: string | null; skillsDir: string | null;                         // この方式が読む指示ファイルと SKILL のディレクトリ(direct・mock は null)
+  osSandbox: boolean | null;                                                     // コマンドを OS の機能で制限するか(direct・mock は null)
+  pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | null;    // 実行ファイルの設定の項目
+  configEnv: string | null;                                                      // 設定の場所の環境変数の名前(システム情報に出す)
+  providers: Partial<Record<LlmProvider, ApiFormat>>;                            // 使える接続先種別と、そのときの API の形式(43.3)
+}
+```
+| 方式 | 指示ファイル | SKILL | OS サンドボックス | ollama | litellm | openai(互換) | openai-api |
+|---|---|---|---|---|---|---|---|
+| codex | `AGENTS.md` | `.agents/skills` | あり(Codex) | responses | responses | responses | responses |
+| opencode | `AGENTS.md` | `.opencode/skills` | なし | chat-completions | chat-completions | chat-completions | chat-completions |
+| claude-code | `CLAUDE.md` | `.claude/skills` | あり(Claude Code) | anthropic-messages | anthropic-messages | — | — |
+| gemini-cli | `GEMINI.md` | `.gemini/skills` | なし | — | gemini | — | — |
+| direct | — | — | — | chat-completions | chat-completions | chat-completions | chat-completions |
+| mock | — | — | — | responses | responses | responses | responses |
+- OpenCode は OpenAI の API でも Chat Completions API を使う(確認済みの経路。Responses API でしか使えないモデルは Codex で使う。管理者ガイドに書く)
+- 関数: `apiFormat(runner, provider): ApiFormat | null`(null は使えない組み合わせ)、`compatibleProviders(runner): LlmProvider[]`、`runnerInfos(): RunnerInfo[]`
+
+#### 設定(43.1〜43.3、44.1、44.6)
+- `agentSchema.runner` を `'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'direct' | 'mock'` に広げ、`opencodePath`(既定 `opencode`)・`claudePath`(`claude`)・`geminiPath`(`gemini`)を加える(`codexPath` はそのまま)。保存済みの設定には新しい項目がなく、`SettingsService.get()` の既定値との合成で補われるため、データの移行はしない。`llmSchema.provider` に `'openai-api'` を加える。**保存済みの `openai` は「OpenAI 互換」のまま**(値の意味を変えない。`openai-api` を新しい値にして移行を避ける)
+- `llm.wireApi` は保存値を使わず、`get()` で合成した後に `apiFormat(agent.runner, llm.provider) ?? 'responses'` で導出し直す(`normalize` の `WIRE_API_BY_PROVIDER` を置き換える)。`llmSchema.wireApi` は 4 つの値の列挙にする
+- `update()` の検証(zod の検証の後。`get()` では行わない: 保存済みの設定が検証で落ちて既定値に戻ることを避けるため): `apiFormat` が null なら `AppError('VALIDATION')` の `details` に `{ path: 'llm.provider', message: '<方式> で使える接続先種別は <一覧> です' }`(43.3)。`provider === 'openai-api'` で `apiKey` が空なら `{ path: 'llm.apiKey', message: 'OpenAI では API キーが必要です' }`(44.6)。伏せ字のままの API キーは検証の前に保存済みの値に戻る(今の処理)
+- `defaultSettings(runner)`: 初期の接続先種別は、方式で使える最初の接続先(codex・opencode・claude-code・direct は Ollama、gemini-cli は LiteLLM)と、その既定のベース URL にする。`AGENT_RUNNER` は `codex|opencode|claude-code|gemini-cli|direct|mock`(`mock` は `ALLOW_MOCK_AGENT=1` のときだけ。43.1)
+- 実行時の確認: `CliRunner.run` と `DirectRunner.run` も `apiFormat` を確かめ、null なら `AgentError('この実行方式では使えない接続先です: …')`(DB を直接書き換えた場合の保険)
+- ベース URL: 画面の入力は従来どおり OpenAI 互換の `/v1` を含む形(例 `http://127.0.0.1:4000/v1`)。Claude Code・Gemini CLI には `serverRoot(baseUrl)`(末尾の `/` と `/v1` を除く)を渡す(両 CLI が `/v1/messages`・`/v1beta/...` を足すため。確認済み)。`openai-api` の既定は `https://api.openai.com/v1`、変更できる(44.3)
+
+#### CliRunner とアダプタ(43.2、43.6、43.7)
+```typescript
+interface CliContext { s: AppSettings; input: AgentRunInput; workspace: AgentWorkspace; envHome: string /* 実行ごとの設定の場所 */ }
+interface CliInvocation { command: string; args: string[]; env: NodeJS.ProcessEnv; stdin: string | null; cwd: string }
+type CliEvent =
+  | { kind: 'progress'; text: string }
+  | { kind: 'thought'; step: ThoughtStep }
+  | { kind: 'skill'; name: string }                       // 登録済みの SKILL を使った(onRoute の元)
+  | { kind: 'text'; text: string }                         // 回答の本文の断片(アダプタの規則で最終の本文を作る)
+  | { kind: 'final'; text: string }                        // 最終の本文が確定した(あれば text より優先)
+  | { kind: 'error'; message: string }                     // CLI が報告したエラー
+  | { kind: 'abort'; message: string };                    // 続けてはいけない状態(例: サンドボックスが無効)。プロセスを止めてエラーにする
+interface CliAdapter {
+  readonly id: CliRunnerId; readonly label: string;       // エラーの文言に使う('Codex' など)
+  prepare?(ctx: CliContext): void;                         // 実行ごとの設定の場所・プロンプトのファイルの書き出し
+  invocation(ctx: CliContext): CliInvocation;
+  parse(line: string, skills: string[]): CliEvent[];       // 1 行の出力 → 事象(JSON でない行・知らない型は空)
+}
+class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSettings, workspace, spawnFn?, killGraceMs?) }
+```
+- `CliRunner.run` は今の `CodexRunner.run` の骨組みをそのまま移す: 同じ時間切れ(`llm.timeoutSec`)・中止(`signal`)・SIGTERM → SIGKILL・標準エラーの末尾 4,000 文字・終了後に届いた出力を捨てる・`AgentError` の文言(「<label> を起動できません」「AI の実行に失敗しました: 理由」「AI の応答がタイムアウトしました」「処理が中断されました」)。`CodexRunner` は `CliRunner(codexAdapter)` を継承した薄いクラスとして残し、既存のテストの入口(`buildArgs`・`buildEnv`)を保つ
+- 事象の扱い: `progress` → `onProgress`。`thought` → `onThought`。`skill` → `onRoute`(同じ名前は 1 回。18.6)。`text` は連結して回答の本文の候補にし、`final` があればそれを本文にする。`error` は最後のものを失敗の理由にする。`abort` は即座にプロセスを止め、その文言の `AgentError` で終える
+- 思考の過程と途中通知の共通の規則(43.6): コマンドは `{ kind: 'command', text }` の `thought` にし、同じコマンドの文字列を `skillFromCommand(command, skills)`(`skills/<名前>/SKILL.md` を含む)にかけて `skill` にする。CLI に SKILL を使う専用のツール(Claude の `Skill`、OpenCode の `skill`、Gemini の `activate_skill`)があれば、その引数の名前が登録済みのときも `skill` にする。思考の要約を出す CLI(OpenCode の `reasoning`、Claude の `thinking`)だけ `reasoning` の `thought` を出す。Gemini CLI は要約を出さず、コマンドだけが並ぶ
+- 進捗の文言は Codex と同じ(考えています…・スキルを実行しています…・ファイルを作成しています…・ツールを実行しています…)。OpenCode は `tool_use` がツールの完了時に 1 回だけ出るため、実行中の進捗は遅れて出る(許容する)
+
+#### 各 CLI の呼び出し(43.2、43.4、43.5)
+共通の環境変数(7.4、43.5、44.4): `PATH`・`HOME`(`DATA_DIR/agent/home`)・`LANG`。サーバに指定があれば `HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`https_proxy`・`http_proxy`・`no_proxy`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS` をそのまま渡す(`PROXY_ENV_KEYS`。名前が決まっているため、それ以外のサーバの環境変数は渡さない)。以下は方式ごとの追加。API キーが空(Ollama など)のときは `not-required` を入れる
+
+| 項目 | Codex(今のまま+OpenAI) | OpenCode | Claude Code | Gemini CLI |
+|---|---|---|---|---|
+| コマンド | `codexPath exec --json --ephemeral --skip-git-repo-check -s <sandbox> -C <runDir> -m <model> -o <last> -` | `opencodePath run "<固定の依頼文>" --format json -m qa/<model> --dir <runDir> --title shirube -f .prompt.md` | `claudePath -p --output-format stream-json --verbose --model <model> --settings <json> --setting-sources project --permission-mode dontAsk --allowedTools … --disallowedTools WebFetch WebSearch --add-dir <各ナレッジの実体> --no-session-persistence` | `geminiPath -p "" -o stream-json -m <model> --approval-mode yolo --skip-trust` |
+| プロンプト | stdin | `<runDir>/.prompt.md` に書いて `-f` で添付(引数の長さの上限を避ける。**メッセージを先に置く**) | stdin | stdin |
+| 接続先 | `config.toml`(下記) | `OPENCODE_CONFIG_CONTENT`(実行ごとの JSON。下記) | `ANTHROPIC_BASE_URL`=`serverRoot`、`ANTHROPIC_AUTH_TOKEN`=キー | `GOOGLE_GEMINI_BASE_URL`=`serverRoot`、`GEMINI_API_KEY`=キー |
+| 設定の場所 | `CODEX_HOME` | `OPENCODE_CONFIG_DIR` + `XDG_*` | `CLAUDE_CONFIG_DIR` | `GEMINI_CLI_HOME`(中の `.gemini/`) |
+| 外の通信の停止 | `check_for_update_on_startup=false`、`web_search="disabled"` | `autoupdate:false`・`share:"disabled"`、`OPENCODE_DISABLE_AUTOUPDATE=1`・`OPENCODE_DISABLE_MODELS_FETCH=1`、ウェブ取得の権限を `deny`、MCP なし | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`・`DISABLE_AUTOUPDATER=1`、`WebFetch`・`WebSearch` を拒否、`--setting-sources project`(利用者・ローカルの設定を読まない)、MCP なし | 設定で `general.enableAutoUpdate=false`・`privacy.usageStatisticsEnabled=false`・`telemetry.enabled=false`・`tools.exclude=[web_fetch, google_web_search]` |
+| ホストの設定を読ませない | `CODEX_HOME`・`HOME` を専用に | `OPENCODE_DISABLE_EXTERNAL_SKILLS=1`・`OPENCODE_DISABLE_CLAUDE_CODE=1`(`~/.claude`・`~/.agents` を読まない) | `CLAUDE_CONFIG_DIR` を専用に、`user`・`local` の設定を読まない | `GEMINI_CLI_HOME` を専用に |
+| コマンドの制限 | Codex のサンドボックス | なし(権限は `allow`) | 設定の `sandbox.enabled=true`(下記のガード) | なし(`--approval-mode yolo`) |
+- **設定の場所(実行ごと)**: `AgentWorkspace.sync(s)` が `DATA_DIR/agent/<方式>-home/` に、秘密を含まない設定のひな形(Claude の `settings.json`・Gemini の `.gemini/settings.json`)を書く。実行のたびに、それを `<runDir>/.agent-home/` へ写して `CLAUDE_CONFIG_DIR`・`GEMINI_CLI_HOME`・`OPENCODE_CONFIG_DIR`(と `XDG_DATA_HOME` など)に渡す。同時に動く実行が状態(DB・キャッシュ・認証の情報)を共有せず、試し実行も本番の設定の場所を変えない(43.9)。ひな形は設定から決まるため、試し実行は同じ関数で作り直す。Codex は今のまま共通の `codex-home`(試し実行は `trial-<uuid>-home`)
+- **OpenCode の設定(実行ごと、`OPENCODE_CONFIG_CONTENT`)**: `{"autoupdate":false,"share":"disabled","provider":{"qa":{"npm":"@ai-sdk/openai-compatible","name":"qa","options":{"baseURL":<baseUrl>,"apiKey":"{env:QA_LLM_API_KEY}"},"models":{<model>:{"name":<model>}}}},"permission":{"edit":"allow","bash":"allow","webfetch":"deny"},"tools":{"webfetch":false,"websearch":false}}`。API キーは環境変数の参照で、設定の文字列に入れない。`--title` を付けて題名の LLM 呼び出しを出さない(確認済み)
+- **Claude Code の許可**: `--allowedTools` に `Bash Read Glob Grep Write Edit` と、AI に渡す SKILL ごとの `Skill(<名前>)` を渡し、`--permission-mode dontAsk` で、それ以外(Claude Code 組み込みの SKILL を含む)は確認せず拒否する。`--add-dir` に各ナレッジの実体のパス(作業ディレクトリの `knowledge/<名前>` はリンクのため)と、添付・出力のディレクトリを渡す。モデルは `--model` のほか `ANTHROPIC_DEFAULT_HAIKU_MODEL`・`ANTHROPIC_DEFAULT_SONNET_MODEL`・`ANTHROPIC_DEFAULT_OPUS_MODEL`・`CLAUDE_CODE_SUBAGENT_MODEL` にも同じモデルを入れ、内部の補助の呼び出しも同じ接続先・モデルに向ける
+- **Claude Code のサンドボックスのガード(43.8)**: ひな形の `settings.json` に `{"sandbox":{"enabled":true},"permissions":{"deny":["WebFetch","WebSearch"]}}` を入れ、起動の前に Linux では `bwrap`・`socat` が `PATH` にあるかを確かめる(なければ起動せずに「Claude Code のサンドボックスに必要な bubblewrap・socat が見つかりません」の `AgentError`)。**さらに、最初の `system` / `init` の行の `sandbox_enabled` が `true` でなければ `abort` でプロセスを止める**(確認済み: 依存がないと Claude Code は警告だけで、サンドボックスなしで続行する)
+- **Codex(OpenAI)**(44.2): `llm.provider === 'openai-api'` のときの `config.toml` は、`model_provider = "qa"` と `[model_providers.qa]` の代わりに `model_provider = "openai"` と `openai_base_url = "<baseUrl>"` を書く(組み込みの OpenAI の接続先。思考の要約などが既定のまま使える)。API キーは `CODEX_API_KEY`(`codex exec` が読む。`OPENAI_API_KEY` は読まれない。確認済み)に入れ、`QA_LLM_API_KEY` は渡さない。それ以外の接続先種別は今のまま(`env_key = "QA_LLM_API_KEY"`)。ほかの `config.toml` の行(`approval_policy`・サンドボックス・`web_search`・追加 TOML)は変えない
+- **配置**(43.4): `prepareRun(runDir, layout, runner)` が書く場所は、今の `.agents/skills`・`.github/skills`・構成の `skillsDir` と `AGENTS.md`・構成の指示ファイルに、方式の `RunnerInfo.skillsDir` と `RunnerInfo.instructions`(`CLAUDE.md`・`GEMINI.md`・`.opencode/skills` など)を加えたもの(同じ場所は 1 回だけ。置換後の内容。要件 31.6 を拡張)
+- **出力の読み方(`parse`、確認した形は `fixtures/agent-cli/`)**:
+  - OpenCode: `tool_use`(`part.tool==='bash'` の `part.state.input.command` → コマンド、`'write'`・`'edit'` → ファイルの進捗、`'skill'` の `part.state.input.name` → `skill`)、`reasoning`(`part.text` → 思考)、`text`(`part.text`。本文は最後の `step_start` 以降の `text` を連結)、`error` 型の行 → `error`
+  - Claude Code: `system`/`init`(`sandbox_enabled`・`skills`)、`assistant` の `message.content[]` の `thinking` → 思考、`tool_use`(`Bash` の `input.command` → コマンド、`Skill` の `input.skill` → `skill`、`Read` の `input.file_path` を `skillFromCommand` にかける、`Write`・`Edit` → ファイルの進捗)、`result`(`is_error` が `true` なら `error`、そうでなければ `result` を `final`)。`stream_event` などそのほかの行は読み飛ばす
+  - Gemini CLI: `message`(`role==='assistant'` の `content` を連結。`delta: true`)、`tool_use`(`run_shell_command` の `parameters.command` → コマンド、`activate_skill` の `parameters.name` → `skill`、`write_file`・`replace` → ファイルの進捗)、`result`(`status` が `success` でなければ `error`)、`error` 型の行 → `error`
+  - 知らない型・JSON でない行は無視する(CLI の更新で型が増えても壊さない)。CLI の本文が空で終わったときは「回答の本文がない」で失敗にする(43.7)
+
+#### 接続テスト(43.10)
+- `LlmClient.probe(format, ep)` を加える。形式ごとの要求: `responses` は `POST <base>/responses`(`{model, input:'OK', max_output_tokens:16}`)、`chat-completions` は今の `chat`、`anthropic-messages` は `POST <root>/v1/messages`(`x-api-key` と `Authorization: Bearer`、`anthropic-version: 2023-06-01`、`{model, max_tokens:16, messages}`)、`gemini` は `POST <root>/v1beta/models/<model>:generateContent`(`x-goog-api-key`、`{contents, generationConfig:{maxOutputTokens:16}}`)。応答の形が違えば「応答形式が不正です」。`/settings/test` の `llm` は、保存済みの設定の `apiFormat(runner, provider)` と既定のモデルで `probe` し、`接続成功(<形式の名前>・モデル <モデル>)` を返す。使えない組み合わせは `ok:false` とその理由
+- モデル一覧の取得(`GET /api/admin/llm/models`、`GET <ベース URL>/models`)は今のまま(LiteLLM・Ollama・OpenAI は OpenAI 互換の一覧を返す)
+
+#### 管理 API とシステム情報
+- `GET /api/admin/settings` の応答に `runners: RunnerInfo[]` を加える(画面が方式ごとの表示・使える接続先を、バックエンドの対応表からそのまま描くため。`admin-view` 22)。`PUT` の検証の誤りは `details[].path` に `llm.provider`・`llm.apiKey`
+- `GET /api/admin/system` の `codexHome` に代えて `configHome: { name: string; path: string } | null`(選んだ方式の `RunnerInfo.configEnv` と、その `DATA_DIR/agent/<方式>-home`。direct・mock は null)を返す(`admin-view` 22.9)。`pathMasks` は選んだ方式の設定の場所を、Codex は今のまま `$CODEX_HOME`、ほかは `$<configEnv>` に置き換える(23.4)
+- `AgentRunInput.codexHome` は `configHome?: string`(Codex の試し実行の `CODEX_HOME`)に名前を変える
+
+#### セキュリティ(43.5、43.8、44)
+- 環境変数は上の許可リスト以外を渡さない(JWT 秘密鍵・`DATA_DIR` の秘密を渡さない。7.4)。プロキシの指定に認証情報があれば、それは管理者がサーバに置いたもの。実行ディレクトリにも設定にも書き写さない
+- OpenCode・Gemini CLI は OS のサンドボックスがない。ガードレール(推論前)・AGENTS.md の禁止・Claude Code と違う権限の設定(`allow`・`yolo`)だけが残るため、画面と管理者ガイドで専用の OS ユーザー・コンテナでの実行を求める(43.8)。Claude Code の `Skill(<名前>)` の許可は、AI が登録外の SKILL を呼ばないための多重の防御
+- API キーは設定のファイル・コマンドの引数・実行ディレクトリに書かない(Codex の `config.toml`、OpenCode の `OPENCODE_CONFIG_CONTENT`、Claude Code・Gemini の設定のひな形には環境変数の名前も値も書かない)
+- ログ・思考の過程・エラーに環境変数を出さない。標準エラーの末尾はこれまでどおりエラーの理由にだけ使う
+
+#### 変更するファイル
+- `backend/src/services/agent/runner-info.ts`(新規)— `RunnerInfo` の対応表、`apiFormat`・`compatibleProviders`・`serverRoot`
+- `backend/src/services/agent/cli-runner.ts`(新規)— `CliRunner`(今の `CodexRunner.run` の共通部分)、`CliAdapter`・`CliEvent`、`PROXY_ENV_KEYS`、共通の環境変数
+- `backend/src/services/agent/adapters/{codex,opencode,claude-code,gemini-cli}.ts`(新規)— 各アダプタ。`codex-runner.ts` は `CliRunner` を継承する薄いクラスにする
+- `backend/src/services/agent/agent-workspace.ts` — 設定のひな形(Claude・Gemini)の書き出しと実行ごとの写し、`prepareRun`・`prepareTrialRun` の方式別の配置、`buildConfigToml` の OpenAI、`pathMasks`
+- `backend/src/services/agent/agent-runner.ts` — `configHome`
+- `backend/src/services/settings.service.ts` — `agent.runner`・`opencodePath`・`claudePath`・`geminiPath`、`llm.provider`(`openai-api`)・`wireApi`、導出と `update()` の検証、`defaultSettings`
+- `backend/src/services/llm-client.ts` — `probe`
+- `backend/src/config/env.ts` — `AGENT_RUNNER` の値、`EnvConfig.defaultRunner`
+- `backend/src/container.ts` — 4 つの CLI の `CliRunner` を `runners` に登録
+- `backend/src/routes/admin.routes.ts` — `runners`・`configHome`・`/settings/test`
+- `deploy/shirube.env.example`・`docs/admin-guide.md`・`README.md`・`CHANGELOG.md` — 方式ごとの導入(各 CLI のインストール、Claude Code の bubblewrap・socat、OpenCode・Gemini CLI の専用 OS ユーザー、`NO_PROXY` に社内の接続先を含めること、OpenCode は Responses API 専用のモデルが使えないこと)
+
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -1001,6 +1117,14 @@ class AutoProposalService {
 | 36.1〜36.7 | 確認用の質問集 | EvalService, EvalRepository(`eval_cases`・`eval_runs`・`eval_results`), judgeEval, AgentTrialService.execute, admin.routes(`/eval/*`) |
 | 37.1〜37.4 | 任意の 2 つの版の比較 | AgentHistoryService.compare / compareFile, agent-config.routes(`/agent-history/compare*`) |
 | 38.1〜38.8 | AGENT 設定の変更のまとめての保存と版へのメモ | AgentWorkspace(planConfigChanges・writeConfigFiles), commitAction, AgentHistoryRepository(add の note・setNote), AgentHistoryService.record / setNote / list, StatsService(versions の note), AgentTrialService(changes), agent-config.routes(`/agent-config/commit`・`/agent-history/:id/note`・`/agent-config/trial`) |
+| 43.1〜43.3 | エージェント方式と接続先の組み合わせ | runner-info(`apiFormat`・`compatibleProviders`), SettingsService(`agent.runner`・`llm.provider`・`wireApi` の導出・`update()` の検証), env(`AGENT_RUNNER`), admin.routes(`runners`) |
+| 43.2、43.5、43.6、43.7 | CLI の起動・環境・出力の読み取り・エラー | CliRunner, adapters(codex・opencode・claude-code・gemini-cli), PROXY_ENV_KEYS |
+| 43.4、43.9 | 指示ファイル・SKILL の配置、実行ごとの設定の場所、試し実行 | AgentWorkspace(`prepareRun`・`prepareTrialRun`・`sync`・`pathMasks`), AgentTrialService |
+| 43.8 | サンドボックスの扱い | claude-code アダプタ(`settings.json`・`bwrap`/`socat` の確認・`init.sandbox_enabled` のガード), RunnerInfo.osSandbox |
+| 43.10 | 接続テスト | LlmClient.probe, admin.routes(`/settings/test`) |
+| 44.1〜44.3、44.6 | OpenAI の API の接続先種別 | SettingsService(`openai-api`・API キーの検証), AgentWorkspace.buildConfigToml(組み込みの `openai`), codex アダプタ(`CODEX_API_KEY`) |
+| 44.4 | プロキシ・証明書の環境変数 | PROXY_ENV_KEYS(cli-runner) |
+| 44.5 | 保存済みの「OpenAI 互換」の扱い | SettingsService(`openai` を変えない) |
 | 42.1, 42.2, 42.6 | PDF の種類判定と表示前の確認・検索での扱い | text-format(`EXT_KIND`), KnowledgeService, office-check(`checkPdf`) |
 | 42.3〜42.5 | PDF の描画の制限・遅延ロード・CSP | PdfViewComponent(knowledge-view), angular.json(assets) |
 | 41.1〜41.7 | サブパスでの公開 | EnvConfig(`basePath`), app.ts(`root` ルーターを `basePath` につなぐ・index.html の `<base>`), cookiePath(auth.routes・csrf), frontend core/base-path(basePath・appUrl)・basePathInterceptor・MarkdownComponent・HtmlView・AdminService・ChatService |
@@ -1025,10 +1149,12 @@ function resolveWithin(root: string, relPath: string, opts?: { mustExist?: boole
 #### SettingsService
 ```typescript
 interface AppSettings {
-  llm: { provider: 'ollama' | 'litellm' | 'openai'; baseUrl: string; apiKey: string; model: string /* デフォルト */; models: string[] /* 追加の選択可能モデル */;
-         wireApi: 'responses' /* 接続先種別から自動決定 */; maxConcurrent: number /* 全体 1-64 */; timeoutSec: number /* 10-3600 */ };
+  llm: { provider: 'ollama' | 'litellm' | 'openai' /* OpenAI 互換 */ | 'openai-api' /* OpenAI の API(要件 44) */; baseUrl: string; apiKey: string; model: string /* デフォルト */; models: string[] /* 追加の選択可能モデル */;
+         wireApi: 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini' /* 実行方式と接続先種別から導出 */; maxConcurrent: number /* 全体 1-64 */; timeoutSec: number /* 10-3600 */ };
   lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
-  agent: { runner: 'codex' | 'direct' | 'mock'; codexPath: string; sandbox: 'read-only' | 'workspace-write'; extraConfigToml: string };
+  agent: { runner: 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'direct' | 'mock'; configLayout: AgentConfigLayout;
+           codexPath: string; opencodePath: string; claudePath: string; geminiPath: string;     // 要件 43
+           sandbox: 'read-only' | 'workspace-write' /* Codex のみ */; extraConfigToml: string /* Codex のみ */ };
   history: { compressThreshold: number; keepRecent: number; maxSummaryChars: number; maxCharsPerMessage: number };
   guardrail: { enabled: boolean; maxQuestionChars: number; blockedPatterns: string[]; useEmbedding: boolean;
                blockedExamples: string[]; similarityThreshold: number; failMode: 'open' | 'closed'; blockMessage: string };
@@ -1054,8 +1180,8 @@ interface AgentRunInput { prompt: string; model: string /* セッションのモ
   signal: AbortSignal; onProgress(text: string): void; onRoute?(agent: string): void /* 18.6 */ }
 interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
 ```
-- **CodexRunner**: `codex exec --json --ephemeral --skip-git-repo-check -s <sandbox> -C <runDir> -o <last.txt> -`
-  にプロンプトを stdin で渡す。環境変数は `PATH, HOME, CODEX_HOME, LANG, QA_LLM_API_KEY` のみ。
+- **CliRunner / CodexRunner**: `codex exec --json --ephemeral --skip-git-repo-check -s <sandbox> -C <runDir> -o <last.txt> -`
+  にプロンプトを stdin で渡す。環境変数は `PATH, HOME, CODEX_HOME, LANG, QA_LLM_API_KEY`(OpenAI の API のときは `CODEX_API_KEY`)と、サーバに指定があるプロキシ・証明書の変数のみ。OpenCode・Claude Code・Gemini CLI は同じ `CliRunner` にアダプタを差し替えて動かす(「Codex 以外のエージェント CLI と OpenAI」の節)。
   `runDir` には AGENTS.md・`.agents/skills`・`.github/skills` を複製し、`attachments/`・`outputs/` を用意
 - **DirectRunner**: OpenAI 互換 `/chat/completions` に AGENTS.md + プロンプトを送る(SKILL なし)
 - **MockRunner**: 決定的応答(E2E 用)。根拠パス・mermaid・出力ファイル生成を模擬。質問に「どちら」を含むと確認、それ以外は経路付きの回答を返し、`onRoute` も呼ぶ
@@ -1355,6 +1481,7 @@ erDiagram
 - Codex: `approval_policy="never"`、サンドボックス(既定 workspace-write、ネットワーク無効)、`web_search="disabled"`、
   最小限の環境変数、AGENTS.md で SKILL 以外の操作禁止を明示。**注意**: Codex の read-only サンドボックスでもファイル読取は
   ホスト全体に及ぶため、本番は専用 OS ユーザ / コンテナで実行することを推奨(`docs/admin-guide.md` に記載)
+- Codex 以外の CLI(要件 43): Claude Code は OS のサンドボックスを有効にし、有効にならなければ止める。OpenCode・Gemini CLI には OS のサンドボックスがなく、専用 OS ユーザー・コンテナが前提(`docs/admin-guide.md`)。環境変数は許可リスト(プロキシ・証明書の指定を除く)だけを渡し、API キーは設定・引数・実行ディレクトリに書かない
 - Excel 内の画像(`/api/knowledge/excel-image`)は `requireUser` と safe-path を通し、`X-Content-Type-Options: nosniff`、`Cache-Control: private, max-age=300`、
   `Content-Security-Policy: sandbox` を付けて配信する。表示は `<img>` のみ(15.6)
 - 接続先のモデル一覧(14.9): 取得先は保存済みのベース URL に限る。画面から未保存の URL を受け取らないため、保存済みの API キーを任意の宛先へ送らせることはできない。
@@ -1412,6 +1539,8 @@ erDiagram
   - 管理 API: `/api/admin/system` の `knowledgeBases`、`/api/admin/agents-md` の `missingVars`、未設定の番号の保存で 400(22.9、22.12)
   - LlmClient.listModels / `GET /api/admin/llm/models`: 空・重複の除去と並べ替え、件数・長さの上限、`data` がない・`id` が文字列でない応答、HTTP エラー・接続失敗の `ok: false`、管理者以外は 403(14.9、14.10)
   - ChatService / CodexRunner: SKILL.md の読み取りで `route` イベントを 1 回だけ送る、`routes` / `clarify` の保存と再取得、`/api/config` の `systems` はログイン時のみ(18.6、18.8)
+  - エージェント CLI(要件 43・44): アダプタごとに `fixtures/agent-cli/*.jsonl`(模擬 LLM に実際の CLI をつないで記録した出力)から、進捗・思考の過程・`skill`・本文・エラーが取れること(OpenCode の `tool_use`・`reasoning`・`text`、Claude Code の `assistant`・`result`・`init.sandbox_enabled`、Gemini の `message`・`tool_use`・`result`)と、知らない型・JSON でない行・空の本文の扱い。`CliRunner` は Codex と同じ時間切れ・中止・終了コード・標準エラーのテスト(`spawn` の模擬)。方式ごとの引数・環境変数(許可リスト・プロキシの通過・API キーが引数・設定の文字列に出ないこと・OpenAI の `CODEX_API_KEY`)、`serverRoot`、`apiFormat` の全組み合わせ(使える・使えない)と `update()` の検証(`llm.provider`・`llm.apiKey`)、保存済みの `openai` が互換のままであること、`buildConfigToml` の OpenAI、`prepareRun` の方式別の配置、実行ごとの設定の場所の写しと試し実行で共通の場所が変わらないこと、Claude Code の `bwrap`・`socat` の確認と `sandbox_enabled: false` での中止、`LlmClient.probe` の 4 形式、`/settings/test`・`/system` の `configHome`・`/settings` の `runners`(43.1〜43.10、44.1〜44.6)
+  - 契約テスト(任意): CLI が入っている環境で、`fixtures/agent-cli/fake-llm.js`(3 つの API 形式の模擬 LLM)に各 CLI をつなぎ、ツール呼び出しと本文の 2 往復で、アダプタが事象を取り出せること。CLI を更新したときの再確認に使う(CLI がなければ飛ばす)
 - Frontend Unit(Angular `ng test`): core / App / MarkdownComponent を HttpTestingController とテストホストで検証
   - IconComponent: SVG の属性・名前と大きさの変更への追従(8.8)。MermaidService: 配色の指定(8.7)
   - MarkdownComponent: 見出しの章の名前(日本語・記号・重複)、`<a id>` / `<a name>`、章付きリンクの変換と `router.navigate` の fragment、
