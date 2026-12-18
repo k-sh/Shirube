@@ -106,14 +106,6 @@ export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases
   return { bases, ignored };
 }
 
-/**
- * 環境変数から設定を読み込む。
- * ナレッジ・原本のディレクトリ(KNOWLEDGE_DIR<番号> / KNOWLEDGE_NAME<番号> / ORIGINALS_DIR<番号>)はセキュリティ上、環境変数でのみ指定可能。
- *
- * @param env - 読み込む環境変数
- * @param cwd - 相対パスで書かれたディレクトリの基準にするディレクトリ
- * @returns サーバ起動時に固定される設定
- */
 const RUNNER_VALUES: readonly string[] = ['codex', 'opencode', 'claude-code', 'gemini-cli', 'direct'];
 
 /**
@@ -129,6 +121,14 @@ export function parseRunner(raw: string | undefined, allowMock: boolean): AgentR
   return undefined;
 }
 
+/**
+ * 環境変数から設定を読み込む。
+ * ナレッジ・原本のディレクトリ(KNOWLEDGE_DIR<番号> / KNOWLEDGE_NAME<番号> / ORIGINALS_DIR<番号>)はセキュリティ上、環境変数でのみ指定可能。
+ *
+ * @param env - 読み込む環境変数
+ * @param cwd - 相対パスで書かれたディレクトリの基準にするディレクトリ
+ * @returns サーバ起動時に固定される設定
+ */
 export function loadEnv(env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()): EnvConfig {
   const dataDir = abs(env.DATA_DIR ?? './data', cwd);
   const knowledge = parseKnowledgeDirs(env, cwd);

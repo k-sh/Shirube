@@ -695,13 +695,19 @@ export class AgentWorkspace {
     this.copySkills(dest);
     for (const [runner, build] of this.configFiles) {
       const home = this.runnerHome(runner);
-      fs.rmSync(home, { recursive: true, force: true });
+      // 実行の準備(`prepareRun`)が写している最中に消えないよう、ディレクトリは消さず、ファイルごとに置き換える
+      const files = Object.entries(build(s));
       fs.mkdirSync(home, { recursive: true });
-      for (const [rel, content] of Object.entries(build(s))) {
+      for (const [rel, content] of files) {
         const file = path.join(home, rel);
         fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, content);
+        const tmp = `${file}.${process.pid}.tmp`;
+        fs.writeFileSync(tmp, content);
+        fs.renameSync(tmp, file);
       }
+      // ひな形にないもの(前の版が書いたファイルなど)は消す
+      const keep = new Set(files.map(([rel]) => rel.split('/')[0]));
+      for (const name of fs.readdirSync(home)) if (!keep.has(name)) fs.rmSync(path.join(home, name), { recursive: true, force: true });
     }
   }
 

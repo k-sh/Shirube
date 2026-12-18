@@ -114,6 +114,10 @@ describe('SettingsService', () => {
     expect(() => s.update({ llm: { provider: 'openai' } })).toThrow(
       expect.objectContaining({ details: [{ path: 'llm.apiKey', message: 'OpenAI では API キーが必要です' }] }),
     );
+    // 空白だけのキーも空として扱う
+    expect(() => s.update({ llm: { provider: 'openai', apiKey: '   ' } })).toThrow(
+      expect.objectContaining({ details: [expect.objectContaining({ path: 'llm.apiKey' })] }),
+    );
     s.update({ llm: { provider: 'openai', apiKey: 'sk-1' } });
     expect(s.update({ llm: { apiKey: SECRET_MASK } }).llm.apiKey).toBe('sk-1');
     // 使えない組み合わせとキーなしが重なれば両方を返す

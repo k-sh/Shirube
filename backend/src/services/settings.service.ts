@@ -408,7 +408,7 @@ export class SettingsService {
     const { runner } = parsed.data.agent;
     const { provider, apiKey } = parsed.data.llm;
     const incompatible = apiFormat(runner, provider) === null;
-    const noKey = provider === 'openai' && apiKey === '';
+    const noKey = provider === 'openai' && apiKey.trim() === '';
     if (incompatible || noKey) {
       throw new AppError('VALIDATION', '設定値が不正です', [
         ...(incompatible
