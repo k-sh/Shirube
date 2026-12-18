@@ -936,7 +936,7 @@ class AutoProposalService {
 
 #### 型と対応表
 ```typescript
-type CliRunnerId = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli';       // CLI を使う方式
+type CliRunnerId = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli';   // CLI を使う方式(copilot-cli は要件 45)
 type AgentRunnerKind = CliRunnerId | 'direct' | 'mock';                         // settings.agent.runner(要件 43.1)
 type LlmProvider = 'ollama' | 'litellm' | 'openai-compatible' | 'openai';      // 'openai-compatible' が「OpenAI 互換」(従来の 'openai' から DB マイグレーション v16 で移す。44.5)、'openai' が OpenAI の API(44.1)
 type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';   // settings.llm.wireApi(導出値)
@@ -944,7 +944,7 @@ interface RunnerInfo {                                                          
   id: AgentRunnerKind; label: string;
   instructions: string | null; skillsDir: string | null;                         // この方式が読む指示ファイルと SKILL のディレクトリ(direct・mock は null)
   osSandbox: boolean | null;                                                     // コマンドを OS の機能で制限するか(direct・mock は null)
-  pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | null;    // 実行ファイルの設定の項目
+  pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | 'copilotPath' | null;    // 実行ファイルの設定の項目
   configEnv: string | null;                                                      // 設定の場所の環境変数の名前(システム情報に出す)
   providers: Partial<Record<LlmProvider, ApiFormat>>;                            // 使える接続先種別と、そのときの API の形式(43.3)
 }
@@ -955,6 +955,7 @@ interface RunnerInfo {                                                          
 | opencode | `AGENTS.md` | `.opencode/skills` | なし | chat-completions | chat-completions | chat-completions | chat-completions |
 | claude-code | `CLAUDE.md` | `.claude/skills` | なし | anthropic-messages | anthropic-messages | — | — |
 | gemini-cli | `GEMINI.md` | `.gemini/skills` | なし | — | gemini | — | — |
+| copilot-cli | `AGENTS.md` | `.github/skills` | なし | chat-completions | chat-completions | chat-completions | responses |
 | direct | — | — | — | chat-completions | chat-completions | chat-completions | chat-completions |
 | mock | — | — | — | responses | responses | responses | responses |
 - OpenCode は OpenAI の API でも Chat Completions API を使う(確認済みの経路。Responses API でしか使えないモデルは Codex で使う。管理者ガイドに書く)
@@ -1021,6 +1022,23 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
   - Claude Code: `assistant` の `message.content[]` の `thinking` → 思考、`tool_use`(`Bash` の `input.command` → コマンド、`Skill` の `input.skill` → `skill`、`Read` の `input.file_path` を `skillFromCommand` にかける、`Write`・`Edit` → ファイルの進捗)、`result`(`is_error` が `true` なら `error`、そうでなければ `result` を `final`)。`stream_event` などそのほかの行は読み飛ばす
   - Gemini CLI: `message`(`role==='assistant'` の `content` を連結。`delta: true`)、`tool_use`(`run_shell_command` の `parameters.command` → コマンド、`activate_skill` の `parameters.name` → `skill`、`write_file`・`replace` → ファイルの進捗)、`result`(`status` が `success` でなければ `error`)、`error` 型の行 → `error`
   - 知らない型・JSON でない行は無視する(CLI の更新で型が増えても壊さない)。CLI の本文が空で終わったときは「回答の本文がない」で失敗にする(43.7)
+
+#### GitHub Copilot CLI(要件 45)
+実機(`@github/copilot` 1.0.129)で確認した形。アダプタ `copilotCliAdapter`(`adapters/copilot-cli.ts`)を加え、`CliRunner`・`LlmProxy`・`prepareRun` の仕組みはそのまま使う(`viaProxy: true`)。
+
+- **対応表**(45.1〜45.3): `RunnerInfo` は `id: 'copilot-cli'`、`label: 'GitHub Copilot CLI'`、`instructions: 'AGENTS.md'`、`skillsDir: '.github/skills'`(`prepareRun` が既に置く場所で、方式の追加の配置は増えない)、`osSandbox: false`、`pathKey: 'copilotPath'`、`configEnv: 'COPILOT_HOME'`。`providers` は上の表のとおり(OpenAI 互換の 3 つは Chat Completions、`openai` は Responses)。設定は `agentSchema.runner` に `'copilot-cli'` を、`copilotPath`(既定 `copilot`)を加える。`AGENT_RUNNER` の値にも加える(`env.ts` の `RUNNER_VALUES`)。`defaultSettings` の初期の接続先は Ollama
+- **コマンド**: `copilotPath --output-format json --allow-tool shell --allow-tool write --no-ask-user --disable-builtin-mcps --disable-client-telemetry --no-auto-update --add-dir <各ナレッジの実体>`(標準入力にプロンプト)。プロンプトは**標準入力**で渡す(`-p` を付けず、パイプの入力として非対話で動く。確認済み。引数の長さの上限を避ける)。モデルは環境変数 `COPILOT_MODEL`。`-p`・`--allow-all`・`--yolo` は使わない。`--allow-tool shell`・`--allow-tool write` で、シェルとファイル書き込みを確認なしにする。読み取りは作業ディレクトリと `--add-dir` の中(`knowledge/<名前>` はリンクのため、実体のパスを `--add-dir` に渡す)。URL は許可しない(`--allow-url` を付けない)ため、ウェブの取得は拒否される。`AGENTS.md` は読ませる
+- **接続先(BYOK、45.2・45.6)**: 環境変数 `COPILOT_PROVIDER_BASE_URL`=中継の `base`(`<origin>/internal/llm/base`。CLI が `/chat/completions`・`/responses` を足す。確認済み)、`COPILOT_PROVIDER_TYPE=openai`、`COPILOT_PROVIDER_WIRE_API`=`completions`(Chat Completions)または `responses`(OpenAI)、`COPILOT_PROVIDER_BEARER_TOKEN`=使い捨てトークン、`COPILOT_MODEL`=モデル、`COPILOT_OFFLINE=true`(GitHub への認証・接続・ウェブのツール・自動更新・テレメトリを止める。GitHub の認証は要らない)。本物のキー・接続先は CLI に渡さない
+- **設定の場所(45.4)**: `COPILOT_HOME`=`<runDir>/.agent-home`(他の方式と同じ。`DATA_DIR/agent/copilot-cli-home/` のひな形を実行ごとに写す)。`HOME` は共通の専用の場所。`COPILOT_DISABLE_LOGIN_SHELL_ENV=1`(ログインシェルの設定を読まない)、`COPILOT_AUTO_UPDATE=false`。ひな形は `settings.json` に `{"disabledSkills":["customize-cloud-agent","github-pr-media","pr-stack"]}`(同梱の組み込みスキルを止める。実機の `copilot skill disable` が書く形。版によって組み込みの名前が増えても、`AGENTS.md` と、使えるスキルを登録済みの SKILL に限る指示で補う)
+- **出力の読み方(`parse`、`--output-format json` の 1 行 1 JSON)**:
+  - `tool.execution_start`(`toolName==='bash'` の `arguments.command` → コマンドの思考と `skillFromCommand` の `skill`、`'write'`・`'edit'` 系 → ファイルの進捗、`skill` ツールの引数の名前が登録済みなら `skill`、それ以外 → ツールの進捗)。`assistant.message`(`toolRequests` が空の `content` が回答の本文。`toolRequests` がある途中のメッセージの `content` は本文にしない)。`assistant.reasoning` があれば思考にする
+  - `session.error`(`data.message` → `error`)。`ephemeral` の行(`*_delta`・`model.call_*` など)・知らない型・JSON でない行は無視する
+  - 失敗: 接続先に届かないとき、終了コードは 1 で `session.error` が出る(確認済み)。本文が空なら「回答の本文がない」で失敗にする
+- **サンドボックス(45.7)**: CLI 自身のサンドボックス(`--sandbox`、Linux は bubblewrap)は使わない。依存(`bwrap`)の導入が要り、管理をこのシステムに持ち込まない(Claude Code と同じ判断)。管理画面の注意(`admin-view` 22.3)は `osSandbox: false` の方式すべてに出るため、画面の変更は要らない
+- **接続テスト・試し実行(45.8)**: `apiFormat('copilot-cli', provider)` の形式(Chat Completions または Responses)で `probe` する。試し実行は他の方式と同じく、方式の設定の場所の写しを使う
+- **フロントエンド**: `AgentRunnerKind` と `RunnerInfo.pathKey`・`AgentSettings.copilotPath` の型に値を加えるだけ(方式の選択肢・使える接続先・注意は `runners` から描かれる)。実行ファイルのパスの欄も `pathKey` から描かれる
+- **契約テスト**: `copilot` が入っている環境では、模擬 LLM(`fake-llm.js`)に BYOK でつなぎ、2 往復でアダプタが事象と本文を取り出せることを確かめる(他の方式と同じ。入っていなければ飛ばす)。実機の出力を `fixtures/agent-cli/copilot-cli.jsonl` に記録する
+- **変更するファイル**: `runner-info.ts`・`settings.service.ts`・`env.ts`・`container.ts`・`adapters/copilot-cli.ts`(新規)・`models.ts`(frontend)・`deploy/shirube.env.example`・`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・テスト・テスト仕様書
 
 #### 接続テスト(43.10)
 - `LlmClient.probe(format, ep)` を加える。形式ごとの要求: `responses` は `POST <base>/responses`(`{model, input:'OK', max_output_tokens:16}`)、`chat-completions` は今の `chat`、`anthropic-messages` は `POST <root>/v1/messages`(`x-api-key` と `Authorization: Bearer`、`anthropic-version: 2023-06-01`、`{model, max_tokens:16, messages}`)、`gemini` は `POST <root>/v1beta/models/<model>:generateContent`(`x-goog-api-key`、`{contents, generationConfig:{maxOutputTokens:16}}`)。応答の形が違えば「応答形式が不正です」。`/settings/test` の `llm` は、保存済みの設定の `apiFormat(runner, provider)` と既定のモデルで `probe` し、`接続成功(<形式の名前>・モデル <モデル>)` を返す。使えない組み合わせは `ok:false` とその理由
@@ -1128,6 +1146,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 | 43.4、43.9 | 指示ファイル・SKILL の配置、実行ごとの設定の場所、試し実行 | AgentWorkspace(`prepareRun`・`prepareTrialRun`・`sync`・`pathMasks`), AgentTrialService |
 | 43.8 | OS のサンドボックスを使わない方式の扱い | RunnerInfo.osSandbox(画面の注意の元), docs/admin-guide.md |
 | 43.10 | 接続テスト | LlmClient.probe, admin.routes(`/settings/test`) |
+| 45.1〜45.8 | GitHub Copilot CLI | copilot-cli アダプタ, runner-info, SettingsService(`copilotPath`), env(`AGENT_RUNNER`), CliRunner・LlmProxy(中継), AgentWorkspace(ひな形・`prepareRun`) |
 | 44.1〜44.3、44.6 | OpenAI の API の接続先種別 | SettingsService(`openai`・API キーの検証), AgentWorkspace.buildConfigToml(組み込みの `openai`), codex アダプタ(`CODEX_API_KEY`) |
 | 44.4 | プロキシ・証明書の環境変数 | PROXY_ENV_KEYS(cli-runner) |
 | 44.5 | 保存済みの「OpenAI 互換」の扱い | DB マイグレーション v16(`llm.provider` の `openai` → `openai-compatible`), SettingsService(読み込みで読み替えない) |
