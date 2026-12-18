@@ -678,6 +678,25 @@
   - _Boundary: docs, deploy, README, CHANGELOG_
   - _Requirements: 43.5, 43.8, 44.4, 44.5_
 
+- [ ] 45. GitHub Copilot CLI
+- [ ] 45.1 方式 `copilot-cli` を対応表・設定・環境変数・画面の型に加える
+  - `runner-info.ts` に `copilot-cli`(指示ファイル `AGENTS.md`・SKILL `.github/skills`・サンドボックスなし・`pathKey: 'copilotPath'`・`configEnv: 'COPILOT_HOME'`・Ollama/LiteLLM/OpenAI 互換は Chat Completions、OpenAI は Responses)を加える。`settings.service.ts` の `agent.runner` と `copilotPath`(既定 `copilot`)、`env.ts` の `AGENT_RUNNER`、`frontend/src/app/core/models.ts` の型に値を加える
+    `GET /api/admin/settings` の `runners` に出て、使えない組み合わせが保存できず、`AGENT_RUNNER=copilot-cli` が初期値になる。単体テスト(バックエンドのカバレッジ 100%・フロントエンド)が通る
+  - _Boundary: runner-info, settings.service, env, frontend models_
+  - _Requirements: 45.1, 45.2, 45.7_
+- [ ] 45.2 Copilot CLI のアダプタを作り、つなぐ
+  - `adapters/copilot-cli.ts`(`viaProxy: true`)を作り、`container.ts` で `CliRunner` を登録し、`workspace.registerAdapter` する。標準入力にプロンプト、`--output-format json --allow-tool shell --allow-tool write --no-ask-user --disable-builtin-mcps --disable-client-telemetry --no-auto-update --add-dir <各ナレッジの実体>`、環境変数 `COPILOT_PROVIDER_BASE_URL`(中継の `base`)・`COPILOT_PROVIDER_TYPE=openai`・`COPILOT_PROVIDER_WIRE_API`・`COPILOT_PROVIDER_BEARER_TOKEN`(使い捨てトークン)・`COPILOT_MODEL`・`COPILOT_OFFLINE=true`・`COPILOT_HOME`・`COPILOT_DISABLE_LOGIN_SHELL_ENV=1`・`COPILOT_AUTO_UPDATE=false` を渡す。設定のひな形 `settings.json`(`disabledSkills`)を書く。実機の出力を `fixtures/agent-cli/copilot-cli.jsonl` に記録する
+    記録した出力から、進捗・コマンドの思考・`skill` の通知・本文(`toolRequests` が空の `assistant.message`)・エラー(`session.error`)が取れ、知らない行・ephemeral の行は読み飛ばされる。本物の API キーが引数・環境変数・設定に出ない。チャットの質問が模擬の CLI(`spawn` の差し替え)で回答まで通る。単体テスト(カバレッジ 100%)が通る
+  - _Depends: 45.1_
+  - _Boundary: copilot-cli adapter, container, agent-workspace(ひな形)_
+  - _Requirements: 45.3, 45.4, 45.5, 45.6, 45.8_
+- [ ] 45.3 契約テスト・ドキュメント・テスト仕様書を追随させる
+  - `contract-cli.test.ts` に `copilot`(入っている環境だけ)を加え、模擬 LLM に BYOK でつないだ 2 往復を確かめる。E2E の `agent-runner.spec.ts` で方式の選択肢に GitHub Copilot CLI が出ることを確かめる。管理者ガイド(方式の表・導入 `npm install -g @github/copilot`・ライセンス・サンドボックスなしの注意・独自モデル(BYOK)だけで GitHub の認証は使わないこと)・README・CHANGELOG・`deploy/shirube.env.example`・テスト仕様書を直し、ライセンスの確認が通る
+    バックエンド・フロントエンド・E2E の全テストと、型・lint・build が通る
+  - _Depends: 45.2_
+  - _Boundary: contract test, e2e, docs, deploy_
+  - _Requirements: 45.2, 45.7_
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
