@@ -696,6 +696,11 @@
   - _Depends: 45.2_
   - _Boundary: contract test, e2e, docs, deploy_
   - _Requirements: 45.2, 45.7_
+- [x] 46. SQLite のライブラリを `node:sqlite` にする
+  - `backend/src/db/database.ts` の `Db` を、`node:sqlite` の `DatabaseSync` を包んだクラス(`prepare`・`exec`・`pragma`・`transaction`・`close`)にする。`transaction` は入れ子を SAVEPOINT にし、例外でもとに戻す。`run` の件数は number で返す。リポジトリの呼び出しは変えない
+  - `better-sqlite3`・`@types/better-sqlite3` を依存から外し、E2E の `openDb` も `node:sqlite` にする。ドキュメント(開発ガイド・steering・設計)と CHANGELOG を直す。DB のファイルの形式は変えない
+  - バックエンド・E2E の全テストと型・lint が通り、カバレッジが 100% のままである
+  - _Boundary: db, e2e helper, docs_
 
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)

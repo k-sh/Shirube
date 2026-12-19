@@ -101,7 +101,7 @@ flowchart LR
 |---|---|---|
 | Frontend | Angular 22 / marked / DOMPurify / mermaid / github-slugger / lucide / highlight.js / docx-preview / @aiden0z/pptx-renderer | SPA、Markdown・図のレンダリング、見出しの章の名前、アイコン、コードの色分け、Word・PowerPoint の表示 |
 | Backend | Express 5 / zod / multer / exceljs | API、検証、アップロード、Excel 解析 |
-| Data | SQLite (better-sqlite3, WAL) | 永続化 |
+| Data | SQLite (`node:sqlite`, WAL) | 永続化 |
 | AI | Codex CLI / OpenCode / Claude Code / Gemini CLI + Ollama / LiteLLM / OpenAI | SKILL 実行・推論 |
 | Test | jest + supertest / Angular unit-test(vitest)/ Playwright | 各層テスト |
 

@@ -1,8 +1,103 @@
-import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 
-export type Db = Database.Database;
+/** SQL に渡す値(位置引数、または名前つきの引数のオブジェクト) */
+type Param = unknown;
+
+/** 実行する SQL(`Db.prepare` の戻り値)。`run` の件数は number で返す */
+export class Statement {
+  constructor(private readonly stmt: StatementSync) {}
+
+  run(...params: Param[]): { changes: number; lastInsertRowid: number } {
+    const r = this.stmt.run(...(params as SQLInputValue[]));
+    return { changes: Number(r.changes), lastInsertRowid: Number(r.lastInsertRowid) };
+  }
+
+  get(...params: Param[]): unknown {
+    return this.stmt.get(...(params as SQLInputValue[]));
+  }
+
+  all(...params: Param[]): unknown[] {
+    return this.stmt.all(...(params as SQLInputValue[]));
+  }
+}
+
+/**
+ * SQLite のデータベース(`node:sqlite` を、リポジトリが使う最小の形で包んだもの)。
+ * 同期 API。トランザクションは入れ子にでき、内側は SAVEPOINT になる。
+ */
+export class Db {
+  private readonly raw: DatabaseSync;
+  private depth = 0;
+
+  constructor(file: string) {
+    this.raw = new DatabaseSync(file);
+  }
+
+  prepare(sql: string): Statement {
+    return new Statement(this.raw.prepare(sql));
+  }
+
+  exec(sql: string): void {
+    this.raw.exec(sql);
+  }
+
+  /**
+   * PRAGMA を実行する。
+   *
+   * @param sql - `名前` の読み出し、または `名前 = 値` の設定
+   * @returns 読み出しのときは値(設定のときは undefined)
+   */
+  pragma(sql: string): unknown {
+    const row = this.raw.prepare(`PRAGMA ${sql}`).get() as Record<string, unknown> | undefined;
+    return row ? Object.values(row)[0] : undefined;
+  }
+
+  /**
+   * 関数をトランザクションの中で実行するものにする。例外が出たらやり直し(ROLLBACK)、入れ子では SAVEPOINT を使う。
+   *
+   * @param fn - トランザクションの中で実行する関数
+   * @returns 呼ぶとトランザクションの中で `fn` を実行する関数
+   */
+  transaction<T>(fn: () => T): () => T {
+    return () => {
+      const outer = this.depth === 0;
+      const name = `sp${this.depth}`;
+      this.raw.exec(outer ? 'BEGIN' : `SAVEPOINT ${name}`);
+      this.depth++;
+      // もとに戻す(失敗しても、もとの例外を隠さない。たとえば SQLite が自分で取り消したあと)
+      const undo = (): void => {
+        try {
+          this.raw.exec(outer ? 'ROLLBACK' : `ROLLBACK TO ${name}; RELEASE ${name}`);
+        } catch {
+          // もとの例外を優先する
+        }
+      };
+      let result: T;
+      try {
+        result = fn();
+      } catch (e) {
+        this.depth--;
+        undo();
+        throw e;
+      }
+      this.depth--;
+      try {
+        this.raw.exec(outer ? 'COMMIT' : `RELEASE ${name}`);
+      } catch (e) {
+        // 確定できなかった(遅延した外部キーの違反など)ときも、もとに戻す
+        undo();
+        throw e;
+      }
+      return result;
+    };
+  }
+
+  close(): void {
+    this.raw.close();
+  }
+}
 
 const MIGRATIONS: string[] = [
   `
@@ -230,7 +325,7 @@ const MIGRATIONS: string[] = [
  */
 export function openDatabase(file: string): Db {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
-  const db = new Database(file);
+  const db = new Db(file);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   migrate(db);
@@ -238,7 +333,7 @@ export function openDatabase(file: string): Db {
 }
 
 export function migrate(db: Db): void {
-  const version = db.pragma('user_version', { simple: true }) as number;
+  const version = db.pragma('user_version') as number;
   for (let v = version; v < MIGRATIONS.length; v++) {
     db.transaction(() => {
       db.exec(MIGRATIONS[v]);
