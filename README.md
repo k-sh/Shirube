@@ -8,7 +8,7 @@
 **その問いに、たどるべき知を。** ― ナレッジの AI 司書
 
 Shirube は、システムごとに用意したナレッジ検索エージェント(SKILL)の中から、質問にふさわしいものを選び、根拠となる資料まで案内する Web QA システムです。
-AI の実行には、エージェント CLI(**Codex CLI**・**OpenCode**・**Claude Code**・**Gemini CLI** から選びます)と **GitHub Copilot 互換の SKILL** を使い、LLM には Ollama・LiteLLM・OpenAI 互換の API・OpenAI の API を接続します。
+AI の実行には、エージェント CLI(**Codex CLI**・**OpenCode**・**Claude Code**・**Gemini CLI**・**GitHub Copilot CLI** から選びます)と **GitHub Copilot 互換の SKILL** を使い、LLM には Ollama・LiteLLM・OpenAI 互換の API・OpenAI の API を接続します。
 
 ## 主な機能
 
@@ -53,8 +53,9 @@ AI の実行には、エージェント CLI(**Codex CLI**・**OpenCode**・**Cla
   - [OpenCode](https://opencode.ai/)(MIT)
   - Claude Code(`npm install -g @anthropic-ai/claude-code`。Anthropic の利用条件に従う)
   - [Gemini CLI](https://github.com/google-gemini/gemini-cli)(`npm install -g @google/gemini-cli`。Apache-2.0)
+  - [GitHub Copilot CLI](https://github.com/github/copilot-cli)(`npm install -g @github/copilot`。GitHub のライセンスに従う)… 独自のモデルだけで使い、GitHub のアカウントは使いません
   - 方式 `direct`(直接呼び出し)なら CLI は不要ですが、SKILL やコマンドは使いません
-  - OpenCode・Claude Code・Gemini CLI は OS のサンドボックスがないため、専用の OS ユーザーかコンテナで動かしてください
+  - OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI は OS のサンドボックスがないため、専用の OS ユーザーかコンテナで動かしてください
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`
   - LiteLLM Proxy … 任意のプロバイダを OpenAI 互換 API として公開

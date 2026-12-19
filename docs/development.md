@@ -226,4 +226,4 @@ npm run check:licenses
 補足:
 - `exceljs` が依存する `unzipper@0.10` 経由の `buffers` にはライセンス表記がないため、`backend/package.json` の `overrides` で `unzipper@0.12.5` に置き換えています。
 - `dompurify` は `MPL-2.0 OR Apache-2.0` のため Apache-2.0 として利用します。`elkjs`(mermaid の依存)は `EPL-2.0 OR GPL-3.0` のため EPL-2.0 として利用します。
-- 外部ツールのライセンス: Codex CLI(Apache-2.0)、OpenCode(MIT)、Gemini CLI(Apache-2.0)、Ollama(MIT)、LiteLLM(MIT。`enterprise/` 配下を除く)。Claude Code は Anthropic の利用条件に従う外部ツールで、本システムには同梱せず、使うときに利用者が導入します。いずれも依存ライブラリではなく、`check:licenses` の対象外です。
+- 外部ツールのライセンス: Codex CLI(Apache-2.0)、OpenCode(MIT)、Gemini CLI(Apache-2.0)、GitHub Copilot CLI(GitHub のライセンス。本システムには同梱せず、使うときに利用者が導入)、Ollama(MIT)、LiteLLM(MIT。`enterprise/` 配下を除く)。Claude Code は Anthropic の利用条件に従う外部ツールで、本システムには同梱せず、使うときに利用者が導入します。いずれも依存ライブラリではなく、`check:licenses` の対象外です。

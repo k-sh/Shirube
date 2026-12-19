@@ -1,7 +1,7 @@
 import type { LlmProvider } from '../settings.service';
 
 /** エージェントの実行方式 */
-export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'direct' | 'mock';
+export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'direct' | 'mock';
 
 /** 接続先に対する API の形式 */
 export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';
@@ -26,7 +26,7 @@ export interface RunnerInfo {
   /** コマンドを OS の機能で制限するか(direct・mock は null) */
   osSandbox: boolean | null;
   /** 実行ファイルのパスを入れる設定の項目 */
-  pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | null;
+  pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | 'copilotPath' | null;
   /** 設定の場所を渡す環境変数の名前(システム情報に出す) */
   configEnv: string | null;
   /** 使える接続先種別と、そのときの API の形式 */
@@ -81,6 +81,17 @@ const RUNNERS: readonly RunnerInfo[] = [
     pathKey: 'geminiPath',
     configEnv: 'GEMINI_CLI_HOME',
     providers: { litellm: 'gemini' },
+  },
+  {
+    id: 'copilot-cli',
+    label: 'GitHub Copilot CLI',
+    instructions: 'AGENTS.md',
+    skillsDir: '.github/skills',
+    osSandbox: false,
+    pathKey: 'copilotPath',
+    configEnv: 'COPILOT_HOME',
+    // 独自のモデル(BYOK)だけで使う。OpenAI の API は Responses API(GPT-5 系に必要)、ほかは Chat Completions API
+    providers: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'responses' },
   },
   {
     id: 'direct',
