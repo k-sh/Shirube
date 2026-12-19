@@ -87,6 +87,7 @@ frontend/src/app/pages/admin/
 | 1.1〜1.8 | アカウントタブ | AdminUsersComponent(create, update, resetPassword, remove, me) |
 | 2.1〜2.3 | 設定の表示・保存・エラー | AdminSettingsComponent(save, error, message) |
 | 2.1 | 設定の区分の並び(エージェント → AI 接続先 → …) | admin-settings.component.html(fieldset の順) |
+| 22.10 | 接続先種別に vLLM・llama.cpp | AdminSettingsComponent(`PROVIDER_LABELS`・`PROVIDER_DEFAULTS` の 2 件、既存の自動入力・API 形式の表示・エラー) |
 | 2.4 | 接続先種別の自動入力 | AdminSettingsComponent.onProviderChange, PROVIDER_DEFAULTS(`openai` を OpenAI の API、`openai-compatible` を OpenAI 互換にする) |
 | 22.1〜22.3 | 実行方式の選択肢・方式ごとの欄と説明・注意 | AdminSettingsComponent(`runners`・`runnerInfo`)、admin-settings.component.html |
 | 22.4、22.5 | 接続先の見出し・OpenAI の選択肢・API 形式の表示 | AdminSettingsComponent(`apiFormatLabel`)、PROVIDER_DEFAULTS |
