@@ -626,7 +626,7 @@
 
 #### Acceptance Criteria
 1. The QA システム shall 接続先種別に「vLLM」(`vllm`)と「llama.cpp」(`llamacpp`)を加える。既定のベース URL は、vLLM が `http://127.0.0.1:8000/v1`、llama.cpp が `http://127.0.0.1:8080/v1` とし、API キーは任意とする(サーバを `--api-key` で起動したときだけ入れる)
-2. The QA システム shall エージェント方式ごとに、vLLM・llama.cpp を次の API の形式で使えるようにする。Codex CLI は Responses API、OpenAI・GitHub Copilot CLI・直接呼び出しは Chat Completions API、Claude Code は Anthropic Messages API とする。Gemini CLI では使えない(要件 43.3 の表に加える)
+2. The QA システム shall エージェント方式ごとに、vLLM・llama.cpp を次の API の形式で使えるようにする。Codex CLI は Responses API、OpenCode・GitHub Copilot CLI・直接呼び出しは Chat Completions API、Claude Code は Anthropic Messages API とする。Gemini CLI では使えない(要件 43.3 の表に加える)
 3. The QA システム shall vLLM・llama.cpp でも、シェルを実行できる CLI には本物の API キーを渡さず、使い捨てトークンで Shirube 本体の中継(要件 43.11)を経由させる。中継で通す API のパスは、他の接続先種別と同じく、選んだ API の形式のものに限る
 4. When 管理者が接続テストを押した, the QA システム shall vLLM・llama.cpp でも、選んだエージェント方式が使う API の形式で、接続先と既定のモデルを確かめる(要件 43.10)。モデルの一覧(`/v1/models`)が取れれば、これまでどおり候補に出す
 5. The QA システム shall 管理ガイドに、vLLM・llama.cpp の起動の例と注意(llama.cpp で Claude Code のツール呼び出しを使うには `--jinja` を付けること、Codex CLI の Responses API は llama.cpp の新しい版が必要なこと)を書く
