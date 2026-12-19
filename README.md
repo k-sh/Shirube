@@ -8,7 +8,7 @@
 **その問いに、たどるべき知を。** ― ナレッジの AI 司書
 
 Shirube は、システムごとに用意したナレッジ検索エージェント(SKILL)の中から、質問にふさわしいものを選び、根拠となる資料まで案内する Web QA システムです。
-AI の実行には **Codex CLI**(ほかに OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI も選べます)と **GitHub Copilot 互換の SKILL** を使い、LLM には Ollama・LiteLLM・OpenAI 互換の API・OpenAI の API を接続します。
+AI の実行には、エージェント CLI(**Codex CLI**・**OpenCode**・**Claude Code**・**Gemini CLI**・**GitHub Copilot CLI** から選びます)と **GitHub Copilot 互換の SKILL** を使い、LLM には Ollama・LiteLLM・OpenAI 互換の API・OpenAI の API を接続します。
 
 ## 主な機能
 
@@ -48,7 +48,14 @@ AI の実行には **Codex CLI**(ほかに OpenCode・Claude Code・Gemini CLI�
 ### 必要なもの
 
 - Node.js 24(LTS。22.22.3 以上の 22 系でも動きます)
-- [Codex CLI](https://github.com/openai/codex)(`npm install -g @openai/codex`。Apache-2.0)。OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI(`npm install -g @github/copilot`)を使うときは、それぞれの CLI を入れます([運用・管理ガイド](docs/admin-guide.md#エージェント方式と接続先の組み合わせ))
+- エージェント CLI(使う方式のものを 1 つ以上。管理画面の設定で選びます。接続先との組み合わせと詳しい導入は[運用・管理ガイド](docs/admin-guide.md#エージェント方式と接続先の組み合わせ))
+  - [Codex CLI](https://github.com/openai/codex)(`npm install -g @openai/codex`。Apache-2.0)… 既定。OS のサンドボックスがあります
+  - [OpenCode](https://opencode.ai/)(MIT)
+  - Claude Code(`npm install -g @anthropic-ai/claude-code`。Anthropic の利用条件に従う)
+  - [Gemini CLI](https://github.com/google-gemini/gemini-cli)(`npm install -g @google/gemini-cli`。Apache-2.0)
+  - [GitHub Copilot CLI](https://github.com/github/copilot-cli)(`npm install -g @github/copilot`。GitHub のライセンスに従う)… 独自のモデルだけで使い、GitHub のアカウントは使いません
+  - 方式 `direct`(直接呼び出し)なら CLI は不要ですが、SKILL やコマンドは使いません
+  - OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI は OS のサンドボックスがないため、専用の OS ユーザーかコンテナで動かしてください
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`
   - LiteLLM Proxy … 任意のプロバイダを OpenAI 互換 API として公開
@@ -118,9 +125,9 @@ flowchart LR
   S --> DB[(SQLite)]
   S --> G[ガードレール]
   G -- Embedding --> L[軽量モデル<br/>Ollama 等]
-  S --> A[Codex CLI<br/>sandbox]
+  S --> A[エージェント CLI<br/>Codex / OpenCode / Claude Code / Gemini CLI]
   A -- SKILL --> K[(ナレッジ<br/>ディレクトリ)]
-  A -- Responses API --> M[LLM<br/>Ollama / LiteLLM]
+  A -- LLM の API --> M[LLM<br/>Ollama / LiteLLM / OpenAI 等]
   S -- 参照のみ --> K
   S -- 参照のみ --> O[(原本<br/>ディレクトリ)]
 ```
