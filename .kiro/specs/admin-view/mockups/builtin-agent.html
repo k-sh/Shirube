@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: Shirube エージェントの設定(admin-view 要件 23)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- アプリと同じ見た目にするため、フロントエンドのスタイルをそのまま読む(リポジトリの中で開く) -->
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<style>
+  /* ---- 提案するスタイル(実装で styles.css に加える) ---- */
+  /* 既存のクラスだけで足りる(追加なし) */
+  /* ---- モックの説明用(実装しない) ---- */
+  .mock-banner { background: #fff8db; border-bottom: 1px solid #ecd98a; padding: 12px 24px; font-size: 14px; }
+  .mock-screen { max-width: 1200px; margin: 32px auto; padding: 0 24px; }
+  .mock-caption { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+  .mock-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #8c2341; color: #fff; font-size: 14px; flex: none; }
+  .mock-notes { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
+  .mock-frame { border: 1px dashed var(--border-strong); border-radius: 12px; padding: 16px; }
+  .mock-static .topbar { position: static; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 2px; border-radius: 4px; }
+  .mock-omit { color: var(--text-muted, #777); font-size: 13px; text-align: center; padding: 8px; border: 1px dashed var(--border); border-radius: 8px; }
+</style></head><body>
+<div class="mock-banner"><strong>画面イメージ案(モック)</strong>: 「直接呼び出し」を「Shirube エージェント」に置き換え、ファイル出力と SKILL のスクリプトの実行を個別に有効・無効にする案です(admin-view 要件 23、knowledge-qa-system 要件 48)。黄色の枠が新しく加わる・変わる部分です。ボタンは動きません。</div>
+<div class="mock-static"><header class="topbar"><a class="brand" href="#"><img src="../../../../frontend/public/favicon.svg" alt="" width="24" height="24" class="brand-mark"><span class="brand-name">Shirube</span></a><nav aria-label="画面の切替"><a href="#">チャット</a><a href="#">ナレッジ</a><a href="#" class="active">管理</a></nav><div class="user-menu"><a class="user-name" href="#">管理者</a><button type="button" class="subtle">ログアウト</button></div></header></div>
+
+<section class="mock-screen" id="s1"><h2 class="mock-caption"><span class="mock-no">1</span>Shirube エージェントを選んだとき(第 1 段階・既定の状態)</h2>
+<ul class="mock-notes"><li>実行方式の「直接呼び出し(SKILL なし)」を「Shirube エージェント(SKILL 使用・CLI 不要)」に置き換えます。保存済みの「直接呼び出し」は、自動で Shirube エージェントになります</li><li>CLI の実行ファイルの欄はありません。API 形式は、どの接続先でも Chat Completions API です</li><li>ファイル出力とスクリプトの実行は、どちらも既定で無効です(第 2 段階・第 3 段階で、それぞれ加わります)</li></ul>
+<div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" class="tabs"><button type="button" role="tab">アカウント</button><button type="button" role="tab" class="active" aria-selected="true">設定</button><button type="button" role="tab">ハーネス設計</button><button type="button" role="tab">統計</button><button type="button" role="tab">監査ログ / システム</button></nav>
+<form class="settings">
+  <fieldset>
+    <legend>エージェント</legend>
+    <label>実行方式 <select class="mock-new"><option>Codex CLI(SKILL 使用)</option><option>OpenCode(SKILL 使用)</option><option>Claude Code(SKILL 使用)</option><option>Gemini CLI(SKILL 使用)</option><option>GitHub Copilot CLI(SKILL 使用)</option><option selected>Shirube エージェント(SKILL 使用・CLI 不要)</option></select></label>
+    <p class="muted small runner-info mock-new">指示ファイル <code>AGENTS.md</code>・SKILL <code>.agents/skills/</code>。CLI の導入は不要です。Shirube が LLM の Chat Completions API をツール呼び出しつきで呼び、ナレッジの検索・ファイルの読み取りを行います</p>
+    <label>AGENT 設定のディレクトリ構成 <select><option>Codex(AGENTS.md・.agents/skills)</option></select></label>
+    <label class="checkbox mock-new"><input type="checkbox"> ファイル出力(回答にテキスト・Excel のファイルを付ける)</label>
+    <p class="muted small mock-new">ファイルはデータディレクトリの下に一時的に置き、一時ファイルの保持日数が過ぎると消えます。</p>
+    <label class="checkbox mock-new"><input type="checkbox"> SKILL のスクリプトの実行(管理者が登録した SKILL の中のスクリプトだけ)</label>
+    
+  </fieldset>
+  <fieldset>
+    <legend>AI 接続先(エージェントが使用)</legend>
+    <label>接続先種別 <select><option selected>Ollama</option><option>LiteLLM</option><option>vLLM</option><option>llama.cpp</option><option>OpenAI 互換</option><option>OpenAI</option></select></label>
+    <label>ベース URL <input value="http://127.0.0.1:11434/v1"></label>
+    <label>API 形式(実行方式と接続先種別から自動設定) <input class="mock-new" value="Chat Completions API(/v1/chat/completions)" readonly></label>
+    <p class="mock-omit">(API キー・モデルの表・同時接続数・タイムアウト・接続テストは今のまま)</p>
+  </fieldset>
+  <p class="mock-omit">(以下、今の項目のまま)</p>
+  <div class="save-bar"><button class="primary" type="button">保存</button></div>
+</form></main></div></section>
+<section class="mock-screen" id="s2"><h2 class="mock-caption"><span class="mock-no">2</span>ファイル出力を有効にしたとき(第 2 段階)</h2>
+<ul class="mock-notes"><li>有効にすると、AI にテキスト(.md・.csv・.json・.txt)と Excel を作るツールが渡り、作ったファイルが回答に付きます</li><li>ファイルはその実行の作業ディレクトリ(データディレクトリの下)に置かれ、一時ファイルの保持日数が過ぎると消えます</li></ul>
+<div class="mock-frame"><main class="page">
+<form class="settings">
+  <fieldset>
+    <legend>エージェント</legend>
+    <label>実行方式 <select class="mock-new"><option>Codex CLI(SKILL 使用)</option><option>OpenCode(SKILL 使用)</option><option>Claude Code(SKILL 使用)</option><option>Gemini CLI(SKILL 使用)</option><option>GitHub Copilot CLI(SKILL 使用)</option><option selected>Shirube エージェント(SKILL 使用・CLI 不要)</option></select></label>
+    <p class="muted small runner-info mock-new">指示ファイル <code>AGENTS.md</code>・SKILL <code>.agents/skills/</code>。CLI の導入は不要です。Shirube が LLM の Chat Completions API をツール呼び出しつきで呼び、ナレッジの検索・ファイルの読み取りを行います</p>
+    <label>AGENT 設定のディレクトリ構成 <select><option>Codex(AGENTS.md・.agents/skills)</option></select></label>
+    <label class="checkbox mock-new"><input type="checkbox" checked> ファイル出力(回答にテキスト・Excel のファイルを付ける)</label>
+    <p class="muted small mock-new">ファイルはデータディレクトリの下に一時的に置き、一時ファイルの保持日数が過ぎると消えます。</p>
+    <label class="checkbox mock-new"><input type="checkbox"> SKILL のスクリプトの実行(管理者が登録した SKILL の中のスクリプトだけ)</label>
+    
+  </fieldset>
+  <fieldset>
+    <legend>AI 接続先(エージェントが使用)</legend>
+    <label>接続先種別 <select><option selected>Ollama</option><option>LiteLLM</option><option>vLLM</option><option>llama.cpp</option><option>OpenAI 互換</option><option>OpenAI</option></select></label>
+    <label>ベース URL <input value="http://127.0.0.1:11434/v1"></label>
+    <label>API 形式(実行方式と接続先種別から自動設定) <input class="mock-new" value="Chat Completions API(/v1/chat/completions)" readonly></label>
+    <p class="mock-omit">(API キー・モデルの表・同時接続数・タイムアウト・接続テストは今のまま)</p>
+  </fieldset>
+  <p class="mock-omit">(以下、今の項目のまま)</p>
+  <div class="save-bar"><button class="primary" type="button">保存</button></div>
+</form></main></div></section>
+<section class="mock-screen" id="s3"><h2 class="mock-caption"><span class="mock-no">3</span>SKILL のスクリプトの実行を有効にしたとき(第 3 段階)</h2>
+<ul class="mock-notes"><li>実行できるのは、管理者が登録した SKILL のディレクトリの中にあるスクリプト(.py・.sh・.js・.mjs)だけです。任意のコマンドやシェルを通した実行はできません</li><li>有効にしている間は、OS のサンドボックスがないことの注意を出します</li><li>ファイル出力も有効なときだけ、スクリプトは出力用のディレクトリにファイルを書けます</li></ul>
+<div class="mock-frame"><main class="page">
+<form class="settings">
+  <fieldset>
+    <legend>エージェント</legend>
+    <label>実行方式 <select class="mock-new"><option>Codex CLI(SKILL 使用)</option><option>OpenCode(SKILL 使用)</option><option>Claude Code(SKILL 使用)</option><option>Gemini CLI(SKILL 使用)</option><option>GitHub Copilot CLI(SKILL 使用)</option><option selected>Shirube エージェント(SKILL 使用・CLI 不要)</option></select></label>
+    <p class="muted small runner-info mock-new">指示ファイル <code>AGENTS.md</code>・SKILL <code>.agents/skills/</code>。CLI の導入は不要です。Shirube が LLM の Chat Completions API をツール呼び出しつきで呼び、ナレッジの検索・ファイルの読み取りを行います</p>
+    <label>AGENT 設定のディレクトリ構成 <select><option>Codex(AGENTS.md・.agents/skills)</option></select></label>
+    <label class="checkbox mock-new"><input type="checkbox" checked> ファイル出力(回答にテキスト・Excel のファイルを付ける)</label>
+    <p class="muted small mock-new">ファイルはデータディレクトリの下に一時的に置き、一時ファイルの保持日数が過ぎると消えます。</p>
+    <label class="checkbox mock-new"><input type="checkbox" checked> SKILL のスクリプトの実行(管理者が登録した SKILL の中のスクリプトだけ)</label>
+    <p class="warning banner mock-new" role="note">スクリプトは OS のサンドボックスで隔離せず、Shirube と同じ OS の権限で動きます(ファイルの読み書き・ネットワークを制限しません)。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かし、登録する SKILL のスクリプトの中身を確かめてください。</p>
+  </fieldset>
+  <fieldset>
+    <legend>AI 接続先(エージェントが使用)</legend>
+    <label>接続先種別 <select><option selected>Ollama</option><option>LiteLLM</option><option>vLLM</option><option>llama.cpp</option><option>OpenAI 互換</option><option>OpenAI</option></select></label>
+    <label>ベース URL <input value="http://127.0.0.1:11434/v1"></label>
+    <label>API 形式(実行方式と接続先種別から自動設定) <input class="mock-new" value="Chat Completions API(/v1/chat/completions)" readonly></label>
+    <p class="mock-omit">(API キー・モデルの表・同時接続数・タイムアウト・接続テストは今のまま)</p>
+  </fieldset>
+  <p class="mock-omit">(以下、今の項目のまま)</p>
+  <div class="save-bar"><button class="primary" type="button">保存</button></div>
+</form></main></div></section>
+</body></html>
