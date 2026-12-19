@@ -60,13 +60,14 @@ const lightModelSchema = z.object({
 });
 
 const agentSchema = z.object({
-  runner: z.enum(['codex', 'opencode', 'claude-code', 'gemini-cli', 'direct', 'mock']),
+  runner: z.enum(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'direct', 'mock']),
   /** AGENT 設定のディレクトリ構成(画面のパスと、実行ディレクトリに置く配置) */
   configLayout: z.enum(['codex', 'claude-code', 'copilot']),
   codexPath: z.string().min(1).max(500),
   opencodePath: z.string().min(1).max(500),
   claudePath: z.string().min(1).max(500),
   geminiPath: z.string().min(1).max(500),
+  copilotPath: z.string().min(1).max(500),
   sandbox: z.enum(['read-only', 'workspace-write']),
   extraConfigToml: z.string().max(20000),
 });
@@ -210,6 +211,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       opencodePath: 'opencode',
       claudePath: 'claude',
       geminiPath: 'gemini',
+      copilotPath: 'copilot',
       sandbox: 'workspace-write',
       extraConfigToml: '',
     },

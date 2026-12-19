@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { claudeCodeAdapter } from '../src/services/agent/adapters/claude-code';
+import { copilotCliAdapter } from '../src/services/agent/adapters/copilot-cli';
 import { geminiCliAdapter } from '../src/services/agent/adapters/gemini-cli';
 import { opencodeAdapter } from '../src/services/agent/adapters/opencode';
 import { AgentError, type AgentRunInput } from '../src/services/agent/agent-runner';
@@ -21,10 +22,11 @@ class FakeChild extends EventEmitter {
   }
 }
 
-const cases: Array<[CliAdapter, 'opencode' | 'claude-code' | 'gemini-cli', 'ollama' | 'litellm']> = [
+const cases: Array<[CliAdapter, 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli', 'ollama' | 'litellm']> = [
   [opencodeAdapter, 'opencode', 'ollama'],
   [claudeCodeAdapter, 'claude-code', 'ollama'],
   [geminiCliAdapter, 'gemini-cli', 'litellm'],
+  [copilotCliAdapter, 'copilot-cli', 'ollama'],
 ];
 
 const proxy = new LlmProxy('http://127.0.0.1:3000');
@@ -64,7 +66,7 @@ describe('CLI ごとの実行(模擬の CLI)', () => {
       configHome: prep.configHome,
     };
     const p = new CliRunner(adapter, () => s, ws, proxy, spawn, 5).run(input);
-    const file = { opencode: 'opencode', 'claude-code': 'claude-code', 'gemini-cli': 'gemini-cli' }[runner];
+    const file = { opencode: 'opencode', 'claude-code': 'claude-code', 'gemini-cli': 'gemini-cli', 'copilot-cli': 'copilot-cli' }[runner];
     child.stdout.write(fs.readFileSync(path.join(__dirname, `fixtures/agent-cli/${file}.jsonl`), 'utf8'));
     child.emit('close', 0);
     await expect(p).resolves.toEqual({ text: '回答です。' });

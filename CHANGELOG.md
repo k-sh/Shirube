@@ -16,6 +16,12 @@ Shirube の変更をバージョンごとに記録します。
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-19
+
+### 追加
+
+- エージェント方式に GitHub Copilot CLI(`copilot-cli`)を加えました(`AGENT_RUNNER` と設定の「エージェント」で選べます)。独自のモデル(BYOK)だけで動かし、GitHub のアカウント・GitHub への接続は使いません。接続先は Ollama・LiteLLM・OpenAI 互換・OpenAI の 4 つで、OpenAI の API は Responses API、ほかは Chat Completions API を使います。OpenCode などと同じく、API キーは使い捨てトークンの中継で守ります。OS のサンドボックスはないため、専用の OS ユーザーかコンテナで動かしてください
+
 ## [0.8.0] - 2026-12-18
 
 ### 追加

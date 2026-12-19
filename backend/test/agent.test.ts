@@ -189,6 +189,7 @@ describe('AgentWorkspace', () => {
       ['opencode', '.opencode/skills', 'AGENTS.md'],
       ['claude-code', '.claude/skills', 'CLAUDE.md'],
       ['gemini-cli', '.gemini/skills', 'GEMINI.md'],
+      ['copilot-cli', '.github/skills', 'AGENTS.md'],
     ];
     for (const [runner, skills, instructions] of cases) {
       const run = path.join(base, `run-${runner}`);
