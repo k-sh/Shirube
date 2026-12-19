@@ -1,22 +1,22 @@
 {
   "feature_name": "admin-view",
   "created_at": "2026-12-12T00:00:00Z",
-  "updated_at": "2026-12-18T13:00:00+00:00",
+  "updated_at": "2026-12-19T00:00:00+00:00",
   "language": "ja",
-  "phase": "tasks-approved",
+  "phase": "requirements-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": true
+      "approved": false
     },
     "design": {
       "generated": true,
-      "approved": true
+      "approved": false
     },
     "tasks": {
       "generated": true,
-      "approved": true
+      "approved": false
     }
   },
-  "ready_for_implementation": true
+  "ready_for_implementation": false
 }

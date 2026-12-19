@@ -274,6 +274,7 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 7. While 接続先種別が「OpenAI」で、API キーが空(保存済みのキーもない), the 管理画面 shall API キーの欄に、必須であることを示すエラーを出し、保存ボタンを押せないようにする
 8. The 管理画面 shall 設定の「エージェント」を「AI 接続先」より上に出す(実行方式を先に選び、その方式で使える接続先を続けて設定できるように。要件 2.1)
 9. The 管理画面 shall システム情報で、CODEX_HOME の代わりに、選んだエージェント方式の設定の場所(例 Claude Code は `CLAUDE_CONFIG_DIR`)の名前と値を出す(要件 5.1)
+10. The 管理画面 shall 接続先種別の選択肢に「vLLM」と「llama.cpp」を加え(並び順は Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)、選んだときの既定のベース URL の自動入力・API 形式の表示・使えない組み合わせのエラーを、他の接続先種別と同じに扱う(knowledge-qa-system 要件 47)
 
 ## 旧番号との対応
 | 旧(knowledge-qa-system) | 新 |

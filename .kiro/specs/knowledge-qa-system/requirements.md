@@ -618,3 +618,16 @@
 6. The QA システム shall GitHub Copilot CLI にも、本物の API キーを渡さず、質問ごとの使い捨てトークンを渡して、Shirube 本体の中継(要件 43.11)を経由させる
 7. The QA システム shall GitHub Copilot CLI では、コマンドの書き込み・ネットワークを OS の機能で制限することをしない(CLI 自身のサンドボックス機能は使わない)。その代わりに、管理画面でその旨の注意を出し、ドキュメントで専用の OS ユーザー・コンテナでの実行を求める(要件 43.8 と同じ)
 8. The QA システム shall 試し実行(要件 32)・思考の過程のパスの置き換え(要件 23)・SKILL の同期(要件 7.3)・システム情報の表示・接続テスト(要件 43.10)を、他の方式と同じく、選んだ方式の設定の場所・API の形式で行う
+
+### Requirement 47: vLLM・llama.cpp の接続先
+**Objective:** As a 管理者, I want AI 接続先として vLLM と llama.cpp(`llama-server`)を、汎用の「OpenAI 互換」ではなく専用の種別で選びたい, so that 既定のベース URL や使える API の形式が自動で決まり、各エージェント方式から迷わずにつなげる
+
+**対象外:** vLLM・llama.cpp の起動・モデルの読み込み・設定の管理(サーバは管理者が別に用意する)、各サーバに固有の拡張 API(トークン数の計測・埋め込み・LoRA の切り替えなど)、Gemini API の形式(どちらも提供しないため、Gemini CLI からは使えない)。
+
+#### Acceptance Criteria
+1. The QA システム shall 接続先種別に「vLLM」(`vllm`)と「llama.cpp」(`llamacpp`)を加える。既定のベース URL は、vLLM が `http://127.0.0.1:8000/v1`、llama.cpp が `http://127.0.0.1:8080/v1` とし、API キーは任意とする(サーバを `--api-key` で起動したときだけ入れる)
+2. The QA システム shall エージェント方式ごとに、vLLM・llama.cpp を次の API の形式で使えるようにする。Codex CLI は Responses API、OpenAI・GitHub Copilot CLI・直接呼び出しは Chat Completions API、Claude Code は Anthropic Messages API とする。Gemini CLI では使えない(要件 43.3 の表に加える)
+3. The QA システム shall vLLM・llama.cpp でも、シェルを実行できる CLI には本物の API キーを渡さず、使い捨てトークンで Shirube 本体の中継(要件 43.11)を経由させる。中継で通す API のパスは、他の接続先種別と同じく、選んだ API の形式のものに限る
+4. When 管理者が接続テストを押した, the QA システム shall vLLM・llama.cpp でも、選んだエージェント方式が使う API の形式で、接続先と既定のモデルを確かめる(要件 43.10)。モデルの一覧(`/v1/models`)が取れれば、これまでどおり候補に出す
+5. The QA システム shall 管理ガイドに、vLLM・llama.cpp の起動の例と注意(llama.cpp で Claude Code のツール呼び出しを使うには `--jinja` を付けること、Codex CLI の Responses API は llama.cpp の新しい版が必要なこと)を書く
+6. The QA システム shall 保存済みの設定(他の接続先種別)を変えない。これまで「OpenAI 互換」として vLLM・llama.cpp を使っていた設定も、そのまま「OpenAI 互換」として動き続ける(自動では移さない)
