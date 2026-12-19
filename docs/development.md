@@ -41,7 +41,7 @@ flowchart LR
 
 | ディレクトリ | 内容 |
 |---|---|
-| `backend/` | Node.js + TypeScript + Express 5 + better-sqlite3(jest で単体テスト) |
+| `backend/` | Node.js + TypeScript + Express 5 + node:sqlite(jest で単体テスト) |
 | `frontend/` | Angular 22(standalone / zoneless / signals、Vitest で単体テスト) |
 | `e2e/` | Playwright による E2E テスト |
 | `scripts/check-licenses.mjs` | 依存ライブラリのライセンス確認 |
@@ -59,7 +59,7 @@ flowchart LR
 - 範囲の下限は Angular 22 の要件(`^22.22.3 || ^24.15.0 || >=26.0.0`)に合わせています。26 系は未確認のため含めていません。
 - nvm を使う場合は、リポジトリのルートで `nvm use` とすると `.nvmrc` の版に切り替わります。
 - 範囲外の版で `npm install` すると、npm が `EBADENGINE` の警告を出します。
-- better-sqlite3 は Node.js の版ごとにビルドされます。Node.js の版を変えたら `npm --prefix backend rebuild better-sqlite3` を実行してください。
+- SQLite は Node.js 組み込みの `node:sqlite` を使うため、ネイティブのビルドや、版を変えたときの再ビルドは要りません。起動時に「SQLite is an experimental feature」という警告(ExperimentalWarning)が 1 回出ますが、動作には影響しません。
 - 推奨する版を変えるときは、全テスト(`npm test`)を新しい版で通し、`.nvmrc`・各 `package.json` の `engines`・各 `package-lock.json` の先頭の `engines`・README の「必要なもの」・`.kiro/steering/tech.md` を揃えて直します。
 
 ## 開発時の起動
