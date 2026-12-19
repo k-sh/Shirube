@@ -701,6 +701,19 @@
   - `better-sqlite3`・`@types/better-sqlite3` を依存から外し、E2E の `openDb` も `node:sqlite` にする。ドキュメント(開発ガイド・steering・設計)と CHANGELOG を直す。DB のファイルの形式は変えない
   - バックエンド・E2E の全テストと型・lint が通り、カバレッジが 100% のままである
   - _Boundary: db, e2e helper, docs_
+- [ ] 47. vLLM・llama.cpp の接続先
+- [ ] 47.1 接続先種別 `vllm`・`llamacpp` を加え、対応表・既定のベース URL・画面につなぐ
+  - バックエンドの `LlmProvider` と `llmSchema.provider` に `vllm`・`llamacpp` を加え、`DEFAULT_BASE_URLS`(vLLM `http://127.0.0.1:8000/v1`、llama.cpp `http://127.0.0.1:8080/v1`)を定める。`runner-info.ts` の `ALL` に 2 つを含め、Claude Code は `anthropic-messages`、GitHub Copilot CLI は `chat-completions` で使えるようにする(Gemini CLI は変えない)。API キーは任意のまま(`openai` だけ必須)
+  - フロントエンドの `LlmProvider`・`PROVIDER_DEFAULTS`・`PROVIDER_LABELS`(並び: Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)に 2 つを加える。既定のベース URL の自動入力・API 形式の表示・使えない組み合わせのエラーが、既存の処理で 2 つにも働く
+  - 単体テスト(`runner-info`・`settings`・`api-knowledge-admin`・`cli-runners`・フロントの `admin.spec`)で、方式ごとの API の形式・既定のベース URL・Gemini CLI で使えないエラー・保存済みの設定を変えないことを確かめる。バックエンドのカバレッジは 100% のまま
+  - _Boundary: runner-info, settings.service, frontend models, admin-settings_
+  - _Requirements: 47.1, 47.2, 47.3, 47.4, 47.6_
+- [ ] 47.2 E2E・ドキュメント・テスト仕様書を追随させる
+  - E2E の `agent-runner.spec.ts` で、接続先の選択肢に vLLM・llama.cpp が出て、選ぶと既定のベース URL と API 形式が入り、Gemini CLI では使えないエラーが出ることを確かめる
+  - `docs/admin-guide.md`(組み合わせの表の列、vLLM・llama.cpp の起動の例と注意: `--jinja`、Responses API は新しい版が必要)・README・`CHANGELOG.md`・`deploy/shirube.env.example`・テスト仕様書を直す。バックエンド・フロントエンド・E2E の全テストと、型・lint・build が通る
+  - _Depends: 47.1_
+  - _Boundary: e2e, docs, deploy_
+  - _Requirements: 47.4, 47.5_
 
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
