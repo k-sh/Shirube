@@ -16,6 +16,10 @@ Shirube の変更をバージョンごとに記録します。
 
 ## [Unreleased]
 
+### 追加
+
+- AI 接続先に vLLM(`vllm`)と llama.cpp の `llama-server`(`llamacpp`)を加えました。設定の「接続先種別」で選べ、既定のベース URL(vLLM `http://127.0.0.1:8000/v1`、llama.cpp `http://127.0.0.1:8080/v1`)と、エージェント方式に合う API の形式(Codex は Responses、OpenCode・GitHub Copilot CLI・直接呼び出しは Chat Completions、Claude Code は Anthropic Messages。Gemini CLI では使えません)が自動で決まります。これまで「OpenAI 互換」で使っていた設定は、そのまま動き続けます。llama.cpp では `--jinja` を付けて起動してください
+
 ### 変更
 
 - SQLite のライブラリを、`better-sqlite3` から Node.js 組み込みの `node:sqlite` に替えました。ネイティブのビルドが要らなくなり、Node.js の版を変えたときの再ビルドも要りません。DB のファイルの形式は変わらないので、既存のデータはそのまま使えます。起動時に「SQLite is an experimental feature」という警告が 1 回出ますが、動作には影響しません

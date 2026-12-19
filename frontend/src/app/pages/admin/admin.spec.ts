@@ -83,7 +83,14 @@ const systemInfo = (knowledgeBases: KnowledgeBaseInfo[]) => ({
   nodeVersion: 'v22',
 });
 
-const allProviders = (format: ApiFormat): RunnerInfo['providers'] => ({ ollama: format, litellm: format, 'openai-compatible': format, openai: format });
+const allProviders = (format: ApiFormat): RunnerInfo['providers'] => ({
+  ollama: format,
+  litellm: format,
+  vllm: format,
+  llamacpp: format,
+  'openai-compatible': format,
+  openai: format,
+});
 /** バックエンドの対応表(`GET /api/admin/settings` の `runners`)の写し */
 const RUNNERS: RunnerInfo[] = [
   {
@@ -114,7 +121,7 @@ const RUNNERS: RunnerInfo[] = [
     osSandbox: false,
     pathKey: 'claudePath',
     configEnv: 'CLAUDE_CONFIG_DIR',
-    providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages' },
+    providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages', vllm: 'anthropic-messages', llamacpp: 'anthropic-messages' },
   },
   {
     id: 'gemini-cli',
@@ -134,7 +141,14 @@ const RUNNERS: RunnerInfo[] = [
     osSandbox: false,
     pathKey: 'copilotPath',
     configEnv: 'COPILOT_HOME',
-    providers: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'responses' },
+    providers: {
+      ollama: 'chat-completions',
+      litellm: 'chat-completions',
+      vllm: 'chat-completions',
+      llamacpp: 'chat-completions',
+      'openai-compatible': 'chat-completions',
+      openai: 'responses',
+    },
   },
   {
     id: 'direct',
@@ -837,6 +851,12 @@ describe('管理画面', () => {
       await f.whenStable();
       expect(form.llm).toMatchObject({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1' });
       expect(c.defaultBaseUrl('litellm')).toBe('http://127.0.0.1:4000/v1');
+      // vLLM・llama.cpp の既定のベース URL(既定値のときだけ置き換わる)
+      form.llm.baseUrl = PROVIDER_DEFAULTS.ollama.baseUrl;
+      c.onProviderChange(form, 'llamacpp');
+      expect(form.llm).toMatchObject({ provider: 'llamacpp', baseUrl: 'http://127.0.0.1:8080/v1' });
+      c.onProviderChange(form, 'vllm');
+      expect(form.llm).toMatchObject({ provider: 'vllm', baseUrl: 'http://127.0.0.1:8000/v1' });
     });
 
     it('エージェントが AI 接続先より上に並び、実行方式の選択肢は対応表から作る(モックは許可時だけ)', async () => {
@@ -854,7 +874,7 @@ describe('管理画面', () => {
         'モック(テスト用)',
       ]);
       const providers = Array.from(el.querySelectorAll('[data-testid=llm-provider] option')).map((o) => o.textContent?.trim());
-      expect(providers).toEqual(['Ollama', 'LiteLLM', 'OpenAI 互換', 'OpenAI']);
+      expect(providers).toEqual(['Ollama', 'LiteLLM', 'vLLM', 'llama.cpp', 'OpenAI 互換', 'OpenAI']);
     });
 
     it('実行方式ごとに、実行ファイルの欄・指示ファイルと SKILL の説明・サンドボックスの注意が変わる', async () => {
@@ -913,9 +933,9 @@ describe('管理画面', () => {
       expect((q('llm-wireapi') as HTMLInputElement).value).toBe('Anthropic Messages API(/v1/messages)');
       expect(q('llm-provider-error')).toBeNull();
       const options = Array.from(el.querySelectorAll('[data-testid=llm-provider] option')).map((o) => o.textContent?.trim());
-      expect(options).toEqual(['Ollama', 'LiteLLM', 'OpenAI 互換(Claude Code では使えません)', 'OpenAI(Claude Code では使えません)']);
+      expect(options).toEqual(['Ollama', 'LiteLLM', 'vLLM', 'llama.cpp', 'OpenAI 互換(Claude Code では使えません)', 'OpenAI(Claude Code では使えません)']);
       await choose('llm-provider', 'openai-compatible');
-      expect(q('llm-provider-error')?.textContent).toContain('Claude Code で使える接続先種別は Ollama・LiteLLM です');
+      expect(q('llm-provider-error')?.textContent).toContain('Claude Code で使える接続先種別は Ollama・LiteLLM・vLLM・llama.cpp です');
       expect((q('llm-provider') as HTMLSelectElement).getAttribute('aria-invalid')).toBe('true');
       expect((q('llm-wireapi') as HTMLInputElement).value).toBe('');
       expect(save().disabled).toBe(true);
@@ -930,6 +950,9 @@ describe('管理画面', () => {
       await choose('agent-runner', 'gemini-cli');
       expect((q('llm-wireapi') as HTMLInputElement).value).toBe('Gemini API(/v1beta/models/…)');
       await choose('llm-provider', 'ollama');
+      expect(q('llm-provider-error')?.textContent).toContain('Gemini CLI で使える接続先種別は LiteLLM です');
+      // vLLM・llama.cpp は Gemini API を提供しないので、Gemini CLI では使えない
+      await choose('llm-provider', 'vllm');
       expect(q('llm-provider-error')?.textContent).toContain('Gemini CLI で使える接続先種別は LiteLLM です');
       // OpenCode は Chat Completions API
       await choose('agent-runner', 'opencode');

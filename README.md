@@ -59,7 +59,7 @@ AI の実行には、エージェント CLI(**Codex CLI**・**OpenCode**・**Cla
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`
   - LiteLLM Proxy … 任意のプロバイダを OpenAI 互換 API として公開
-  - OpenAI 互換の API(vLLM など)、または OpenAI の API
+  - vLLM・llama.cpp(`llama-server`)、その他の OpenAI 互換の API、または OpenAI の API
 
 あると良いもの:
 
@@ -127,7 +127,7 @@ flowchart LR
   G -- Embedding --> L[軽量モデル<br/>Ollama 等]
   S --> A[エージェント CLI<br/>Codex / OpenCode / Claude Code / Gemini CLI]
   A -- SKILL --> K[(ナレッジ<br/>ディレクトリ)]
-  A -- LLM の API --> M[LLM<br/>Ollama / LiteLLM / OpenAI 等]
+  A -- LLM の API --> M[LLM<br/>Ollama / LiteLLM / vLLM / llama.cpp / OpenAI 等]
   S -- 参照のみ --> K
   S -- 参照のみ --> O[(原本<br/>ディレクトリ)]
 ```

@@ -210,7 +210,7 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect(s.body.runners[2]).toMatchObject({
       id: 'claude-code',
       osSandbox: false,
-      providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages' },
+      providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages', vllm: 'anthropic-messages', llamacpp: 'anthropic-messages' },
     });
     const home = async () => (await a.agent.get('/api/admin/system')).body;
     t.c.settings.update({ agent: { runner: 'codex' } });

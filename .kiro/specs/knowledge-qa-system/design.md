@@ -938,7 +938,7 @@ class AutoProposalService {
 ```typescript
 type CliRunnerId = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli';   // CLI を使う方式(copilot-cli は要件 45)
 type AgentRunnerKind = CliRunnerId | 'direct' | 'mock';                         // settings.agent.runner(要件 43.1)
-type LlmProvider = 'ollama' | 'litellm' | 'openai-compatible' | 'openai';      // 'openai-compatible' が「OpenAI 互換」(従来の 'openai' から DB マイグレーション v16 で移す。44.5)、'openai' が OpenAI の API(44.1)
+type LlmProvider = 'ollama' | 'litellm' | 'vllm' | 'llamacpp' | 'openai-compatible' | 'openai';   // 'vllm'・'llamacpp' は要件 47。 'openai-compatible' が「OpenAI 互換」(従来の 'openai' から DB マイグレーション v16 で移す。44.5)、'openai' が OpenAI の API(44.1)
 type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';   // settings.llm.wireApi(導出値)
 interface RunnerInfo {                                                           // services/agent/runner-info.ts(バックエンドの唯一の正本)
   id: AgentRunnerKind; label: string;
@@ -949,15 +949,15 @@ interface RunnerInfo {                                                          
   providers: Partial<Record<LlmProvider, ApiFormat>>;                            // 使える接続先種別と、そのときの API の形式(43.3)
 }
 ```
-| 方式 | 指示ファイル | SKILL | OS サンドボックス | ollama | litellm | openai-compatible | openai |
-|---|---|---|---|---|---|---|---|
-| codex | `AGENTS.md` | `.agents/skills` | あり(Codex) | responses | responses | responses | responses |
-| opencode | `AGENTS.md` | `.opencode/skills` | なし | chat-completions | chat-completions | chat-completions | chat-completions |
-| claude-code | `CLAUDE.md` | `.claude/skills` | なし | anthropic-messages | anthropic-messages | — | — |
-| gemini-cli | `GEMINI.md` | `.gemini/skills` | なし | — | gemini | — | — |
-| copilot-cli | `AGENTS.md` | `.github/skills` | なし | chat-completions | chat-completions | chat-completions | responses |
-| direct | — | — | — | chat-completions | chat-completions | chat-completions | chat-completions |
-| mock | — | — | — | responses | responses | responses | responses |
+| 方式 | 指示ファイル | SKILL | OS サンドボックス | ollama | litellm | vllm | llamacpp | openai-compatible | openai |
+|---|---|---|---|---|---|---|---|---|---|
+| codex | `AGENTS.md` | `.agents/skills` | あり(Codex) | responses | responses | responses | responses | responses | responses |
+| opencode | `AGENTS.md` | `.opencode/skills` | なし | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions |
+| claude-code | `CLAUDE.md` | `.claude/skills` | なし | anthropic-messages | anthropic-messages | anthropic-messages | anthropic-messages | — | — |
+| gemini-cli | `GEMINI.md` | `.gemini/skills` | なし | — | gemini | — | — | — | — |
+| copilot-cli | `AGENTS.md` | `.github/skills` | なし | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions | responses |
+| direct | — | — | — | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions |
+| mock | — | — | — | responses | responses | responses | responses | responses | responses |
 - OpenCode は OpenAI の API でも Chat Completions API を使う(確認済みの経路。Responses API でしか使えないモデルは Codex で使う。管理者ガイドに書く)
 - 関数: `apiFormat(runner, provider): ApiFormat | null`(null は使えない組み合わせ)、`compatibleProviders(runner): LlmProvider[]`、`runnerInfos(): RunnerInfo[]`
 
@@ -1039,6 +1039,20 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 - **フロントエンド**: `AgentRunnerKind` と `RunnerInfo.pathKey`・`AgentSettings.copilotPath` の型に値を加えるだけ(方式の選択肢・使える接続先・注意は `runners` から描かれる)。実行ファイルのパスの欄も `pathKey` から描かれる
 - **契約テスト**: `copilot` が入っている環境では、模擬 LLM(`fake-llm.js`)に BYOK でつなぎ、2 往復でアダプタが事象と本文を取り出せることを確かめる(他の方式と同じ。入っていなければ飛ばす)。実機の出力を `fixtures/agent-cli/copilot-cli.jsonl` に記録する
 - **変更するファイル**: `runner-info.ts`・`settings.service.ts`・`env.ts`・`container.ts`・`adapters/copilot-cli.ts`(新規)・`models.ts`(frontend)・`deploy/shirube.env.example`・`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・テスト・テスト仕様書
+
+#### vLLM・llama.cpp の接続先(要件 47)
+接続先種別を 2 つ加えるだけで、アダプタ・中継・ワークスペースは変えない(接続先種別を名前以外で見ている箇所は `openai` の確認だけで、`ollama`・`litellm` と同じ扱いになる)。
+
+- **型**(47.1): `LlmProvider` に `'vllm'`・`'llamacpp'` を加える(バックエンドの `settings.service.ts`・`runner-info.ts`、フロントエンドの `models.ts`)。`llmSchema.provider` の `z.enum` にも加える。保存済みの設定には新しい値がないので、データの移行はしない(47.6)
+- **既定のベース URL**(47.1): `DEFAULT_BASE_URLS` に `vllm: 'http://127.0.0.1:8000/v1'`、`llamacpp: 'http://127.0.0.1:8080/v1'`。API キーは `ollama` と同じく任意(空でも保存できる。`openai` だけ必須のまま)
+- **対応表**(47.2): `ALL(format)` を新しい 2 つにも付ける。Codex・OpenCode・direct・mock は今の形式のまま、Claude Code は `{ ollama, litellm, vllm, llamacpp }` を `anthropic-messages`、Copilot CLI は `{ ollama, litellm, vllm, llamacpp, 'openai-compatible' }` を `chat-completions`(`openai` だけ `responses`)、Gemini CLI は変えない(`litellm` のみ)。表は上の「型と対応表」
+- **中継・環境変数**(47.3): `viaProxy` の CLI には、これまでどおり `LlmProxy.issue(format, { baseUrl, apiKey })` で、選んだ形式の中継 URL と使い捨てトークンを渡す。使い捨てトークンは、本物のキーが空でも常に発行して渡す(`QA_LLM_API_KEY` などが空にならない。Ollama と同じ)。サーバの `--api-key` を使うときだけ、中継が本物のキーを `Authorization` に差し替える。パスの許可リスト・ループバックだけの待ち受けは、接続先種別によらない
+- **接続テスト**(47.4): `apiFormat(runner, provider)` の形式の `LlmClient.probe` をそのまま使う。モデル一覧は `GET <ベース URL>/models`(vLLM・llama.cpp とも OpenAI 互換の応答を返す)
+- **確認の範囲**: vLLM の `/v1/responses`・`/v1/messages`、llama.cpp の `/v1/messages` は公式のドキュメントにある。llama.cpp の `/v1/responses` は、ドキュメントと issue の記述が食い違うので、版による(管理ガイドに「新しい版が必要」と書く。47.5)。実サーバは今回の環境に入れない(閉域・大きなモデルが要る)ため、模擬サーバ(`fake-llm.js`)と、`probe` の単体テストで、形式ごとの経路を確かめる。実サーバでの確認は、管理者の環境で接続テストを押して行う
+- **画面**(admin-view 22.10): `PROVIDER_DEFAULTS`・`PROVIDER_LABELS`(選択肢の並び: Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)に 2 つを加える。API 形式の表示・使えない組み合わせのエラー・ベース URL の自動入力は、既存の処理(`RunnerInfo.providers` を見る)で動く
+- **ドキュメント**(47.5): `docs/admin-guide.md` の組み合わせの表に列を加え、vLLM(`vllm serve <model> --api-key …`)・llama.cpp(`llama-server -m <model> --jinja --port 8080`)の起動の例と注意を書く。README の接続先の一覧・`CHANGELOG.md`・`deploy/shirube.env.example` を直す
+- **テスト**: `runner-info.test.ts`(新しい 2 つの組み合わせ)、`settings.test.ts`・`api-knowledge-admin.test.ts`(既定のベース URL・検証・使えない組み合わせのエラー)、`cli-runners.test.ts`(Claude Code・Codex・OpenCode で `vllm`・`llamacpp` の経路)、`admin.spec.ts`(選択肢と自動入力)、E2E `agent-runner.spec.ts`(選択肢・API 形式の表示・Gemini CLI で使えないエラー)
+- **変更するファイル**: `runner-info.ts`・`settings.service.ts`、`frontend/src/app/core/models.ts`・`admin-settings.component.ts`、テスト一式、`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・`deploy/shirube.env.example`・テスト仕様書
 
 #### 接続テスト(43.10)
 - `LlmClient.probe(format, ep)` を加える。形式ごとの要求: `responses` は `POST <base>/responses`(`{model, input:'OK', max_output_tokens:16}`)、`chat-completions` は今の `chat`、`anthropic-messages` は `POST <root>/v1/messages`(`x-api-key` と `Authorization: Bearer`、`anthropic-version: 2023-06-01`、`{model, max_tokens:16, messages}`)、`gemini` は `POST <root>/v1beta/models/<model>:generateContent`(`x-goog-api-key`、`{contents, generationConfig:{maxOutputTokens:16}}`)。応答の形が違えば「応答形式が不正です」。`/settings/test` の `llm` は、保存済みの設定の `apiFormat(runner, provider)` と既定のモデルで `probe` し、`接続成功(<形式の名前>・モデル <モデル>)` を返す。使えない組み合わせは `ok:false` とその理由
@@ -1146,6 +1160,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 | 43.4、43.9 | 指示ファイル・SKILL の配置、実行ごとの設定の場所、試し実行 | AgentWorkspace(`prepareRun`・`prepareTrialRun`・`sync`・`pathMasks`), AgentTrialService |
 | 43.8 | OS のサンドボックスを使わない方式の扱い | RunnerInfo.osSandbox(画面の注意の元), docs/admin-guide.md |
 | 43.10 | 接続テスト | LlmClient.probe, admin.routes(`/settings/test`) |
+| 47.1〜47.6 | vLLM・llama.cpp の接続先 | runner-info(`ALL` と各方式の `providers`), SettingsService(`DEFAULT_BASE_URLS`・`llm.provider`), LlmProxy(既存のまま), docs/admin-guide |
 | 45.1〜45.8 | GitHub Copilot CLI | copilot-cli アダプタ, runner-info, SettingsService(`copilotPath`), env(`AGENT_RUNNER`), CliRunner・LlmProxy(中継), AgentWorkspace(ひな形・`prepareRun`) |
 | 44.1〜44.3、44.6 | OpenAI の API の接続先種別 | SettingsService(`openai`・API キーの検証), AgentWorkspace.buildConfigToml(組み込みの `openai`), codex アダプタ(`CODEX_API_KEY`) |
 | 44.4 | プロキシ・証明書の環境変数 | PROXY_ENV_KEYS(cli-runner) |
@@ -1174,7 +1189,7 @@ function resolveWithin(root: string, relPath: string, opts?: { mustExist?: boole
 #### SettingsService
 ```typescript
 interface AppSettings {
-  llm: { provider: 'ollama' | 'litellm' | 'openai-compatible' /* OpenAI 互換 */ | 'openai' /* OpenAI の API(要件 44) */; baseUrl: string; apiKey: string; model: string /* デフォルト */; models: string[] /* 追加の選択可能モデル */;
+  llm: { provider: 'ollama' | 'litellm' | 'vllm' | 'llamacpp' | 'openai-compatible' /* OpenAI 互換 */ | 'openai' /* OpenAI の API(要件 44) */; baseUrl: string; apiKey: string; model: string /* デフォルト */; models: string[] /* 追加の選択可能モデル */;
          wireApi: 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini' /* 実行方式と接続先種別から導出 */; maxConcurrent: number /* 全体 1-64 */; timeoutSec: number /* 10-3600 */ };
   lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
   agent: { runner: 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'direct' | 'mock'; configLayout: AgentConfigLayout;

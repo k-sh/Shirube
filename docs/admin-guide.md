@@ -245,7 +245,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 | タイムアウト(秒) | `300` | `300` |
 
 - **モデル選択**: ユーザはチャット画面ヘッダのプルダウンで、会話(セッション)ごとにモデルを選べます。選択肢は「デフォルトモデル + 選択可能なモデル」です。未選択の会話や、管理者が一覧から外したモデルを選んでいた会話はデフォルトモデルで回答します。回答ごとに使用したモデルが表示されます(API: `GET /api/models`)。
-- **接続先種別**: `ollama`・`litellm`・`openai-compatible`(OpenAI 互換。社内の vLLM など、OpenAI 互換の API を話すサーバ)・`openai`(OpenAI の公式 API)から選びます。選べる種類はエージェント方式で変わります(次の表)。ベース URL が空欄か既定値のままなら、接続先種別の既定 URL も自動入力されます。
+- **接続先種別**: `ollama`・`litellm`・`vllm`・`llamacpp`(llama.cpp の `llama-server`)・`openai-compatible`(OpenAI 互換。上のどれでもない、OpenAI 互換の API を話すサーバ)・`openai`(OpenAI の公式 API)から選びます。選べる種類はエージェント方式で変わります(次の表)。ベース URL が空欄か既定値のままなら、接続先種別の既定 URL も自動入力されます。
 - **Wire API**: エージェント方式と接続先種別から自動で決まります(編集不可。Codex は `responses`、OpenCode は `chat-completions`、Claude Code は `anthropic-messages`、Gemini CLI は `gemini`、GitHub Copilot CLI は `chat-completions`(接続先種別 `openai` のときだけ `responses`))。
 - **同時接続数**: このソフト全体(全アカウント合計)で同時に実行する LLM 推論の上限です(1〜64)。超えた質問は順番待ちになり、画面に「順番待ち」と表示されます。
 - **タイムアウト**: 1 回の推論の上限時間です(10〜3600 秒)。超えるとプロセスを停止してエラーを返します。
@@ -266,14 +266,17 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 
 | エージェント方式 | 導入 | 使える接続先種別 | API の形式 | OS のサンドボックス |
 |---|---|---|---|---|
-| `codex`(Codex CLI) | `npm install -g @openai/codex` | `ollama` / `litellm` / `openai-compatible` / `openai` | Responses API | あり |
-| `opencode`(OpenCode) | [OpenCode](https://opencode.ai/) の導入手順に従う(MIT) | 4 つすべて | Chat Completions API | **なし** |
-| `claude-code`(Claude Code) | `npm install -g @anthropic-ai/claude-code`(Anthropic の利用条件に従う) | `ollama` / `litellm` | Anthropic Messages API | **なし** |
+| `codex`(Codex CLI) | `npm install -g @openai/codex` | `ollama` / `litellm` / `vllm` / `llamacpp` / `openai-compatible` / `openai` | Responses API | あり |
+| `opencode`(OpenCode) | [OpenCode](https://opencode.ai/) の導入手順に従う(MIT) | 6 つすべて | Chat Completions API | **なし** |
+| `claude-code`(Claude Code) | `npm install -g @anthropic-ai/claude-code`(Anthropic の利用条件に従う) | `ollama` / `litellm` / `vllm` / `llamacpp` | Anthropic Messages API | **なし** |
 | `gemini-cli`(Gemini CLI) | `npm install -g @google/gemini-cli`(Apache-2.0) | `litellm` | Gemini API | **なし** |
-| `copilot-cli`(GitHub Copilot CLI) | `npm install -g @github/copilot`([GitHub Copilot CLI のライセンス](https://github.com/github/copilot-cli/blob/main/LICENSE.md)に従う) | 4 つすべて | Chat Completions API(`openai` は Responses API) | **なし** |
-| `direct` | 不要 | 4 つすべて | Chat Completions API | 対象外(SKILL・コマンドは使わない) |
+| `copilot-cli`(GitHub Copilot CLI) | `npm install -g @github/copilot`([GitHub Copilot CLI のライセンス](https://github.com/github/copilot-cli/blob/main/LICENSE.md)に従う) | 6 つすべて | Chat Completions API(`openai` は Responses API) | **なし** |
+| `direct` | 不要 | 6 つすべて | Chat Completions API | 対象外(SKILL・コマンドは使わない) |
 
 - 実行ファイルのパスは、設定の「エージェント」で `codexPath`・`opencodePath`・`claudePath`・`geminiPath`・`copilotPath` に指定できます(既定は `codex`・`opencode`・`claude`・`gemini`・`copilot`)。サービスの専用ユーザーから見つかる場所に入れてください。
+- **vLLM・llama.cpp**: どちらも、サーバを自分で起動しておきます(Shirube は起動・モデルの読み込みをしません)。ベース URL の既定は vLLM が `http://127.0.0.1:8000/v1`、llama.cpp が `http://127.0.0.1:8080/v1` で、API キーは、サーバを `--api-key` 付きで起動したときだけ入れます。Gemini CLI からは使えません(Gemini API を提供しないため)。接続テスト(設定画面)で、選んだ方式が使う API の形式を確かめられます。
+  - vLLM の起動の例: `vllm serve <モデル> --api-key <キー>`(Chat Completions・Responses・Anthropic Messages のどれも提供します)
+  - llama.cpp の起動の例: `llama-server -m <モデル>.gguf --jinja --port 8080`。**`--jinja` を付けないとツール呼び出しが動きません**(SKILL の実行に必要)。Anthropic Messages API(Claude Code)は `/v1/messages` で使えます。Codex が使う Responses API(`/v1/responses`)は、新しい版でないと使えない場合があるため、接続テストで確かめ、使えなければ OpenCode など Chat Completions API の方式を選んでください
 - **OpenCode**: OpenAI の API でも Chat Completions API を使います。Responses API でしか使えないモデルは、Codex で使ってください。
 - **Claude Code**: 接続先は Anthropic Messages API を話すものに限ります。LiteLLM は `/v1/messages` を、Ollama は Anthropic 互換の API を提供している必要があります。
 - **Gemini CLI**: LiteLLM の Gemini 互換の API(`/v1beta/models/<モデル>:streamGenerateContent`)が必要です。LiteLLM 側でそのエンドポイントを有効にしてください。
