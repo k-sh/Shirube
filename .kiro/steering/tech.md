@@ -10,7 +10,7 @@ AI 推論はバックエンドから Codex CLI をサブプロセス起動(`code
 - **Language**: TypeScript(strict)
 - **Frontend**: Angular 22(standalone component, signals, zoneless)
 - **Backend**: Node.js 24(LTS。22.22.3+ も可)+ Express 5
-- **DB**: SQLite(better-sqlite3、同期 API、WAL)
+- **DB**: SQLite(Node.js 組み込みの `node:sqlite`、同期 API、WAL)
 - **AI Agent**: OpenAI Codex CLI(Apache-2.0)
 
 ## Key Libraries(すべて無料・商用利用可)

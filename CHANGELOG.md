@@ -16,6 +16,10 @@ Shirube の変更をバージョンごとに記録します。
 
 ## [Unreleased]
 
+### 変更
+
+- SQLite のライブラリを、`better-sqlite3` から Node.js 組み込みの `node:sqlite` に替えました。ネイティブのビルドが要らなくなり、Node.js の版を変えたときの再ビルドも要りません。DB のファイルの形式は変わらないので、既存のデータはそのまま使えます。起動時に「SQLite is an experimental feature」という警告が 1 回出ますが、動作には影響しません
+
 ## [0.9.0] - 2026-12-19
 
 ### 追加

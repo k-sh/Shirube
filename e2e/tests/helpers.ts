@@ -217,9 +217,9 @@ export async function ask(page: Page, question: string): Promise<void> {
  * @returns 開いた DB。使い終わったら close する
  */
 export function openDb(): { prepare(sql: string): { run(...a: unknown[]): unknown; all(...a: unknown[]): unknown[] }; close(): void } {
-  const req = createRequire(path.resolve(__dirname, '../../backend/package.json'));
-  const Database = req('better-sqlite3');
-  return new Database(path.join(WORK_DIR, 'data', 'app.db'));
+  const req = createRequire(__filename);
+  const { DatabaseSync } = req('node:sqlite');
+  return new DatabaseSync(path.join(WORK_DIR, 'data', 'app.db'));
 }
 
 /**
