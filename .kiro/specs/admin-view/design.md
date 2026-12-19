@@ -87,13 +87,13 @@ frontend/src/app/pages/admin/
 | 1.1〜1.8 | アカウントタブ | AdminUsersComponent(create, update, resetPassword, remove, me) |
 | 2.1〜2.3 | 設定の表示・保存・エラー | AdminSettingsComponent(save, error, message) |
 | 2.1 | 設定の区分の並び(エージェント → AI 接続先 → …) | admin-settings.component.html(fieldset の順) |
-| 22.10 | 接続先種別に vLLM・llama.cpp | AdminSettingsComponent(`PROVIDER_LABELS`・`PROVIDER_DEFAULTS` の 2 件、既存の自動入力・API 形式の表示・エラー) |
 | 2.4 | 接続先種別の自動入力 | AdminSettingsComponent.onProviderChange, PROVIDER_DEFAULTS(`openai` を OpenAI の API、`openai-compatible` を OpenAI 互換にする) |
 | 22.1〜22.3 | 実行方式の選択肢・方式ごとの欄と説明・注意 | AdminSettingsComponent(`runners`・`runnerInfo`)、admin-settings.component.html |
 | 22.4、22.5 | 接続先の見出し・OpenAI の選択肢・API 形式の表示 | AdminSettingsComponent(`apiFormatLabel`)、PROVIDER_DEFAULTS |
 | 22.6、22.7 | 使えない組み合わせ・OpenAI の API キー必須のエラーと保存の無効化 | AdminSettingsComponent(`formErrors`・`canSave`) |
 | 22.8 | 方式ごとの設定の場所の表示順の説明(エージェントを上に) | admin-settings.component.html |
 | 22.9 | システム情報の設定の場所 | AdminAuditComponent(`configHome`) |
+| 22.10 | 接続先種別に vLLM・llama.cpp | AdminSettingsComponent(`PROVIDER_LABELS`・`PROVIDER_DEFAULTS` の 2 件、既存の自動入力・API 形式の表示・エラー) |
 | 2.5, 2.6 | モデル・同時接続数・タイムアウト、1 行 1 件 | AdminSettingsComponent(lists, fromLines) |
 | 2.7 | API キーの伏せ字 | AdminSettingsComponent(password 入力、マスク値をそのまま送信) |
 | 2.8 | 接続テスト | AdminSettingsComponent.test |

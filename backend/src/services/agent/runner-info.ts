@@ -36,6 +36,8 @@ export interface RunnerInfo {
 const ALL = (format: ApiFormat): RunnerInfo['providers'] => ({
   ollama: format,
   litellm: format,
+  vllm: format,
+  llamacpp: format,
   'openai-compatible': format,
   openai: format,
 });
@@ -70,7 +72,7 @@ const RUNNERS: readonly RunnerInfo[] = [
     osSandbox: false,
     pathKey: 'claudePath',
     configEnv: 'CLAUDE_CONFIG_DIR',
-    providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages' },
+    providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages', vllm: 'anthropic-messages', llamacpp: 'anthropic-messages' },
   },
   {
     id: 'gemini-cli',
@@ -91,7 +93,14 @@ const RUNNERS: readonly RunnerInfo[] = [
     pathKey: 'copilotPath',
     configEnv: 'COPILOT_HOME',
     // 独自のモデル(BYOK)だけで使う。OpenAI の API は Responses API(GPT-5 系に必要)、ほかは Chat Completions API
-    providers: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'responses' },
+    providers: {
+      ollama: 'chat-completions',
+      litellm: 'chat-completions',
+      vllm: 'chat-completions',
+      llamacpp: 'chat-completions',
+      'openai-compatible': 'chat-completions',
+      openai: 'responses',
+    },
   },
   {
     id: 'direct',

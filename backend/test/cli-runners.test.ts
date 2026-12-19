@@ -22,11 +22,14 @@ class FakeChild extends EventEmitter {
   }
 }
 
-const cases: Array<[CliAdapter, 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli', 'ollama' | 'litellm']> = [
+const cases: Array<[CliAdapter, 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli', 'ollama' | 'litellm' | 'vllm' | 'llamacpp']> = [
   [opencodeAdapter, 'opencode', 'ollama'],
   [claudeCodeAdapter, 'claude-code', 'ollama'],
   [geminiCliAdapter, 'gemini-cli', 'litellm'],
   [copilotCliAdapter, 'copilot-cli', 'ollama'],
+  [claudeCodeAdapter, 'claude-code', 'vllm'],
+  [opencodeAdapter, 'opencode', 'llamacpp'],
+  [copilotCliAdapter, 'copilot-cli', 'vllm'],
 ];
 
 const proxy = new LlmProxy('http://127.0.0.1:3000');

@@ -14,6 +14,8 @@ type ListField = 'blockedPatterns' | 'blockedExamples' | 'allowedExtensions' | '
 export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string }> = {
   ollama: { baseUrl: 'http://127.0.0.1:11434/v1' },
   litellm: { baseUrl: 'http://127.0.0.1:4000/v1' },
+  vllm: { baseUrl: 'http://127.0.0.1:8000/v1' },
+  llamacpp: { baseUrl: 'http://127.0.0.1:8080/v1' },
   'openai-compatible': { baseUrl: 'http://127.0.0.1:8000/v1' },
   openai: { baseUrl: 'https://api.openai.com/v1' },
 };
@@ -22,6 +24,8 @@ export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string }> = {
 export const PROVIDER_LABELS: Record<LlmProvider, string> = {
   ollama: 'Ollama',
   litellm: 'LiteLLM',
+  vllm: 'vLLM',
+  llamacpp: 'llama.cpp',
   'openai-compatible': 'OpenAI 互換',
   openai: 'OpenAI',
 };

@@ -24,12 +24,17 @@ describe('runner-info', () => {
     expect(apiFormat('opencode', 'openai')).toBe('chat-completions');
     expect(apiFormat('claude-code', 'openai')).toBeNull();
     expect(apiFormat('gemini-cli', 'litellm')).toBe('gemini');
-    expect(compatibleProviders('claude-code')).toEqual(['ollama', 'litellm']);
+    expect(compatibleProviders('claude-code')).toEqual(['ollama', 'litellm', 'vllm', 'llamacpp']);
+    // vLLM・llama.cpp: Codex は Responses API、OpenCode は Chat Completions API、Claude Code は Anthropic Messages API、Gemini CLI は使えない
+    expect(apiFormat('codex', 'vllm')).toBe('responses');
+    expect(apiFormat('opencode', 'llamacpp')).toBe('chat-completions');
+    expect(apiFormat('claude-code', 'llamacpp')).toBe('anthropic-messages');
+    expect(apiFormat('gemini-cli', 'vllm')).toBeNull();
     expect(compatibleProviders('gemini-cli')).toEqual(['litellm']);
     // Copilot CLI: OpenAI の API だけ Responses API、ほかは Chat Completions API
     expect(apiFormat('copilot-cli', 'openai')).toBe('responses');
     expect(apiFormat('copilot-cli', 'ollama')).toBe('chat-completions');
-    expect(compatibleProviders('copilot-cli')).toEqual(['ollama', 'litellm', 'openai-compatible', 'openai']);
+    expect(compatibleProviders('copilot-cli')).toEqual(['ollama', 'litellm', 'vllm', 'llamacpp', 'openai-compatible', 'openai']);
   });
 
   it('serverRoot は末尾の / と /v1 を除く', () => {

@@ -79,7 +79,7 @@ describe('SettingsService', () => {
 
   it('Wire API は実行方式と接続先種別から決まり、指定値や旧保存値(chat)は無視する', () => {
     const { repo, s } = svc();
-    for (const provider of ['ollama', 'litellm', 'openai-compatible', 'openai'] as const) {
+    for (const provider of ['ollama', 'litellm', 'vllm', 'llamacpp', 'openai-compatible', 'openai'] as const) {
       expect(s.update({ llm: { provider, apiKey: 'k', wireApi: 'chat' } }).llm.wireApi).toBe('responses');
     }
     repo.set('app', { llm: { provider: 'litellm', wireApi: 'chat' } });
@@ -87,14 +87,43 @@ describe('SettingsService', () => {
   });
 
   it('実行方式と接続先種別の全組み合わせ: 使えるものは API 形式を導出し、使えないものは llm.provider の 400', () => {
-    const providers = ['ollama', 'litellm', 'openai-compatible', 'openai'] as const;
+    const providers = ['ollama', 'litellm', 'vllm', 'llamacpp', 'openai-compatible', 'openai'] as const;
     const expected: Record<string, Record<string, string | null>> = {
-      codex: { ollama: 'responses', litellm: 'responses', 'openai-compatible': 'responses', openai: 'responses' },
-      opencode: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'chat-completions' },
-      'claude-code': { ollama: 'anthropic-messages', litellm: 'anthropic-messages', 'openai-compatible': null, openai: null },
-      'gemini-cli': { ollama: null, litellm: 'gemini', 'openai-compatible': null, openai: null },
-      direct: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'chat-completions' },
-      mock: { ollama: 'responses', litellm: 'responses', 'openai-compatible': 'responses', openai: 'responses' },
+      codex: { ollama: 'responses', litellm: 'responses', vllm: 'responses', llamacpp: 'responses', 'openai-compatible': 'responses', openai: 'responses' },
+      opencode: {
+        ollama: 'chat-completions',
+        litellm: 'chat-completions',
+        vllm: 'chat-completions',
+        llamacpp: 'chat-completions',
+        'openai-compatible': 'chat-completions',
+        openai: 'chat-completions',
+      },
+      'copilot-cli': {
+        ollama: 'chat-completions',
+        litellm: 'chat-completions',
+        vllm: 'chat-completions',
+        llamacpp: 'chat-completions',
+        'openai-compatible': 'chat-completions',
+        openai: 'responses',
+      },
+      'claude-code': {
+        ollama: 'anthropic-messages',
+        litellm: 'anthropic-messages',
+        vllm: 'anthropic-messages',
+        llamacpp: 'anthropic-messages',
+        'openai-compatible': null,
+        openai: null,
+      },
+      'gemini-cli': { ollama: null, litellm: 'gemini', vllm: null, llamacpp: null, 'openai-compatible': null, openai: null },
+      direct: {
+        ollama: 'chat-completions',
+        litellm: 'chat-completions',
+        vllm: 'chat-completions',
+        llamacpp: 'chat-completions',
+        'openai-compatible': 'chat-completions',
+        openai: 'chat-completions',
+      },
+      mock: { ollama: 'responses', litellm: 'responses', vllm: 'responses', llamacpp: 'responses', 'openai-compatible': 'responses', openai: 'responses' },
     };
     for (const [runner, byProvider] of Object.entries(expected)) {
       for (const provider of providers) {
@@ -146,6 +175,8 @@ describe('SettingsService', () => {
     expect(defaultSettings('claude-code').llm).toMatchObject({ provider: 'ollama', wireApi: 'anthropic-messages' });
     expect(defaultSettings('gemini-cli').llm).toMatchObject({ provider: 'litellm', baseUrl: 'http://127.0.0.1:4000/v1', wireApi: 'gemini' });
     expect(DEFAULT_BASE_URLS.openai).toBe('https://api.openai.com/v1');
+    expect(DEFAULT_BASE_URLS.vllm).toBe('http://127.0.0.1:8000/v1');
+    expect(DEFAULT_BASE_URLS.llamacpp).toBe('http://127.0.0.1:8080/v1');
   });
 
   it('同時接続数・タイムアウトは llm セクション。旧形式(agent セクション)の保存値を引き継ぐ', () => {
