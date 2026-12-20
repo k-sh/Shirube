@@ -311,6 +311,18 @@ describe('質問応答(SSE)', () => {
     spy.mockRestore();
   });
 
+  it('ランナーに渡す audit は、セッションの ID つきで監査ログに残す', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    t.runner.impl = async (input) => {
+      input.audit?.('script_run', { skill: 's' });
+      return { text: '回答' };
+    };
+    await ask(a, sid, 'q');
+    const log = t.c.repos.audit.list(10).find((l) => l.action === 'script_run');
+    expect(JSON.parse(log?.detail as string)).toEqual({ sessionId: sid, skill: 's' });
+  });
+
   it('ランナー未登録はエラー', async () => {
     t.c.settings.update({ agent: { runner: 'shirube' } });
     (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners.shirube = undefined;

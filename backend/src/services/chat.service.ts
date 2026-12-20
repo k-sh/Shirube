@@ -183,6 +183,7 @@ export class ChatService {
           },
           skills,
           configHome,
+          audit: (action, detail) => repos.audit.log(user.id, action, { sessionId: session.id, ...detail }),
         }));
       } finally {
         release();

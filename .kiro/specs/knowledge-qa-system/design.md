@@ -73,7 +73,7 @@ flowchart LR
     CB --> SM[Summarizer]
     CS --> AR{AgentRunner}
     AR --> CX[CodexRunner]
-    AR --> DR[DirectRunner]
+    AR --> DR[ShirubeRunner]
     AR --> MR[MockRunner<br/>テスト専用]
     CS --> CT[CitationService]
     CS --> RT[RouteService]
@@ -966,7 +966,7 @@ interface RunnerInfo {                                                          
 - `llm.wireApi` は保存値を使わず、`get()` で合成した後に `apiFormat(agent.runner, llm.provider) ?? 'responses'` で導出し直す(`normalize` の `WIRE_API_BY_PROVIDER` を置き換える)。`llmSchema.wireApi` は 4 つの値の列挙にする
 - `update()` の検証(zod の検証の後。`get()` では行わない: 保存済みの設定が検証で落ちて既定値に戻ることを避けるため): `apiFormat` が null なら `AppError('VALIDATION')` の `details` に `{ path: 'llm.provider', message: '<方式> で使える接続先種別は <一覧> です' }`(43.3)。`provider === 'openai'` で `apiKey` が空なら `{ path: 'llm.apiKey', message: 'OpenAI では API キーが必要です' }`(44.6)。伏せ字のままの API キーは検証の前に保存済みの値に戻る(今の処理)
 - `defaultSettings(runner)`: 初期の接続先種別は、方式で使える最初の接続先(codex・opencode・claude-code・direct は Ollama、gemini-cli は LiteLLM)と、その既定のベース URL にする。`AGENT_RUNNER` は `codex|opencode|claude-code|gemini-cli|direct|mock`(`mock` は `ALLOW_MOCK_AGENT=1` のときだけ。43.1)
-- 実行時の確認: `CliRunner.run` と `DirectRunner.run` も `apiFormat` を確かめ、null なら `AgentError('この実行方式では使えない接続先です: …')`(DB を直接書き換えた場合の保険)
+- 実行時の確認: `CliRunner.run` と `ShirubeRunner.run` も `apiFormat` を確かめ、null なら `AgentError('この実行方式では使えない接続先です: …')`(DB を直接書き換えた場合の保険)
 - ベース URL: 画面の入力は従来どおり OpenAI 互換の `/v1` を含む形(例 `http://127.0.0.1:4000/v1`)。Claude Code・Gemini CLI には `serverRoot(baseUrl)`(末尾の `/` と `/v1` を除く)を渡す(両 CLI が `/v1/messages`・`/v1beta/...` を足すため。確認済み)。`openai` の既定は `https://api.openai.com/v1`、変更できる(44.3)
 
 #### CliRunner とアダプタ(43.2、43.6、43.7)
@@ -1163,7 +1163,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 | 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
 | 5.1〜5.6 | 会話履歴の圧縮 | ContextBuilder, Summarizer |
 | 6.1〜6.7 | ガードレール | GuardrailService, AuditRepository, CodexRunner(sandbox) |
-| 7.1〜7.7 | AI エージェント実行基盤 | AgentWorkspace, CodexRunner, DirectRunner, Semaphore(全体共通、`llm.maxConcurrent`) |
+| 7.1〜7.7 | AI エージェント実行基盤 | AgentWorkspace, CodexRunner, ShirubeRunner, Semaphore(全体共通、`llm.maxConcurrent`) |
 | 8.1〜8.6 | 画面共通の枠とアクセス制御 | App(app.ts / app.html), authGuard, adminGuard, authInterceptor, AuthService(frontend) |
 | 8.7 | DESIGN.md のトークンと規則 | `styles.css`, MermaidService(`MERMAID_THEME`) |
 | 8.8 | 線のアイコン | IconComponent(lucide) |
@@ -1284,7 +1284,7 @@ interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
 - **CliRunner / CodexRunner**: `codex exec --json --ephemeral --skip-git-repo-check -s <sandbox> -C <runDir> -o <last.txt> -`
   にプロンプトを stdin で渡す。環境変数は `PATH, HOME, CODEX_HOME, LANG, QA_LLM_API_KEY`(OpenAI の API のときは `CODEX_API_KEY`)と、サーバに指定があるプロキシ・証明書の変数のみ。OpenCode・Claude Code・Gemini CLI は同じ `CliRunner` にアダプタを差し替えて動かす(「Codex 以外のエージェント CLI と OpenAI」の節)。
   `runDir` には AGENTS.md・`.agents/skills`・`.github/skills` を複製し、`attachments/`・`outputs/` を用意
-- **DirectRunner**: OpenAI 互換 `/chat/completions` に AGENTS.md + プロンプトを送る(SKILL なし)
+- **ShirubeRunner**: OpenAI 互換 `/chat/completions` をツールつきで繰り返し呼ぶ(要件 48。SKILL・ナレッジの検索と読み取りをツールで使う)
 - **MockRunner**: 決定的応答(E2E 用)。根拠パス・mermaid・出力ファイル生成を模擬。質問に「どちら」を含むと確認、それ以外は経路付きの回答を返し、`onRoute` も呼ぶ
 
 #### AgentWorkspace

@@ -732,7 +732,7 @@
   - _Depends: 48.1_
   - _Boundary: shirube/tools_
   - _Requirements: 48.4_
-- [ ] 48.4 【第 1 段階】`ShirubeRunner` を作り、つなぐ
+- [x] 48.4 【第 1 段階】`ShirubeRunner` を作り、つなぐ
   - `shirube/shirube-runner.ts`(繰り返し・`MAX_TURNS`・結果の切り詰め・形式の誤りの扱い・上限後の最後の回答・進捗/思考/`onRoute` の通知・中止と時間)を作り、`container.ts` で登録する。`DirectRunner` と `direct-runner.ts`・そのテストを削除する。`AgentRunInput` に `audit?` を加え、`ChatService` が `repos.audit.log` につなぐ。試し実行・評価でも動くことを確かめる。模擬 LLM(`fake-llm.js`)にツール呼び出しの台本の経路を加える
   - 単体テスト(`shirube-runner.test.ts`: 繰り返し・上限・誤りの 3 連続・思考の要約・中止・API エラー)とバックエンド全体のカバレッジ 100%
   - _Depends: 48.2, 48.3_

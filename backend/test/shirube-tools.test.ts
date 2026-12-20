@@ -64,8 +64,8 @@ describe('Shirube のツール(読み取り専用)', () => {
 
   describe('runTool', () => {
     it('未知のツール・JSON でない引数・オブジェクトでない引数は、エラーの文で返す', async () => {
-      expect(await call('nope', {})).toEqual({ ok: false, text: expect.stringContaining('ツール「nope」はありません') });
-      expect(await call('list_files', '{x')).toEqual({ ok: false, text: 'エラー: 引数が JSON として読めません' });
+      expect(await call('nope', {})).toEqual({ ok: false, malformed: true, text: expect.stringContaining('ツール「nope」はありません') });
+      expect(await call('list_files', '{x')).toEqual({ ok: false, malformed: true, text: 'エラー: 引数が JSON として読めません' });
       expect((await call('list_files', '[]')).text).toContain('JSON のオブジェクト');
       expect((await call('list_files', '5')).ok).toBe(false);
       expect((await call('list_files', 'null')).ok).toBe(false);

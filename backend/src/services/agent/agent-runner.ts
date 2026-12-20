@@ -26,6 +26,8 @@ export interface AgentRunInput {
    * Codex 以外の CLI は、実行ディレクトリの `.agent-home` を渡す
    */
   configHome?: string;
+  /** 監査ログに残す関数(Shirube エージェントが、実行したスクリプトなどを残す) */
+  audit?: (action: string, detail: Record<string, unknown>) => void;
 }
 
 export interface AgentRunResult {

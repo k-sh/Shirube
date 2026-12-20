@@ -10,7 +10,7 @@ import { geminiCliAdapter } from './services/agent/adapters/gemini-cli';
 import { opencodeAdapter } from './services/agent/adapters/opencode';
 import { CliRunner } from './services/agent/cli-runner';
 import { CodexRunner } from './services/agent/codex-runner';
-import { DirectRunner } from './services/agent/direct-runner';
+import { ShirubeRunner } from './services/agent/shirube/shirube-runner';
 import { LlmProxy, proxyOrigin } from './services/agent/llm-proxy';
 import { MockRunner } from './services/agent/mock-runner';
 import { AuthService, UserAdminService } from './services/auth.service';
@@ -94,8 +94,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     'claude-code': new CliRunner(claudeCodeAdapter, getSettings, workspace, llmProxy),
     'gemini-cli': new CliRunner(geminiCliAdapter, getSettings, workspace, llmProxy),
     'copilot-cli': new CliRunner(copilotCliAdapter, getSettings, workspace, llmProxy),
-    // 48.4 で ShirubeRunner に替えるまでの間は、これまでの直接呼び出しを使う
-    shirube: new DirectRunner(getSettings, workspace, llm),
+    shirube: new ShirubeRunner(getSettings, llm, knowledge, search),
     ...(env.allowMockAgent ? { mock: new MockRunner(bases) } : {}),
     ...overrides.runners,
   };

@@ -7,11 +7,10 @@ import { AgentWorkspace, DEFAULT_AGENTS_MD, SAMPLE_SKILL_MD } from '../src/servi
 import { CodexRunner, type SpawnFn } from '../src/services/agent/codex-runner';
 import { PROXY_ENV_KEYS, type CliAdapter } from '../src/services/agent/cli-runner';
 import type { AgentRunnerKind } from '../src/services/agent/runner-info';
-import { DirectRunner } from '../src/services/agent/direct-runner';
 import { designatedSystem, extractQuestion, MockRunner } from '../src/services/agent/mock-runner';
 import { renderPrompt } from '../src/services/context-builder.service';
 import { defaultSettings, type AppSettings } from '../src/services/settings.service';
-import { FakeLlm, single, tmpDir, write } from './helpers';
+import { single, tmpDir, write } from './helpers';
 import { LlmProxy } from '../src/services/agent/llm-proxy';
 
 function workspace() {
@@ -608,27 +607,6 @@ describe('CodexRunner', () => {
   it('既定の spawn を使える', () => {
     const m = make();
     expect(new CodexRunner(() => m.s, m.ws, proxy)).toBeInstanceOf(CodexRunner);
-  });
-});
-
-describe('DirectRunner', () => {
-  it('AGENTS.md をシステムプロンプトにし、テキスト添付を同梱する', async () => {
-    const { ws, base } = workspace();
-    ws.setAgentsMd('SYS');
-    const runDir = path.join(base, 'run');
-    write(runDir, 'attachments/a.txt', 'TEXT');
-    write(runDir, 'attachments/b.png', 'PNG');
-    const llm = new FakeLlm();
-    llm.chatImpl = () => 'OUT';
-    const input = runInput(runDir, { attachments: ['a.txt', 'b.png'] });
-    const r = await new DirectRunner(() => defaultSettings(), ws, llm.asClient()).run(input);
-    expect(r.text).toBe('OUT');
-    expect(llm.chatCalls[0][0].content).toContain('SYS');
-    expect(llm.chatCalls[0][1].content).toContain('### attachments/a.txt');
-    expect(llm.chatCalls[0][1].content).not.toContain('PNG');
-    expect(input.progress).toEqual(['AI に問い合わせています…']);
-    await new DirectRunner(() => defaultSettings(), ws, llm.asClient()).run(runInput(runDir));
-    expect(llm.chatCalls[1][1].content).toBe('P');
   });
 });
 

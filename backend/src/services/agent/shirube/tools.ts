@@ -40,6 +40,9 @@ export interface ToolContext {
 /** モデルに返す形の失敗(結果の文として返す。実行は続く) */
 export class ToolError extends Error {}
 
+/** 引数の誤り(必須の欠け・型の違い)。ツールの呼び出しの形の誤りとして数える */
+export class ArgError extends ToolError {}
+
 export interface ShirubeTool {
   def: ToolDef;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<string>;
@@ -61,24 +64,24 @@ function str(args: Record<string, unknown>, key: string, required: false): strin
 function str(args: Record<string, unknown>, key: string, required: boolean): string | undefined {
   const v = args[key];
   if (v === undefined || v === null || v === '') {
-    if (required) throw new ToolError(`引数 ${key} が必要です`);
+    if (required) throw new ArgError(`引数 ${key} が必要です`);
     return undefined;
   }
-  if (typeof v !== 'string') throw new ToolError(`引数 ${key} は文字列で指定してください`);
+  if (typeof v !== 'string') throw new ArgError(`引数 ${key} は文字列で指定してください`);
   return v;
 }
 
 function int(args: Record<string, unknown>, key: string): number | undefined {
   const v = args[key];
   if (v === undefined || v === null) return undefined;
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) throw new ToolError(`引数 ${key} は 1 以上の整数で指定してください`);
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) throw new ArgError(`引数 ${key} は 1 以上の整数で指定してください`);
   return v;
 }
 
 function bool(args: Record<string, unknown>, key: string): boolean {
   const v = args[key];
   if (v === undefined || v === null) return false;
-  if (typeof v !== 'boolean') throw new ToolError(`引数 ${key} は true か false で指定してください`);
+  if (typeof v !== 'boolean') throw new ArgError(`引数 ${key} は true か false で指定してください`);
   return v;
 }
 
@@ -137,7 +140,7 @@ const searchKnowledge: ShirubeTool = {
   ),
   async run(args, ctx) {
     const mode = str(args, 'mode', false) ?? 'content';
-    if (mode !== 'content' && mode !== 'name') throw new ToolError('引数 mode は content か name で指定してください');
+    if (mode !== 'content' && mode !== 'name') throw new ArgError('引数 mode は content か name で指定してください');
     const params: SearchParams = {
       q: str(args, 'q', true),
       kb: str(args, 'kb', true),
@@ -312,6 +315,14 @@ export function readOnlyTools(): ShirubeTool[] {
   return [readSkill, searchKnowledge, readFile, listFiles, readAttachment];
 }
 
+/** ツールの実行の結果 */
+export interface ToolOutcome {
+  ok: boolean;
+  text: string;
+  /** 呼び出しの形の誤り(未知のツール・JSON でない引数・引数の誤り) */
+  malformed?: boolean;
+}
+
 /**
  * ツールを実行し、結果をモデルに返す文にする。失敗は文にして返し、例外にしない(キャンセルだけは投げ直す)。
  *
@@ -319,23 +330,26 @@ export function readOnlyTools(): ShirubeTool[] {
  * @param name - モデルが呼んだツールの名前
  * @param rawArgs - 引数の JSON の文字列
  * @param ctx - 実行の場所
- * @returns 結果の文と、成功したか
+ * @returns 結果の文・成功したか・呼び出しの形の誤り(未知のツール・JSON でない引数・引数の誤り)だったか
  */
-export async function runTool(tools: ShirubeTool[], name: string, rawArgs: string, ctx: ToolContext): Promise<{ ok: boolean; text: string }> {
+export async function runTool(tools: ShirubeTool[], name: string, rawArgs: string, ctx: ToolContext): Promise<ToolOutcome> {
   const tool = tools.find((t) => t.def.function.name === name);
-  if (!tool) return { ok: false, text: `エラー: ツール「${name}」はありません。使えるツール: ${tools.map((t) => t.def.function.name).join('、')}` };
+  if (!tool)
+    return { ok: false, malformed: true, text: `エラー: ツール「${name}」はありません。使えるツール: ${tools.map((t) => t.def.function.name).join('、')}` };
   let args: unknown;
   try {
     args = rawArgs.trim() === '' ? {} : JSON.parse(rawArgs);
   } catch {
-    return { ok: false, text: 'エラー: 引数が JSON として読めません' };
+    return { ok: false, malformed: true, text: 'エラー: 引数が JSON として読めません' };
   }
-  if (typeof args !== 'object' || args === null || Array.isArray(args)) return { ok: false, text: 'エラー: 引数は JSON のオブジェクトで指定してください' };
+  if (typeof args !== 'object' || args === null || Array.isArray(args))
+    return { ok: false, malformed: true, text: 'エラー: 引数は JSON のオブジェクトで指定してください' };
   try {
     return { ok: true, text: await tool.run(args as Record<string, unknown>, ctx) };
   } catch (e) {
     if (ctx.signal.aborted) throw e;
-    if (e instanceof ToolError || e instanceof AppError) return { ok: false, text: `エラー: ${e.message}` };
+    if (e instanceof ToolError || e instanceof AppError)
+      return { ok: false, ...(e instanceof ArgError ? { malformed: true } : {}), text: `エラー: ${e.message}` };
     console.error('[shirube] tool failed', name, e);
     return { ok: false, text: 'エラー: ツールの実行に失敗しました' };
   }
