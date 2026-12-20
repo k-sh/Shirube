@@ -39,6 +39,11 @@
 ## Architecture
 - 単一のページコンポーネント。状態は signal(`sessions`、`currentId`、`messages`、`pendingFiles`、`busy`、`uploading`、`progress`、`error`、
   `editingId`、`modelChoices`、`draftModel`、`copied`、`pendingAgents`、`announce`)と computed(`selectedModel`、`otherModels`、`currentTitle`、`answeredOptions`)
+- 送信待ち(要件 14)は ChatPage の signal `queue: { sessionId: string | null; items: string[]; stopped: boolean }`(永続化しない)。
+  `send()` は、生成中なら入力(空でなく 5 件未満)を `queue.items` に加えて入力欄を空にする。生成中でなければ質問を送る(`submit`)。
+  `submit` が成功(エラー・失敗なし)で終わるたびに、同じセッションを表示していれば先頭の項目を取り出して続けて送り、なくなるまで繰り返す(再帰せずループ)。
+  エラーの回答を受けた(`onEvent` が `assistant_message` の `status === 'error'` を見る)・送れなかった・表示中のセッションが違うときは `stopped` にして残りを残す。
+  表示は `queue.sessionId` が表示中のセッションと同じときだけ(別のセッションでは隠し、戻ると出る)。再読み込み・ログアウトで消える(サーバには保存しない)
 - 経路と確認は表示専用の子コンポーネントに分ける(入力のみ、状態は持たない。確認の選択は出力で親に返す)
 - `/chat` と `/chat/:id` は同じルート(`chatMatcher`)でコンポーネントを再利用し、`paramMap` でセッションを切り替える
 - 送信時に作ったセッションへの URL 遷移では履歴を再読込しない(`skipLoadFor`)
@@ -103,6 +108,11 @@ frontend/src/app/pages/chat/
 | 11.2、11.3、11.5 | 欄の分け方と並び | ChatPage(`pinnedSessions`・`recentSessions`)、togglePin |
 | 11.6、11.7 | 失敗・生成中 | ChatPage.togglePin |
 | 13.1〜13.9 | 質問履歴の検索 | HistorySearchComponent(検索欄・結果・強調)、ChatPage(`openHit`・`focusMessageId`・結果の表示中の一覧の切替)、ChatService(core)`searchHistory`、`splitRanges`(core/util へ移す) |
+| 14.1〜14.3 | 送信待ちに加える・順に送る | ChatPage(`queue`・`enqueue`・`drainQueue`)、chat.page.html(送信ボタンの切替、`send-queue`) |
+| 14.4 | エラー・送れなかったときの停止と再開 | ChatPage.onEvent(エラーの回答で `queue.stopped`)、`resumeQueue` |
+| 14.5 | 取り消し(空の入力欄に戻す) | ChatPage.cancelQueued |
+| 14.6 | セッションごとの扱い | ChatPage(`queueVisible`、`drainQueue` がセッション不一致で止める) |
+| 14.7, 14.8 | 保持・テキスト表示・読み上げ | ChatPage(状態は signal のみ・永続化しない)、`announce` |
 | 12.1〜12.7 | 回答へのフィードバック | FeedbackBarComponent(評価のボタン・メモ欄・保存済みのメモ)、ChatService(core)`setFeedback`・`deleteFeedback` |
 | 9.4 | コピーに含めない | ChatPage.copyMessage(本文だけ。変更なし) |
 | 2.9 | 回答にかかった時間 | chat.page.html(answer-footer、testid `answer-duration`)、`formatDuration`(core/util) |
@@ -127,7 +137,9 @@ frontend/src/app/pages/chat/
 class ChatPage {
   newChat(): void; select(id: string): Promise<void>;
   startRename(s: ChatSession): void; commitRename(s: ChatSession): Promise<void>; remove(s: ChatSession): Promise<void>;
-  send(): Promise<void>; onKeydown(ev: KeyboardEvent): void; onEvent(e: ChatEvent): void;
+  send(): Promise<void>;                              // 生成中は入力を送信待ちに加える(enqueue)。そうでなければ送り、回答後に送信待ちを順に送る
+  cancelQueued(index: number): void; resumeQueue(): Promise<void>;  // 送信待ちの取り消し・「続きを送る」
+  onKeydown(ev: KeyboardEvent): void; onEvent(e: ChatEvent): void;
   onFiles(ev: Event): Promise<void>; removePending(f: FileInfo): void;
   changeModel(value: string): Promise<void>;          // '' は既定のモデル
   togglePin(s: ChatSession): Promise<void>;           // PATCH {pinned}。成功したら一覧を読み直す
@@ -215,6 +227,8 @@ class ClarifyCardComponent {
   - アイコン: lucide の `Search`(既存でなければ)・`X` を `IconComponent` に加える
 
 ## Testing Strategy
+- Unit(`chat.page.spec.ts`): 生成中の追加(空・6 件目は加えない・入力欄が空になる)、回答の後に順に送ってなくなったら止まる、エラーの回答・送れなかったときの停止と「続きを送る」、取り消し(入力欄が空なら本文を戻す)、別のセッションへ移ると送らず隠し戻ると出る、HTML として解釈しない、読み上げ(14.1〜14.8)
+- E2E(`chat.spec.ts`): 遅延する質問の生成中に 2 件を積んで一覧に出し、取り消し、回答の後に残りが順に送られる(14.1〜14.3、14.5)
 - Unit(`chat-parts.spec.ts`): HistorySearchComponent の入力の待ち・Enter・連番(古い応答を捨てる)・空で戻る・Esc とクリア・結果の名前と質問の強調・「…」・「ほか N 件」・0 件・打ち切り・失敗で語を残す・生成中の無効・HTML として解釈しない(13.1〜13.4、13.6〜13.9)
 - Unit(`chat.page.spec.ts`): 検索中は一覧の代わりに結果を出す、質問を選ぶとセッションを開いてその質問へスクロールして強調し末尾へスクロールしない、同じセッションの別の質問へ移る、名前を選ぶと通常どおり開く(13.2、13.5、13.6)
 - Unit(`chat.page.spec.ts`): 一覧・選択・失敗表示、新規・送信中の無効、改名・削除、添付、Enter / IME、SSE の反映、遮断 / エラー表示、

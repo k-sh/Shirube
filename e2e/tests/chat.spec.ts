@@ -90,20 +90,57 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(lastAnswer(page)).toContainText('履歴メッセージ数: 0');
   });
 
-  test('4.2 生成中は進捗を表示し、重複送信できない', async ({ page }) => {
+  test('4.2 生成中は進捗を表示し、入力はできるが質問は同時に送られない(送信待ちに積まれる)', async ({ page }) => {
     await page.getByTestId('chat-input').fill('遅延 する質問');
     await page.getByTestId('send').click();
     await expect(page.getByTestId('progress')).toBeVisible();
-    await expect(page.getByTestId('chat-input')).toBeDisabled();
+    const input = page.getByTestId('chat-input');
+    await expect(input).toBeEnabled();
+    await expect(input).toHaveAttribute('placeholder', '回答の生成中も入力できます(Enter で送信待ちに追加)');
+    // 送信ボタンは入力が空のあいだ押せない。入力して送っても、その場では送られず送信待ちになる
     await expect(page.getByTestId('send')).toBeDisabled();
+    await input.fill('次の質問');
+    await input.press('Enter');
+    await expect(page.getByTestId('message-user')).toHaveCount(1);
+    await expect(page.getByTestId('send-queue-item')).toHaveCount(1);
     await expect(page.getByTestId('new-chat')).toBeDisabled();
     // API で並行送信すると 409
     const id = await currentSessionId(page);
     const xsrf = (await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')!.value;
     const dup = await page.request.post(`/api/sessions/${id}/messages`, { data: { content: '重複' }, headers: { 'X-XSRF-TOKEN': xsrf } });
     expect(dup.status()).toBe(409);
-    await expect(page.getByTestId('message-assistant')).toHaveCount(1, { timeout: 15_000 });
+    // 回答の後に、送信待ちの質問が送られる
+    await expect(page.getByTestId('message-assistant')).toHaveCount(2, { timeout: 30_000 });
     await expect(page.getByTestId('progress')).toHaveCount(0);
+    await expect(page.getByTestId('send-queue')).toHaveCount(0);
+  });
+
+  test('14.1〜14.3・14.5 生成中の入力を送信待ちに積み、取り消せ、回答の後に順に送られる', async ({ page }) => {
+    const input = page.getByTestId('chat-input');
+    await input.fill('遅延 する質問');
+    await page.getByTestId('send').click();
+    await expect(page.getByTestId('progress')).toBeVisible();
+    // 送信ボタンは「送信待ちに追加」になり、Enter でも積める
+    await expect(page.getByTestId('send')).toHaveAttribute('aria-label', '送信待ちに追加');
+    await input.fill('待ち 1');
+    await page.getByTestId('send').click();
+    await expect(input).toHaveValue('');
+    await input.fill('待ち 2');
+    await input.press('Enter');
+    await input.fill('待ち 3');
+    await input.press('Enter');
+    const items = page.getByTestId('send-queue-item');
+    await expect(page.getByTestId('send-queue-count')).toHaveText('送信待ち 3 件');
+    await expect(items).toHaveText([/待ち 1/, /待ち 2/, /待ち 3/]);
+    // 取り消す(入力欄が空なので本文が戻る)
+    await items.nth(1).getByTestId('send-queue-cancel').click();
+    await expect(items).toHaveText([/待ち 1/, /待ち 3/]);
+    await expect(input).toHaveValue('待ち 2');
+    await input.fill('');
+    // 回答の後に、残りが順に送られる
+    await expect(page.getByTestId('message-assistant')).toHaveCount(3, { timeout: 30_000 });
+    await expect(page.getByTestId('send-queue')).toHaveCount(0);
+    await expect(page.getByTestId('message-user')).toHaveText([/遅延 する質問/, /待ち 1/, /待ち 3/]);
   });
 
   test('4.2 生成中に上部の「チャット」で移っても、その回答は移った先に出ず、元のセッションに戻ると表示される', async ({ page }) => {
@@ -115,7 +152,7 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(page).toHaveURL(/\/chat$/);
     await expect(page.getByTestId('message-user')).toHaveCount(0);
     // 生成が終わっても新しいチャットの画面には何も入らない
-    await expect(page.getByTestId('chat-input')).toBeEnabled({ timeout: 15_000 });
+    await expect(page.getByTestId('new-chat')).toBeEnabled({ timeout: 15_000 });
     await expect(page.getByTestId('message-assistant')).toHaveCount(0);
     await expect(page.getByTestId('progress')).toHaveCount(0);
     await page.getByTestId('session-list').locator('[data-testid=session-item]', { hasText: '遅延 する質問' }).locator('.session-title').click();

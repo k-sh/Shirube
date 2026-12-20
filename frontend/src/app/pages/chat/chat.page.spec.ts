@@ -253,6 +253,149 @@ describe('ChatPage', () => {
     expect(c.input).toBe('');
   });
 
+  describe('送信待ち', () => {
+    /** 生成を止めたままにする ask(done で終わる・fail で失敗する) */
+    const hold = () => {
+      const h: { done: () => void; fail: (e: unknown) => void } = { done: () => undefined, fail: () => undefined };
+      chat['ask'].mockImplementationOnce(() => new Promise<void>((r, j) => ((h.done = r), (h.fail = j))));
+      return h;
+    };
+
+    it('生成中も入力でき、送信ボタンは「送信待ちに追加」になる。入力を加えると入力欄が空になる(空・6 件目は加えない)', async () => {
+      const { c, f, el } = await create();
+      c.currentId.set('s1');
+      const h = hold();
+      c.input = '最初';
+      const p = c.send();
+      await vi.waitFor(() => expect(c.busy()).toBe(true));
+      await f.whenStable();
+      const ta = el.querySelector('[data-testid=chat-input]') as HTMLTextAreaElement;
+      const send = () => el.querySelector('[data-testid=send]') as HTMLButtonElement;
+      expect(ta.disabled).toBe(false);
+      expect(ta.placeholder).toBe('回答の生成中も入力できます(Enter で送信待ちに追加)');
+      expect(send().getAttribute('aria-label')).toBe('送信待ちに追加');
+      expect(send().disabled).toBe(true); // 入力が空
+      c.input = '  ';
+      await c.send();
+      expect(c.queue().items).toEqual([]);
+      for (const q of ['q1', 'q2', 'q3', 'q4', 'q5']) {
+        c.input = q;
+        await c.send();
+        expect(c.input).toBe('');
+      }
+      c.input = 'q6';
+      await f.whenStable();
+      expect(send().disabled).toBe(true); // 5 件で満杯
+      await c.send();
+      expect(c.queue().items).toEqual(['q1', 'q2', 'q3', 'q4', 'q5']);
+      expect(c.input).toBe('q6');
+      expect(el.querySelector('[data-testid=send-queue-count]')?.textContent).toContain('5 件');
+      expect(el.querySelector('[data-testid=send-queue-full]')).not.toBeNull();
+      expect(el.querySelectorAll('[data-testid=send-queue-item]').length).toBe(5);
+      h.fail(new Error('x'));
+      await p;
+    });
+
+    it('回答が終わると、先頭から順に同じセッションへ送り、なくなると止まる', async () => {
+      const { c } = await create();
+      c.currentId.set('s1');
+      const h = hold();
+      c.input = '最初';
+      const p = c.send();
+      await vi.waitFor(() => expect(c.busy()).toBe(true));
+      for (const q of ['q1', 'q2']) {
+        c.input = q;
+        await c.send();
+      }
+      c.input = '書きかけ';
+      h.done();
+      await p;
+      expect(chat['ask'].mock.calls.map((x) => x[1])).toEqual(['最初', 'q1', 'q2']);
+      expect(c.queue().items).toEqual([]);
+      expect(c.input).toBe('書きかけ'); // 待っている間の入力は消さない
+    });
+
+    it('エラーの回答・送れなかったときは送信を止め、残りを残して、「続きを送る」で再開する', async () => {
+      const { c } = await create();
+      c.currentId.set('s1');
+      // エラーの回答で終わる
+      chat['ask'].mockImplementationOnce(async (_i: string, _q: string, _f: string[], on: (e: ChatEvent) => void) => {
+        on({ type: 'user_message', message: msg(1, 'user'), session: { id: 's1', title: 't' } });
+        on({ type: 'assistant_message', message: { ...msg(2, 'assistant'), status: 'error' } });
+      });
+      c.queue.set({ sessionId: 's1', items: ['q1', 'q2'], stopped: false });
+      c.input = '最初';
+      await c.send();
+      expect(chat['ask']).toHaveBeenCalledTimes(1);
+      expect(c.queue()).toEqual({ sessionId: 's1', items: ['q1', 'q2'], stopped: true });
+      // 再開すると続きを送る
+      await c.resumeQueue();
+      expect(chat['ask'].mock.calls.map((x) => x[1])).toEqual(['最初', 'q1', 'q2']);
+      expect(c.queue().items).toEqual([]);
+      // 送れなかった(受け付け前の失敗)ときも止める。質問は入力欄に戻る
+      chat['ask'].mockRejectedValueOnce(new Error('通信エラー'));
+      c.queue.set({ sessionId: 's1', items: ['r1'], stopped: false });
+      c.input = '次';
+      await c.send();
+      expect(c.queue()).toEqual({ sessionId: 's1', items: ['r1'], stopped: true });
+      expect(c.input).toBe('次');
+      // 生成中に再開しても、その場では送らない(回答の後に送る)
+      const h = hold();
+      c.input = '生成中';
+      const p3 = c.send();
+      await vi.waitFor(() => expect(c.busy()).toBe(true));
+      c.queue.set({ sessionId: 's1', items: ['w1'], stopped: true });
+      await c.resumeQueue();
+      expect(c.queue()).toEqual({ sessionId: 's1', items: ['w1'], stopped: false });
+      expect(chat['ask'].mock.calls.map((x) => x[1]).at(-1)).toBe('生成中');
+      h.done();
+      await p3;
+      expect(chat['ask'].mock.calls.map((x) => x[1]).at(-1)).toBe('w1');
+      // 止めている間・送信中は resumeQueue が何もしない
+      c.queue.set({ sessionId: 's1', items: [], stopped: true });
+      await c.resumeQueue();
+      expect(c.queue().stopped).toBe(false);
+    });
+
+    it('取り消すと外れ、入力欄が空なら本文が戻る(範囲外は何もしない)', async () => {
+      const { c } = await create();
+      c.queue.set({ sessionId: null, items: ['a', 'b', 'c'], stopped: false });
+      c.cancelQueued(9);
+      expect(c.queue().items).toEqual(['a', 'b', 'c']);
+      c.cancelQueued(1);
+      expect(c.queue().items).toEqual(['a', 'c']);
+      expect(c.input).toBe('b');
+      c.cancelQueued(0); // 入力欄に文があるので戻さない
+      expect(c.queue().items).toEqual(['c']);
+      expect(c.input).toBe('b');
+    });
+
+    it('別のセッションを表示している間は送らずに隠し、戻ると出る。HTML として解釈しない', async () => {
+      const { c, f, el } = await create();
+      c.currentId.set('s1');
+      c.queue.set({ sessionId: 's1', items: ['<b>x</b>'], stopped: false });
+      await f.whenStable();
+      expect(el.querySelector('[data-testid=send-queue-item]')?.textContent).toContain('<b>x</b>');
+      expect(el.querySelector('[data-testid=send-queue-item] b')).toBeNull();
+      c.currentId.set('s2');
+      await f.whenStable();
+      expect(c.queueVisible()).toBe(false);
+      expect(el.querySelector('[data-testid=send-queue]')).toBeNull();
+      c.input = '質問';
+      await c.send(); // s2 の質問は送るが、s1 の送信待ちは送らず止める
+      expect(chat['ask'].mock.calls.map((x) => x[1])).toEqual(['質問']);
+      expect(c.queue()).toEqual({ sessionId: 's1', items: ['<b>x</b>'], stopped: true });
+      c.currentId.set('s1');
+      await f.whenStable();
+      expect(el.querySelector('[data-testid=send-queue-resume]')).not.toBeNull();
+      // セッションが決まる前に積んだ送信待ちは、最初の質問のセッションのものになる
+      c.queue.set({ sessionId: null, items: ['q'], stopped: false });
+      c.input = '先';
+      await c.send();
+      expect(c.queue().sessionId).toBe('s1');
+    });
+  });
+
   it('新規・選択(送信中は無効)', async () => {
     const { c } = await create();
     await c.newChat();
