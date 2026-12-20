@@ -78,6 +78,15 @@ frontend/src/app/pages/chat/
 └── chat-parts.spec.ts             # 上記 2 つの単体テスト(新規)
 ```
 
+### サイドバーの開閉(要件 15)
+- 画面イメージ案: `mockups/sidebar-toggle.html`
+- **共通の部品**: `core/sidebar-state.ts` に `createSidebarState(key)` を置く。`localStorage` の `shirube.sidebar.<key>`(`open` / `closed`)を読んで `open = signal(true)` を作り、`toggle()` で反転して保存する。`localStorage` が使えない(例外)・値が不正なときは開いた状態にし、保存の失敗は無視する(開閉はその画面の中では動く)。チャット画面は `chat`、ナレッジ画面は `knowledge` のキーで、状態は別々に保つ(15.5)
+- **開閉のボタン**(15.1〜15.3): 既存の「新しいチャット」を `.sidebar-head`(flex)に入れて右に `<button class="icon sidebar-toggle">`(アイコン `panel-left-close`、`title`・`aria-label`「サイドバーを閉じる」、`aria-expanded="true"`、testid `sidebar-close`)を置く。閉じたときの帯 `.sidebar-rail` には開くボタン(アイコン `panel-left-open`、「サイドバーを開く」、`aria-expanded="false"`、testid `sidebar-open`)だけを置く
+- **状態を保つ**(15.3): サイドバーの中身を `<div class="sidebar-body" [hidden]="!open()">` に入れ、閉じても DOM から外さず `hidden` にする。質問履歴の検索(`HistorySearchComponent`)の入力・結果・一覧のスクロール位置は、そのまま残る。`aside` に `.collapsed` を付け、幅を 48px にして `overflow: hidden` にする
+- **フォーカス**(15.4): `toggle()` の後、描画が終わってからもう一方のボタン(`viewChild`)にフォーカスを移す(`afterNextRender`)
+- **アニメーション**(15.6): 幅の `transition` を付けない
+- **アイコン**: `IconComponent` に `panel-left-close`・`panel-left-open`(lucide)を加える
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -109,6 +118,7 @@ frontend/src/app/pages/chat/
 | 11.6、11.7 | 失敗・生成中 | ChatPage.togglePin |
 | 13.1〜13.9 | 質問履歴の検索 | HistorySearchComponent(検索欄・結果・強調)、ChatPage(`openHit`・`focusMessageId`・結果の表示中の一覧の切替)、ChatService(core)`searchHistory`、`splitRanges`(core/util へ移す) |
 | 14.1〜14.3 | 送信待ちに加える・順に送る | ChatPage(`queue`・`enqueue`・`drainQueue`)、chat.page.html(送信ボタンの切替、`send-queue`) |
+| 15.1〜15.6 | サイドバーの開閉 | ChatPage(`sidebarOpen`・`toggleSidebar`)、`core/sidebar-state.ts`、chat.page.html(`sidebar-close`・`sidebar-open`・`.sidebar-body`)、IconComponent(`panel-left-close`・`panel-left-open`)、styles.css(`.sidebar-head`・`.sidebar.collapsed`・`.sidebar-rail`) |
 | 14.4 | エラー・送れなかったときの停止と再開 | ChatPage.onEvent(エラーの回答で `queue.stopped`)、`resumeQueue` |
 | 14.5 | 取り消し(空の入力欄に戻す) | ChatPage.cancelQueued |
 | 14.6 | セッションごとの扱い | ChatPage(`queueVisible`、`drainQueue` がセッション不一致で止める) |
@@ -243,3 +253,5 @@ class ClarifyCardComponent {
 - Unit(`chat-parts.spec.ts`): ThoughtListComponent のアイコンと読み上げ用の文言・コマンドの等幅・HTML として解釈しないこと(9.3)。経路の段・環境なし・理由の開閉・見極め中・区切りの `aria-hidden`、確認の選択肢・回答済み・無効(7.1、7.2、7.6、8.1、8.5)
 - E2E: `chat.spec.ts`(1.x、2.x)、`guardrail.spec.ts`(2.4)、`files.spec.ts`(4.x)、`knowledge.spec.ts`(5.x)、`models.spec.ts`(6.x、2.2 の順番待ち)、
   `rendering.spec.ts`(3.x)、`routes.spec.ts`(新規。MockRunner の経路と確認で 7.x、8.x、2.7)、`chat.spec.ts` に 2.8・2.9(送信後と再読み込み後に日時と回答時間が出る)、9.x(MockRunner の思考の過程が生成中に出て、回答で折りたたまれ、再読み込み後も開ける)
+- Unit(`chat.page.spec.ts`・`sidebar-state.spec.ts`): 閉じる・開く(ボタンの出し分け・`aria-expanded`・フォーカスの移動)、閉じても検索の入力が残る、保存した状態の復元(`localStorage` が使えない・不正な値は開く)(15.1〜15.5)
+- E2E(`chat.spec.ts`): 閉じると帯になって会話の欄が広がり、開くと検索の入力が残っている、再読み込みしても閉じたまま(15.2、15.3、15.5)
