@@ -115,6 +115,7 @@ frontend/src/app/pages/chat/
 | 14.7, 14.8 | 保持・テキスト表示・読み上げ | ChatPage(状態は signal のみ・永続化しない)、`announce` |
 | 12.1〜12.7 | 回答へのフィードバック | FeedbackBarComponent(評価のボタン・メモ欄・保存済みのメモ)、ChatService(core)`setFeedback`・`deleteFeedback` |
 | 9.4 | コピーに含めない | ChatPage.copyMessage(本文だけ。変更なし) |
+| 2.10 | ↑↓ で過去の質問を入力欄に出す | ChatPage.onKeydown / browseHistory(`historyIndex`・`historyText`。セッションの切替で戻す) |
 | 2.9 | 回答にかかった時間 | chat.page.html(answer-footer、testid `answer-duration`)、`formatDuration`(core/util) |
 | 3.1〜3.4 | 回答のコピー | ChatPage.copyMessage(`copied`), copyText |
 | 4.1〜4.3 | 添付・アップロード中・拒否 | ChatPage.onFiles / removePending(uploading, error) |

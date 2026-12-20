@@ -102,6 +102,9 @@ export class ChatPage {
     const q = this.queue();
     return q.items.length > 0 && (q.sessionId === null || q.sessionId === this.currentId());
   });
+  /** ↑↓ で入力欄に出している過去の質問の位置(出していなければ null)と、その本文 */
+  private historyIndex: number | null = null;
+  private historyText = '';
   /** 直前の送信がエラーの回答で終わったか */
   private answerFailed = false;
   readonly uploading = signal(false);
@@ -279,6 +282,7 @@ export class ChatPage {
 
   async loadMessages(id: string | null): Promise<void> {
     clearTimeout(this.pollTimer);
+    this.historyIndex = null;
     this.messages.set([]);
     this.pendingFiles.set([]);
     this.error.set('');
@@ -482,6 +486,50 @@ export class ChatPage {
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
       ev.preventDefault();
       void this.send();
+      return;
+    }
+    if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && !ev.isComposing && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+      this.browseHistory(ev);
+    }
+  }
+
+  /**
+   * 入力欄が空(または過去の質問を出したまま書き換えていない)ときに、↑ で前の質問、↓ で次の質問を入力欄に出す。
+   * 対象は表示中のセッションで送った質問。いちばん新しい質問から ↓ を押すと空に戻る。
+   *
+   * @param ev - キーの入力(扱ったときは既定の動き(カーソルの移動)を止める)
+   */
+  private browseHistory(ev: KeyboardEvent): void {
+    const browsing = this.historyIndex !== null && this.input === this.historyText;
+    if (!browsing && this.input !== '') return;
+    const past = this.messages()
+      .filter((m) => m.role === 'user')
+      .map((m) => m.content);
+    let index: number;
+    if (ev.key === 'ArrowUp') {
+      index = browsing ? this.historyIndex! - 1 : past.length - 1;
+      if (index < 0) {
+        // いちばん古い質問を出しているときは、そのままにする(カーソルも動かさない)
+        if (browsing) ev.preventDefault();
+        return;
+      }
+    } else {
+      if (!browsing) return;
+      index = this.historyIndex! + 1;
+    }
+    ev.preventDefault();
+    if (index >= past.length) {
+      this.historyIndex = null;
+      this.input = '';
+      return;
+    }
+    this.historyIndex = index;
+    this.historyText = past[index];
+    this.input = past[index];
+    // 入力欄の値が変わった後に、カーソルを末尾へ置く
+    const target = ev.target;
+    if (target instanceof HTMLTextAreaElement) {
+      setTimeout(() => target.setSelectionRange(target.value.length, target.value.length));
     }
   }
 
