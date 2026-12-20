@@ -51,21 +51,8 @@ export function diffRows(before: string | null, after: string, context = 3): Dif
  */
 @Component({
   selector: 'app-diff-view',
-  template: `
-    <div class="diff-view" role="group" aria-label="差分" data-testid="diff-view">
-      @for (r of rows(); track $index) {
-        @if (r.kind === 'skip') {
-          <button type="button" class="diff-skip" (click)="expand(r.at ?? 0)" data-testid="diff-skip">… 変更のない {{ r.count }} 行(押すと表示)</button>
-        } @else {
-          <div [class]="'diff-line diff-' + r.kind" [attr.data-kind]="r.kind">
-            <span class="diff-mark" aria-hidden="true">{{ r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ' ' }}</span>
-            <span class="sr-only">{{ r.kind === 'add' ? '追加: ' : r.kind === 'del' ? '削除: ' : '' }}</span>
-            <span class="diff-text">{{ r.text }}</span>
-          </div>
-        }
-      }
-    </div>
-  `,
+  templateUrl: './diff-view.component.html',
+  styleUrl: './diff-view.component.css',
 })
 export class DiffViewComponent {
   /** 今の内容(新規は null) */

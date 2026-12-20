@@ -1,4 +1,4 @@
-import { Component, ElementRef, effect, inject, input } from '@angular/core';
+import { Component, ElementRef, effect, inject, input, ViewEncapsulation } from '@angular/core';
 import {
   ArrowUp,
   BookOpenText,
@@ -121,7 +121,9 @@ export function createIconSvg(doc: Document, node: IconNode, size: number): SVGS
  */
 @Component({
   selector: 'app-icon',
-  template: '',
+  templateUrl: './icon.component.html',
+  styleUrl: './icon.component.css',
+  encapsulation: ViewEncapsulation.None,
   host: { class: 'icon', 'aria-hidden': 'true' },
 })
 export class IconComponent {

@@ -1,0 +1,31 @@
+<div class="sheet-tabs" role="tablist" aria-label="表示の切替">
+  <button type="button" role="tab" [class.active]="mode() === 'table'" [attr.aria-selected]="mode() === 'table'" (click)="mode.set('table')" data-testid="csv-mode-table">表</button>
+  <button type="button" role="tab" [class.active]="mode() === 'text'" [attr.aria-selected]="mode() === 'text'" (click)="mode.set('text')" data-testid="csv-mode-text">テキスト</button>
+</div>
+@if (mode() === 'table' && rows().length) {
+  @if (truncated()) {
+    <p class="muted" data-testid="csv-truncated">先頭 {{ max.toLocaleString() }} 行を表示しています。全体は「テキスト」で確認できます。</p>
+  }
+  <div class="csv-table-wrap">
+    <table class="csv-table" data-testid="csv-table">
+      <thead>
+        <tr>
+          @for (h of rows()[0]; track $index) {
+            <th scope="col">{{ h }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of body(); track $index) {
+          <tr>
+            @for (c of r; track $index) {
+              <td>{{ c }}</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+} @else {
+  <app-text-view [content]="content()" format="plain" [line]="line()" [jump]="jump()" />
+}

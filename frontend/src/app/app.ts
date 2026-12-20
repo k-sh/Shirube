@@ -8,6 +8,7 @@ import { IconComponent } from './shared/icon.component';
   selector: 'app-root',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent],
   templateUrl: './app.html',
+  styleUrl: './app.css',
 })
 export class App {
   readonly auth = inject(AuthService);

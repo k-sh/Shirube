@@ -52,6 +52,7 @@ export { fromLines, toLines } from '../../core/util';
   selector: 'app-admin-settings',
   imports: [FormsModule, FormatRulesComponent, ProviderModelsComponent],
   templateUrl: './admin-settings.component.html',
+  styleUrl: './admin-settings.component.css',
 })
 export class AdminSettingsComponent {
   private readonly admin = inject(AdminService);

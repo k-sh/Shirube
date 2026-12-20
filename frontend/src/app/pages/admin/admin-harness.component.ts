@@ -11,29 +11,8 @@ export type HarnessTab = 'config' | 'feedback' | 'eval';
 @Component({
   selector: 'app-admin-harness',
   imports: [AgentConfigComponent, AdminFeedbackComponent, AdminEvalComponent],
-  template: `
-    <nav class="subtabs" role="tablist" aria-label="ハーネス設計">
-      @for (t of tabs; track t.id) {
-        <button type="button" role="tab" [class.active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" (click)="tab.set(t.id)" [attr.data-testid]="'tab-' + t.id">
-          {{ t.label }}
-          @if (t.id === 'feedback' && autoOpenCount() > 0) {
-            <span class="chip brand subtab-count" title="確かめていない自動の改善案" data-testid="auto-count">{{ autoOpenCount() }}</span>
-          }
-        </button>
-      }
-    </nav>
-    @switch (tab()) {
-      @case ('config') {
-        <app-agent-config (feedbackDone)="refreshAuto()" />
-      }
-      @case ('feedback') {
-        <app-admin-feedback (openInConfig)="tab.set('config')" (autoChanged)="refreshAuto()" />
-      }
-      @case ('eval') {
-        <app-admin-eval />
-      }
-    }
-  `,
+  templateUrl: './admin-harness.component.html',
+  styleUrl: './admin-harness.component.css',
 })
 export class AdminHarnessComponent {
   private readonly admin = inject(AdminService);

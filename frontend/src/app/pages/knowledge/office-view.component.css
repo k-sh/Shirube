@@ -1,0 +1,21 @@
+.office-view .docx-wrapper {
+  padding: 16px;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+}
+
+.office-view .slide-number {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 5;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: rgb(38 32 30 / 0.72);
+  color: #fff;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  pointer-events: none;
+}

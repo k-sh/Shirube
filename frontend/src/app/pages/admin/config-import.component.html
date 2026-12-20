@@ -1,0 +1,28 @@
+<form class="context-popup archive-popup" [style.left.px]="x()" [style.top.px]="y()" (submit)="$event.preventDefault(); confirm.emit()" data-testid="import-popup">
+  <strong>{{ fileName() }} から取り込む SKILL</strong>
+  <ul class="archive-skills" data-testid="import-skills">
+    @for (r of rows(); track r.name) {
+      <li class="archive-skill" data-testid="import-skill">
+        <code>{{ r.name }}</code>
+        <span class="chip" [class.warn]="r.replace" data-testid="import-kind">{{ r.replace ? '置き換え' : '新規' }}</span>
+        <span class="muted small">{{ r.files }} ファイル</span>
+      </li>
+    }
+  </ul>
+  @if (skipped().length) {
+    <details class="small" data-testid="import-skipped">
+      <summary>取り込まないファイル {{ skipped().length }} 件</summary>
+      <ul class="archive-skipped">
+        @for (s of skipped(); track s.path) {
+          <li>
+            <code>{{ s.path }}</code> <span class="muted">{{ s.reason }}</span>
+          </li>
+        }
+      </ul>
+    </details>
+  }
+  <div class="row">
+    <button type="submit" class="primary" data-testid="import-ok">未保存の変更に加える</button>
+    <button type="button" (click)="dismiss.emit()" data-testid="import-cancel">取り消し</button>
+  </div>
+</form>

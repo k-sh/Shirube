@@ -1,4 +1,4 @@
-import { Component, DestroyRef, effect, ElementRef, inject, InjectionToken, input, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, effect, ElementRef, inject, InjectionToken, input, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { KnowledgeService } from '../../core/knowledge.service';
 import type { KnowledgeFile } from '../../core/models';
 import { errorMessage } from '../../core/util';
@@ -81,17 +81,9 @@ export function sanitizeLinks(root: HTMLElement): void {
 /** Word・PowerPoint の表示 */
 @Component({
   selector: 'app-office-view',
-  template: `
-    @if (loading()) {
-      <p class="progress" data-testid="office-loading"><span class="spinner" aria-hidden="true"></span>読み込み中…</p>
-    }
-    @if (error()) {
-      <p class="error banner" role="alert" data-testid="office-error">{{ error() }}</p>
-    }
-    <!-- 文書内のリンクのクリックをまとめて受ける(リンク自体はフォーカスでき、Enter でもクリックが届く) -->
-    <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
-    <div #container class="office-view" [attr.data-kind]="file().kind" (click)="onClick($event)" data-testid="office-view"></div>
-  `,
+  templateUrl: './office-view.component.html',
+  styleUrl: './office-view.component.css',
+  encapsulation: ViewEncapsulation.None,
 })
 export class OfficeViewComponent {
   readonly file = input.required<KnowledgeFile>();

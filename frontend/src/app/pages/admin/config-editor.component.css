@@ -1,0 +1,224 @@
+.code-editor {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  min-height: 60vh;
+  background: var(--panel);
+}
+
+.skill-knowledge {
+  margin-top: var(--space-1);
+  color: var(--muted);
+}
+
+.agents-md-missing {
+  color: var(--warning);
+}
+
+.skill-knowledge-missing {
+  margin: var(--space-1) 0 0;
+  color: var(--warning);
+}
+
+.config-edit {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space-2);
+}
+
+.config-edit[hidden] {
+  display: none;
+}
+
+.config-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.config-editor-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.config-editor-path {
+  font-family: var(--font-mono);
+}
+
+.config-help summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--link);
+}
+
+.config-textarea {
+  flex: 1;
+  min-height: 320px;
+  resize: none;
+}
+
+.config-textarea[hidden] {
+  display: none;
+}
+
+/* 編集欄と AI に渡る内容の切り替え(ラジオボタンを、つながったボタンの見た目にする) */
+.view-switch {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.view-switch label {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 4px 10px;
+  font-size: var(--text-sm);
+  color: var(--fg-secondary);
+  cursor: pointer;
+}
+
+.view-switch label + label {
+  border-left: 1px solid var(--border-strong);
+}
+
+.view-switch label.active {
+  background: var(--wine-100);
+  color: var(--fg);
+}
+
+.view-switch label:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.view-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.config-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space-2);
+}
+
+.config-preview-wrap p {
+  margin: 0;
+}
+
+.config-preview {
+  flex: 1;
+  min-height: 320px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 5px 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.config-lint {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+}
+
+.config-lint p {
+  margin: 0;
+}
+
+.config-lint-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.config-lint-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 10.5em;
+  overflow: auto;
+}
+
+.config-lint-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  font-weight: normal;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 2px 4px;
+  font-size: var(--text-sm);
+  text-align: left;
+  color: var(--fg);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+button.config-lint-item {
+  cursor: pointer;
+}
+
+button.config-lint-item:hover {
+  background: var(--surface-hover);
+}
+
+.lint-level {
+  display: inline-flex;
+  flex: none;
+  padding-top: 2px;
+}
+
+.lint-error {
+  color: var(--danger);
+}
+
+.lint-line {
+  flex: none;
+  font-family: var(--font-mono);
+  color: var(--fg-secondary);
+}
+
+.config-diff {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space-2);
+}
+
+.config-diff-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.config-diff-body app-diff-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.config-empty {
+  margin: auto;
+}

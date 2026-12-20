@@ -6,32 +6,8 @@ import { IconComponent } from '../../shared/icon.component';
 @Component({
   selector: 'app-clarify-card',
   imports: [IconComponent],
-  template: `
-    <div class="clarify-card" role="group" [attr.aria-label]="'確認: ' + clarify().question" data-testid="clarify-card">
-      <p class="clarify-question">{{ clarify().question }}</p>
-      @if (clarify().reason) {
-        <p class="clarify-reason">{{ clarify().reason }}</p>
-      }
-      <div class="clarify-options">
-        @for (o of clarify().options; track o) {
-          <button
-            type="button"
-            class="clarify-option"
-            [class.chosen]="answered() === o"
-            [disabled]="disabled() || answered() !== null"
-            [attr.aria-pressed]="answered() === o"
-            (click)="choose.emit(o)"
-            data-testid="clarify-option"
-          >
-            @if (answered() === o) {
-              <app-icon name="check" />
-            }
-            {{ o }}
-          </button>
-        }
-      </div>
-    </div>
-  `,
+  templateUrl: './clarify-card.component.html',
+  styleUrl: './clarify-card.component.css',
 })
 export class ClarifyCardComponent {
   readonly clarify = input.required<Clarify>();

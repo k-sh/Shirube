@@ -1,0 +1,43 @@
+.audit-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.audit-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.audit-field .field-label {
+  margin: 0;
+}
+
+.audit-field .history-search {
+  margin-bottom: 0;
+}
+
+.audit-q {
+  flex: 1 1 280px;
+  max-width: 360px;
+}
+
+/* 入力欄・選択欄・日付欄・ボタンの高さをそろえる(日付欄・検索欄はブラウザの既定で高さが違う) */
+.audit-filter input,
+.audit-filter select,
+.audit-filter button.audit-clear {
+  box-sizing: border-box;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+}
+
+.audit-count {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  margin: 0 0 var(--space-2);
+}

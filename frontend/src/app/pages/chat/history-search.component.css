@@ -1,0 +1,30 @@
+.history-match-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  color: var(--fg-secondary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.history-match-time {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.history-error {
+  margin: 0;
+  padding: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--danger);
+}
+
+.history-results mark {
+  background: var(--warning-bg);
+  color: inherit;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--warning-border);
+}

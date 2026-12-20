@@ -1,0 +1,30 @@
+<div class="sheet-tabs" role="tablist" aria-label="表示の切替">
+  <button type="button" role="tab" [class.active]="mode() === 'view'" [attr.aria-selected]="mode() === 'view'" (click)="mode.set('view')" data-testid="html-mode-view">表示</button>
+  <button
+    type="button"
+    role="tab"
+    [class.active]="mode() === 'source'"
+    [attr.aria-selected]="mode() === 'source'"
+    [disabled]="file().content === undefined"
+    [attr.title]="file().content === undefined ? '大きいファイルのためソースは表示できません' : null"
+    (click)="mode.set('source')"
+    data-testid="html-mode-source"
+  >
+    ソース
+  </button>
+</div>
+<iframe
+  #frame
+  class="html-frame"
+  [hidden]="mode() !== 'view'"
+  sandbox="allow-same-origin"
+  referrerpolicy="no-referrer"
+  [title]="file().name"
+  [src]="src()"
+  (load)="onLoad()"
+  data-testid="html-frame"
+></iframe>
+<!-- ソースはソースのあるファイルでだけ選べ、ファイルが変わると表示に戻る -->
+@if (mode() === 'source') {
+  <app-text-view [content]="file().content!" format="xml" [line]="line()" [jump]="jump()" />
+}

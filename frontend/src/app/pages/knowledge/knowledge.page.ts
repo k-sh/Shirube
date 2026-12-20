@@ -40,6 +40,7 @@ interface TreeNode extends TreeEntry {
     KnowledgeSearchComponent,
   ],
   templateUrl: './knowledge.page.html',
+  styleUrl: './knowledge.page.css',
 })
 export class KnowledgePage {
   private readonly svc = inject(KnowledgeService);

@@ -1,4 +1,4 @@
-import { Component, effect, ElementRef, inject, input, output } from '@angular/core';
+import { Component, effect, ElementRef, inject, input, output, ViewEncapsulation } from '@angular/core';
 import { Router } from '@angular/router';
 import DOMPurify from 'dompurify';
 import GithubSlugger from 'github-slugger';
@@ -128,7 +128,9 @@ function splitFragment(href: string): [string, string] {
  */
 @Component({
   selector: 'app-markdown',
-  template: '',
+  templateUrl: './markdown.component.html',
+  styleUrl: './markdown.component.css',
+  encapsulation: ViewEncapsulation.None,
   host: { class: 'markdown-body', '(click)': 'onClick($event)' },
 })
 export class MarkdownComponent {
