@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: システムとスキルの紐付け(admin-view 要件 26)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/admin-harness.component.css">
+<style>
+  /* ---- 提案するスタイル(実装でコンポーネントの .css に加える) ---- */
+  .sys-skill-table td.check, .sys-skill-table th.check { text-align: center; }
+  .sys-skill-table td.sys { font-weight: 600; white-space: nowrap; }
+  .sys-skill-actions { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
+  .sys-skill-all { color: var(--muted); }
+  /* ---- モックの説明用(実装しない) ---- */
+  .mock-banner { background: #fff8db; border-bottom: 1px solid #ecd98a; padding: 12px 24px; font-size: 14px; }
+  .mock-screen { max-width: 1180px; margin: 32px auto; padding: 0 24px; }
+  .mock-caption { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+  .mock-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #8c2341; color: #fff; font-size: 14px; flex: none; }
+  .mock-notes { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
+  .mock-frame { border: 1px dashed var(--border-strong); border-radius: 12px; overflow: hidden; padding: 0 0 24px; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 2px; }
+  pre.mock-pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; white-space: pre-wrap; font-size: 13px; margin: 8px 0; }
+</style></head><body>
+<div class="mock-banner"><strong>画面イメージ案(モック)</strong>: 管理画面 → ハーネス設計に「システムとスキル」タブを加え、案内できるシステムごとに使うスキルを選びます。選んだ内容は AI への指示(AGENTS.md の自動生成と、対象システムを選んだ質問)に反映されます。黄色の枠が新しい部分です。</div>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">1</span>システムごとにスキルを選ぶ</h2><ul class="mock-notes"><li>ハーネス設計に「システムとスキル」タブを加える(AGENT 設定・フィードバック・評価の右)</li><li>行は「設定」タブで登録した案内できるシステム、列は保存済みのスキル。チェックしたスキルが、そのシステムに対応する</li><li>どのスキルも選ばないシステムは、対応づけなし(すべてのスキルから AI が選ぶ。今と同じ)</li><li>「保存」で保存し、監査ログに残す。保存するまで反映しない(未保存のときは「変更はまだ保存していません」)</li></ul><div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" class="tabs"><button type="button" role="tab">アカウント</button><button type="button" role="tab">設定</button><button type="button" role="tab" class="active">ハーネス設計</button><button type="button" role="tab">監査ログ / システム</button></nav><nav class="subtabs" role="tablist" aria-label="ハーネス設計"><button type="button" role="tab" aria-selected="false">AGENT 設定</button><button type="button" role="tab" aria-selected="false">フィードバック</button><button type="button" role="tab" aria-selected="false">評価</button><button type="button" role="tab" class="active mock-new" aria-selected="true">システムとスキル</button></nav><div class="mock-new"><p class="muted small">案内できるシステムごとに、AI が使うスキルを選びます。選んだスキルは、AGENTS.md の自動生成と、チャットで対象システムを選んだときの AI への指示に書かれます。強制はせず、AI は経路の判断でほかのスキルも使えます。システムの追加・削除は「設定」タブの「案内できるシステム」で行います。</p><table class="grid small sys-skill-table" data-testid="system-skills"><thead><tr><th>システム</th><th class="check"><code>knowledge-search</code></th><th class="check"><code>system1-search</code></th><th class="check"><code>system2-search</code></th></tr></thead><tbody><tr><td class="sys">system1</td><td class="check"><input type="checkbox" aria-label="system1 と knowledge-search" checked></td><td class="check"><input type="checkbox" aria-label="system1 と system1-search" checked></td><td class="check"><input type="checkbox" aria-label="system1 と system2-search"></td></tr><tr><td class="sys">system2</td><td class="check"><input type="checkbox" aria-label="system2 と knowledge-search" checked></td><td class="check"><input type="checkbox" aria-label="system2 と system1-search"></td><td class="check"><input type="checkbox" aria-label="system2 と system2-search" checked></td></tr><tr><td class="sys">system3</td><td class="check"><input type="checkbox" aria-label="system3 と knowledge-search"></td><td class="check"><input type="checkbox" aria-label="system3 と system1-search"></td><td class="check"><input type="checkbox" aria-label="system3 と system2-search"></td></tr></tbody></table><p class="muted small sys-skill-all">どのスキルも選んでいないシステム(system3)は、対応づけなし(すべてのスキルから AI が選ぶ)として扱います。</p><div class="sys-skill-actions"><button type="button" class="primary">保存</button><span class="muted small" role="status">変更はまだ保存していません</span></div></div></main></div></section>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">2</span>案内できるシステムがないとき</h2><ul class="mock-notes"><li>システムが 0 件のときは表の代わりに案内を出す</li></ul><div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" class="tabs"><button type="button" role="tab">アカウント</button><button type="button" role="tab">設定</button><button type="button" role="tab" class="active">ハーネス設計</button><button type="button" role="tab">監査ログ / システム</button></nav><nav class="subtabs" role="tablist" aria-label="ハーネス設計"><button type="button" role="tab" aria-selected="false">AGENT 設定</button><button type="button" role="tab" aria-selected="false">フィードバック</button><button type="button" role="tab" aria-selected="false">評価</button><button type="button" role="tab" class="active mock-new" aria-selected="true">システムとスキル</button></nav><div class="mock-new"><p class="muted small" role="status" data-testid="system-skills-empty">案内できるシステムが設定されていません。「設定」タブの「案内できるシステム」でシステムを追加してください。</p></div></main></div></section>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">3</span>AI への反映</h2><ul class="mock-notes"><li>AGENTS.md の自動生成: 各スキルの行に「(対象システム: …)」、末尾に「システムごとに使うスキル」の節を加える(対応づけのあるときだけ)</li><li>対象システムを選んだ質問: 質問の前の指示に「<システム> では、スキル …… を使ってください」を加える。選ばなかった質問・対応づけのないシステムでは加えない</li><li>スキルやシステムを削除・名前変更したときは、存在しないものを対応づけから除いて読む</li></ul><div class="mock-frame" style="padding:16px"><p class="small"><strong>AGENTS.md の自動生成</strong>(「設定から自動生成」)で、「スキルの選び方」の節にシステムとの対応が加わります</p>
+<pre class="mock-pre">## スキルの選び方
+- 質問の対象に合うスキルを選び、そのスキルの調べるナレッジの中だけを調べてください。
+- `knowledge-search`: ナレッジ検索(調べるナレッジ: `knowledge/system1/`、`knowledge/system2/`)<span class="mock-new">(対象システム: system1、system2)</span>
+- `system1-search`: system1 の手順を調べる(調べるナレッジ: `knowledge/system1/`)<span class="mock-new">(対象システム: system1)</span>
+- `system2-search`: system2 の手順を調べる(調べるナレッジ: `knowledge/system2/`)<span class="mock-new">(対象システム: system2)</span>
+
+<span class="mock-new">## システムごとに使うスキル
+- system1: knowledge-search、system1-search
+- system2: knowledge-search、system2-search</span></pre>
+<p class="small"><strong>チャットで対象システムを選んだとき</strong>の、AI に渡す質問の前の指示</p>
+<pre class="mock-pre">## 対象システムの指定
+ユーザは対象システムとして「system1」を指定しています。system1 についてだけ調べて回答してください。<span class="mock-new">
+system1 では、スキル knowledge-search、system1-search を使ってください。</span>
+システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。</pre></div></section>
+</body></html>

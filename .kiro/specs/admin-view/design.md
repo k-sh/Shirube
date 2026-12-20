@@ -462,3 +462,13 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - Unit(backend `audit.repository.test.ts`・`api-knowledge-admin.test.ts`): 条件なし(従来どおり新しい順・limit)、キーワード(ユーザ名・操作・詳細・大文字小文字・複数語の AND・全角の空白・`%` `_` `\` を文字として・SQL を含む語)、操作、期間(以上・未満)、組み合わせ、`total` と `limit`、`actions`、不正な日時は 400、一般ユーザは 403(25.2〜25.5、25.9)。バックエンドのカバレッジは 100% を保つ
 - Unit(`admin.spec.ts`): 検索欄の表示と件数、キーワードの待ち・Enter、操作・日付の送信(日の始まりと翌日の始まり)、開始日 > 終了日、上限を超える案内、0 件、条件のクリア、更新が条件を保つ、古い応答の破棄、失敗で表を残す、操作の選択肢(25.1〜25.9)
 - E2E(`admin-audit.spec.ts`): 操作を行ったあと、監査ログをキーワード・操作・期間で検索して該当だけが残り、0 件の案内とクリアで元に戻る(25.1〜25.6)
+
+## システムとスキルの紐付け(要件 26)
+- モック: `mockups/system-skills.html`
+- 設定: `app.systemSkills: Record<string, string[]>`(システム名 → スキル名。既定 `{}`)を `appSchema` に加える。値は 1 システムあたり 50 スキルまで、スキル名は `SKILL_NAME_RE`。読み込み時に、`app.systems` にないシステムと、存在しないスキル名は除く(`AgentWorkspace.listSkills()` と照合する層で行い、保存済みの設定は書き換えない)
+- API: 既存の設定の更新(`PUT /api/admin/settings` の `app.systemSkills`)を使う。保存すると既存どおり `settings_updated` を監査ログに残す。画面は設定を読み、スキル一覧(`GET /api/admin/skills`)と合わせて表を作る
+- 画面: `AdminHarnessComponent` に `systems` のサブタブを加え、`SystemSkillsComponent`(`ng generate` で作成、`.ts` / `.html` / `.css`)で表と保存を扱う。チェックの変更は手元の状態だけに持ち、「保存」で送る
+- AGENTS.md の自動生成(`buildAgentsMd`): スキルごとの行の末尾に「(対象システム: a、b)」、対応づけがあるときだけ末尾に「## システムごとに使うスキル」の節を加える。`agents-md-template.ts` に `systemSkills` を渡す
+- 質問の前の指示(`renderPrompt`): 対象システムに対応づけがあるとき、`system1 では、スキル a、b を使ってください。` を加える。`ChatService` が対応づけを渡す
+- テスト: バックエンド(設定の検証・除外、`buildAgentsMd`、`renderPrompt`)、フロントエンド(表・保存・未保存・システムなし)、E2E(`admin-systems.spec.ts`: 選んで保存すると AGENTS.md の自動生成と質問の指示に出る)
+
