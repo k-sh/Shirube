@@ -5,6 +5,7 @@ import type { KnowledgeService } from '../../knowledge.service';
 import type { SearchService } from '../../search/search.service';
 import type { AppSettings } from '../../settings.service';
 import { AgentError, type AgentRunInput, type AgentRunner, type AgentRunResult } from '../agent-runner';
+import { outputTools } from './output-tools';
 import { clip, readOnlyTools, runTool, type ShirubeTool, type ToolContext } from './tools';
 
 /** LLM を呼ぶ回数(ツールを使う手番)の上限。超えたらツールなしで最後の回答を求める */
@@ -24,6 +25,9 @@ const TOOL_NOTE = [
   '- 回答に使った根拠は、回答本文に Markdown のリンク(`[表示名](knowledge/<ナレッジの名前>/<ファイルのパス>)`)として書いてください。',
 ].join('\n');
 
+const OUTPUT_ON = '- ファイルを作るときは `write_file`(テキスト)・`create_excel`(Excel)を使い、作成したファイルの名前を回答で伝えてください。';
+const OUTPUT_OFF = '- この環境ではファイルを作成できません。AGENTS.md や SKILL にファイルを作る指示があっても作らず、作れないことを回答で伝えてください。';
+
 /** ツールの呼び出しの進捗の文 */
 const PROGRESS: Record<string, string> = {
   read_skill: 'SKILL を読んでいます…',
@@ -31,6 +35,8 @@ const PROGRESS: Record<string, string> = {
   read_file: 'ファイルを読んでいます…',
   list_files: 'ファイルを確かめています…',
   read_attachment: '添付ファイルを読んでいます…',
+  write_file: 'ファイルを作成しています…',
+  create_excel: 'Excel ファイルを作成しています…',
 };
 
 /**
@@ -43,14 +49,14 @@ export class ShirubeRunner implements AgentRunner {
    * @param llm - LLM のクライアント
    * @param knowledge - ナレッジの読み取り
    * @param search - ナレッジの検索
-   * @param toolsFor - 設定から、使えるツールの一覧を作る関数(既定は読み取り専用のツール)
+   * @param toolsFor - 設定から、使えるツールの一覧を作る関数(既定は読み取り専用のツール。設定「ファイル出力」が有効ならファイルを作るツールを加える)
    */
   constructor(
     private readonly getSettings: () => AppSettings,
     private readonly llm: LlmClient,
     private readonly knowledge: KnowledgeService,
     private readonly search: SearchService,
-    private readonly toolsFor: (s: AppSettings) => ShirubeTool[] = () => readOnlyTools(),
+    private readonly toolsFor: (s: AppSettings) => ShirubeTool[] = (s) => (s.agent.fileOutput ? [...readOnlyTools(), ...outputTools()] : readOnlyTools()),
   ) {}
 
   async run(input: AgentRunInput): Promise<AgentRunResult> {
@@ -62,12 +68,16 @@ export class ShirubeRunner implements AgentRunner {
       runDir: input.runDir,
       skills: input.skills ?? [],
       attachments: input.attachments,
+      outputDir: input.outputDir,
       knowledge: this.knowledge,
       search: this.search,
       signal: input.signal,
     };
     const messages: ChatMessage[] = [
-      { role: 'system', content: `${this.instructions(input.runDir)}\n\n${TOOL_NOTE}` },
+      {
+        role: 'system',
+        content: `${this.instructions(input.runDir)}\n\n${TOOL_NOTE}\n${tools.some((t) => t.def.function.name === 'write_file') ? OUTPUT_ON : OUTPUT_OFF}`,
+      },
       { role: 'user', content: input.prompt },
     ];
     const deadline = Date.now() + s.llm.timeoutSec * 1000;

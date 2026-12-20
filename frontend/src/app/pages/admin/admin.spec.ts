@@ -37,6 +37,7 @@ const settings = (): AppSettings => ({
     copilotPath: 'copilot',
     sandbox: 'workspace-write',
     extraConfigToml: '',
+    fileOutput: false,
   },
   history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
   guardrail: {
@@ -913,6 +914,16 @@ describe('管理画面', () => {
       expect(q('agent-runner-info')?.textContent).toContain('AGENTS.md');
       expect(q('agent-runner-warning')).toBeNull();
       expect(q('agent-runner-path')).toBeNull();
+      // ファイル出力のチェックボックスは shirube のときだけ。既定は無効で、説明に保持日数を示す
+      const box = q('agent-file-output') as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      expect(q('agent-file-output-note')?.textContent).toContain('保持日数');
+      box.click();
+      await f.whenStable();
+      expect((q('agent-file-output') as HTMLInputElement).checked).toBe(true);
+      await pick('codex');
+      expect(q('agent-file-output')).toBeNull();
+      await pick('shirube');
       // mock: 欄も説明も注意も出さない
       await pick('mock');
       expect(q('agent-runner-info')).toBeNull();

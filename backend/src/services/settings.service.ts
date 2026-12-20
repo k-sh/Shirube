@@ -70,6 +70,8 @@ const agentSchema = z.object({
   copilotPath: z.string().min(1).max(500),
   sandbox: z.enum(['read-only', 'workspace-write']),
   extraConfigToml: z.string().max(20000),
+  /** Shirube エージェントがファイルを作るツールを使えるか */
+  fileOutput: z.boolean(),
 });
 
 const historySchema = z
@@ -216,6 +218,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       copilotPath: 'copilot',
       sandbox: 'workspace-write',
       extraConfigToml: '',
+      fileOutput: false,
     },
     history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
     guardrail: {

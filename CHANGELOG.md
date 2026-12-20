@@ -18,7 +18,7 @@ Shirube の変更をバージョンごとに記録します。
 
 ### 追加
 
-- エージェント方式に Shirube エージェント(`shirube`)を加えました。外部の CLI を使わず、Shirube 本体が LLM をツール呼び出し(function calling)つきで繰り返し呼び、AGENTS.md と SKILL に従って、ナレッジの検索・読み取り(`search_knowledge`・`read_file`・`list_files`・`read_skill`・`read_attachment`)で回答します。CLI の導入や専用の OS ユーザーは要りませんが、ツール呼び出しに対応したモデルが必要です。「接続テスト」は、このとき、ツールが呼べるかまで確かめます
+- エージェント方式に Shirube エージェント(`shirube`)を加えました。外部の CLI を使わず、Shirube 本体が LLM をツール呼び出し(function calling)つきで繰り返し呼び、AGENTS.md と SKILL に従って、ナレッジの検索・読み取り(`search_knowledge`・`read_file`・`list_files`・`read_skill`・`read_attachment`)で回答します。設定「ファイル出力」(既定は無効)を有効にすると、`write_file`・`create_excel` で Markdown・CSV・JSON・テキスト・Excel を作って回答に添付します(データディレクトリの下に一時的に置き、保持日数で消えます)。CLI の導入や専用の OS ユーザーは要りませんが、ツール呼び出しに対応したモデルが必要です。「接続テスト」は、このとき、ツールが呼べるかまで確かめます
 
 - AI 接続先に vLLM(`vllm`)と llama.cpp の `llama-server`(`llamacpp`)を加えました。設定の「接続先種別」で選べ、既定のベース URL(vLLM `http://127.0.0.1:8000/v1`、llama.cpp `http://127.0.0.1:8080/v1`)と、エージェント方式に合う API の形式(Codex は Responses、OpenCode・GitHub Copilot CLI・Shirube エージェントは Chat Completions、Claude Code は Anthropic Messages。Gemini CLI では使えません)が自動で決まります。これまで「OpenAI 互換」で使っていた設定は、そのまま動き続けます。llama.cpp では `--jinja` を付けて起動してください
 

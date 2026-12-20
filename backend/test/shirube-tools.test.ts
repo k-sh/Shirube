@@ -45,6 +45,7 @@ describe('Shirube のツール(読み取り専用)', () => {
       runDir: run,
       skills: ['doc'],
       attachments: ['memo.txt', 'pic.png', 'big.txt', 'gone.txt'],
+      outputDir: path.join(run, 'outputs'),
       knowledge: new KnowledgeService(bases),
       search: new SearchService(bases, () => []),
       signal: new AbortController().signal,

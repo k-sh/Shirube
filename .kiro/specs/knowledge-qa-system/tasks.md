@@ -743,7 +743,7 @@
   - _Depends: 48.4_
   - _Boundary: frontend, e2e, docs, deploy_
   - _Requirements: 48.1〜48.8_
-- [ ] 48.6 【第 2 段階】ファイル出力(設定・ツール・画面)
+- [x] 48.6 【第 2 段階】ファイル出力(設定・ツール・画面)
   - `agent.fileOutput`(既定 `false`)を設定・フロントの型・画面のチェックボックス(`shirube` のときだけ)に加え、`write_file`・`create_excel` を有効なときだけ `tools` に入れる(名前の検査・拡張子・大きさ・個数・連番)。既存の `collectOutputs`・保持日数で利用者に渡ることを確かめる
   - 単体テスト・フロントのテスト・E2E(ファイルが回答に付く)・ドキュメントの追随
   - _Depends: 48.5_

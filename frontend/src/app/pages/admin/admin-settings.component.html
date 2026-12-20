@@ -35,6 +35,14 @@
         </select>
       </label>
       <p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p>
+      @if (f.agent.runner === 'shirube') {
+        <label class="check"
+          ><input type="checkbox" name="fileOutput" [(ngModel)]="f.agent.fileOutput" data-testid="agent-file-output" /> ファイル出力(Markdown・CSV・JSON・テキスト・Excel を作って回答に添付する)</label
+        >
+        <p class="muted small" data-testid="agent-file-output-note">
+          作ったファイルはデータディレクトリの下に一時的に置かれ、「一時ファイルの保持日数」が過ぎると消えます。1 ファイル 5MB・1 回の回答で 10 ファイルまでです。
+        </p>
+      }
       @if (f.agent.runner === 'codex') {
         <label>サンドボックス
           <select name="sandbox" [(ngModel)]="f.agent.sandbox">

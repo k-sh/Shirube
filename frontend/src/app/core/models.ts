@@ -341,6 +341,7 @@ export interface AppSettings {
     copilotPath: string;
     sandbox: 'read-only' | 'workspace-write';
     extraConfigToml: string;
+    fileOutput: boolean;
   };
   history: { compressThreshold: number; keepRecent: number; maxSummaryChars: number; maxCharsPerMessage: number };
   guardrail: {
