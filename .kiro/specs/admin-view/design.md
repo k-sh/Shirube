@@ -27,7 +27,7 @@
 
 ### Revalidation Triggers
 - `AppSettings` の形・検証エラーの `details` 形式の変更
-- `SkillSummary`(`knowledge` / `missingVars`)・`SystemInfo`(`knowledgeBases`)・`AgentsMd`(`missingVars`)の形の変更
+- `SkillSummary`(`knowledge`)・`SystemInfo`(`knowledgeBases`)・`AgentsMd`(`content` のみ)の形の変更
 - 管理 API の URL・応答の変更
 - `GET /api/admin/settings` の `runners`(`RunnerInfo`)と `GET /api/admin/system` の `configHome` の形、`llm.provider`(`openai-compatible`・`openai`)・`llm.wireApi` の値の変更(`knowledge-qa-system` 43・44)
 
@@ -39,16 +39,16 @@
 - SKILL の「+ ファイル」は作成 API(`POST /api/admin/skills/<name>/files`、既にあれば 409)を使い、既存のファイル(SKILL.md など)を空で上書きしない。
   ファイルを開く要求は連番(`openSeq`)で管理し、遅れて返った前のファイルの内容を後で選んだファイルとして表示・保存しない
 - 監査ログ / システムタブは、読み込み・クリーンアップに成功したら前のエラー表示を消す
-- **ナレッジのプレースホルダの表**(3.4、4.10): 共通の部品 `KnowledgeVarsComponent`(`app-knowledge-vars`、testid `knowledge-vars`)が、`AdminService.system()` の `knowledgeBases` から
-  「プレースホルダ(`{{KNOWLEDGE_DIR1}}`)・環境変数(`KNOWLEDGE_DIR1`)・ナレッジの名前・置き換え後の値(`knowledge/system1/`)」の表を出す。
-  番号 1 の行には「`{{KNOWLEDGE_DIR}}` も同じ」を添え。AGENTS.md タブと SKILL タブの説明の下に置く
-- **スキルの参照するナレッジ**(4.8、4.9): スキル一覧の各スキルに「参照するナレッジ: system1(KNOWLEDGE_DIR1)、…」を読み取り専用で出す(testid `skill-knowledge`。なければ「なし」)。
-  `missingVars` があるスキルには「環境変数 KNOWLEDGE_DIR3 が設定されていないため、このスキルは AI に渡されません」を警告の色で出す(testid `skill-knowledge-missing`)。
-  タブの説明は「SKILL のファイルの `{{KNOWLEDGE_DIR<番号>}}` は、その番号のナレッジの場所に置き換わります。設定されていない番号は保存できません」とする(4.10)。
+- **ナレッジの場所の表**(3.4、4.10): 共通の部品 `KnowledgeVarsComponent`(`app-knowledge-vars`、testid `knowledge-vars`)が、`AdminService.system()` の `knowledgeBases` から
+  「環境変数(`KNOWLEDGE_DIR1`)・ナレッジの名前・実際のディレクトリ(AI には見えない)・AI から見える場所(`knowledge/system1/`)」の表を出す。表の上に「ナレッジはすべて実行ディレクトリの `knowledge/<名前>/` にリンクされます。AGENTS.md・SKILL には『AI から見える場所』を直接書いてください。環境変数の値は AI には見えません」(testid `knowledge-vars-note`)を置く。
+  AGENTS.md タブと SKILL タブの説明の下に置く
+- **スキルの参照するナレッジ**(4.8、4.9): スキル一覧の各スキルに「参照するナレッジ: system1(KNOWLEDGE_DIR1)、…」を読み取り専用で出す(testid `skill-knowledge`。なければ「なし」)。ナレッジはスキルのファイルに書かれた `knowledge/<名前>/` から決まる。
+  設定されていない番号の警告・ツリーの警告の印は、プレースホルダの廃止により出さない。
+  タブの説明は「ナレッジの場所は、`knowledge/<名前>/`(下の表)を直接書きます。ファイルに書いた場所のナレッジが、そのスキルの参照するナレッジになります」とする(4.10)。
   以前の参照するナレッジの選択欄と `AdminService.setSkillKnowledge` は除く
 - **保存の拒否**(3.3、4.11): AGENTS.md・スキルのファイルの保存が 400 のとき、サーバのメッセージ(設定されていない変数名を含む)をエラーとして出し、編集欄の内容は残す(既存の失敗時の動きと同じ)
-- **AGENTS.md タブ**(3.1、3.4、3.5): プレースホルダの説明に `{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_LIST}}`(ナレッジの一覧と、それぞれを参照するスキル)・`{{SYSTEMS}}` を書く。
-  `GET /api/admin/agents-md` の `missingVars` があれば「環境変数 KNOWLEDGE_DIR3 が設定されていないため、このままでは質問に回答できません」を警告の色で出す(testid `agents-md-missing`)。保存に成功したら読み直す
+- **AGENTS.md タブ**(3.1、3.4、3.5): プレースホルダの説明に `{{KNOWLEDGE_LIST}}`(ナレッジの一覧と、それぞれを参照するスキル)・`{{SYSTEMS}}`・`{{OUTPUT_DIR}}` を書き、ナレッジの場所は `knowledge/<名前>/` を直接書くと説明する。
+  `GET /api/admin/agents-md` は `content` だけを返す。保存に成功したら読み直す
 - **自動生成**(3.6〜3.8): AGENTS.md タブの保存ボタンの隣に「設定から自動生成」(testid `agents-md-generate`)を置く。押したら、編集欄が空白だけでなければ
   `confirm('編集欄の内容を、設定から自動生成した内容に置き換えますか?保存するまで反映されません。')` で確かめ、取り消されたら何もしない。
   `AdminService.generatedAgentsMd()`(`GET /api/admin/agents-md/generated`)の `content` を編集欄に入れ、「自動生成した内容を編集欄に入れました。確認して保存してください」を出す。保存はしない。
@@ -386,8 +386,6 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 ### AI に渡る内容のプレビュー(要件 12)
 - 切り替え(12.1、12.5): `ConfigEditorComponent` の見出しの行(パスと「未保存」の右、保存ボタンの左)に、`role="radiogroup"` の小さな切り替え「編集」/「AI に渡る内容」(`data-testid="view-edit"` / `"view-preview"`)。状態は親の `AgentConfigComponent.view`(`'edit' | 'preview'`)。ファイルを開く・差分を出す・ファイルを閉じるときに `'edit'` に戻す
 - 表示(12.2〜12.4): `'preview'` を選ぶたびに `AdminService.agentPreview(path, content)`(`POST /api/admin/agent-config/preview`)を呼ぶ(連番で古い応答を捨てる)。編集欄を `hidden` で隠し(内容は保つ)、`<pre class="config-preview">`(`data-testid="config-preview"`。テキストとして表示し、Markdown として解釈しない)を出す。上に「編集中の内容のプレースホルダを置き換えた姿です(保存していない変更を含みます)」。
-  - 指示ファイルでは「AI に渡す SKILL: a、b」「設定されていない番号のため渡さない SKILL: c」(`data-testid="preview-skills"`。なければ「なし」)
-  - `missingVars` があれば「環境変数 X が設定されていないため、置き換えずに残っています」(`role="alert"`、`data-testid="preview-missing"`)
   - 読み込み中は「読み込み中…」、失敗は `errorMessage` を欄の中に
 - 保存・自動生成のボタンはプレビュー中も使える(保存するのは編集欄の内容)
 

@@ -365,23 +365,20 @@ export interface Skill {
   name: string;
   description: string;
   files: string[];
-  /** 参照するナレッジ(ファイルに書かれた設定済みの `{{KNOWLEDGE_DIR<番号>}}`。番号順) */
+  /** 参照するナレッジ(ファイルに書かれた `knowledge/<名前>/`。番号順) */
   knowledge: { variable: string; name: string | null }[];
-  /** 設定されていない番号のプレースホルダの環境変数の名前。あればこのスキルは AI に渡されない */
-  missingVars: string[];
 }
 
-/** AGENTS.md の内容と、設定されていない番号のプレースホルダの環境変数の名前 */
+/** AGENTS.md の内容 */
 export interface AgentsMd {
   content: string;
-  missingVars: string[];
 }
 
 /** 接続先のモデル一覧(`GET /api/admin/llm/models`)。失敗も 200 で `ok: false` と理由を返す */
 export type ProviderModels =
   { ok: true; models: string[]; /** 長すぎる ID・上限を超えた分を除いたなら true */ truncated: boolean } | { ok: false; message: string };
 
-/** 管理画面に出すナレッジの情報(環境変数の名前と値、プレースホルダと置き換え後の値) */
+/** 管理画面に出すナレッジの情報(環境変数の名前と値、AI から見える場所) */
 export interface KnowledgeBaseInfo {
   index: number;
   /** ナレッジの名前 */
@@ -394,9 +391,7 @@ export interface KnowledgeBaseInfo {
   originalsDir: string | null;
   /** 原本ディレクトリの環境変数 */
   originalsVar: string;
-  /** プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`) */
-  placeholder: string;
-  /** 置き換え後の値(作業ディレクトリの中の場所) */
+  /** AI から見える場所(作業ディレクトリの中の、ナレッジへのリンク) */
   workspacePath: string;
 }
 
@@ -682,8 +677,6 @@ export interface AgentConfigTree {
   skillsDir: string;
   files: Array<{ path: string; skill: string | null }>;
   skills: Skill[];
-  /** 保存済みの指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
-  instructionsMissingVars: string[];
 }
 
 /** AGENT 設定の試し実行の要求(`POST /api/admin/agent-config/trial`) */
@@ -722,10 +715,6 @@ export type AgentTrialEvent =
 export interface AgentPreview {
   /** プレースホルダを置き換えた内容 */
   content: string;
-  /** 設定されていない番号の環境変数の名前(置き換えずに残した部分) */
-  missingVars: string[];
-  /** 指示ファイルのときだけ。AI に渡す SKILL と、設定されていない番号のため渡さない SKILL */
-  skills?: { passed: string[]; skipped: string[] };
 }
 
 /** AGENT 設定の点検の指摘の重さ */

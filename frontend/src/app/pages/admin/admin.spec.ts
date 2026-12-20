@@ -61,7 +61,6 @@ const skill = (name: string, extra: Partial<Skill> = {}): Skill => ({
   description: 'd',
   files: ['SKILL.md', 'ref.md'],
   knowledge: [],
-  missingVars: [],
   ...extra,
 });
 
@@ -73,7 +72,6 @@ const kbInfo = (index: number, name: string, originalsDir: string | null): Knowl
   dirVar: `KNOWLEDGE_DIR${index}`,
   originalsDir,
   originalsVar: `ORIGINALS_DIR${index}`,
-  placeholder: `{{KNOWLEDGE_DIR${index}}}`,
   workspacePath: `knowledge/${name}/`,
 });
 
@@ -181,7 +179,7 @@ describe('管理画面', () => {
       autoProposals: vi.fn().mockResolvedValue([]),
       testConnection: vi.fn().mockResolvedValue({ ok: true, message: '接続成功' }),
       providerModels: vi.fn().mockResolvedValue({ ok: true, models: ['m', 'm2', 'llama3', 'Qwen2'], truncated: false }),
-      agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS', missingVars: [] }),
+      agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS' }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
       generatedAgentsMd: vi.fn().mockResolvedValue('# 生成'),
       skills: vi.fn().mockResolvedValue([skill('ks')]),
@@ -212,7 +210,6 @@ describe('管理画面', () => {
         skillsDir: '.agents/skills',
         files: [],
         skills: [],
-        instructionsMissingVars: [],
       }),
     };
     TestBed.configureTestingModule({

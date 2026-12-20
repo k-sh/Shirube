@@ -376,13 +376,12 @@ export class AgentHistoryService {
    * @param scope - 戻す範囲(ファイルのパスか SKILL の名前。省略時は全体)
    * @param scope.path - 戻すファイル(内部のパス)
    * @param scope.skill - 戻す SKILL の名前
-   * @param show - エラーの文で内部のパスを表示するパスにする関数
    * @returns 残した版の ID(今と同じ内容で何も変わらなければ null)
    * @throws AppError(NOT_FOUND) 版がないとき
    * @throws AppError(CONFLICT) base が最新の版でないとき
-   * @throws AppError(VALIDATION) その版にないファイル・SKILL を指定したとき、戻す内容に設定されていない番号のプレースホルダがあるとき
+   * @throws AppError(VALIDATION) その版にないファイル・SKILL を指定したとき
    */
-  restore(id: number, base: number, userId: number, scope: { path?: string; skill?: string } = {}, show: (p: string) => string = (p) => p): number | null {
+  restore(id: number, base: number, userId: number, scope: { path?: string; skill?: string }): number | null {
     const row = this.repo.find(id);
     if (!row) throw notFound('版');
     if (this.repo.latest()?.id !== base) throw new AppError('CONFLICT', 'ほかの変更が先に保存されました。一覧を読み直してから、もう一度戻してください');
@@ -398,16 +397,10 @@ export class AgentHistoryService {
       throw new AppError('VALIDATION', 'この版にない SKILL は戻せません', [{ path: 'skill', message: 'この版にない SKILL です' }]);
 
     const writes = new Map<string, string>();
-    const problems: Array<{ path: string; message: string }> = [];
     for (const p of paths) {
       const content = this.content(target[p]);
       if (current.get(p) === content) continue;
-      const missing = this.workspace.missingVars(content);
-      if (missing.length) problems.push({ path: show(p), message: `設定されていない環境変数のプレースホルダがあります: ${missing.join('、')}` });
       writes.set(p, content);
-    }
-    if (problems.length) {
-      throw new AppError('VALIDATION', `設定されていない環境変数のプレースホルダがあるため戻せません: ${problems.map((x) => x.path).join('、')}`, problems);
     }
     const removes = path === undefined ? [...current.keys()].filter((p) => inScope(p) && !(p in target)) : [];
     this.workspace.writeConfigFiles(writes, removes);

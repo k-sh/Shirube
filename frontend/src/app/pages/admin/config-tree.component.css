@@ -51,11 +51,6 @@
   text-overflow: ellipsis;
 }
 
-.config-tree-warn {
-  display: inline-flex;
-  color: var(--warning);
-}
-
 .context-menu,
 .context-popup {
   position: fixed;

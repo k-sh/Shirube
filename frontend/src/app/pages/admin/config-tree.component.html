@@ -27,11 +27,6 @@
         <app-icon [name]="n.kind === 'instructions' ? 'file-text' : 'file'" [size]="14" />
       }
       <span class="config-tree-name">{{ n.name }}</span>
-      @if (warn(n)) {
-        <span class="config-tree-warn" role="img" aria-label="警告: 設定されていない環境変数のプレースホルダがあります" data-testid="tree-warning">
-          <app-icon name="warning" [size]="14" />
-        </span>
-      }
       @if (mark(n); as m) {
         <span class="tree-change tree-change-{{ m.kind }}" [attr.title]="m.label" role="img" [attr.aria-label]="m.label" data-testid="tree-change">{{ m.letter }}</span>
       }

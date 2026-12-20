@@ -55,8 +55,6 @@ export class ConfigEditorComponent {
   /** 開いているファイルに未保存の変更があるか */
   readonly dirty = input(false);
   readonly busy = input(false);
-  /** 保存済みの指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
-  readonly missingVars = input<string[]>([]);
   /** 開いているファイルの SKILL */
   readonly skill = input<Skill | null>(null);
   /** プレースホルダの表に出すナレッジ */

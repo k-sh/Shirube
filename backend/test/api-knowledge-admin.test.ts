@@ -199,12 +199,12 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     t.c.settings.update({ app: { systems: ['販売'] } });
     const { content } = (await a.agent.get('/api/admin/agents-md/generated').expect(200)).body;
     expect(content).toContain('- `knowledge-search`: ');
-    expect(content).toContain('(調べるナレッジ: `{{KNOWLEDGE_DIR1}}`(default))');
-    expect(content).toContain('[運用手順.md]({{KNOWLEDGE_DIR1}}運用手順.md)');
+    expect(content).toContain('(調べるナレッジ: `knowledge/default/`)');
+    expect(content).toContain('[運用手順.md](knowledge/default/運用手順.md)');
     expect(content).toContain('"system":"販売","environment":"本番","agent":"knowledge-search"');
     expect((await a.agent.get('/api/admin/agents-md')).body.content).toBe(before);
     await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content }).expect(200);
-    expect((await a.agent.get('/api/admin/agents-md')).body).toEqual({ content, missingVars: [] });
+    expect((await a.agent.get('/api/admin/agents-md')).body).toEqual({ content });
   });
 
   it('SKILL の作成・ファイル編集・削除と同期', async () => {
@@ -293,7 +293,6 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
         dirVar: 'KNOWLEDGE_DIR1',
         originalsDir: t.c.env.knowledgeBases[0].originalsDir,
         originalsVar: 'ORIGINALS_DIR1',
-        placeholder: '{{KNOWLEDGE_DIR1}}',
         workspacePath: 'knowledge/default/',
       },
     ]);

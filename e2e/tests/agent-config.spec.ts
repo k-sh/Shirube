@@ -506,19 +506,17 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await expect(page.getByTestId('config-content')).toHaveValue(/^# 試し実行の見出し/);
   });
 
-  test('12.1〜12.4 AI に渡る内容: 保存していない AGENTS.md のプレースホルダを置き換えた姿と渡す SKILL が出て、編集に戻ると内容が残る', async ({ page }) => {
+  test('12.1〜12.4 AI に渡る内容: 保存していない AGENTS.md のプレースホルダを置き換えた姿が出て、編集に戻ると内容が残る', async ({ page }) => {
     await openHarness(page, 'config');
     await openConfigFile(page, 'AGENTS.md');
-    const draft = '# プレビュー\nS={{SYSTEMS}} O={{OUTPUT_DIR}} X={{KNOWLEDGE_DIR9}}\n{{KNOWLEDGE_LIST}}\n';
+    const draft = '# プレビュー\nS={{SYSTEMS}} O={{OUTPUT_DIR}} X={{KNOWLEDGE_DIR}}\n{{KNOWLEDGE_LIST}}\n';
     await page.getByTestId('config-content').fill(draft);
     await page.getByTestId('view-preview').check();
     const preview = page.getByTestId('config-preview');
     await expect(preview).toContainText('O=outputs/');
-    await expect(preview).toContainText('X={{KNOWLEDGE_DIR9}}');
+    await expect(preview).toContainText('X={{KNOWLEDGE_DIR}}');
     await expect(preview).toContainText('- `knowledge/default/`(default、KNOWLEDGE_DIR1)');
     await expect(preview).not.toContainText('{{SYSTEMS}}');
-    await expect(page.getByTestId('preview-skills')).toContainText('AI に渡す SKILL: knowledge-search');
-    await expect(page.getByTestId('preview-missing')).toContainText('KNOWLEDGE_DIR9');
     await expect(page.getByTestId('config-content')).toBeHidden();
     // 保存していない
     expect((await (await api.get('/api/admin/agents-md')).json()).content).toBe(original);
@@ -528,14 +526,13 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
     await expect(page.getByTestId('config-content')).toHaveValue(draft);
     await expect(page.getByTestId('config-preview')).toHaveCount(0);
 
-    // SKILL のファイルでは SKILL の一覧を出さない。ファイルを開き直すと編集に戻る
+    // ファイルを開き直すと編集に戻る
     page.on('dialog', (d) => void d.accept());
     await openConfigFile(page, '.agents/skills/knowledge-search/SKILL.md');
     await expect(page.getByTestId('view-edit')).toBeChecked();
     await page.getByTestId('view-preview').check();
     await expect(page.getByTestId('config-preview')).toContainText('knowledge/');
     await expect(page.getByTestId('config-preview')).not.toContainText('{{KNOWLEDGE_ROOT}}');
-    await expect(page.getByTestId('preview-skills')).toHaveCount(0);
   });
 
   test('13.1〜13.3 点検: 保存していない SKILL.md の誤りが行とともに出て、指摘を押すとその行が選ばれる。直すと指摘が消える', async ({ page }) => {

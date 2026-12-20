@@ -225,26 +225,17 @@ describe('AGENT 設定の版の API', () => {
     expect((await restore(first.id, { base: latest(t).id, extra: 1 })).status).toBe(400);
   });
 
-  it('設定されていない番号のプレースホルダを戻そうとすると 400 で、ファイルを示し、何も書かない', async () => {
-    const files = t.c.workspace.readConfigFiles();
-    files.set('AGENTS.md', '{{KNOWLEDGE_DIR5}}');
-    files.set('skills/knowledge-search/references/x.md', '{{KNOWLEDGE_DIR7}}');
-    files.set('skills/knowledge-search/references/ok.md', 'ok');
-    const id = t.c.repos.agentHistory.add({ createdAt: 't', userId: null, action: 'external', detail: null, files }, AGENT_HISTORY_MAX);
-    await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# now' }).expect(200);
-    const r = await restore(id, { base: latest(t).id });
-    expect(r.status).toBe(400);
-    expect(r.body.error.message).toContain('AGENTS.md、.agents/skills/knowledge-search/references/x.md');
-    expect(r.body.error.details).toEqual([
-      { path: 'AGENTS.md', message: '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR5' },
-      { path: '.agents/skills/knowledge-search/references/x.md', message: '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR7' },
-    ]);
-    expect(t.c.workspace.getAgentsMd()).toBe('# now');
-    expect(t.c.workspace.listSkills()[0].files).toEqual(['SKILL.md']);
-    // 表示するパスの指定がなければ、内部のパスで示す
-    expect(() => t.c.agentHistory.restore(id, latest(t).id, 1)).toThrow(
-      expect.objectContaining({ message: expect.stringContaining('skills/knowledge-search/references/x.md') }),
+  it('版の内容は、ファイルを並べ替えて保存しても同じ版として扱う', async () => {
+    const add = (files: Map<string, string>) =>
+      t.c.repos.agentHistory.add({ createdAt: 't', userId: null, action: 'external', detail: null, files }, AGENT_HISTORY_MAX);
+    const a = add(
+      new Map([
+        ['AGENTS.md', 'x'],
+        ['skills/b/SKILL.md', 'y'],
+        ['skills/a/SKILL.md', 'z'],
+      ]),
     );
+    expect(t.c.repos.agentHistory.find(a)).toBeTruthy();
   });
 
   it('AGENT 設定でないパスの版は戻せない(400)', async () => {
@@ -585,7 +576,6 @@ describe('変更のまとめての保存', () => {
     await bad([{ path: '.agents/skills/Bad Name/SKILL.md', content: 'x' }], 400, 'VALIDATION', 'changes.1.path');
     await bad([{ path: '.agents/skills/nomd/references/x.md', content: 'x' }], 400, 'VALIDATION', 'changes.1.path');
     await bad([{ path: `${KS}/SKILL.md`, deleted: true }], 400, 'VALIDATION', 'changes.1.path');
-    await bad([{ path: `${KS}/references/p.md`, content: '{{KNOWLEDGE_DIR9}}' }], 400, 'VALIDATION', 'changes.1.content');
     await bad(
       [
         { path: `${KS}/references/p.md`, content: 'p' },

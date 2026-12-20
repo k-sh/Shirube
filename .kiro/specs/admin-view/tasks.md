@@ -58,7 +58,7 @@
   > 前提: `knowledge-qa-system` のタスク 18.4(スキルの参照ナレッジ API)・18.5(`/api/config` の `knowledge`、`knowledgeBases`、`setSkillKnowledge`)。
 - [x] 5.1 SKILL タブにスキルごとの参照するナレッジを加える
   - 各スキルに「すべてのナレッジ」と登録順の名前の選択欄が出て、選ぶとその場で保存されて完了メッセージが出る。失敗するとエラーが出て選択が元に戻る
-  - 見つからないナレッジのスキルに警告が出る。単一構成では選択欄が無効になる。`{{KNOWLEDGE_DIR}}` の置き換えの説明が出る。単体テストが通る
+  - (参照するナレッジは、のちにファイルの `knowledge/<名前>/` から決める方式に変わった)単体テストが通る
   - _Boundary: AdminSkillsComponent_
   - _Requirements: 4.8, 4.9, 4.10_
 - [x] 5.2 (P) AGENTS.md タブとシステム情報をナレッジに対応させる
@@ -83,7 +83,7 @@
   - _Boundary: AdminAuditComponent_
   - _Requirements: 5.1_
 - [x] 6.3 複数構成の E2E を番号付きの指定に合わせる
-  - `multi` プロジェクトで、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表、システム情報の変数名を確認できる。既存の E2E がすべて通る
+  - `multi` プロジェクトで、`knowledge/system2/` を書いたスキルの参照するナレッジの表示、ナレッジの場所の表、システム情報の変数名を確認できる。既存の E2E がすべて通る
   - _Depends: 6.1, 6.2_
   - _Requirements: 3.4, 4.8, 4.11, 5.1_
 

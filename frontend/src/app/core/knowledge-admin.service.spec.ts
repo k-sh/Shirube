@@ -130,7 +130,7 @@ describe('AdminService', () => {
       ok: true,
       message: 'm',
     });
-    expect(await call(svc.agentsMd(), 'GET', '/api/admin/agents-md', { content: 'c', missingVars: [] })).toEqual({ content: 'c', missingVars: [] });
+    expect(await call(svc.agentsMd(), 'GET', '/api/admin/agents-md', { content: 'c' })).toEqual({ content: 'c' });
     await call(svc.saveAgentsMd('x'), 'PUT', '/api/admin/agents-md', {}, (b) => expect(b).toEqual({ content: 'x' }));
     expect(await call(svc.generatedAgentsMd(), 'GET', '/api/admin/agents-md/generated', { content: 'g' })).toBe('g');
   });
@@ -268,9 +268,9 @@ describe('AdminService', () => {
   });
 
   it('AGENT 設定のファイルの一覧・読み書き・名前の変更', async () => {
-    const tree = { layout: 'codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills', files: [], skills: [], instructionsMissingVars: [] };
+    const tree = { layout: 'codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills', files: [], skills: [] };
     expect(await call(svc.agentConfigTree(), 'GET', '/api/admin/agent-config/tree', tree)).toEqual(tree);
-    const pv = { content: 'C', missingVars: [] };
+    const pv = { content: 'C' };
     expect(
       await call(svc.agentPreview('AGENTS.md', '{{X}}'), 'POST', '/api/admin/agent-config/preview', pv, (b) =>
         expect(b).toEqual({ path: 'AGENTS.md', content: '{{X}}' }),

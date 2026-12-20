@@ -50,7 +50,7 @@ describe('AdminFeedbackComponent', () => {
       autoProposal: vi.fn(),
       agentConfigTree: vi.fn().mockResolvedValue({ layout: 'codex' }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
-      agentsMd: vi.fn().mockResolvedValue({ content: 'a\nb\n', missingVars: [] }),
+      agentsMd: vi.fn().mockResolvedValue({ content: 'a\nb\n' }),
       skillFile: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 404 })),
       saveSkillFile: vi.fn().mockResolvedValue(undefined),
     };
@@ -299,7 +299,7 @@ describe('AdminFeedbackComponent', () => {
     };
     admin['proposals'].mockResolvedValue(proposal);
     admin['agentConfigFile'] = vi.fn(async (path: string) => {
-      if (path === 'AGENTS.md') return { content: 'a\nb\n', missingVars: [] };
+      if (path === 'AGENTS.md') return { content: 'a\nb\n' };
       throw new HttpErrorResponse({ status: 404 });
     });
     const { f, c, el } = await create();
@@ -319,14 +319,14 @@ describe('AdminFeedbackComponent', () => {
     expect([...cards[0].querySelectorAll('.diff-line')].map((l) => l.getAttribute('data-kind'))).toEqual(['same', 'del', 'add']);
 
     // 改善案を作った後に保存済みの内容が変わっていたら、何も加えない
-    admin['agentConfigFile'].mockResolvedValueOnce({ content: 'edited', missingVars: [] });
+    admin['agentConfigFile'].mockResolvedValueOnce({ content: 'edited' });
     await c.stage();
     await f.whenStable();
     expect(draft.marks().size).toBe(0);
     expect(opened).not.toHaveBeenCalled();
     expect(el.querySelector('[data-testid=proposal-error]')!.textContent).toContain('AGENTS.md');
     // 新規のはずのファイルができていた場合も同じ
-    admin['agentConfigFile'].mockResolvedValueOnce({ content: 'a\nb\n', missingVars: [] }).mockResolvedValueOnce({ content: '別', missingVars: [] });
+    admin['agentConfigFile'].mockResolvedValueOnce({ content: 'a\nb\n' }).mockResolvedValueOnce({ content: '別' });
     await c.stage();
     expect(c.stageError()).toContain('.agents/skills/ks/references/notes.md');
     // 読めないときはエラー

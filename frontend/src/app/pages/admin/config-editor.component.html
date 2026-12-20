@@ -62,31 +62,21 @@
         }
       </div>
     </div>
-    @if (instructions() && missingVars().length) {
-      <p class="agents-md-missing" role="alert" data-testid="agents-md-missing">
-        環境変数 {{ missingVars().join('、') }} が設定されていないため、このままでは質問に回答できません。プレースホルダを直して保存してください。
-      </p>
-    }
     @if (skill(); as s) {
-      @if (s.missingVars.length) {
-        <p class="skill-knowledge-missing small" role="alert" data-testid="skill-knowledge-missing">
-          環境変数 {{ s.missingVars.join('、') }} が設定されていないため、このスキルは AI に渡されません
-        </p>
-      }
       <p class="skill-knowledge small" data-testid="skill-knowledge">SKILL「{{ s.name }}」の参照するナレッジ: {{ knowledgeLabel() }}</p>
     }
     <details class="config-help" data-testid="config-help">
       <summary>プレースホルダの説明</summary>
       @if (instructions()) {
         <p class="muted small">
-          エージェントへの共通指示です。<code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> はその番号のナレッジの場所(下の表)、
+          エージェントへの共通指示です。ナレッジの場所は、<code>knowledge/&lt;名前&gt;/</code>(下の表)を直接書きます。
           <code>{{ '{{KNOWLEDGE_LIST}}' }}</code> はナレッジの一覧と、それぞれを参照するスキル、<code>{{ '{{SYSTEMS}}' }}</code> は案内できるシステム、
-          <code>{{ '{{OUTPUT_DIR}}' }}</code> は出力先に置換されます。設定されていない番号のプレースホルダは保存できません。
+          <code>{{ '{{OUTPUT_DIR}}' }}</code> は出力先に置換されます。
         </p>
       } @else {
         <p class="muted small">
-          SKILL のファイルの <code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> は、その番号のナレッジの場所(下の表)に置き換わります。
-          書いた番号のナレッジが、そのスキルの参照するナレッジになります。設定されていない番号のプレースホルダは保存できません。
+          ナレッジの場所は、<code>knowledge/&lt;名前&gt;/</code>(下の表)を直接書きます。
+          ファイルに書いた場所のナレッジが、そのスキルの参照するナレッジになります。
         </p>
       }
       @if (bases().length) {
@@ -99,19 +89,6 @@
         @if (preview().error; as err) {
           <p class="error" role="alert" data-testid="preview-error">{{ err }}</p>
         } @else if (preview().data; as d) {
-            @if (d.skills; as sk) {
-              <p class="small" data-testid="preview-skills">
-                AI に渡す SKILL: {{ sk.passed.length ? sk.passed.join('、') : 'なし' }}
-                @if (sk.skipped.length) {
-                  <br />設定されていない番号のため渡さない SKILL: {{ sk.skipped.join('、') }}
-                }
-              </p>
-            }
-            @if (d.missingVars.length) {
-              <p class="agents-md-missing small" role="alert" data-testid="preview-missing">
-                環境変数 {{ d.missingVars.join('、') }} が設定されていないため、置き換えずに残っています
-              </p>
-            }
             <pre class="code-editor config-preview" tabindex="0" [attr.aria-label]="p + ' の AI に渡る内容'" data-testid="config-preview">{{ d.content }}</pre>
         } @else {
           <p class="muted small" role="status">読み込み中…</p>

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AppError } from '../../errors';
-import type { KnowledgeBase, KnowledgeBases } from '../knowledge-bases';
+import type { KnowledgeBases } from '../knowledge-bases';
 import { LAYOUTS, type AgentConfigLayout } from './agent-layout';
 import type { CliAdapter } from './cli-runner';
 import { runnerInfo, type AgentRunnerKind } from './runner-info';
@@ -21,10 +21,8 @@ const MAX_SKILL_FILES = 100;
 export const AGENTS_MD_PATH = 'AGENTS.md';
 /** 版のパスでのスキルのファイルの接頭辞 */
 export const SKILLS_PREFIX = 'skills/';
-/** ナレッジの場所のプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`。番号なしは 1) */
-const KNOWLEDGE_PLACEHOLDER_RE = /\{\{KNOWLEDGE_DIR(\d*)\}\}/g;
-/** プレースホルダの番号の規則(1〜99、先頭に 0 を付けない) */
-const PLACEHOLDER_INDEX_RE = /^[1-9][0-9]?$/;
+/** 廃止したナレッジの場所のプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`。番号なしは 1)。起動時の書き換えだけで使う */
+const LEGACY_DIR_RE = /\{\{KNOWLEDGE_DIR([1-9][0-9]?)?\}\}/g;
 
 /** 保存後の状態に向けた変更(内部のパス) */
 export type InternalChange = { path: string; content: string } | { path: string; from: string } | { path: string; deleted: true };
@@ -71,7 +69,7 @@ export const DEFAULT_AGENTS_MD = `# Shirube ナレッジ検索エージェント
 /**
  * サンプルスキル `knowledge-search` の SKILL.md を作る。
  *
- * @param dirs - 調べるナレッジの場所(`{{KNOWLEDGE_DIR<番号>}}` を空白で並べたもの)
+ * @param dirs - 調べるナレッジの場所(`knowledge/<名前>/` を空白で並べたもの)
  * @returns SKILL.md の内容
  */
 export function sampleSkillMd(dirs: string): string {
@@ -89,9 +87,9 @@ description: ナレッジディレクトリ配下のファイルをキーワー�
 `;
 }
 
-/** スキルが参照するナレッジ(ファイルに書かれた設定済みのプレースホルダ) */
+/** スキルが参照するナレッジ(ファイルに書かれた `knowledge/<名前>/`) */
 export interface SkillKnowledgeRef {
-  /** 環境変数の名前(例 `KNOWLEDGE_DIR1`) */
+  /** ナレッジの環境変数の名前(例 `KNOWLEDGE_DIR1`) */
   variable: string;
   /** ナレッジの名前 */
   name: string;
@@ -103,8 +101,6 @@ export interface SkillSummary {
   files: string[];
   /** 参照するナレッジ(番号順、重複なし) */
   knowledge: SkillKnowledgeRef[];
-  /** 設定されていない番号のプレースホルダの環境変数の名前。あればこのスキルは AI に渡さない */
-  missingVars: string[];
 }
 
 function frontMatterField(md: string, field: string): string {
@@ -149,33 +145,41 @@ export class AgentWorkspace {
     if (!fs.existsSync(this.agentsMdPath)) fs.writeFileSync(this.agentsMdPath, DEFAULT_AGENTS_MD);
     if (fs.readdirSync(this.skillsDir).length === 0) {
       fs.mkdirSync(path.join(this.skillsDir, 'knowledge-search'), { recursive: true });
-      fs.writeFileSync(path.join(this.skillsDir, 'knowledge-search', 'SKILL.md'), sampleSkillMd(this.allKnowledgePlaceholders()));
+      fs.writeFileSync(path.join(this.skillsDir, 'knowledge-search', 'SKILL.md'), sampleSkillMd(this.allKnowledgePaths()));
     }
   }
 
   /**
-   * 登録されたすべてのナレッジの `{{KNOWLEDGE_DIR<番号>}}` を、空白で並べて返す。
+   * 登録されたすべてのナレッジの、作業ディレクトリ内の場所を、空白で並べて返す。
    *
-   * @returns 並べたプレースホルダ(例 `{{KNOWLEDGE_DIR1}} {{KNOWLEDGE_DIR2}}`)
+   * @returns 並べた場所(例 `knowledge/system1/ knowledge/system2/`)
    */
-  private allKnowledgePlaceholders(): string {
+  private allKnowledgePaths(): string {
     return this.bases
       .list()
-      .map((b) => `{{KNOWLEDGE_DIR${b.index}}}`)
+      .map((b) => this.bases.workspacePath(b))
       .join(' ');
   }
 
   /**
-   * 廃止した `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ)が保存済みの AGENTS.md・SKILL に残っていれば、
-   * 登録されたすべてのナレッジの `{{KNOWLEDGE_DIR<番号>}}` を並べたものに書き換える(起動時に 1 回呼ぶ)。
-   * 続けて `{{KNOWLEDGE_ROOT}}` のあとにパスが続く書き方(`{{KNOWLEDGE_ROOT}}a.md`)は、先頭のナレッジだけにする。
+   * 廃止したプレースホルダ `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ)・`{{KNOWLEDGE_DIR<番号>}}`(その番号のナレッジ)が
+   * 保存済みの AGENTS.md・SKILL に残っていれば、作業ディレクトリ内の場所(`knowledge/<名前>/`)に書き換える(起動時に 1 回呼ぶ)。
+   * `{{KNOWLEDGE_ROOT}}` はすべてのナレッジの場所を空白で並べる。あとにパスが続く書き方(`{{KNOWLEDGE_ROOT}}a.md`)は、先頭のナレッジだけにする。
+   * 登録されていない番号の `{{KNOWLEDGE_DIR<番号>}}` は、そのまま残す。
    *
    * @returns 書き換えたファイル(`AGENTS.md`、`skills/<名前>/<パス>`)
    */
-  migrateKnowledgeRoot(): string[] {
-    const all = this.allKnowledgePlaceholders();
+  migrateKnowledgePlaceholders(): string[] {
+    const all = this.allKnowledgePaths();
     const first = all.split(' ')[0] as string;
-    const rewrite = (text: string): string => text.replace(/\{\{KNOWLEDGE_ROOT\}\}(?=[^\s`'")\]。、,])/g, first).replaceAll('{{KNOWLEDGE_ROOT}}', all);
+    const rewrite = (text: string): string =>
+      text
+        .replace(/\{\{KNOWLEDGE_ROOT\}\}(?=[^\s`'")\]。、,])/g, first)
+        .replaceAll('{{KNOWLEDGE_ROOT}}', all)
+        .replace(LEGACY_DIR_RE, (whole, digits: string | undefined) => {
+          const base = this.bases.byIndex(Number(digits ?? 1));
+          return base ? this.bases.workspacePath(base) : whole;
+        });
     const changed: string[] = [];
     const targets: Array<{ label: string; full: string }> = [{ label: AGENTS_MD_PATH, full: this.agentsMdPath }];
     for (const skill of this.listSkills()) {
@@ -186,8 +190,9 @@ export class AgentWorkspace {
       const buf = fs.readFileSync(t.full);
       if (buf.length > MAX_SKILL_FILE_BYTES || buf.includes(0)) continue;
       const text = buf.toString('utf8');
-      if (!text.includes('{{KNOWLEDGE_ROOT}}')) continue;
-      fs.writeFileSync(t.full, rewrite(text));
+      const next = rewrite(text);
+      if (next === text) continue;
+      fs.writeFileSync(t.full, next);
       changed.push(t.label);
     }
     return changed;
@@ -202,23 +207,21 @@ export class AgentWorkspace {
    *
    * @param content - AGENTS.md の内容
    * @throws AppError(TOO_LARGE) 1MB を超えるとき
-   * @throws AppError(VALIDATION) 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
    */
   setAgentsMd(content: string): void {
     if (Buffer.byteLength(content) > MAX_SKILL_FILE_BYTES) throw new AppError('TOO_LARGE', 'AGENTS.md が大きすぎます');
-    this.assertPlaceholders(content);
     fs.writeFileSync(this.agentsMdPath, content);
   }
 
   /**
    * 登録されたナレッジ・AI に渡せるスキル・案内できるシステムから AGENTS.md を組み立てる。保存はしない。
    *
-   * @returns 自動生成した AGENTS.md の内容(設定されていない番号のプレースホルダを含まない)
+   * @returns 自動生成した AGENTS.md の内容
    */
   generateAgentsMd(): string {
     const bases = this.bases.list();
     const knowledge = bases.map((b) => ({ index: b.index, name: b.name }));
-    const skills = this.usableSkills().map((s) => ({
+    const skills = this.listSkills().map((s) => ({
       name: s.name,
       description: s.description,
       knowledge: s.knowledge.map((k) => ({ index: Number(k.variable.slice('KNOWLEDGE_DIR'.length)), name: k.name })),
@@ -227,60 +230,19 @@ export class AgentWorkspace {
   }
 
   /**
-   * 文書の中の、設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` を探す。
-   *
-   * @param text - 調べる文書
-   * @returns 環境変数の名前(例 `KNOWLEDGE_DIR3`。番号なしは `KNOWLEDGE_DIR1`)。出てきた順で重複なし
-   */
-  missingVars(text: string): string[] {
-    const out = new Set<string>();
-    for (const m of text.matchAll(KNOWLEDGE_PLACEHOLDER_RE)) if (!this.placeholderBase(m[1])) out.add(`KNOWLEDGE_DIR${m[1] || '1'}`);
-    return [...out];
-  }
-
-  /**
-   * プレースホルダの番号のナレッジを返す。
-   *
-   * @param digits - `{{KNOWLEDGE_DIR<番号>}}` の番号の部分(空なら 1)
-   * @returns ナレッジ。番号の規則違反・登録されていない番号なら undefined
-   */
-  private placeholderBase(digits: string): KnowledgeBase | undefined {
-    const index = digits || '1';
-    return PLACEHOLDER_INDEX_RE.test(index) ? this.bases.byIndex(Number(index)) : undefined;
-  }
-
-  /**
-   * 設定されていない番号のプレースホルダがあれば、保存を拒む。
-   *
-   * @param content - 保存する内容
-   * @throws AppError(VALIDATION) 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
-   */
-  private assertPlaceholders(content: string): void {
-    const missing = this.missingVars(content);
-    if (missing.length === 0) return;
-    const message = `設定されていない環境変数のプレースホルダがあります: ${missing.join('、')}`;
-    throw new AppError('VALIDATION', message, [{ path: 'content', message }]);
-  }
-
-  /**
    * プレースホルダを置換した AGENTS.md を作る。
    *
    * @param outputDir - `{{OUTPUT_DIR}}` に入れる生成ファイルの出力先(実行ディレクトリからの相対パス)
    * @param skills - `{{KNOWLEDGE_LIST}}` に使うスキルの一覧(省略時は読み直す)
    * @returns 置換後の AGENTS.md の内容
-   * @throws AppError(VALIDATION) 保存済みの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
    */
   renderAgentsMd(outputDir = 'outputs/', skills?: SkillSummary[]): string {
     const md = this.getAgentsMd();
-    const missing = this.missingVars(md);
-    if (missing.length) {
-      throw new AppError('VALIDATION', `AGENTS.md に設定されていない環境変数(${missing.join('、')})のプレースホルダがあります。管理者に連絡してください`);
-    }
     return this.renderInstructions(md, outputDir, skills ?? this.listSkills());
   }
 
   /**
-   * 指示ファイルのプレースホルダ(`{{KNOWLEDGE_LIST}}` を含む)を置換する。設定されていない番号はそのまま残す。
+   * 指示ファイルのプレースホルダ(`{{KNOWLEDGE_LIST}}` を含む)を置換する。
    *
    * @param md - 指示ファイルの内容
    * @param outputDir - `{{OUTPUT_DIR}}` に入れる生成ファイルの出力先
@@ -296,26 +258,15 @@ export class AgentWorkspace {
    *
    * @param internal - 内部のパス(`AGENTS.md` か `skills/<名前>/<相対パス>`)
    * @param content - 編集中の内容
-   * @returns 置換後の内容、設定されていない番号の環境変数の名前、指示ファイルでは AI に渡す・渡さない SKILL の名前
+   * @returns 置換後の内容
    * @throws AppError(BAD_PATH) 指示ファイルでも SKILL の中のファイルでもないとき
    */
-  preview(internal: string, content: string): { content: string; missingVars: string[]; skills?: { passed: string[]; skipped: string[] } } {
-    const missingVars = this.missingVars(content);
-    if (internal === AGENTS_MD_PATH) {
-      const all = this.listSkills();
-      return {
-        content: this.renderInstructions(content, 'outputs/', all),
-        missingVars,
-        skills: {
-          passed: all.filter((s) => s.missingVars.length === 0).map((s) => s.name),
-          skipped: all.filter((s) => s.missingVars.length).map((s) => s.name),
-        },
-      };
-    }
+  preview(internal: string, content: string): { content: string } {
+    if (internal === AGENTS_MD_PATH) return { content: this.renderInstructions(content, 'outputs/', this.listSkills()) };
     const rest = internal.startsWith(SKILLS_PREFIX) ? internal.slice(SKILLS_PREFIX.length) : '';
     const slash = rest.indexOf('/');
     if (slash < 1 || !SKILL_NAME_RE.test(rest.slice(0, slash)) || !rest.slice(slash + 1)) throw new AppError('BAD_PATH', `不正なパスです: ${internal}`);
-    return { content: this.renderPlaceholders(content, 'outputs/'), missingVars };
+    return { content: this.renderPlaceholders(content, 'outputs/') };
   }
 
   /**
@@ -327,9 +278,8 @@ export class AgentWorkspace {
    * @throws AppError(BAD_PATH) 指示ファイルでも SKILL の中のファイルでもないとき
    */
   lint(internal: string, content: string): { findings: LintFinding[] } {
-    const knownIndex = (digits: string): boolean => !!this.placeholderBase(digits);
     if (internal === AGENTS_MD_PATH) {
-      return { findings: lintConfigFile({ kind: 'instructions', content, knownIndex, skillFiles: [], otherDescriptions: [] }) };
+      return { findings: lintConfigFile({ kind: 'instructions', content, skillFiles: [], otherDescriptions: [] }) };
     }
     const rest = internal.startsWith(SKILLS_PREFIX) ? internal.slice(SKILLS_PREFIX.length) : '';
     const slash = rest.indexOf('/');
@@ -345,12 +295,11 @@ export class AgentWorkspace {
             .map((s) => s.description)
         : [];
     const kind = rel === 'SKILL.md' ? 'skill-md' : 'skill-file';
-    return { findings: lintConfigFile({ kind, skill, rel, content, knownIndex, skillFiles, otherDescriptions }) };
+    return { findings: lintConfigFile({ kind, skill, rel, content, skillFiles, otherDescriptions }) };
   }
 
   /**
    * 共通のプレースホルダを置換する。
-   * `{{KNOWLEDGE_DIR<番号>}}` はその番号のナレッジの作業ディレクトリ内の場所にする(設定されていない番号はそのまま残す。使う側で拒む)。
    *
    * @param text - 置換する文書
    * @param outputDir - `{{OUTPUT_DIR}}` に入れる生成ファイルの出力先
@@ -358,59 +307,50 @@ export class AgentWorkspace {
    */
   renderPlaceholders(text: string, outputDir = 'outputs/'): string {
     const systems = this.getSystems();
-    return text
-      .replace(KNOWLEDGE_PLACEHOLDER_RE, (all, digits: string) => {
-        const base = this.placeholderBase(digits);
-        return base ? this.bases.workspacePath(base) : all;
-      })
-      .replaceAll('{{OUTPUT_DIR}}', outputDir)
-      .replaceAll('{{SYSTEMS}}', systems.length ? systems.join('、') : '(未設定)');
+    return text.replaceAll('{{OUTPUT_DIR}}', outputDir).replaceAll('{{SYSTEMS}}', systems.length ? systems.join('、') : '(未設定)');
   }
 
   /**
    * AGENTS.md の `{{KNOWLEDGE_LIST}}` に入れる、ナレッジごとの Markdown の箇条書きを作る。
    *
-   * 参照するスキルは、AI に渡すスキル(設定されていない番号のないもの)のうち、ファイルにその番号のプレースホルダがあるもの。
-   * 環境変数の名前は波括弧なしで書き、置き換えの対象にしない。
+   * 参照するスキルは、ファイルにそのナレッジの場所(`knowledge/<名前>/`)が書かれているもの。
    *
    * @param all - スキルの一覧
    * @returns ナレッジの場所と、それを参照するスキル
    */
   private knowledgeList(all: SkillSummary[]): string {
-    const skills = all.filter((s) => s.missingVars.length === 0);
     return this.bases
       .list()
       .map((b) => {
         const variable = `KNOWLEDGE_DIR${b.index}`;
-        const users = skills.filter((s) => s.knowledge.some((k) => k.variable === variable)).map((s) => s.name);
+        const users = all.filter((s) => s.knowledge.some((k) => k.variable === variable)).map((s) => s.name);
         return `- \`${this.bases.workspacePath(b)}\`(${b.name}、${variable}): ${users.length ? `スキル ${users.join('、')} が参照する` : '参照するスキルなし'}`;
       })
       .join('\n');
   }
 
   /**
-   * スキルのファイルに書かれたプレースホルダから、参照するナレッジと設定されていない番号を調べる。
+   * スキルのファイルに書かれたナレッジの場所(`knowledge/<名前>/`)から、参照するナレッジを調べる。
    * 管理画面で編集するテキスト(1MB 以下で NUL を含まない)だけを調べる。
    *
    * @param name - スキル名
    * @param files - スキルのファイル(スキルのディレクトリからの相対パス)
-   * @returns 参照するナレッジ(番号順)と、設定されていない番号の環境変数の名前
+   * @returns 参照するナレッジ(番号順)
    */
-  private skillPlaceholders(name: string, files: string[]): Pick<SkillSummary, 'knowledge' | 'missingVars'> {
-    const indexes = new Set<number>();
-    const missing = new Set<string>();
+  private skillKnowledge(name: string, files: string[]): SkillKnowledgeRef[] {
+    const texts: string[] = [];
     for (const rel of files) {
       const buf = fs.readFileSync(path.join(this.skillsDir, name, rel));
       if (buf.length > MAX_SKILL_FILE_BYTES || buf.includes(0)) continue;
-      const text = buf.toString('utf8');
-      for (const m of text.matchAll(KNOWLEDGE_PLACEHOLDER_RE)) {
-        const base = this.placeholderBase(m[1]);
-        if (base) indexes.add(base.index);
-      }
-      for (const v of this.missingVars(text)) missing.add(v);
+      texts.push(buf.toString('utf8'));
     }
-    const knowledge = [...indexes].sort((a, b) => a - b).map((i) => ({ variable: `KNOWLEDGE_DIR${i}`, name: (this.bases.byIndex(i) as KnowledgeBase).name }));
-    return { knowledge, missingVars: [...missing].sort() };
+    return this.bases
+      .list()
+      .filter((b) => {
+        const re = new RegExp(`(?<![\\w./-])knowledge/${b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[/\\s\`'")\\]。、,:;])`);
+        return texts.some((t) => re.test(t));
+      })
+      .map((b) => ({ variable: `KNOWLEDGE_DIR${b.index}`, name: b.name }));
   }
 
   /**
@@ -475,8 +415,6 @@ export class AgentWorkspace {
         if (src === undefined) throw problem(i, 'from', '写し元のファイルが見つかりません', 'NOT_FOUND');
         writes.set(ch.path, src);
       } else {
-        const missing = this.missingVars(ch.content);
-        if (missing.length) throw problem(i, 'content', `設定されていない環境変数のプレースホルダがあります: ${missing.join('、')}`);
         writes.set(ch.path, ch.content);
       }
     });
@@ -552,7 +490,7 @@ export class AgentWorkspace {
         const skillMd = path.join(this.skillsDir, d.name, 'SKILL.md');
         const md = fs.existsSync(skillMd) ? fs.readFileSync(skillMd, 'utf8') : '';
         const files = this.listSkillFiles(d.name);
-        return { name: d.name, description: frontMatterField(md, 'description'), files, ...this.skillPlaceholders(d.name, files) };
+        return { name: d.name, description: frontMatterField(md, 'description'), files, knowledge: this.skillKnowledge(d.name, files) };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -595,7 +533,6 @@ export class AgentWorkspace {
     if (!rel.trim()) throw new AppError('BAD_PATH', 'ファイルパスを指定してください');
     const full = resolveWithin(dir, rel, { mustExist: false });
     if (Buffer.byteLength(content) > MAX_SKILL_FILE_BYTES) throw new AppError('TOO_LARGE', 'ファイルが大きすぎます');
-    this.assertPlaceholders(content);
     if (!fs.existsSync(full) && this.listSkillFiles(name).length >= MAX_SKILL_FILES) {
       throw new AppError('VALIDATION', 'スキル内のファイル数が上限に達しています');
     }
@@ -784,31 +721,7 @@ export class AgentWorkspace {
     return path.join(this.baseDir, `${runner}-home`);
   }
 
-  /**
-   * AI に渡すスキル(設定されていない番号のプレースホルダのないもの)を返す。
-   *
-   * @returns スキルの一覧
-   */
-  usableSkills(): SkillSummary[] {
-    return this.listSkills().filter((s) => s.missingVars.length === 0);
-  }
-
-  /**
-   * 保存済みの AGENTS.md・スキルのうち、設定されていない番号のプレースホルダを含むものを、起動時のログ用の文で返す。
-   *
-   * @returns 警告の文(なければ空)
-   */
-  placeholderWarnings(): string[] {
-    const out: string[] = [];
-    const md = this.missingVars(this.getAgentsMd());
-    if (md.length) out.push(`AGENTS.md に設定されていない環境変数(${md.join('、')})のプレースホルダがあります。直すまで質問に回答できません`);
-    for (const s of this.listSkills()) {
-      if (s.missingVars.length) out.push(`スキル ${s.name} に設定されていない環境変数(${s.missingVars.join('、')})のプレースホルダがあるため、AI に渡しません`);
-    }
-    return out;
-  }
-
-  private copySkills(dest: string, skills: SkillSummary[] = this.usableSkills()): void {
+  private copySkills(dest: string, skills: SkillSummary[] = this.listSkills()): void {
     fs.mkdirSync(dest, { recursive: true });
     for (const s of skills) {
       fs.cpSync(path.join(this.skillsDir, s.name), path.join(dest, s.name), { recursive: true });
@@ -864,7 +777,6 @@ export class AgentWorkspace {
    * @param layout - AGENT 設定のディレクトリ構成(その配置でも指示ファイルと SKILL を置く)
    * @param runner - 実行方式(その方式の指示ファイル・SKILL のディレクトリも置き、Codex 以外は設定の場所を実行ディレクトリへ写す)
    * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、実行ごとの設定の場所(Codex・direct・mock は undefined)
-   * @throws AppError(VALIDATION) 保存済みの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
    */
   prepareRun(
     runDir: string,
@@ -877,12 +789,11 @@ export class AgentWorkspace {
     fs.mkdirSync(outputDir, { recursive: true });
     fs.mkdirSync(attachmentsDir, { recursive: true });
     const all = this.listSkills();
-    const usable = all.filter((s) => s.missingVars.length === 0);
     const instructions = this.renderAgentsMd('outputs/', all);
     fs.writeFileSync(path.join(runDir, 'AGENTS.md'), instructions);
     const skillDirs = new Set(['.agents/skills', '.github/skills', LAYOUTS[layout].skillsDir]);
     if (info.skillsDir) skillDirs.add(info.skillsDir);
-    for (const d of skillDirs) this.copySkills(path.join(runDir, ...d.split('/')), usable);
+    for (const d of skillDirs) this.copySkills(path.join(runDir, ...d.split('/')), all);
     for (const extra of new Set([LAYOUTS[layout].instructions, info.instructions])) {
       if (!extra || extra === 'AGENTS.md') continue;
       fs.mkdirSync(path.dirname(path.join(runDir, extra)), { recursive: true });
@@ -899,7 +810,7 @@ export class AgentWorkspace {
     const link = path.join(runDir, 'knowledge');
     fs.mkdirSync(link);
     for (const b of this.bases.list()) if (fs.existsSync(b.dir)) fs.symlinkSync(b.dir, path.join(link, b.name), 'dir');
-    return { outputDir, attachmentsDir, skills: usable.map((s) => s.name), configHome };
+    return { outputDir, attachmentsDir, skills: all.map((s) => s.name), configHome };
   }
 
   /**
@@ -913,7 +824,6 @@ export class AgentWorkspace {
    * @param settings - 現在の設定(config.toml に使う)
    * @param plan - 重ねる編集中の変更(書くファイルと消すファイル。内部のパス。`planConfigChanges` の結果)。null なら保存済みのまま
    * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、試し実行用の設定の場所、思考の過程から取り除くパス
-   * @throws AppError(VALIDATION) 写しの AGENTS.md に設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があるとき
    */
   prepareTrialRun(
     runDir: string,

@@ -38,8 +38,9 @@ describe('AgentWorkspace', () => {
   it('プレースホルダを置換する', () => {
     const { ws } = workspace();
     ws.setAgentsMd('K={{KNOWLEDGE_DIR}} O={{OUTPUT_DIR}}');
-    expect(ws.renderAgentsMd()).toBe('K=knowledge/default/ O=outputs/');
-    expect(ws.renderAgentsMd('x/')).toBe('K=knowledge/default/ O=x/');
+    // 廃止した {{KNOWLEDGE_DIR}} は置き換えない
+    expect(ws.renderAgentsMd()).toBe('K={{KNOWLEDGE_DIR}} O=outputs/');
+    expect(ws.renderAgentsMd('x/')).toBe('K={{KNOWLEDGE_DIR}} O=x/');
   });
 
   it('{{SYSTEMS}} を案内できるシステムに置換する(未設定は「(未設定)」)', () => {
@@ -55,8 +56,8 @@ describe('AgentWorkspace', () => {
     // 根拠は作業ディレクトリからの相対パスの Markdown リンクで書かせる(knowledge:// は指示しない)
     expect(DEFAULT_AGENTS_MD).toContain('[運用手順.md](knowledge/system1/運用手順.md)');
     expect(DEFAULT_AGENTS_MD).not.toContain('knowledge://');
-    expect(sampleSkillMd('{{KNOWLEDGE_DIR1}}')).toContain('[運用手順.md](knowledge/system1/運用手順.md)');
-    expect(sampleSkillMd('{{KNOWLEDGE_DIR1}}')).not.toContain('knowledge://');
+    expect(sampleSkillMd('knowledge/system1/')).toContain('[運用手順.md](knowledge/system1/運用手順.md)');
+    expect(sampleSkillMd('knowledge/system1/')).not.toContain('knowledge://');
   });
 
   it('AGENTS.md サイズ上限', () => {
@@ -69,8 +70,8 @@ describe('AgentWorkspace', () => {
     expect(() => ws.createSkill('my-skill', '')).toThrow('同名のスキルが既に存在します');
     ws.createSkill('empty-desc', '');
     expect(ws.listSkills()).toEqual([
-      { name: 'empty-desc', description: 'empty-desc スキル', files: ['SKILL.md'], knowledge: [], missingVars: [] },
-      { name: 'my-skill', description: '説明 改行', files: ['SKILL.md'], knowledge: [], missingVars: [] },
+      { name: 'empty-desc', description: 'empty-desc スキル', files: ['SKILL.md'], knowledge: [] },
+      { name: 'my-skill', description: '説明 改行', files: ['SKILL.md'], knowledge: [] },
     ]);
     ws.writeSkillFile('my-skill', 'scripts/run.sh', 'echo');
     expect(ws.readSkillFile('my-skill', 'scripts/run.sh')).toBe('echo');
@@ -103,7 +104,7 @@ describe('AgentWorkspace', () => {
     fs.mkdirSync(path.join(ws.skillsDir, 'nomd'));
     write(ws.skillsDir, 'nomd/.hidden', 'x');
     write(ws.skillsDir, 'stray.txt', 'x');
-    expect(ws.listSkills()).toEqual([{ name: 'nomd', description: '', files: [], knowledge: [], missingVars: [] }]);
+    expect(ws.listSkills()).toEqual([{ name: 'nomd', description: '', files: [], knowledge: [] }]);
   });
 
   it('OpenAI の API: 組み込みの openai を使い、API キーは config.toml に書かない', () => {
@@ -146,7 +147,7 @@ describe('AgentWorkspace', () => {
     write(ws.skillsDir, 'ph/SKILL.md', '---\nname: ph\ndescription: d\n---\nK={{KNOWLEDGE_DIR}}\n');
     ws.sync(s);
     expect(fs.readFileSync(path.join(ws.codexHome, 'config.toml'), 'utf8')).toBe(toml);
-    expect(fs.readFileSync(path.join(ws.codexHome, 'skills/ph/SKILL.md'), 'utf8')).toContain('K=knowledge/default/');
+    expect(fs.readFileSync(path.join(ws.codexHome, 'skills/ph/SKILL.md'), 'utf8')).toContain('K={{KNOWLEDGE_DIR}}');
     expect(fs.existsSync(path.join(ws.codexHome, 'skills/nomd2/readme.txt'))).toBe(true);
   });
 
@@ -156,7 +157,7 @@ describe('AgentWorkspace', () => {
     const run = path.join(base, 'run');
     const r = ws.prepareRun(run);
     expect(r).toEqual({ outputDir: path.join(run, 'outputs'), attachmentsDir: path.join(run, 'attachments'), skills: ['knowledge-search'] });
-    expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toContain('- `knowledge/default/`(default、KNOWLEDGE_DIR1): スキル');
+    expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toContain('- `knowledge/default/`(default、KNOWLEDGE_DIR1): ');
     expect(fs.existsSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'))).toBe(true);
     expect(fs.existsSync(path.join(run, '.github/skills/knowledge-search/SKILL.md'))).toBe(true);
     expect(fs.readlinkSync(path.join(run, 'knowledge/default'))).toBe(kd);
@@ -327,11 +328,11 @@ describe('AgentWorkspace', () => {
         writes: new Map([['skills/extra/SKILL.md', 'draft {{KNOWLEDGE_DIR}}']]),
         removes: [],
       });
-      expect(fs.readFileSync(path.join(run, '.agents/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
-      expect(fs.readFileSync(path.join(run, '.github/skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
-      expect(fs.readFileSync(path.join(r.configHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft knowledge/default/');
+      expect(fs.readFileSync(path.join(run, '.agents/skills/extra/SKILL.md'), 'utf8')).toBe('draft {{KNOWLEDGE_DIR}}');
+      expect(fs.readFileSync(path.join(run, '.github/skills/extra/SKILL.md'), 'utf8')).toBe('draft {{KNOWLEDGE_DIR}}');
+      expect(fs.readFileSync(path.join(r.configHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft {{KNOWLEDGE_DIR}}');
       expect(fs.readFileSync(path.join(ws.codexHome, 'skills/extra/SKILL.md'), 'utf8')).not.toContain('draft');
-      expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/default/');
+      expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('saved {{KNOWLEDGE_DIR}}');
       const run2 = path.join(home, '..', 'trial2');
       ws.prepareTrialRun(run2, `${home}2`, 'codex', defaultSettings(), {
         writes: new Map([['skills/extra/references/new.md', 'N']]),
@@ -342,7 +343,7 @@ describe('AgentWorkspace', () => {
       // 重ねない場合は保存済みのまま
       const run3 = path.join(home, '..', 'trial3');
       ws.prepareTrialRun(run3, `${home}3`, 'codex', defaultSettings(), null);
-      expect(fs.readFileSync(path.join(run3, 'AGENTS.md'), 'utf8')).toBe('saved knowledge/default/');
+      expect(fs.readFileSync(path.join(run3, 'AGENTS.md'), 'utf8')).toBe('saved {{KNOWLEDGE_DIR}}');
     });
 
     it('AGENTS.md がなくても作れる', () => {

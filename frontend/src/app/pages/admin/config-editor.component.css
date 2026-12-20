@@ -11,15 +11,6 @@
   color: var(--muted);
 }
 
-.agents-md-missing {
-  color: var(--warning);
-}
-
-.skill-knowledge-missing {
-  margin: var(--space-1) 0 0;
-  color: var(--warning);
-}
-
 .config-edit {
   display: flex;
   flex-direction: column;

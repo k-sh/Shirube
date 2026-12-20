@@ -50,7 +50,7 @@ const SYSTEM_PROMPT = `あなたは、ナレッジを検索して回答する AI
 - 変更するファイルだけを、変更後の全文で返してください。変えないファイルは含めないでください。変更が不要なら changes を空にしてください
 
 # 守ること
-- {{KNOWLEDGE_DIR1}}、{{KNOWLEDGE_LIST}}、{{SYSTEMS}}、{{OUTPUT_DIR}} などの {{…}} の記号は、そのまま残してください(実行時に置き換わります)
+- {{KNOWLEDGE_LIST}}、{{SYSTEMS}}、{{OUTPUT_DIR}} などの {{…}} の記号は、そのまま残してください(実行時に置き換わります)
 - AGENTS.md の「絶対に守るルール」と「経路と確認の書き方」の節は、意味を変えずに残してください
 - SKILL.md の先頭のフロントマター(name と description)は残してください
 - 長い手順・事例・用語集・システムごとの細目は skills/<スキル名>/references/<名前>.md に分け、SKILL.md にはその参照先と、読む条件(「〜のときは references/<名前>.md を読む」)だけを書いてください。SKILL.md は短く保ってください

@@ -25,9 +25,7 @@ export interface KnowledgeBaseInfo {
   originalsDir: string | null;
   /** 原本ディレクトリの環境変数(`ORIGINALS_DIR<番号>`) */
   originalsVar: string;
-  /** プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`) */
-  placeholder: string;
-  /** 置き換え後の値(作業ディレクトリの中の場所) */
+  /** AI から見える場所(作業ディレクトリの中の、ナレッジへのリンク) */
   workspacePath: string;
 }
 
@@ -78,7 +76,7 @@ export class KnowledgeBases {
   }
 
   /**
-   * ナレッジの、AI の作業ディレクトリの中の場所を返す(`{{KNOWLEDGE_DIR<番号>}}` の置き換え後の値)。
+   * ナレッジの、AI の作業ディレクトリの中の場所を返す。
    *
    * @param base - ナレッジ
    * @returns `knowledge/<名前>/`
@@ -101,7 +99,6 @@ export class KnowledgeBases {
       dirVar: `KNOWLEDGE_DIR${b.index}`,
       originalsDir: b.originalsDir ?? null,
       originalsVar: `ORIGINALS_DIR${b.index}`,
-      placeholder: `{{KNOWLEDGE_DIR${b.index}}}`,
       workspacePath: this.workspacePath(b),
     }));
   }

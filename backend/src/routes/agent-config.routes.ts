@@ -113,7 +113,6 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
       skillsDir: LAYOUTS[l].skillsDir,
       files,
       skills,
-      instructionsMissingVars: c.workspace.missingVars(c.workspace.getAgentsMd()),
     });
   });
   r.get('/agent-config/file', (req, res) => {
@@ -121,7 +120,7 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     const t = split(fromLayoutPath(layout(), path));
     if (t.kind === 'instructions') {
       const content = c.workspace.getAgentsMd();
-      res.json({ path, content, missingVars: c.workspace.missingVars(content) });
+      res.json({ path, content });
       return;
     }
     const { name, rel } = skillFile(path);
@@ -276,7 +275,7 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     const id = parse(idParam, req.params.id);
     const body = parse(restoreSchema, req.body);
     const path = body.path === undefined ? undefined : fromLayoutPath(layout(), body.path);
-    const version = c.agentHistory.restore(id, body.base, actor(req), { path, skill: body.skill }, (p) => toLayoutPath(layout(), p));
+    const version = c.agentHistory.restore(id, body.base, actor(req), { path, skill: body.skill });
     resync();
     c.repos.audit.log(actor(req), 'agent_config_restored', { from: id, ...(path ? { path } : {}), ...(body.skill ? { skill: body.skill } : {}), version });
     res.json({ version });

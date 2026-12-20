@@ -23,8 +23,6 @@ export interface LintInput {
   /** SKILL のディレクトリからの相対パス(SKILL のファイルのとき) */
   rel?: string;
   content: string;
-  /** プレースホルダの番号(空は 1)が設定されているか */
-  knownIndex: (digits: string) => boolean;
   /** SKILL の保存済みのファイル(SKILL のディレクトリからの相対パス) */
   skillFiles: string[];
   /** ほかの保存済みの SKILL の description */
@@ -38,7 +36,8 @@ const MAX_SKILL_MD_LINES = 500;
 /** SKILL を作ったときの本文の既定の文 */
 const BODY_TEMPLATE = '手順を記述してください。';
 const PLACEHOLDER_RE = /\{\{([A-Z0-9_]+)\}\}/g;
-const KNOWLEDGE_DIR_RE = /^KNOWLEDGE_DIR(\d*)$/;
+/** 廃止したナレッジの場所のプレースホルダ */
+const REMOVED_PLACEHOLDER_RE = /^KNOWLEDGE_(DIR\d*|ROOT)$/;
 const COMMON_PLACEHOLDERS = new Set(['OUTPUT_DIR', 'SYSTEMS']);
 const LINK_RE = /\[[^\]]*\]\(([^)]*)\)/g;
 const INLINE_CODE_RE = /`[^`]*`/g;
@@ -147,7 +146,7 @@ function lintSkillMd(input: LintInput, lines: string[], out: LintFinding[]): voi
 }
 
 /**
- * 設定されていない番号・知られていないプレースホルダを点検する。
+ * 廃止した・知られていないプレースホルダを点検する。
  *
  * @param input - 点検するファイル
  * @param lines - 行に分けた内容
@@ -156,12 +155,13 @@ function lintSkillMd(input: LintInput, lines: string[], out: LintFinding[]): voi
 function lintPlaceholders(input: LintInput, lines: string[], out: LintFinding[]): void {
   lines.forEach((text, i) => {
     for (const m of text.matchAll(PLACEHOLDER_RE)) {
-      const dir = KNOWLEDGE_DIR_RE.exec(m[1]);
-      if (dir) {
-        if (!input.knownIndex(dir[1])) {
-          const effect = input.kind === 'instructions' ? 'このままでは質問に回答できません' : 'この SKILL は AI に渡されません';
-          out.push({ level: 'error', rule: 'missing-var', message: `環境変数 KNOWLEDGE_DIR${dir[1] || '1'} が設定されていないため、${effect}`, line: i + 1 });
-        }
+      if (REMOVED_PLACEHOLDER_RE.test(m[1])) {
+        out.push({
+          level: 'warning',
+          rule: 'unknown-placeholder',
+          message: `{{${m[1]}}} は廃止しました。置き換えられずにそのまま AI に渡ります。ナレッジの場所(knowledge/<名前>/)を直接書いてください`,
+          line: i + 1,
+        });
       } else if (!COMMON_PLACEHOLDERS.has(m[1]) && !(input.kind === 'instructions' && m[1] === 'KNOWLEDGE_LIST')) {
         out.push({
           level: 'warning',

@@ -152,7 +152,7 @@ describe('AGENT 設定の試し実行 API', () => {
     expect(r2.events.find((e) => e.event === 'trial_result')!.data).toMatchObject({ model: 'base', changes: 0, outputs: [] });
   });
 
-  it('入力の誤り・不正なパス・未設定の番号・ない SKILL は SSE の前に 400 / 404', async () => {
+  it('入力の誤り・不正なパス・ない SKILL は SSE の前に 400 / 404', async () => {
     t.c.settings.update({ llm: { model: 'base', models: [] }, app: { systems: ['sys1'] } });
     expect((await trial({ question: '   ' })).status).toBe(400);
     expect((await trial({ question: '' })).status).toBe(400);
@@ -166,14 +166,11 @@ describe('AGENT 設定の試し実行 API', () => {
     expect((await trial({ question: 'q', changes: [{ path: 'AGENTS.md', deleted: true }] })).status).toBe(400);
     expect((await trial({ question: 'q', changes: [{ path: 'AGENTS.md' }] })).status).toBe(400);
     expect((await trial({ question: 'q', changes: Array.from({ length: 2001 }, () => ({ path: 'AGENTS.md', content: 'x' })) })).status).toBe(400);
-    const missing = await trial({ question: 'q', changes: [{ path: 'AGENTS.md', content: '{{KNOWLEDGE_DIR2}}' }] });
-    expect(missing.status).toBe(400);
-    expect(missing.body.error.details).toEqual([{ path: 'changes.0.content', message: expect.stringContaining('KNOWLEDGE_DIR2') }]);
     expect(t.runner.inputs).toHaveLength(0);
     expect(audits()).toEqual([]);
   });
 
-  it('AI のエラー・予期しないエラー・保存済みの AGENTS.md の未設定の番号は error イベント', async () => {
+  it('AI のエラー・予期しないエラーは error イベント', async () => {
     t.runner.impl = async () => {
       throw new AgentError('AI が応答しません');
     };
@@ -187,8 +184,6 @@ describe('AGENT 設定の試し実行 API', () => {
     };
     expect((await trial({ question: 'q' })).events[1].data.message).toBe('内部エラーが発生しました');
     spy.mockRestore();
-    fs.writeFileSync(t.c.workspace.agentsMdPath, '{{KNOWLEDGE_DIR3}}');
-    expect((await trial({ question: 'q' })).events[1].data.message).toContain('KNOWLEDGE_DIR3');
   });
 
   it('同じ管理者の重複は 409、枠が埋まっていれば順番待ちを知らせる', async () => {

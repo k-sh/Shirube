@@ -1,6 +1,6 @@
 /** 自動生成する AGENTS.md に当てはめるナレッジ */
 export interface AgentsMdKnowledge {
-  /** 番号(`{{KNOWLEDGE_DIR<番号>}}` の番号) */
+  /** 番号(環境変数 `KNOWLEDGE_DIR<番号>` の番号) */
   index: number;
   /** ナレッジの名前 */
   name: string;
@@ -53,12 +53,12 @@ function jsonText(s: string): string {
  * スキルの調べるナレッジを書く。
  *
  * @param s - スキル
- * @returns 例 `` `{{KNOWLEDGE_DIR2}}`(system2) ``
+ * @returns 例 `` `knowledge/system2/` ``
  */
 function skillKnowledge(s: AgentsMdSkill): string {
   // `{{KNOWLEDGE_LIST}}` でもどのナレッジの参照するスキルにも数えないため、同じ扱いで書く
-  if (s.knowledge.length === 0) return '指定なし(スキルのファイルにナレッジのプレースホルダがありません)';
-  return s.knowledge.map((k) => `\`{{KNOWLEDGE_DIR${k.index}}}\`(${k.name})`).join('、');
+  if (s.knowledge.length === 0) return '指定なし(スキルのファイルにナレッジの場所 knowledge/<名前>/ がありません)';
+  return s.knowledge.map((k) => `\`knowledge/${k.name}/\``).join('、');
 }
 
 /**
@@ -71,7 +71,7 @@ function skillKnowledge(s: AgentsMdSkill): string {
  */
 export function buildAgentsMd(input: AgentsMdInput): string {
   const first = input.knowledge[0];
-  const dir = first ? `{{KNOWLEDGE_DIR${first.index}}}` : 'knowledge/';
+  const dir = first ? `knowledge/${first.name}/` : 'knowledge/';
   const skillLines = input.skills.length
     ? input.skills.map((s) => `- \`${s.name}\`: ${plain(s.description) || '(説明なし)'}(調べるナレッジ: ${skillKnowledge(s)})`)
     : ['- 使えるスキルがありません。SKILL タブで作成してください。'];

@@ -22,13 +22,11 @@ describe('buildAgentsMd', () => {
       { name: 'single', description: 'y', knowledge: [{ index: 1, name: 'sys1' }] },
     ];
     const md = buildAgentsMd({ knowledge, skills, systems: ['販売"系'] });
-    expect(md).toContain('- `all`: (説明なし)(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(sys2)、`{{KNOWLEDGE_DIR5}}`(sys5))');
-    expect(md).toContain(
-      '- `two`: 二つ目を 調べる \uFF5B\uFF5BKNOWLEDGE_DIR9\uFF5D\uFF5D(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(sys2)、`{{KNOWLEDGE_DIR5}}`(sys5))',
-    );
-    expect(md).toContain('- `none`: x(調べるナレッジ: 指定なし(スキルのファイルにナレッジのプレースホルダがありません))');
-    expect(md).toContain('- `single`: y(調べるナレッジ: `{{KNOWLEDGE_DIR1}}`(sys1))');
-    expect(md).toContain('[運用手順.md]({{KNOWLEDGE_DIR2}}運用手順.md)');
+    expect(md).toContain('- `all`: (説明なし)(調べるナレッジ: `knowledge/sys2/`、`knowledge/sys5/`)');
+    expect(md).toContain('- `two`: 二つ目を 調べる \uFF5B\uFF5BKNOWLEDGE_DIR9\uFF5D\uFF5D(調べるナレッジ: `knowledge/sys2/`、`knowledge/sys5/`)');
+    expect(md).toContain('- `none`: x(調べるナレッジ: 指定なし(スキルのファイルにナレッジの場所 knowledge/<名前>/ がありません))');
+    expect(md).toContain('- `single`: y(調べるナレッジ: `knowledge/sys1/`)');
+    expect(md).toContain('[運用手順.md](knowledge/sys2/運用手順.md)');
     expect(md).toContain('{"system":"販売\\"系","environment":"本番","agent":"all"');
     // システムが 1 つなら環境を確かめる例にする
     expect(md).toContain(
