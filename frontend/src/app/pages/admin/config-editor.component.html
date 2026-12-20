@@ -79,14 +79,14 @@
       <summary>プレースホルダの説明</summary>
       @if (instructions()) {
         <p class="muted small">
-          エージェントへの共通指示です。<code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> はその番号のナレッジの場所(下の表)、<code>{{ '{{KNOWLEDGE_ROOT}}' }}</code> はすべてのナレッジ、
+          エージェントへの共通指示です。<code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> はその番号のナレッジの場所(下の表)、
           <code>{{ '{{KNOWLEDGE_LIST}}' }}</code> はナレッジの一覧と、それぞれを参照するスキル、<code>{{ '{{SYSTEMS}}' }}</code> は案内できるシステム、
           <code>{{ '{{OUTPUT_DIR}}' }}</code> は出力先に置換されます。設定されていない番号のプレースホルダは保存できません。
         </p>
       } @else {
         <p class="muted small">
-          SKILL のファイルの <code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> は、その番号のナレッジの場所(下の表)、<code>{{ '{{KNOWLEDGE_ROOT}}' }}</code> はすべてのナレッジに置き換わります。
-          書いた番号のナレッジ(<code>{{ '{{KNOWLEDGE_ROOT}}' }}</code> ならすべて)が、そのスキルの参照するナレッジになります。設定されていない番号のプレースホルダは保存できません。
+          SKILL のファイルの <code>{{ '{{KNOWLEDGE_DIR<番号>}}' }}</code> は、その番号のナレッジの場所(下の表)に置き換わります。
+          書いた番号のナレッジが、そのスキルの参照するナレッジになります。設定されていない番号のプレースホルダは保存できません。
         </p>
       }
       @if (bases().length) {

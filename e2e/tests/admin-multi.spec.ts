@@ -15,10 +15,9 @@ test.describe('admin-view: 複数のナレッジ', () => {
       await openConfigFile(page, file);
       await page.getByTestId('config-help').locator('summary').click();
       const rows = page.getByTestId('knowledge-vars').locator('tbody tr');
-      await expect(rows).toHaveCount(3);
+      await expect(rows).toHaveCount(2);
       await expect(rows.nth(0).locator('td')).toHaveText([/^\{\{KNOWLEDGE_DIR1\}\}/, 'KNOWLEDGE_DIR1', 'system1', 'knowledge/system1/']);
       await expect(rows.nth(1).locator('td')).toHaveText(['{{KNOWLEDGE_DIR2}}', 'KNOWLEDGE_DIR2', 'system2', 'knowledge/system2/']);
-      await expect(rows.nth(2).locator('td')).toHaveText(['{{KNOWLEDGE_ROOT}}', '—', 'すべてのナレッジ', 'knowledge/']);
     }
   });
 
@@ -43,7 +42,7 @@ test.describe('admin-view: 複数のナレッジ', () => {
     await page.getByTestId('config-generate').click();
     await expect(page.getByTestId('config-message')).toContainText('自動生成した内容を編集欄に入れました');
     await expect(editor).toHaveValue(/## スキルの選び方/);
-    await expect(editor).toHaveValue(/- `knowledge-search`: .*\(調べるナレッジ: すべてのナレッジ\(`\{\{KNOWLEDGE_ROOT\}\}`\)\)/);
+    await expect(editor).toHaveValue(/- `knowledge-search`: .*\(調べるナレッジ: `\{\{KNOWLEDGE_DIR1\}\}`\(system1\)、`\{\{KNOWLEDGE_DIR2\}\}`\(system2\)\)/);
     await expect(editor).toHaveValue(/\{\{KNOWLEDGE_DIR1\}\}運用手順\.md/);
     const generated = await editor.inputValue();
     expect(await saved()).toBe(original);
@@ -61,7 +60,7 @@ test.describe('admin-view: 複数のナレッジ', () => {
     await openHarness(page, 'config');
     page.on('dialog', (d) => void d.accept());
     await openConfigFile(page, '.agents/skills/knowledge-search/SKILL.md');
-    // サンプルスキルは {{KNOWLEDGE_ROOT}}(すべてのナレッジ)を使う
+    // サンプルスキルは すべてのナレッジの {{KNOWLEDGE_DIR<番号>}} を並べて使う
     await expect(page.getByTestId('skill-knowledge')).toHaveText(
       'SKILL「knowledge-search」の参照するナレッジ: system1(KNOWLEDGE_DIR1)、system2(KNOWLEDGE_DIR2)',
     );

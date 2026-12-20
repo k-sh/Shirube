@@ -39,7 +39,7 @@ const MAX_SKILL_MD_LINES = 500;
 const BODY_TEMPLATE = '手順を記述してください。';
 const PLACEHOLDER_RE = /\{\{([A-Z0-9_]+)\}\}/g;
 const KNOWLEDGE_DIR_RE = /^KNOWLEDGE_DIR(\d*)$/;
-const COMMON_PLACEHOLDERS = new Set(['KNOWLEDGE_ROOT', 'OUTPUT_DIR', 'SYSTEMS']);
+const COMMON_PLACEHOLDERS = new Set(['OUTPUT_DIR', 'SYSTEMS']);
 const LINK_RE = /\[[^\]]*\]\(([^)]*)\)/g;
 const INLINE_CODE_RE = /`[^`]*`/g;
 /** 作業ディレクトリのナレッジ・出力先を指すリンク(回答の根拠の書き方など。SKILL の中のファイルではない) */

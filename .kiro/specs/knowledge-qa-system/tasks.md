@@ -318,7 +318,7 @@
   - _Requirements: 16.1, 16.3, 22.1, 22.8_
 
 - [x] 18.11 レビューの指摘を直す(2 回目)
-  - `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ。`knowledge/`)を使え、参照するナレッジ・`{{KNOWLEDGE_LIST}}` ではすべてのナレッジを参照する。サンプルスキルが `{{KNOWLEDGE_ROOT}}` を使う
+  - `{{KNOWLEDGE_ROOT}}` は廃止し、起動時に保存済みの AGENTS.md・スキルを `{{KNOWLEDGE_DIR<番号>}}` に書き換える。サンプルスキルは登録されたすべての `{{KNOWLEDGE_DIR<番号>}}` を使う
   - `prepareRun` がスキルのファイルを 1 回だけ読み、AI に渡したスキルの名前を返す。起動時に未設定の番号を含む AGENTS.md・スキルをログで警告する
   - E2E の再ビルドの指定は 1 回の実行で 1 回だけ、どちらのサーバが先でも行われる。100% で通る
   - _Boundary: config/env, AgentWorkspace, ChatService, index.ts, start-server.sh, playwright.config_

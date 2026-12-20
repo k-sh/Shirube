@@ -406,7 +406,7 @@ sequenceDiagram
   互換の絶対パス表記は、各ナレッジディレクトリ(とその実パス)を `knowledge/<名前>/` に読み替える。
   原本の探索(フロントマター・同一相対パス・同名)は、根拠ファイルのナレッジの原本ディレクトリの中で行い、`original` もナレッジパスで返す
 - **プレースホルダ**(22.8〜22.10): `AgentWorkspace` が `/\{\{KNOWLEDGE_DIR(\d*)\}\}/g` で扱う。番号なしは 1 とする。
-  置き換え後の値は `knowledge/<名前>/`。`{{KNOWLEDGE_ROOT}}` は常に `knowledge/`(すべてのナレッジ)。AGENTS.md とスキルで同じ値にする
+  置き換え後の値は `knowledge/<名前>/`。`{{KNOWLEDGE_ROOT}}` は廃止(置き換えず、起動時に `migrateKnowledgeRoot()` が保存済みの AGENTS.md・スキルの文字ファイルを、すべての `{{KNOWLEDGE_DIR<番号>}}` に書き換える。直後にパスが続くときは先頭のナレッジだけ。書き換えたファイルは起動ログと監査ログ `knowledge_root_migrated` に残す)。AGENTS.md とスキルで同じ値にする
   (以前は単一構成の AGENTS.md だけナレッジディレクトリの絶対パスだった。根拠リンクの書き方とそろえるために変える。`CHANGELOG.md` の「更新時の作業」に記載)。
   - **設定されていない番号**: 登録されたナレッジの番号にない `{{KNOWLEDGE_DIR<番号>}}`(先頭が 0 の番号を含む)を「未設定」とし、変数名(`KNOWLEDGE_DIR3`。番号なしは `KNOWLEDGE_DIR1`)の一覧を返す `missingVars(text)` を設ける。
     - 保存(22.9): `setAgentsMd`・`writeSkillFile` は、未設定があれば `AppError('VALIDATION', '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR3', details [{ path: 'content' }])` を投げ、書き込まない
@@ -414,8 +414,8 @@ sequenceDiagram
       チャットの `skills`(経路の検証用)も、AI に渡したスキルだけにする。
       AGENTS.md に未設定があれば `prepareRun` が `AppError('VALIDATION', 'AGENTS.md に設定されていない環境変数(KNOWLEDGE_DIR3)のプレースホルダがあります。管理者に連絡してください')` を投げ、チャットはこれまでのエラーと同じく回答をエラーにする。
       `GET /api/admin/agents-md` は `missingVars` を返す
-  - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(ファイルに書かれた設定済みのプレースホルダ。`{{KNOWLEDGE_ROOT}}` ならすべてのナレッジ。番号順、重複なし)を返す
-  - サンプルスキル(`SAMPLE_SKILL_MD`)は `{{KNOWLEDGE_ROOT}}` で、すべてのナレッジを調べる
+  - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(ファイルに書かれた設定済みのプレースホルダ。番号順、重複なし)を返す
+  - サンプルスキル(`sampleSkillMd(dirs)`)は、登録されたすべてのナレッジの `{{KNOWLEDGE_DIR<番号>}}` を並べて調べる(新しく足したナレッジは自動では含まれない)
   - **ファイルの読み込みは 1 回**: `prepareRun` はスキルの一覧を 1 回だけ作り、`{{KNOWLEDGE_LIST}}`・2 か所への同期に使い、AI に渡したスキルの名前を返す(チャットの経路の検証はこれを使う)
   - **起動時の警告**: `placeholderWarnings()` が、未設定の番号を含む AGENTS.md・スキルを文で返し、`index.ts` が起動時にログへ出す
   - スキルごとの参照ナレッジの設定(`agent.skillKnowledge`、`PUT /api/admin/skills/:name/knowledge`)は廃止する。保存済みの設定の `skillKnowledge` は読み込み時に捨てる
@@ -732,7 +732,7 @@ interface AgentLint { findings: LintFinding[] }                 // エラー →
 | `too-long` | info | SKILL.md | 500 行を超える | null |
 | `unreferenced-file` | info | SKILL.md | SKILL の中の SKILL.md 以外の保存済みのファイルの相対パスが本文に現れない(ファイルごとに 1 件) | null |
 | `missing-var` | error | すべて | 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}`(出現ごと) | その行 |
-| `unknown-placeholder` | warning | すべて | `{{` 英大文字・数字・`_` `}}` の形で、知られていないもの(出現ごと)。知られているもの: `KNOWLEDGE_DIR<番号>`(番号なし含む)・`KNOWLEDGE_ROOT`・`OUTPUT_DIR`・`SYSTEMS`、指示ファイルでは加えて `KNOWLEDGE_LIST` | その行 |
+| `unknown-placeholder` | warning | すべて | `{{` 英大文字・数字・`_` `}}` の形で、知られていないもの(出現ごと)。知られているもの: `KNOWLEDGE_DIR<番号>`(番号なし含む)・`OUTPUT_DIR`・`SYSTEMS`、指示ファイルでは加えて `KNOWLEDGE_LIST` | その行 |
 | `broken-link` | warning | SKILL の `.md` | `[文字](先)` の先が相対パスで(スキームのある URL(`https:`・`mailto:`・`knowledge:` など)でない、`#`・`/` で始まらない、`{{` を含まない。`knowledge/`・`outputs/` で始まらない(作業ディレクトリの場所。回答の根拠の書き方の例など)。`<先>` と後ろの題は除く。コードブロック・インラインコードの中は対象外)、`#` 以降を除いてファイルの場所から解決した SKILL の中のパスが保存済みのファイルにない(SKILL の外に出るものも含む) | その行 |
 
 - フロントマターの読み取りは今の `frontMatterField` と同じ規則(1 行の `key: value`、前後の引用符を除く)。行番号は `\n` で数える(`\r\n` も可)
@@ -884,7 +884,7 @@ class ImprovementService {
 - API(27.1): `POST /api/admin/feedback/proposals`(`{ids: number[] (1〜20), model?: string | null}`)。モデルは `validateModel` で選択可能モデルに限り、省略は既定のモデル。同時実行数の上限(`llm.maxConcurrent`)の枠を回答と共有し、`llm.timeoutSec` で打ち切る。監査ログ `feedback_proposal`(`{count}`。27.8)
 - 生成(27.1、27.7): 実行方式が `mock` なら `MockProposalGenerator`(決まった JSON。AGENTS.md の末尾に 1 行加える更新と、先頭のスキルの `references/feedback-notes.md` の新規)、それ以外は `LlmClient.chat`(`llm.baseUrl`・`llm.apiKey`・選んだモデル)
 - プロンプト(27.4、27.6):
-  - システム: ナレッジ検索エージェントの指示書を改善する役割。出力は JSON(`{"summary": string, "changes": [{"path", "reason", "content"}]}`)だけ。変更するファイルだけを全文で返す。プレースホルダ(`{{KNOWLEDGE_ROOT}}` など)と、AGENTS.md の「絶対に守るルール」「経路と確認の書き方」の節を保つ。スキルのフロントマター(`name`・`description`)を保つ。長い手順・事例・用語集・システムごとの細目は `skills/<名前>/references/<内容を表す名前>.md` に分け、SKILL.md には参照先と読む条件(「〜のときは references/x.md を読む」)だけを書く。フィードバックにない推測の事実(ナレッジの内容)を書かない
+  - システム: ナレッジ検索エージェントの指示書を改善する役割。出力は JSON(`{"summary": string, "changes": [{"path", "reason", "content"}]}`)だけ。変更するファイルだけを全文で返す。プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}` など)と、AGENTS.md の「絶対に守るルール」「経路と確認の書き方」の節を保つ。スキルのフロントマター(`name`・`description`)を保つ。長い手順・事例・用語集・システムごとの細目は `skills/<名前>/references/<内容を表す名前>.md` に分け、SKILL.md には参照先と読む条件(「〜のときは references/x.md を読む」)だけを書く。フィードバックにない推測の事実(ナレッジの内容)を書かない
   - 利用者: 現在の AGENTS.md(プレースホルダを置き換える前の原文)、各スキルのファイル一覧と Markdown の内容(1 ファイル 20,000 文字、全体 120,000 文字まで)、選んだフィードバック(評価・質問・対象システム・経路・思考の過程・回答・メモ。質問とメモは 2,000 文字、回答と思考の過程は 6,000 文字まで)。長さを超えたら切り詰めて「…(以下略)」を付け、そのファイルには「変更しないでください」と添える。途中までにしたファイル・上限で省いたファイルへの(既存のファイルの)変更は、見ていない部分を消すおそれがあるため除いて `ignored` に数える(新規のファイルは対象)
 - 読み取り(27.2、27.3、27.5): 出力の ```json``` ブロック、なければ最初の `{` から最後の `}` を JSON として読み、zod で `summary`(2,000 文字まで)・`changes`(20 件まで)を検証する。読めなければ `AppError('UPSTREAM', '改善案を読み取れませんでした…')`(502。LLM のエラーも同じコード)。各変更のパスは `AGENTS.md`、または `skills/<既存のスキル名>/SKILL.md`・`skills/<既存のスキル名>/references/` の下の `.md`(`..`・ドットで始まる名前を含まない)に限り、1 MiB を超えるもの・、それ以外・内容が空・同じパスの重複(後のもの)は除いて `ignored` に数える。内容が今と同じものも除く
 - 適用は既存の管理 API(`PUT /api/admin/agents-md`、`POST`・`PUT /api/admin/skills/:name/files`)で行う(プレースホルダの検証・監査ログは既存のまま)。改善案の API は保存しない
@@ -1066,7 +1066,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 **ツール(第 1 段階、48.4)** — 引数は `additionalProperties: false`
 | ツール | 引数 | 内容 |
 |---|---|---|
-| `read_skill` | `name`、`path?`(既定 `SKILL.md`) | 実行ディレクトリの `.agents/skills/<name>/<path>` を読む(`{{KNOWLEDGE_ROOT}}` などは展開済み)。AI に渡した SKILL だけ。テキストのみ |
+| `read_skill` | `name`、`path?`(既定 `SKILL.md`) | 実行ディレクトリの `.agents/skills/<name>/<path>` を読む(`{{KNOWLEDGE_DIR<番号>}}` などは展開済み)。AI に渡した SKILL だけ。テキストのみ |
 | `search_knowledge` | `q`、`kb`、`mode?`(`content`|`name`)、`regex?`、`dir?`、`caseSensitive?` | `SearchService.search`(ナレッジ画面と同じ Worker・上限)。結果は「パス:行番号: 行」の形で、ヒット数の上限(例 40 件)まで。打ち切ったら理由を添える |
 | `read_file` | `kb`、`path`、`startLine?`、`endLine?` | `KnowledgeService.read('knowledge', '<kb>/<path>')`(隠しファイル・ナレッジ外を指すリンクは読めない)。`markdown`・`text` だけ(それ以外は「この形式は読めません」)。1 回に最大 400 行・20,000 文字。行番号を付けて返す |
 | `list_files` | `kb`、`path?` | `KnowledgeService.list`。名前・種類・サイズ |
@@ -1304,7 +1304,7 @@ interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
   buildAgentsMd(input: AgentsMdInput): string;
   ```
   - 節は既定の AGENTS.md と同じ(守るルール・回答の書き方・ファイルの扱い・経路と確認の書き方)。守るルールの後に「スキルの選び方」の節を加え、
-    スキルごとに `` - `名前`: 説明(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(system2)) `` を 1 行で書く(`{{KNOWLEDGE_ROOT}}` を使うスキルは「すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`)」。プレースホルダのないスキルは、`{{KNOWLEDGE_LIST}}` でどのナレッジの参照するスキルにも数えないため「指定なし」)。スキルがなければ「使えるスキルがありません。SKILL タブで作成してください」
+    スキルごとに `` - `名前`: 説明(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(system2)) `` を 1 行で書く(プレースホルダのないスキルは、`{{KNOWLEDGE_LIST}}` でどのナレッジの参照するスキルにも数えないため「指定なし」)。スキルがなければ「使えるスキルがありません。SKILL タブで作成してください」
   - ナレッジの一覧は `{{KNOWLEDGE_LIST}}`、システムは `{{SYSTEMS}}` のまま書き、実行時に最新の値へ置き換わるようにする
   - 根拠のリンクの例は最初のナレッジの `{{KNOWLEDGE_DIR<番号>}}` で書く(例 `[運用手順.md]({{KNOWLEDGE_DIR1}}運用手順.md)`)。設定済みの番号しか使わないため、保存で拒否されない
   - 経路の例の `system` は最初のシステム(なければ `system1`)、`agent` は最初のスキル(なければ `knowledge-search`)。確認の例は、システムが 2 件以上なら最初の 2 件と「どちらも調べる」、1 件ならそのシステムの環境(本番・開発)を確かめる例、0 件なら既定と同じ
@@ -1598,7 +1598,7 @@ erDiagram
   - CitationService: `[x](knowledge/a.md)`・`./knowledge/`・`x/../knowledge/`・`<…>`・`%20` の解決、`../`・`AGENTS.md`・`attachments/` などナレッジ外と存在しないファイルの解除、
     画像記法、`#章` の保持(存在確認は `#` より前)、`knowledge://`・絶対パス・裸のパスの互換、コードブロック除外(9.6、12.1、12.2、12.6、12.7)
   - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
-  - buildAgentsMd: ナレッジ 1 つ・複数、スキルなし・`{{KNOWLEDGE_ROOT}}` のスキル・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
+  - buildAgentsMd: ナレッジ 1 つ・複数、スキルなし・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
   - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
   - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
   - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)

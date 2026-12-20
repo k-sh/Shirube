@@ -41,7 +41,7 @@
 - 監査ログ / システムタブは、読み込み・クリーンアップに成功したら前のエラー表示を消す
 - **ナレッジのプレースホルダの表**(3.4、4.10): 共通の部品 `KnowledgeVarsComponent`(`app-knowledge-vars`、testid `knowledge-vars`)が、`AdminService.system()` の `knowledgeBases` から
   「プレースホルダ(`{{KNOWLEDGE_DIR1}}`)・環境変数(`KNOWLEDGE_DIR1`)・ナレッジの名前・置き換え後の値(`knowledge/system1/`)」の表を出す。
-  番号 1 の行には「`{{KNOWLEDGE_DIR}}` も同じ」を添え、最後に `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ、`knowledge/`)の行を加える。AGENTS.md タブと SKILL タブの説明の下に置く
+  番号 1 の行には「`{{KNOWLEDGE_DIR}}` も同じ」を添え。AGENTS.md タブと SKILL タブの説明の下に置く
 - **スキルの参照するナレッジ**(4.8、4.9): スキル一覧の各スキルに「参照するナレッジ: system1(KNOWLEDGE_DIR1)、…」を読み取り専用で出す(testid `skill-knowledge`。なければ「なし」)。
   `missingVars` があるスキルには「環境変数 KNOWLEDGE_DIR3 が設定されていないため、このスキルは AI に渡されません」を警告の色で出す(testid `skill-knowledge-missing`)。
   タブの説明は「SKILL のファイルの `{{KNOWLEDGE_DIR<番号>}}` は、その番号のナレッジの場所に置き換わります。設定されていない番号は保存できません」とする(4.10)。

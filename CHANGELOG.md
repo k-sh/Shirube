@@ -38,6 +38,8 @@ Shirube の変更をバージョンごとに記録します。
 
 ### 変更
 
+- AGENTS.md・SKILL のプレースホルダ `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ)を廃止しました。ナレッジの場所は `{{KNOWLEDGE_DIR<番号>}}` だけで書きます。既定のサンプルスキル `knowledge-search` は、登録されたすべてのナレッジの `{{KNOWLEDGE_DIR<番号>}}` を並べて調べます。あとから足したナレッジは自動では調べる対象に入らないので、スキルに `{{KNOWLEDGE_DIR<番号>}}` を書き足してください。管理画面の「ハーネス設計」の表からも `{{KNOWLEDGE_ROOT}}` の行をなくしました
+
 - (内部)フロントエンドのコンポーネントを、テンプレート(`.html`)とスタイル(`.css`)を別ファイルに分けました。そのコンポーネントだけで使うスタイルを `styles.css` から各コンポーネントの `.css` へ移し(画面の見た目は変わりません)、コンポーネント CSS の容量の上限を引き上げました。今後は `ng generate` で作ります
 
 - 管理画面「設定」の実行方式の選択肢を、Shirube エージェントを先頭に、続けて Claude Code・Codex CLI・Gemini CLI・GitHub Copilot CLI・OpenCode のアルファベット順に並べ替えました
@@ -50,6 +52,10 @@ Shirube の変更をバージョンごとに記録します。
 - エージェント方式 `direct`(直接呼び出し。SKILL もナレッジの検索も使えませんでした)を `shirube` に置き換えました。保存済みの設定は自動で `shirube` に移します(DB のマイグレーション v17)。環境変数 `AGENT_RUNNER=direct` は廃止し、不明な値として無視されます
 - エージェント方式の初期値を `codex` から `shirube` に変えました(`AGENT_RUNNER` を省略し、設定も未保存の新しい環境だけが対象です。保存済みの設定は変わりません)
 - SQLite のライブラリを、`better-sqlite3` から Node.js 組み込みの `node:sqlite` に替えました。ネイティブのビルドが要らなくなり、Node.js の版を変えたときの再ビルドも要りません。DB のファイルの形式は変わらないので、既存のデータはそのまま使えます。起動時に「SQLite is an experimental feature」という警告が 1 回出ますが、動作には影響しません
+
+### 更新時の作業
+
+- 保存済みの AGENTS.md・SKILL の `{{KNOWLEDGE_ROOT}}` は、起動時に、登録されたすべての `{{KNOWLEDGE_DIR<番号>}}` へ自動で書き換えます(`{{KNOWLEDGE_ROOT}}a.md` のようにパスが続くときは先頭のナレッジだけ)。書き換えたファイルは起動ログと監査ログ(`knowledge_root_migrated`)に残ります。手動の作業は要りません
 
 ### 修正
 

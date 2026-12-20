@@ -23,8 +23,6 @@ export const AGENTS_MD_PATH = 'AGENTS.md';
 export const SKILLS_PREFIX = 'skills/';
 /** ナレッジの場所のプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`。番号なしは 1) */
 const KNOWLEDGE_PLACEHOLDER_RE = /\{\{KNOWLEDGE_DIR(\d*)\}\}/g;
-/** すべてのナレッジの場所のプレースホルダ */
-const KNOWLEDGE_ROOT_PLACEHOLDER = '{{KNOWLEDGE_ROOT}}';
 /** プレースホルダの番号の規則(1〜99、先頭に 0 を付けない) */
 const PLACEHOLDER_INDEX_RE = /^[1-9][0-9]?$/;
 
@@ -70,7 +68,14 @@ export const DEFAULT_AGENTS_MD = `# Shirube ナレッジ検索エージェント
   \`\`\`
 `;
 
-export const SAMPLE_SKILL_MD = `---
+/**
+ * サンプルスキル `knowledge-search` の SKILL.md を作る。
+ *
+ * @param dirs - 調べるナレッジの場所(`{{KNOWLEDGE_DIR<番号>}}` を空白で並べたもの)
+ * @returns SKILL.md の内容
+ */
+export function sampleSkillMd(dirs: string): string {
+  return `---
 name: knowledge-search
 description: ナレッジディレクトリ配下のファイルをキーワード検索し、該当箇所を読んで根拠付きで回答する。システムや手順に関する質問では必ず使う。
 ---
@@ -78,10 +83,11 @@ description: ナレッジディレクトリ配下のファイルをキーワー�
 # ナレッジ検索スキル
 
 1. 質問からキーワード(固有名詞・システム名・エラー文言など)を 1〜3 個抽出する。
-2. \`rg -L -n -i --max-count 20 "<キーワード>" {{KNOWLEDGE_ROOT}}\` で検索する(rg が無い場合は \`grep -RniI\`)。ナレッジはシンボリックリンクなので、リンクをたどる指定(\`-L\` / \`-R\`)を外さない。
+2. \`rg -L -n -i --max-count 20 "<キーワード>" ${dirs}\` で検索する(rg が無い場合は \`grep -RniI\`)。ナレッジはシンボリックリンクなので、リンクをたどる指定(\`-L\` / \`-R\`)を外さない。
 3. ヒットしたファイルを \`sed -n '<開始>,<終了>p' <ファイル>\` で必要な範囲だけ読む。
 4. 読んだ内容だけを根拠に回答し、根拠ファイルを作業ディレクトリからの相対パスの Markdown リンク(例 \`[運用手順.md](knowledge/system1/運用手順.md)\`)で列挙する。
 `;
+}
 
 /** スキルが参照するナレッジ(ファイルに書かれた設定済みのプレースホルダ) */
 export interface SkillKnowledgeRef {
@@ -143,8 +149,48 @@ export class AgentWorkspace {
     if (!fs.existsSync(this.agentsMdPath)) fs.writeFileSync(this.agentsMdPath, DEFAULT_AGENTS_MD);
     if (fs.readdirSync(this.skillsDir).length === 0) {
       fs.mkdirSync(path.join(this.skillsDir, 'knowledge-search'), { recursive: true });
-      fs.writeFileSync(path.join(this.skillsDir, 'knowledge-search', 'SKILL.md'), SAMPLE_SKILL_MD);
+      fs.writeFileSync(path.join(this.skillsDir, 'knowledge-search', 'SKILL.md'), sampleSkillMd(this.allKnowledgePlaceholders()));
     }
+  }
+
+  /**
+   * 登録されたすべてのナレッジの `{{KNOWLEDGE_DIR<番号>}}` を、空白で並べて返す。
+   *
+   * @returns 並べたプレースホルダ(例 `{{KNOWLEDGE_DIR1}} {{KNOWLEDGE_DIR2}}`)
+   */
+  private allKnowledgePlaceholders(): string {
+    return this.bases
+      .list()
+      .map((b) => `{{KNOWLEDGE_DIR${b.index}}}`)
+      .join(' ');
+  }
+
+  /**
+   * 廃止した `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ)が保存済みの AGENTS.md・SKILL に残っていれば、
+   * 登録されたすべてのナレッジの `{{KNOWLEDGE_DIR<番号>}}` を並べたものに書き換える(起動時に 1 回呼ぶ)。
+   * 続けて `{{KNOWLEDGE_ROOT}}` のあとにパスが続く書き方(`{{KNOWLEDGE_ROOT}}a.md`)は、先頭のナレッジだけにする。
+   *
+   * @returns 書き換えたファイル(`AGENTS.md`、`skills/<名前>/<パス>`)
+   */
+  migrateKnowledgeRoot(): string[] {
+    const all = this.allKnowledgePlaceholders();
+    const first = all.split(' ')[0] as string;
+    const rewrite = (text: string): string => text.replace(/\{\{KNOWLEDGE_ROOT\}\}(?=[^\s`'")\]。、,])/g, first).replaceAll('{{KNOWLEDGE_ROOT}}', all);
+    const changed: string[] = [];
+    const targets: Array<{ label: string; full: string }> = [{ label: AGENTS_MD_PATH, full: this.agentsMdPath }];
+    for (const skill of this.listSkills()) {
+      for (const rel of skill.files) targets.push({ label: `skills/${skill.name}/${rel}`, full: path.join(this.skillsDir, skill.name, rel) });
+    }
+    for (const t of targets) {
+      if (!fs.existsSync(t.full)) continue;
+      const buf = fs.readFileSync(t.full);
+      if (buf.length > MAX_SKILL_FILE_BYTES || buf.includes(0)) continue;
+      const text = buf.toString('utf8');
+      if (!text.includes('{{KNOWLEDGE_ROOT}}')) continue;
+      fs.writeFileSync(t.full, rewrite(text));
+      changed.push(t.label);
+    }
+    return changed;
   }
 
   getAgentsMd(): string {
@@ -176,7 +222,6 @@ export class AgentWorkspace {
       name: s.name,
       description: s.description,
       knowledge: s.knowledge.map((k) => ({ index: Number(k.variable.slice('KNOWLEDGE_DIR'.length)), name: k.name })),
-      allKnowledge: s.knowledge.length > 0 && s.knowledge.length >= bases.length,
     }));
     return buildAgentsMd({ knowledge, skills, systems: this.getSystems() });
   }
@@ -306,7 +351,6 @@ export class AgentWorkspace {
   /**
    * 共通のプレースホルダを置換する。
    * `{{KNOWLEDGE_DIR<番号>}}` はその番号のナレッジの作業ディレクトリ内の場所にする(設定されていない番号はそのまま残す。使う側で拒む)。
-   * `{{KNOWLEDGE_ROOT}}` はすべてのナレッジの場所(`knowledge/`)にする。
    *
    * @param text - 置換する文書
    * @param outputDir - `{{OUTPUT_DIR}}` に入れる生成ファイルの出力先
@@ -319,7 +363,6 @@ export class AgentWorkspace {
         const base = this.placeholderBase(digits);
         return base ? this.bases.workspacePath(base) : all;
       })
-      .replaceAll(KNOWLEDGE_ROOT_PLACEHOLDER, 'knowledge/')
       .replaceAll('{{OUTPUT_DIR}}', outputDir)
       .replaceAll('{{SYSTEMS}}', systems.length ? systems.join('、') : '(未設定)');
   }
@@ -327,7 +370,7 @@ export class AgentWorkspace {
   /**
    * AGENTS.md の `{{KNOWLEDGE_LIST}}` に入れる、ナレッジごとの Markdown の箇条書きを作る。
    *
-   * 参照するスキルは、AI に渡すスキル(設定されていない番号のないもの)のうち、ファイルにその番号のプレースホルダか `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ)があるもの。
+   * 参照するスキルは、AI に渡すスキル(設定されていない番号のないもの)のうち、ファイルにその番号のプレースホルダがあるもの。
    * 環境変数の名前は波括弧なしで書き、置き換えの対象にしない。
    *
    * @param all - スキルの一覧
@@ -360,8 +403,6 @@ export class AgentWorkspace {
       const buf = fs.readFileSync(path.join(this.skillsDir, name, rel));
       if (buf.length > MAX_SKILL_FILE_BYTES || buf.includes(0)) continue;
       const text = buf.toString('utf8');
-      // すべてのナレッジの場所を使うスキルは、すべてのナレッジを参照する
-      if (text.includes(KNOWLEDGE_ROOT_PLACEHOLDER)) for (const b of this.bases.list()) indexes.add(b.index);
       for (const m of text.matchAll(KNOWLEDGE_PLACEHOLDER_RE)) {
         const base = this.placeholderBase(m[1]);
         if (base) indexes.add(base.index);

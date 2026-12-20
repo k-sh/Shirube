@@ -52,7 +52,7 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 > AGENT 設定の画面(要件 9)で指示ファイル(構成により `AGENTS.md`・`CLAUDE.md`・`.github/copilot-instructions.md`)を開いたときの編集エリアの要件。
 
 #### Acceptance Criteria
-1. The 管理画面 shall 指示ファイルの内容を編集欄に表示し、置換されるプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`、`{{KNOWLEDGE_ROOT}}`、`{{OUTPUT_DIR}}`、`{{SYSTEMS}}`、`{{KNOWLEDGE_LIST}}`)を説明する
+1. The 管理画面 shall 指示ファイルの内容を編集欄に表示し、置換されるプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`、`{{OUTPUT_DIR}}`、`{{SYSTEMS}}`、`{{KNOWLEDGE_LIST}}`)を説明する
 2. When 管理者が保存を押した, the 管理画面 shall 保存し、完了メッセージを表示する
 3. If 読み込みまたは保存に失敗した(設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` があって保存できない場合を含む), then the 管理画面 shall エラーメッセージを表示する
 4. The 管理画面 shall 使えるナレッジのプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`)ごとに、環境変数の名前・ナレッジの名前・置き換え後の値を表で表示する

@@ -49,13 +49,16 @@ describe('AGENT 設定の点検(lintConfigFile)', () => {
   });
 
   it('設定されていない番号と知られていないプレースホルダ(指示ファイルの KNOWLEDGE_LIST は知られている)', () => {
-    const text = '{{KNOWLEDGE_DIR}} {{KNOWLEDGE_DIR1}} {{KNOWLEDGE_ROOT}} {{OUTPUT_DIR}} {{SYSTEMS}}\n{{KNOWLEDGE_DIR3}} {{KNOWLEDGE_LIST}} {{system}}';
+    const text = '{{KNOWLEDGE_DIR}} {{KNOWLEDGE_DIR1}} {{OUTPUT_DIR}} {{SYSTEMS}}\n{{KNOWLEDGE_DIR3}} {{KNOWLEDGE_LIST}} {{system}}';
     const ins = lintConfigFile(base({ kind: 'instructions', skill: undefined, rel: undefined, content: text }));
     expect(ins.map((f) => `${f.rule}:${f.line}`)).toEqual(['missing-var:2']);
     expect(ins[0].message).toContain('KNOWLEDGE_DIR3 が設定されていないため、このままでは質問に回答できません');
     const file = lintConfigFile(base({ kind: 'skill-file', rel: 'scripts/a.py', content: text }));
     expect(file.map((f) => `${f.level}:${f.rule}:${f.line}`)).toEqual(['error:missing-var:2', 'warning:unknown-placeholder:2']);
     expect(file[0].message).toContain('この SKILL は AI に渡されません');
+    // 廃止した {{KNOWLEDGE_ROOT}} は知られていないプレースホルダとして警告する
+    const root = lintConfigFile(base({ kind: 'skill-file', rel: 'a.md', content: 'rg x {{KNOWLEDGE_ROOT}}' }));
+    expect(root.map((f) => `${f.level}:${f.rule}:${f.line}`)).toEqual(['warning:unknown-placeholder:1']);
     const none = lintConfigFile(base({ kind: 'skill-file', rel: 'a.md', content: '{{KNOWLEDGE_DIR}}', knownIndex: () => false }));
     expect(none[0].message).toContain('KNOWLEDGE_DIR1 が設定されていない');
   });

@@ -199,7 +199,7 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     t.c.settings.update({ app: { systems: ['販売'] } });
     const { content } = (await a.agent.get('/api/admin/agents-md/generated').expect(200)).body;
     expect(content).toContain('- `knowledge-search`: ');
-    expect(content).toContain('(調べるナレッジ: すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`))');
+    expect(content).toContain('(調べるナレッジ: `{{KNOWLEDGE_DIR1}}`(default))');
     expect(content).toContain('[運用手順.md]({{KNOWLEDGE_DIR1}}運用手順.md)');
     expect(content).toContain('"system":"販売","environment":"本番","agent":"knowledge-search"');
     expect((await a.agent.get('/api/admin/agents-md')).body.content).toBe(before);

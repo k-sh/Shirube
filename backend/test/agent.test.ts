@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { AgentError, Semaphore, type AgentRunInput } from '../src/services/agent/agent-runner';
-import { AgentWorkspace, DEFAULT_AGENTS_MD, SAMPLE_SKILL_MD } from '../src/services/agent/agent-workspace';
+import { AgentWorkspace, DEFAULT_AGENTS_MD, sampleSkillMd } from '../src/services/agent/agent-workspace';
 import { CodexRunner, type SpawnFn } from '../src/services/agent/codex-runner';
 import { PROXY_ENV_KEYS, type CliAdapter } from '../src/services/agent/cli-runner';
 import type { AgentRunnerKind } from '../src/services/agent/runner-info';
@@ -55,8 +55,8 @@ describe('AgentWorkspace', () => {
     // 根拠は作業ディレクトリからの相対パスの Markdown リンクで書かせる(knowledge:// は指示しない)
     expect(DEFAULT_AGENTS_MD).toContain('[運用手順.md](knowledge/system1/運用手順.md)');
     expect(DEFAULT_AGENTS_MD).not.toContain('knowledge://');
-    expect(SAMPLE_SKILL_MD).toContain('[運用手順.md](knowledge/system1/運用手順.md)');
-    expect(SAMPLE_SKILL_MD).not.toContain('knowledge://');
+    expect(sampleSkillMd('{{KNOWLEDGE_DIR1}}')).toContain('[運用手順.md](knowledge/system1/運用手順.md)');
+    expect(sampleSkillMd('{{KNOWLEDGE_DIR1}}')).not.toContain('knowledge://');
   });
 
   it('AGENTS.md サイズ上限', () => {
