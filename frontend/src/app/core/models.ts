@@ -356,7 +356,7 @@ export interface AppSettings {
     blockMessage: string;
   };
   files: { retentionDays: number; maxUploadMb: number; allowedExtensions: string[]; cleanupIntervalMin: number };
-  app: { title: string; welcomeMessage: string; systems: string[]; formatRules: FormatRule[] };
+  app: { title: string; welcomeMessage: string; systems: string[]; systemHarness: Record<string, { skills: string[] }>; formatRules: FormatRule[] };
   /** 改善案の自動作成(毎日 1 回、サーバの時刻 HH:MM) */
   improvement: { autoEnabled: boolean; autoTime: string; autoModel: string | null };
 }

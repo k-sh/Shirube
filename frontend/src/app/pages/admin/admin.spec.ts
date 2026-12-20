@@ -52,7 +52,7 @@ const settings = (): AppSettings => ({
     blockMessage: 'no',
   },
   files: { retentionDays: 7, maxUploadMb: 20, allowedExtensions: ['.txt'], cleanupIntervalMin: 60 },
-  app: { title: 'T', welcomeMessage: 'W', systems: ['sys1', 'sys2'], formatRules: [{ type: 'ext', value: '.ddl', format: 'sql' }] },
+  app: { title: 'T', welcomeMessage: 'W', systems: ['sys1', 'sys2'], systemHarness: {}, formatRules: [{ type: 'ext', value: '.ddl', format: 'sql' }] },
   improvement: { autoEnabled: false, autoTime: '03:00', autoModel: null },
 });
 
@@ -253,10 +253,16 @@ describe('管理画面', () => {
     const { c, f, el } = await create(AdminHarnessComponent);
     expect([...el.querySelectorAll('.subtabs [role=tab]')].map((b) => b.textContent?.trim())).toEqual([
       'AGENT 設定',
+      'システムとスキル',
       'フィードバック・改善案',
       '確認用の質問集',
     ]);
     expect(el.querySelector('app-agent-config')).not.toBeNull();
+    (el.querySelector('[data-testid=tab-systems]') as HTMLButtonElement).click();
+    await f.whenStable();
+    expect(el.querySelector('app-system-skills')).not.toBeNull();
+    (el.querySelector('[data-testid=tab-config]') as HTMLButtonElement).click();
+    await f.whenStable();
     expect(el.querySelector('[data-testid=auto-count]')).toBeNull();
     admin['autoProposals'].mockResolvedValue([{ status: 'open' }, { status: 'done' }, { status: 'open' }]);
     await c.refreshAuto();

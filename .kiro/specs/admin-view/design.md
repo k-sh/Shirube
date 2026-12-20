@@ -462,3 +462,14 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - Unit(backend `audit.repository.test.ts`・`api-knowledge-admin.test.ts`): 条件なし(従来どおり新しい順・limit)、キーワード(ユーザ名・操作・詳細・大文字小文字・複数語の AND・全角の空白・`%` `_` `\` を文字として・SQL を含む語)、操作、期間(以上・未満)、組み合わせ、`total` と `limit`、`actions`、不正な日時は 400、一般ユーザは 403(25.2〜25.5、25.9)。バックエンドのカバレッジは 100% を保つ
 - Unit(`admin.spec.ts`): 検索欄の表示と件数、キーワードの待ち・Enter、操作・日付の送信(日の始まりと翌日の始まり)、開始日 > 終了日、上限を超える案内、0 件、条件のクリア、更新が条件を保つ、古い応答の破棄、失敗で表を残す、操作の選択肢(25.1〜25.9)
 - E2E(`admin-audit.spec.ts`): 操作を行ったあと、監査ログをキーワード・操作・期間で検索して該当だけが残り、0 件の案内とクリアで元に戻る(25.1〜25.6)
+
+## システムとスキルの紐付け(要件 26)
+- モック: `mockups/system-skills.html`
+- 設定: `app.systemHarness: Record<string, { skills: string[] }>`(システム名 → 使う構成要素。既定 `{}`)を `appSchema` に加える。システム 20 件、1 システムあたりスキル 100 件まで、スキル名は `SKILL_NAME_RE`。将来のサブエージェント・フックは同じオブジェクトに `subagents: string[]`・`hooks: string[]` を足す(`.passthrough` ではなく、足すときにスキーマを広げる。保存済みの設定はキーがなくても読める)
+- 読み込み時の整理: `app.systems` にないシステム、存在しないスキル名は、使う側(`AgentWorkspace.systemSkills(system)`)で除く。保存済みの設定は書き換えない
+- 使うスキルの決め方: `AgentWorkspace.systemSkills(system: string | null): string[] | null`。`null`(対象システムなし)・そのシステムにチェックのあるスキルが 0 件のときは `null`(= すべて)を返す
+- API: 既存の設定の更新(`PUT /api/admin/settings` の `app.systemHarness`)を使い、既存どおり `settings_updated` を監査ログに残す。画面は設定とスキル一覧(`GET /api/admin/skills`)から表を作る
+- 画面: `AdminHarnessComponent` に `systems` のサブタブを「AGENT 設定」の次に加え、`SystemSkillsComponent`(`ng generate`、`.ts` / `.html` / `.css`)で表と保存を扱う。チェックは手元の状態だけに持ち、「保存」で送る。種類ごとの表を縦に足せる構造(今回はスキルだけ)
+- AGENTS.md の自動生成(`buildAgentsMd`): スキルの行の末尾に「(使うシステム: a、b)」(どのシステムにもチェックがなければ「指定なし。対象システムを指定しない質問だけ」)、「スキルの選び方」の節に「対象システムが指定されたときは、そのシステムを使うスキルの中から選んでください。指定がないときは、すべてのスキルから選んでください。」を加える
+- 質問の前の指示(`renderPrompt`): 対象システムに使うスキルの限りがあるとき、`system1 では、次のスキルの中から選んで使ってください: a、b。ほかのスキルは使わないでください。` を加える。`ChatService` が `systemSkills(system)` を渡す。AI への指示であり、実行ディレクトリのスキルを減らす制限はしない(経路の検証も変えない)
+- テスト: バックエンド(設定の検証・除外、`systemSkills`、`buildAgentsMd`、`renderPrompt`)、フロントエンド(表・保存・未保存・システムなし)、E2E(`admin-systems.spec.ts`: 選んで保存すると AGENTS.md の自動生成と質問の指示に出る)

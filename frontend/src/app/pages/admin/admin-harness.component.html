@@ -12,6 +12,9 @@
   @case ('config') {
     <app-agent-config (feedbackDone)="refreshAuto()" />
   }
+  @case ('systems') {
+    <app-system-skills />
+  }
   @case ('feedback') {
     <app-admin-feedback (openInConfig)="tab.set('config')" (autoChanged)="refreshAuto()" />
   }

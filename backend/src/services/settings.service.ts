@@ -161,6 +161,10 @@ const appSchema = z.object({
     .array(z.string().trim().min(1).max(40))
     .max(20)
     .refine((a) => new Set(a).size === a.length, { message: '同じシステム名が重複しています' }),
+  /** システムごとに使う構成要素(システム名 → スキル名。今後サブエージェント・フックを加える)。キーを `systems` と照合するのは使う側 */
+  systemHarness: z
+    .record(z.string().min(1).max(40), z.object({ skills: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)).max(100) }))
+    .refine((r) => Object.keys(r).length <= 20, { message: 'システムが多すぎます' }),
   /** 表示形式の規則(上から評価し、最初の一致を使う) */
   formatRules: z.array(formatRuleSchema).max(100),
 });
@@ -247,6 +251,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       title: 'Shirube',
       welcomeMessage: 'ナレッジの AI 司書です。システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選び、根拠の資料まで案内します。',
       systems: [],
+      systemHarness: {},
       formatRules: [],
     },
   };

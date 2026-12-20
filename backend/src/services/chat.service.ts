@@ -13,6 +13,7 @@ import { ThoughtCollector } from './agent/thoughts';
 import type { AgentWorkspace } from './agent/agent-workspace';
 import type { CitationService } from './citation.service';
 import { extractRoute } from './route.service';
+import { skillsForSystem } from './system-harness';
 import { renderPrompt, type ContextBuilder } from './context-builder.service';
 import { sanitizeFileName, type FileStore } from './file-store.service';
 import type { GuardrailService } from './guardrail.service';
@@ -156,7 +157,7 @@ export class ChatService {
       thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir, agent.runner));
       const collector = thoughts;
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
-      const prompt = renderPrompt(ctx, q.content, attachmentNames, system);
+      const prompt = renderPrompt(ctx, q.content, attachmentNames, system, skillsForSystem(this.d.getSettings().app, system, skills));
 
       // 4. エージェント実行(同時実行数制限)
       model = resolveModel(this.d.getSettings(), session.model);

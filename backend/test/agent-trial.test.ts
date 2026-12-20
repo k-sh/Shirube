@@ -141,6 +141,12 @@ describe('AGENT 設定の試し実行 API', () => {
       outputs: [],
     });
     expect(audits()[0]).toMatchObject({ result: 'clarify', system: 'sys2', changes: 1 });
+    // システムに紐付けたスキルから選ぶ指示を、試し実行にも足す
+    const sk = t.c.workspace.listSkills()[0].name;
+    t.c.settings.update({ app: { systemHarness: { sys2: { skills: [sk] } } } });
+    await trial({ question: 'q', model: null, system: 'sys2' });
+    expect(t.runner.inputs.at(-1)!.prompt).toContain(`sys2 では、次のスキルの中から選んで使ってください: ${sk}。`);
+    t.c.settings.update({ app: { systemHarness: {} } });
     // 重ねない場合は保存済みの内容と既定のモデル
     t.runner.impl = async (input) => {
       skill = fs.readFileSync(path.join(input.runDir, 'CLAUDE.md'), 'utf8');
