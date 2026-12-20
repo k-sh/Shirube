@@ -295,6 +295,18 @@ sequenceDiagram
   画像・`knowledge://` 以外のリンクの解決も同じ
 - 原本(`root=originals`)のパスもナレッジパスで、`path` の先頭がナレッジの名前になる。選択中のナレッジは同じ規則で決まる
 
+### ツリーの読み直し(要件 11)
+- 画面イメージ案: `mockups/tree-reload.html`
+- **ボタン**(11.1): `.tree-title` を flex にし、見出し「ナレッジ」の右に `<button class="icon tree-reload">`(アイコン `refresh`、`title`・`aria-label`「一覧を読み直す」、testid `tree-reload`)を置く
+- **読み直し**(11.2): `reloadTree()` は、いま開いているディレクトリのパス(`nodes` の `expanded`)を浅い順に覚え、ルートの一覧を `tree(root)` で取り直す。
+  覚えたディレクトリのうち、取り直した一覧にあるものだけを親から順に `tree(path)` で展開して、新しい `nodes` を組み立ててから一度に置き換える(途中の状態を見せない)。
+  選択中のファイルの強調は `isSelected`(URL の `path` と比べる)のため、そのまま保たれる。消えた項目は新しい一覧に入らない
+- **重なり**(11.3): 読み直し中は `reloading` を true にし、ボタンを `disabled`・`aria-busy` にして、アイコンを回す(`prefers-reduced-motion` では回さない)。
+  読み直しの間に選択中のナレッジが変わった(`treeSeq` が進んだ)ら、結果を捨てる。展開の読み込み(`expanding`)とは独立で、読み直しの結果で置き換える
+- **変えないもの**(11.4): ファイルの表示・検索・URL には触れない(`treeLoadedRoot` も変えない)
+- **失敗**(11.5): ルート・展開のどれかの取得に失敗したら `nodes` を置き換えず、`treeError` にメッセージを出す。成功したら `treeError` を消す
+- **読み上げ**(11.6): サイドバーに `aria-live="polite"` の `.sr-only` の領域を置き、終わったら「一覧を読み直しました」(失敗はエラーの `role="alert"`)
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -348,6 +360,7 @@ sequenceDiagram
 | 10.5 | リンク | PdfViewComponent(getAnnotations, isWebLink) |
 | 10.6, 10.7 | 読み込み中・表示できない場合 | PdfViewComponent |
 | 10.8 | 種類名・アイコン | KnowledgePage(KIND_LABELS), KIND_ICON |
+| 11.1〜11.6 | ツリーの読み直し | KnowledgePage(`reloadTree`・`reloading`・`treeAnnounce`)、knowledge.page.html(`tree-reload`)、styles.css(`.tree-reload`) |
 | 4.8 | パーセントエンコード | MarkdownComponent.findAnchor(デコード後に比較)※依存, KnowledgePage(fragment をデコード) |
 
 ## Components and Interfaces
