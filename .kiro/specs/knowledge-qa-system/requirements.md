@@ -246,10 +246,10 @@
 ### Requirement 19: テキストファイルの表示形式
 **Objective:** As a 利用者, I want ソースコードや設定ファイル・表形式のテキストを種類に合った形で見たい, so that 資料を読み違えずに確認できる
 
-**表示形式:** コード形式(C・Makefile・TypeScript・YAML・JSON・SQL・XML)、表形式(CSV・TSV)、プレーンテキスト、Markdown、HTML。
+**表示形式:** コード形式(C・Makefile・TypeScript・YAML・JSON・SQL・XML・シェル・PowerShell・Windows バッチ)、表形式(CSV・TSV)、プレーンテキスト、Markdown、HTML。
 
 #### Acceptance Criteria
-1. The QA システム shall テキストファイルの表示形式を次の既定で判定する: C(`.c` / `.h`)、Makefile(ファイル名 `Makefile` / `makefile` / `GNUmakefile`、拡張子 `.mk`)、TypeScript(`.ts` / `.tsx` / `.mts` / `.cts`)、YAML(`.yaml` / `.yml`)、JSON(`.json`)、SQL(`.sql`)、XML(`.xml`)、CSV(`.csv`)、TSV(`.tsv`)、プレーンテキスト(`.txt` / `.log`)、HTML(`.html` / `.htm`)
+1. The QA システム shall テキストファイルの表示形式を次の既定で判定する: C(`.c` / `.h`)、Makefile(ファイル名 `Makefile` / `makefile` / `GNUmakefile`、拡張子 `.mk`)、TypeScript(`.ts` / `.tsx` / `.mts` / `.cts`)、YAML(`.yaml` / `.yml`)、JSON(`.json`)、SQL(`.sql`)、XML(`.xml`)、シェル(`.sh`)、PowerShell(`.ps1`)、Windows バッチ(`.bat` / `.cmd`)、CSV(`.csv`)、TSV(`.tsv`)、プレーンテキスト(`.txt` / `.log`)、HTML(`.html` / `.htm`)
 2. The QA システム shall 管理設定「表示形式の規則」として、拡張子・ファイル名・ナレッジ内のディレクトリ(配下のファイルすべて)のいずれかを条件に表示形式を指定でき、規則を既定の判定より優先して適用する
 3. When 複数の規則がファイルに一致する, the QA システム shall 設定された順に評価し、最初に一致した規則の表示形式を使う
 4. If 既定の判定にも規則にも一致しないファイル(独自の拡張子・拡張子なしを含む)が、テキストとして読める(先頭部分が UTF-8 として正しく NUL 文字を含まない), then the QA システム shall プレーンテキストとして提供し、読めない場合は「その他」とする

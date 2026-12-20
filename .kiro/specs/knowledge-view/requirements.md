@@ -69,7 +69,7 @@ QA システムのナレッジ画面(`/knowledge`)の表示と操作を定める
 **Objective:** As a 利用者, I want ソースコードや設定ファイル・CSV を読みやすく表示したい, so that 内容を素早く正確に確認できる
 
 #### Acceptance Criteria
-1. When コード形式(C・Makefile・TypeScript・YAML・JSON・SQL・XML)のファイルを開いた, the ナレッジ画面 shall 行番号を付け、言語に応じて色分けして表示する
+1. When コード形式(C・Makefile・TypeScript・YAML・JSON・SQL・XML・シェル・PowerShell・Windows バッチ)のファイルを開いた, the ナレッジ画面 shall 行番号を付け、言語に応じて色分けして表示する
 2. When プレーンテキストのファイルを開いた, the ナレッジ画面 shall 色分けせず、行番号を付けてそのまま表示する
 3. When CSV / TSV のファイルを開いた, the ナレッジ画面 shall 先頭行を見出しとした表で表示し、「表」と「テキスト」の切替で元のテキストも表示できるようにする
 4. The ナレッジ画面 shall CSV / TSV の引用符で囲まれた値(区切り文字・改行・二重引用符を含むもの)を 1 つのセルとして表に表示する

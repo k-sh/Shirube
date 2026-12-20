@@ -37,7 +37,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `env-db.test.ts` | 設定読込・DB | 環境変数の既定値と反映(単一構成のナレッジ)、JWT 秘密鍵の生成・永続化、エージェント方式の選択制限、マイグレーション(冪等)、エラーコードと HTTP ステータス | 2.8, 14.5 | 23 |
 | `file-store.test.ts` | 一時ファイル | 拡張子・サイズ検証、有効期限の記録、所有者チェック、期限切れ 404、定期クリーンアップ | 9.2, 9.4, 9.5, 10.1〜10.4 | 9 |
 | `guardrail.test.ts` | ガードレール | 最大文字数、禁止パターン(NFKC 正規化)、Embedding 類似度、キャッシュ、fail-open / fail-closed | 6.1〜6.5 | 18 |
-| `text-format.test.ts` | テキストファイルの表示形式 | 既定の拡張子・ファイル名、規則(上から評価・既定より優先・ディレクトリはパス区切り単位・原本では使わない・Markdown 指定)、内容による判定(UTF-8・NUL・Shift_JIS・末尾で切れた多バイト文字・先頭 4KB)、一覧と表示の `format`、画像は規則の対象外 | 13.2, 19.1〜19.4, 19.6 | 26 |
+| `text-format.test.ts` | テキストファイルの表示形式 | 既定の拡張子・ファイル名(シェル・PowerShell・Windows バッチを含む)、規則(上から評価・既定より優先・ディレクトリはパス区切り単位・原本では使わない・Markdown 指定)、内容による判定(UTF-8・NUL・Shift_JIS・末尾で切れた多バイト文字・先頭 4KB)、一覧と表示の `format`、画像は規則の対象外 | 13.2, 19.1〜19.4, 19.6 | 31 |
 | `office-html.test.ts` | HTML・Word・PowerPoint | XML・HTML の判定(既定・規則)、HTML の表示用 URL、Word・PowerPoint の事前確認(正常・必須パーツなし・壊れた ZIP・旧形式・サイズ・エントリ数・展開後サイズの上限・キャッシュ)、一覧と表示用データ、リンクのファイルはリンクそのものの名前で種類・名前・プレビュー可否を決める、中身が読めない .xlsx、ディレクトリ規則を要求された論理パスで判定(リンク経由)、HTML の配信口(Content-Type・CSP・X-Frame-Options・相対パスの資源・未ログイン・ルート外・隠しファイル)、画面の CSP の frame-src | 13.2, 19.1, 20.1〜20.3, 20.5 | 16 |
 | `search.test.ts` | ナレッジの検索 | 検索語・ディレクトリ条件の正規表現の生成と誤りの欄、上位ディレクトリでの絞り込み、行内の一致(長さ 0・サロゲートペア)、行の切り詰めと位置の補正、テキスト系だけの全文検索(バイナリ・画像・Office・隠しファイル・ルート外・隠しディレクトリ内を指すリンク・循環リンク・名前付きパイプの除外、別名リンクと実体の両方、読めないディレクトリ・ファイル(内容で種類を判定するファイルを含む)の読み飛ばし、BOM・CRLF、規則)、ファイル名検索、サイズ超過の数、各上限(ファイル数・行数・走査数・深さ(`depth` で通知)・時間)、照合しないファイルの途中の集計、Worker での実行・破滅的な正規表現の停止とイベントループの継続、同時実行数の 429、同じ利用者の新しい検索による中止(409。混雑・起動失敗で始められないときは中止しない)、切断された要求の中止と枠の解放、`u` なしでの正規表現の生成し直し、区切りを含むディレクトリ条件、ナレッジディレクトリなしの 404、Worker の起動失敗(枠を使わない)・異常終了、検索 API(未ログイン・パラメータ・入力の誤り・利用者ごとの回数の 429・入力の誤りは回数に数えない) | 21.1〜21.10 | 35 |
 | `knowledge.test.ts` | ナレッジ | ツリー(隠しファイル除外・並び順)、種別ごとの読込、Excel 変換、原本の探索(フロントマターは種類を問わない/同一パス・同名は Excel)、フロントマター `sheet`(Excel のときだけ)、BOM 付きのフロントマター | 11.3, 12.1〜12.6, 14.1 | 15 |
@@ -78,7 +78,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 714 件中 711 件合格(3 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
+| テストケース | 719 件中 716 件合格(3 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -497,18 +497,23 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 12 | formatByName(既定の表) > a.yml → yaml | 合格 |
 | 13 | formatByName(既定の表) > a.json → json | 合格 |
 | 14 | formatByName(既定の表) > a.sql → sql | 合格 |
-| 15 | formatByName(既定の表) > a.csv → csv | 合格 |
-| 16 | formatByName(既定の表) > a.tsv → tsv | 合格 |
-| 17 | formatByName(既定の表) > a.txt → plain | 合格 |
-| 18 | formatByName(既定の表) > a.log → plain | 合格 |
-| 19 | formatByName(既定の表) > Markdown と未知の名前 | 合格 |
-| 20 | formatByName(規則) > 上から評価して最初の一致を使い、既定より優先する | 合格 |
-| 21 | formatByName(規則) > ディレクトリはパスの区切り単位で一致し、useDir が false なら使わない | 合格 |
-| 22 | looksLikeText / sniffFile > UTF-8 と NUL・不正なバイト列 | 合格 |
-| 23 | looksLikeText / sniffFile > 末尾で切れた多バイト文字は除いて判定する | 合格 |
-| 24 | looksLikeText / sniffFile > 先頭 SNIFF_BYTES だけを読む | 合格 |
-| 25 | KnowledgeService の表示形式 > 一覧に表示形式が付き、内容による判定でプレーンテキスト・その他になる | 合格 |
-| 26 | KnowledgeService の表示形式 > 規則が一覧と表示に反映され、画像は規則の対象外、原本ではディレクトリの規則を使わない | 合格 |
+| 15 | formatByName(既定の表) > a.sh → shell | 合格 |
+| 16 | formatByName(既定の表) > A.SH → shell | 合格 |
+| 17 | formatByName(既定の表) > a.ps1 → powershell | 合格 |
+| 18 | formatByName(既定の表) > a.bat → batch | 合格 |
+| 19 | formatByName(既定の表) > a.cmd → batch | 合格 |
+| 20 | formatByName(既定の表) > a.csv → csv | 合格 |
+| 21 | formatByName(既定の表) > a.tsv → tsv | 合格 |
+| 22 | formatByName(既定の表) > a.txt → plain | 合格 |
+| 23 | formatByName(既定の表) > a.log → plain | 合格 |
+| 24 | formatByName(既定の表) > Markdown と未知の名前 | 合格 |
+| 25 | formatByName(規則) > 上から評価して最初の一致を使い、既定より優先する | 合格 |
+| 26 | formatByName(規則) > ディレクトリはパスの区切り単位で一致し、useDir が false なら使わない | 合格 |
+| 27 | looksLikeText / sniffFile > UTF-8 と NUL・不正なバイト列 | 合格 |
+| 28 | looksLikeText / sniffFile > 末尾で切れた多バイト文字は除いて判定する | 合格 |
+| 29 | looksLikeText / sniffFile > 先頭 SNIFF_BYTES だけを読む | 合格 |
+| 30 | KnowledgeService の表示形式 > 一覧に表示形式が付き、内容による判定でプレーンテキスト・その他になる | 合格 |
+| 31 | KnowledgeService の表示形式 > 規則が一覧と表示に反映され、画像は規則の対象外、原本ではディレクトリの規則を使わない | 合格 |
 
 ### office-html.test.ts
 

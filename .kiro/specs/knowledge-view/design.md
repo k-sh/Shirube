@@ -166,7 +166,7 @@ sequenceDiagram
   「テキスト」は `TextViewComponent`(plain)
 - `parseDelimited(text, delimiter)`: RFC 4180 に沿う状態機械。引用符内の区切り文字・改行(CRLF / LF)・`""`、先頭の BOM、末尾の空行を扱う。
   行ごとの列数がそろわない場合は最大の列数に空セルで合わせる。例外は投げず、解析できない場合はテキスト表示に切り替える(5.7)
-- 見出し情報に表示形式名(`FORMAT_LABELS`: プレーンテキスト / C / Makefile / TypeScript / YAML / JSON / SQL / XML / CSV / TSV)を出す(5.6)
+- 見出し情報に表示形式名(`FORMAT_LABELS`: プレーンテキスト / C / Makefile / TypeScript / YAML / JSON / SQL / XML / シェル / PowerShell / Windows バッチ / CSV / TSV)を出す(5.6)
 
 ### HTML の表示(要件 6)
 - `HtmlViewComponent`(入力 `file`): 「表示」「ソース」の下線タブ(初期は表示)。

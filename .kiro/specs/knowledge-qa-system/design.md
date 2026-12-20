@@ -279,7 +279,7 @@ sequenceDiagram
 - 同一ファイル内の `#章` リンク(ナレッジ表示時)は `data-anchor-link` を付け、クリック時に出力 `anchorClick` を発行する(移動しない)
 
 ### テキストファイルの表示形式(要件 19)
-- 表示形式 `TextFormat` = `plain` | `c` | `makefile` | `typescript` | `yaml` | `json` | `sql` | `xml` | `csv` | `tsv`。規則では `markdown`・`html` も選べる(`html` は `kind: 'html'`)
+- 表示形式 `TextFormat` = `plain` | `c` | `makefile` | `typescript` | `yaml` | `json` | `sql` | `xml` | `shell` | `powershell` | `batch` | `csv` | `tsv`。規則では `markdown`・`html` も選べる(`html` は `kind: 'html'`)
 - 判定の順序(`formatOf(root, rel, full)`):
   1. 画像・Excel・Word(`.docx` `.doc`)・PowerPoint(`.pptx` `.ppt`)は拡張子で判定し、規則の対象外とする(`image` / `excel` / `word` / `powerpoint`)
   2. 管理設定 `app.formatRules` を上から評価し、最初に一致した規則を使う。

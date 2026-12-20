@@ -26,6 +26,12 @@ const ALIASES: Record<string, string> = {
   bash: 'bash',
   sh: 'bash',
   shell: 'bash',
+  powershell: 'powershell',
+  ps1: 'powershell',
+  batch: 'dos',
+  bat: 'dos',
+  cmd: 'dos',
+  dos: 'dos',
   zsh: 'bash',
   javascript: 'javascript',
   js: 'javascript',
@@ -51,7 +57,7 @@ export function resolveLanguage(lang: string): string | undefined {
  * @returns 対応言語を登録した highlight.js
  */
 async function loadHighlight(): Promise<HighlightApi> {
-  const [core, c, makefile, typescript, yaml, json, sql, bash, javascript, python, xml] = await Promise.all([
+  const [core, c, makefile, typescript, yaml, json, sql, bash, javascript, python, xml, powershell, dos] = await Promise.all([
     import('highlight.js/lib/core'),
     import('highlight.js/lib/languages/c'),
     import('highlight.js/lib/languages/makefile'),
@@ -63,9 +69,11 @@ async function loadHighlight(): Promise<HighlightApi> {
     import('highlight.js/lib/languages/javascript'),
     import('highlight.js/lib/languages/python'),
     import('highlight.js/lib/languages/xml'),
+    import('highlight.js/lib/languages/powershell'),
+    import('highlight.js/lib/languages/dos'),
   ]);
   const hljs = core.default;
-  const langs = { c, makefile, typescript, yaml, json, sql, bash, javascript, python, xml };
+  const langs = { c, makefile, typescript, yaml, json, sql, bash, javascript, python, xml, powershell, dos };
   for (const [name, mod] of Object.entries(langs)) hljs.registerLanguage(name, mod.default);
   return hljs;
 }
