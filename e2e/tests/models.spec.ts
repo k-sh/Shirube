@@ -11,6 +11,17 @@ test.describe('Requirement 16: モデルの選択', () => {
     await updateSettings({ llm: { model: 'gpt-oss:20b', models: [] } });
   });
 
+  test('モデルの表があっても、設定タブはページの中だけがスクロールし、ページ全体は伸びない(保存の帯の下に余白が出ない)', async ({ page }) => {
+    await loginUi(page, ADMIN.username, ADMIN.password);
+    await page.goto('/admin');
+    await page.getByTestId('tab-settings').click();
+    await expect(page.getByTestId('provider-model')).toHaveCount(3);
+    // 表の中の読み上げ用の文字(.sr-only・絶対配置)が文書全体を伸ばさない
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+    const bar = await page.locator('.save-bar').boundingBox();
+    expect(Math.round(bar!.y + bar!.height)).toBe(page.viewportSize()!.height);
+  });
+
   test('16.1〜16.4 利用者がモデルを選び、セッションに保存され、回答に使ったモデルが表示される', async ({ page }) => {
     const u = await createUser();
     await loginUi(page, u.username, u.password);
