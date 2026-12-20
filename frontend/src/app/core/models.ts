@@ -330,7 +330,7 @@ export interface AppSettings {
     maxConcurrent: number;
     timeoutSec: number;
   };
-  lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
+  lightModel: { provider: LlmProvider; baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
   agent: {
     runner: AgentRunnerKind;
     configLayout: AgentConfigLayout;

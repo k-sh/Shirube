@@ -4,6 +4,7 @@ import {
   availableModels,
   DEFAULT_BASE_URLS,
   defaultSettings,
+  NO_MODEL_MESSAGE,
   resolveModel,
   resolveSystem,
   SECRET_MASK,
@@ -18,9 +19,39 @@ function svc(allowMockAgent = false, defaultRunner?: 'codex' | 'mock') {
 }
 
 describe('SettingsService', () => {
-  it('未保存時は既定値(既定ランナーを反映)', () => {
+  it('未保存時は既定値(既定ランナーを反映)。既定のモデルは空で、軽量モデルの接続先種別は Ollama', () => {
     expect(svc().s.get()).toEqual(defaultSettings());
     expect(svc(true, 'mock').s.get().agent.runner).toBe('mock');
+    expect(defaultSettings().llm.model).toBe('');
+    expect(defaultSettings().lightModel.provider).toBe('ollama');
+  });
+
+  it('既定のモデルが空なら、選べるモデルに入れず、使うときはエラー', () => {
+    const s = defaultSettings();
+    expect(availableModels(s)).toEqual([]);
+    expect(() => resolveModel(s, null)).toThrow(NO_MODEL_MESSAGE);
+    s.llm.models = ['a'];
+    expect(resolveModel(s, 'a')).toBe('a');
+    expect(() => resolveModel(s, 'zzz')).toThrow(NO_MODEL_MESSAGE);
+  });
+
+  it('軽量モデルの接続先種別が OpenAI なら API キーが必要', () => {
+    const { s } = svc();
+    expect(() => s.update({ lightModel: { provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: '' } })).toThrow(
+      expect.objectContaining({ details: [{ path: 'lightModel.apiKey', message: 'OpenAI では API キーが必要です' }] }),
+    );
+    expect(s.update({ lightModel: { provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'k' } }).lightModel.provider).toBe('openai');
+    expect(() => s.update({ lightModel: { provider: 'bogus' } })).toThrow('設定値が不正です');
+  });
+
+  it('draft: 保存せずに重ね、伏せ字のキーは保存済みと同じ URL のときだけ使う。形式の誤りは拒む', () => {
+    const { s } = svc();
+    s.update({ lightModel: { baseUrl: 'http://lm/v1', apiKey: 'k' } });
+    expect(s.draft({ lightModel: { apiKey: '********' } }).lightModel.apiKey).toBe('k');
+    expect(s.draft({ lightModel: { baseUrl: 'http://x/v1', apiKey: '********' } }).lightModel.apiKey).toBe('');
+    expect(s.get().lightModel.baseUrl).toBe('http://lm/v1');
+    expect(() => s.draft(null)).toThrow('設定の形式が不正です');
+    expect(() => s.draft({ llm: 1 })).toThrow('llm の形式が不正です');
   });
 
   it('部分更新を保存・キャッシュし、リスナーへ通知する', () => {

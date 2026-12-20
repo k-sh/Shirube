@@ -14,6 +14,8 @@ const SUBPATH = /subpath\.spec\.ts$/;
 
 export default defineConfig({
   testDir: './tests',
+  // 既定のモデル(初期値は空)を各サーバに設定する。webServer の起動後に動く
+  globalSetup: './tests/global-setup.ts',
   // 単一の DB を共有するため直列実行する
   fullyParallel: false,
   workers: 1,

@@ -121,6 +121,11 @@ describe('AdminService', () => {
     expect(await call(svc.saveSettings({}), 'PUT', '/api/admin/settings', { settings: 2 })).toBe(2);
     expect(
       await call(svc.testConnection('llm'), 'POST', '/api/admin/settings/test', { ok: true, message: 'm' }, (b) => expect(b).toEqual({ target: 'llm' })),
+    ).toEqual({ ok: true, message: 'm' });
+    expect(
+      await call(svc.testConnection('summary', { lightModel: { summaryModel: 's' } }), 'POST', '/api/admin/settings/test', { ok: true, message: 'm' }, (b) =>
+        expect(b).toEqual({ target: 'summary', settings: { lightModel: { summaryModel: 's' } } }),
+      ),
     ).toEqual({
       ok: true,
       message: 'm',

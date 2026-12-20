@@ -253,6 +253,7 @@ describe('AgentTrialService', () => {
   it('エージェントが設定されていなければ error イベント', async () => {
     const t = await setup();
     const s = defaultSettings();
+    s.llm.model = 'm';
     const svc = new AgentTrialService({
       getSettings: () => s,
       workspace: t.c.workspace,

@@ -475,6 +475,14 @@ describe('ChatPage', () => {
     expect(c.error()).toBe('選択できないモデルです');
   });
 
+  it('既定のモデルが未設定なら「未設定(既定)」と出す', async () => {
+    const { c, f, el } = await create();
+    c.modelChoices.set({ models: [], defaultModel: '' });
+    await f.whenStable();
+    const select = el.querySelector('[data-testid=model-select]') as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.textContent?.trim())).toEqual(['未設定(既定)']);
+  });
+
   it('モデル一覧の取得失敗・回答に使ったモデルの表示', async () => {
     chat['models'].mockRejectedValue(new Error('取得失敗'));
     chat['messages'].mockResolvedValue({ messages: [msg(1, 'user'), msg(2, 'assistant', { model: 'fast' })], busy: false });

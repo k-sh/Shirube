@@ -3,7 +3,7 @@ import type { FeedbackStatus } from '../repositories/feedback.repository';
 import type { ImprovementProposalRow } from '../repositories/improvement-proposal.repository';
 import type { Repositories } from '../repositories';
 import { PROPOSAL_MAX_FEEDBACK, type ImprovementService, type ProposalResult } from './improvement.service';
-import { resolveModel, validateModel, type AppSettings } from './settings.service';
+import { NO_MODEL_MESSAGE, resolveModel, validateModel, type AppSettings } from './settings.service';
 
 /** 自動で作った改善案の状態(失敗 / 使ったフィードバックがすべて対応済み・削除済み / 確かめていない) */
 export type AutoProposalStatus = 'open' | 'done' | 'failed';
@@ -93,8 +93,8 @@ export class AutoProposalService {
       try {
         try {
           model = resolveModel(s, validateModel(s, s.improvement.autoModel));
-        } catch {
-          throw new Error(`モデル ${model} は選択可能ではありません`);
+        } catch (e) {
+          throw new Error((e as Error).message === NO_MODEL_MESSAGE ? NO_MODEL_MESSAGE : `モデル ${model} は選択可能ではありません`, { cause: e });
         }
         result = JSON.stringify(await this.d.improvement.propose(ids, model));
       } catch (e) {
