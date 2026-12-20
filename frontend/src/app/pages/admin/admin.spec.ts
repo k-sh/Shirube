@@ -38,6 +38,7 @@ const settings = (): AppSettings => ({
     sandbox: 'workspace-write',
     extraConfigToml: '',
     fileOutput: false,
+    scripts: false,
   },
   history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
   guardrail: {
@@ -921,8 +922,20 @@ describe('管理画面', () => {
       box.click();
       await f.whenStable();
       expect((q('agent-file-output') as HTMLInputElement).checked).toBe(true);
+      // スクリプトの実行: 既定は無効で、有効にしている間だけ OS のサンドボックスがない旨の注意が出る
+      const scripts = q('agent-scripts') as HTMLInputElement;
+      expect(scripts.checked).toBe(false);
+      expect(q('agent-scripts-warning')).toBeNull();
+      scripts.click();
+      await f.whenStable();
+      expect(q('agent-scripts-warning')?.textContent).toContain('OS のサンドボックスで隔離されず');
+      expect(q('agent-scripts-warning')?.textContent).toContain('専用の OS');
+      (q('agent-scripts') as HTMLInputElement).click();
+      await f.whenStable();
+      expect(q('agent-scripts-warning')).toBeNull();
       await pick('codex');
       expect(q('agent-file-output')).toBeNull();
+      expect(q('agent-scripts')).toBeNull();
       await pick('shirube');
       // mock: 欄も説明も注意も出さない
       await pick('mock');

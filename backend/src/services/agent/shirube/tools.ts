@@ -37,6 +37,8 @@ export interface ToolContext {
   knowledge: KnowledgeService;
   search: SearchService;
   signal: AbortSignal;
+  /** 監査ログに残す関数(スクリプトの実行) */
+  audit?: (action: string, detail: Record<string, unknown>) => void;
 }
 
 /** モデルに返す形の失敗(結果の文として返す。実行は続く) */

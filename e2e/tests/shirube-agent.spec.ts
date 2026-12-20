@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from '@playwright/test';
-import { ADMIN, ask, createUser, loginUi, newChat, updateSettings } from './helpers';
+import { ADMIN, ask, createUser, loginUi, newChat, openDb, setScriptSkill, updateSettings } from './helpers';
 
 /**
  * ツール呼び出しに対応した模擬の LLM(Chat Completions)。
@@ -20,8 +20,17 @@ function startFakeLlm(): Promise<http.Server> {
         tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }],
       });
       const wantsFile = (j.messages ?? []).some((m) => m.role === 'user' && m.content?.includes('ファイルを作って'));
+      const wantsScript = (j.messages ?? []).some((m) => m.role === 'user' && m.content?.includes('集計の手順を確認して'));
       let message: Record<string, unknown>;
-      if (wantsFile && j.tools?.length) {
+      if (wantsScript && j.tools?.length) {
+        const offered = (j.tools as Array<{ function: { name: string } }>).some((t) => t.function.name === 'run_script');
+        const toolText = (j.messages ?? []).filter((m) => m.role === 'tool').at(-1)?.content ?? '';
+        message = !offered
+          ? { content: 'スクリプトは実行できません。' }
+          : done === 0
+            ? call('s1', 'run_script', { skill: 'e2e-script', script: 'hello.sh', args: ['世界'] })
+            : { content: `実行結果: ${toolText.includes('hello 世界') ? 'スクリプトの出力を確認しました' : '出力が違います'}` };
+      } else if (wantsFile && j.tools?.length) {
         const offered = (j.tools as Array<{ function: { name: string } }>).some((t) => t.function.name === 'write_file');
         message = !offered
           ? { content: 'ファイルは作れません。' }
@@ -94,6 +103,32 @@ test.describe('Requirement 48: Shirube エージェント', () => {
     await expect(answer).toContainText('手順メモを作成しました');
     await expect(answer.getByTestId('message-files')).toContainText('手順メモ.md');
     await updateSettings({ agent: { fileOutput: false } });
+  });
+
+  test('48.12〜48.16 スクリプトの実行は既定で無効。有効にすると注意が出て、SKILL のスクリプトの結果が回答に反映され、監査ログに残る', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, ADMIN.username, ADMIN.password);
+    await page.goto('/admin');
+    await page.getByTestId('tab-settings').click();
+    await expect(page.getByTestId('agent-scripts')).not.toBeChecked();
+    await expect(page.getByTestId('agent-scripts-warning')).toHaveCount(0);
+    await page.getByTestId('agent-scripts').check();
+    await expect(page.getByTestId('agent-scripts-warning')).toContainText('OS のサンドボックスで隔離されず');
+    await page.getByTestId('save-settings').click();
+    await expect(page.getByTestId('agent-scripts')).toBeChecked();
+    await setScriptSkill('e2e-script', 'hello.sh', 'echo "hello $1"');
+    await loginUi(page, u.username, u.password);
+    await newChat(page);
+    await ask(page, '集計の手順を確認して');
+    await expect(page.getByTestId('message-assistant').last()).toContainText('スクリプトの出力を確認しました');
+    await expect(page.getByTestId('message-assistant').last().getByTestId('thoughts')).toContainText('run_script(');
+    const db = openDb();
+    const log = db.prepare("SELECT detail FROM audit_logs WHERE action = 'script_run'").all() as Array<{ detail: string }>;
+    db.close();
+    expect(log.length).toBeGreaterThan(0);
+    expect(log[0].detail).toContain('hello.sh');
+    await updateSettings({ agent: { scripts: false } });
+    await setScriptSkill('e2e-script', '', '', true);
   });
 
   test('48.7・48.8 接続テストは、ツール呼び出しが返ることまで確かめる', async ({ page }) => {

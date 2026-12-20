@@ -238,6 +238,39 @@ describe('ShirubeRunner', () => {
     }
   });
 
+  it('スクリプトの設定が有効なときだけ run_script を渡し、ファイル出力と独立している', async () => {
+    const bases = single(path.join(dir, 'k'));
+    for (const [scripts, fileOutput] of [
+      [false, false],
+      [true, false],
+      [true, true],
+    ] as const) {
+      const st = defaultSettings();
+      st.agent.scripts = scripts;
+      st.agent.fileOutput = fileOutput;
+      seen = [];
+      await run(new ShirubeRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])));
+      const names = seen[0].tools.map((t) => t.function.name);
+      expect(names.includes('run_script')).toBe(scripts);
+      expect(names.includes('write_file')).toBe(fileOutput);
+      expect(seen[0].messages[0].content.includes('`run_script`')).toBe(scripts);
+    }
+  });
+
+  it('run_script を呼ぶと、スクリプトが動き、audit に残る', async () => {
+    const bases = single(path.join(dir, 'k'));
+    const st = defaultSettings();
+    st.agent.scripts = true;
+    write(runDir, '.agents/skills/doc/a.sh', 'echo from-script');
+    const audits: unknown[] = [];
+    let n = 0;
+    script = () => [calls(['run_script', { skill: 'doc', script: 'a.sh' }]), text('done')][n++];
+    await run(new ShirubeRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])), { audit: (a: string) => audits.push(a) });
+    expect(seen[1].messages.at(-1)?.content).toContain('from-script');
+    expect(audits).toEqual(['script_run']);
+    expect(progress).toContain('スクリプトを実行しています…');
+  });
+
   it('write_file を呼ぶと、出力先にファイルができる', async () => {
     const bases = single(path.join(dir, 'k'));
     const st = defaultSettings();
