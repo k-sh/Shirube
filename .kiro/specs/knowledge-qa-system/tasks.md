@@ -714,6 +714,47 @@
   - _Depends: 47.1_
   - _Boundary: e2e, docs, deploy_
   - _Requirements: 47.4, 47.5_
+- [ ] 48. Shirube エージェント(3 段階。段階ごとにプルリクエストを分ける)
+- [ ] 48.1 【第 1 段階】`direct` を `shirube` に置き換える(対応表・設定・移行・画面の型)
+  - `runner-info.ts` の `direct` を `shirube`(`instructions: 'AGENTS.md'`・`skillsDir: '.agents/skills'`・`osSandbox: null`・`pathKey: null`・`configEnv: null`・`ALL('chat-completions')`)に替え、`settings.service.ts` の `agent.runner` の列挙・`env.ts` の `RUNNER_VALUES`(`AGENT_RUNNER=direct` は `shirube` に読み替える)・フロントの `AgentRunnerKind`・`runnerOptionLabel`(「(SKILL 使用・CLI 不要)」)を替える。DB マイグレーション v17 で、保存済みの `agent.runner` の `direct` を `shirube` にする。当面 `container.ts` の登録は `DirectRunner` のままにせず、48.4 まで `shirube` を `DirectRunner` の後継(仮)に向ける
+  - 単体テスト(`runner-info`・`settings`・`env-db`(v17・読み替え)・`api-knowledge-admin`・フロントの `admin.spec`)でカバレッジ 100% を保つ
+  - _Boundary: runner-info, settings.service, env, db migration, frontend models_
+  - _Requirements: 48.1_
+- [ ] 48.2 【第 1 段階】`LlmClient.chatWithTools` と接続テストのツール確認を作る
+  - `ChatMessage` に `tool` の役割と assistant の `tool_calls` を加え、`chatWithTools`(`tools` つきの Chat Completions、`tool_calls`・`reasoning_content`/`reasoning` の取り出し、HTTP エラーを `AgentError('このモデルはツール呼び出しに対応していない可能性があります: …')` にする)を作る。`probe` に `tools` の確認(`tool_choice: 'required'`、受け付けなければ `auto` で 1 回やり直し、`tool_calls` が返らなければエラー)を加え、`/settings/test` が `shirube` のときに使う
+  - 模擬の fetch で、ツール呼び出しの取り出し・思考の要約・エラー・確認の各経路をテストする
+  - _Depends: 48.1_
+  - _Boundary: llm-client, admin.routes(`/settings/test`)_
+  - _Requirements: 48.2, 48.7, 48.8_
+- [ ] 48.3 【第 1 段階】読み取り専用のツールを作る
+  - `shirube/tools.ts` に `read_skill`・`search_knowledge`・`read_file`・`list_files`・`read_attachment`(JSON Schema と実装、読める範囲の検査、上限、結果の整形)を作る。`SearchService`・`KnowledgeService` を再利用する
+  - 単体テスト: 範囲外(`..`・絶対パス・隠しファイル・ナレッジ外を指すリンク・AI に渡していない SKILL)の拒否、行の範囲と上限、対応しない形式、検索結果の整形と打ち切り
+  - _Depends: 48.1_
+  - _Boundary: shirube/tools_
+  - _Requirements: 48.4_
+- [ ] 48.4 【第 1 段階】`ShirubeRunner` を作り、つなぐ
+  - `shirube/shirube-runner.ts`(繰り返し・`MAX_TURNS`・結果の切り詰め・形式の誤りの扱い・上限後の最後の回答・進捗/思考/`onRoute` の通知・中止と時間)を作り、`container.ts` で登録する。`DirectRunner` と `direct-runner.ts`・そのテストを削除する。`AgentRunInput` に `audit?` を加え、`ChatService` が `repos.audit.log` につなぐ。試し実行・評価でも動くことを確かめる。模擬 LLM(`fake-llm.js`)にツール呼び出しの台本の経路を加える
+  - 単体テスト(`shirube-runner.test.ts`: 繰り返し・上限・誤りの 3 連続・思考の要約・中止・API エラー)とバックエンド全体のカバレッジ 100%
+  - _Depends: 48.2, 48.3_
+  - _Boundary: shirube-runner, container, chat.service, agent-runner, fake-llm_
+  - _Requirements: 48.2, 48.3, 48.5, 48.6, 48.7, 48.8_
+- [ ] 48.5 【第 1 段階】画面・E2E・ドキュメント・テスト仕様書を追随させる
+  - 設定画面の実行方式の文言と、`shirube` の説明(CLI の導入不要・Chat Completions API)を確かめる(`admin.spec`・E2E `agent-runner.spec.ts`)。E2E に、模擬のツール呼び出し LLM で、質問から回答・根拠・SKILL の通知までを通すテストを加える。`docs/admin-guide.md`(方式の表・Shirube エージェントの説明)・README・`CHANGELOG.md`・`deploy/shirube.env.example`・テスト仕様書を直す。全テストと型・lint・build が通る
+  - _Depends: 48.4_
+  - _Boundary: frontend, e2e, docs, deploy_
+  - _Requirements: 48.1〜48.8_
+- [ ] 48.6 【第 2 段階】ファイル出力(設定・ツール・画面)
+  - `agent.fileOutput`(既定 `false`)を設定・フロントの型・画面のチェックボックス(`shirube` のときだけ)に加え、`write_file`・`create_excel` を有効なときだけ `tools` に入れる(名前の検査・拡張子・大きさ・個数・連番)。既存の `collectOutputs`・保持日数で利用者に渡ることを確かめる
+  - 単体テスト・フロントのテスト・E2E(ファイルが回答に付く)・ドキュメントの追随
+  - _Depends: 48.5_
+  - _Boundary: settings.service, shirube/tools, frontend admin-settings, e2e, docs_
+  - _Requirements: 48.9, 48.10, 48.11_
+- [ ] 48.7 【第 3 段階】SKILL のスクリプトの実行(設定・ツール・画面)
+  - `agent.scripts`(既定 `false`)を設定・フロントの型・画面のチェックボックスと注意(OS のサンドボックスがない旨。有効にしている間だけ)に加え、`shirube/script-runner.ts` と `run_script` を作る(SKILL の写しの中の通常のファイルだけ・`realpath` の検査・拡張子→インタプリタ・`shell: false`・環境変数の絞り込み・上限・プロセスグループの停止・同時 1 本・回数の上限)。実行を思考の過程と `audit`(`script_run`)に残す
+  - 単体テスト(外を指すリンク・拡張子・環境変数・時間切れとプロセスグループの停止・出力の上限・出力先の変数がファイル出力のときだけ渡ること)・フロントのテスト・E2E(スクリプトの実行が回答に反映される)・ドキュメント(注意・専用の OS ユーザー・コンテナ)の追随
+  - _Depends: 48.6_
+  - _Boundary: settings.service, shirube/script-runner, shirube/tools, frontend admin-settings, e2e, docs_
+  - _Requirements: 48.12, 48.13, 48.14, 48.15, 48.16_
 
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
