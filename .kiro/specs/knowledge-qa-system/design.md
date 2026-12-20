@@ -117,7 +117,7 @@ backend/src/
 ├── repositories/                      # user / session / message / file / settings / audit
 ├── routes/                            # auth / sessions / files / knowledge / admin
 └── services/
-    ├── agent/                         # agent-runner(契約)/ codex-runner / direct-runner / mock-runner / agent-workspace
+    ├── agent/                         # agent-runner(契約)/ codex-runner / shirube/(ShirubeRunner・ツール) / mock-runner / agent-workspace
     ├── auth / chat / context-builder / summarizer / guardrail / llm-client
     ├── citation.service.ts            # 根拠のリンク化
     ├── route.service.ts               # 経路・確認の取り出しと検証(要件 18)
