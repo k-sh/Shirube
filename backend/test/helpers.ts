@@ -158,8 +158,8 @@ export async function setup(envExtra: TestEnvExtra = {}, overrides: ContainerOve
   c.workspace.seedDefaults();
   c.agentHistory.recordStartup();
   c.auth.ensureInitialAdmin('admin', 'adminpass1');
-  // テストでは Embedding ガードレールを既定で無効化(個別テストで有効化)
-  c.settings.update({ guardrail: { useEmbedding: false } });
+  // テストでは Embedding ガードレールを既定で無効化(個別テストで有効化)し、既定のモデルを入れておく(初期値は空)
+  c.settings.update({ guardrail: { useEmbedding: false }, llm: { model: 'gpt-oss:20b' } });
   return { base, c, app: createApp(c), llm, runner };
 }
 

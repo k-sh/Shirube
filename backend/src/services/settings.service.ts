@@ -40,8 +40,8 @@ const llmSchema = z.object({
   provider: z.enum(['ollama', 'litellm', 'vllm', 'llamacpp', 'openai-compatible', 'openai']),
   baseUrl: z.string().url(),
   apiKey: z.string().max(500),
-  /** 既定のモデル(利用者が選ばなかった場合に使う) */
-  model: modelName,
+  /** 既定のモデル(利用者が選ばなかった場合に使う)。初期値は空で、管理者が選ぶまで質問には答えない */
+  model: z.string().trim().max(200),
   /** 利用者が選択できるモデル(既定のモデルは常に選択可能) */
   models: z.array(modelName).max(50),
   /** 実行方式と接続先種別から導出する API の形式(保存値は使わない) */
@@ -53,6 +53,8 @@ const llmSchema = z.object({
 });
 
 const lightModelSchema = z.object({
+  /** 接続先種別(ベース URL の既定値と、API キーが必須かを決める。どれも OpenAI 互換の API で呼ぶ) */
+  provider: z.enum(['ollama', 'litellm', 'vllm', 'llamacpp', 'openai-compatible', 'openai']),
   baseUrl: z.string().url().or(z.literal('')),
   apiKey: z.string().max(500),
   embeddingModel: z.string().max(200),
@@ -203,13 +205,13 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       provider,
       baseUrl: DEFAULT_BASE_URLS[provider],
       apiKey: '',
-      model: 'gpt-oss:20b',
+      model: '',
       models: [],
       wireApi: apiFormat(defaultRunner, provider) as ApiFormat,
       maxConcurrent: 2,
       timeoutSec: 300,
     },
-    lightModel: { baseUrl: 'http://127.0.0.1:11434/v1', apiKey: '', embeddingModel: 'nomic-embed-text', summaryModel: '' },
+    lightModel: { provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1', apiKey: '', embeddingModel: 'nomic-embed-text', summaryModel: '' },
     agent: {
       runner: defaultRunner,
       configLayout: 'codex',
@@ -259,7 +261,7 @@ const KEY = 'app';
  * @returns 既定のモデルを先頭にし、選択可能なモデルを続けた、重複のない一覧
  */
 export function availableModels(s: AppSettings): string[] {
-  return [...new Set([s.llm.model, ...s.llm.models])];
+  return [...new Set([s.llm.model, ...s.llm.models])].filter((m) => m !== '');
 }
 
 /**
@@ -284,10 +286,16 @@ export function validateModel(s: AppSettings, model: unknown): string | null {
  * @param s - 現在の設定
  * @param model - セッションに保存されたモデル(null は既定のモデル)
  * @returns 使うモデル。選択できるモデルの一覧から外されていれば既定のモデル
+ * @throws AppError(VALIDATION) 既定のモデルが設定されていないとき
  */
 export function resolveModel(s: AppSettings, model: string | null): string {
-  return model && availableModels(s).includes(model) ? model : s.llm.model;
+  const resolved = model && availableModels(s).includes(model) ? model : s.llm.model;
+  if (!resolved) throw new AppError('VALIDATION', NO_MODEL_MESSAGE);
+  return resolved;
 }
+
+/** 既定のモデルが設定されていないときの案内 */
+export const NO_MODEL_MESSAGE = '既定のモデルが設定されていません。管理画面の設定(AI 接続先)でモデルを選んでください';
 
 /**
  * 利用者が指定した対象システムを検証する。
@@ -391,6 +399,54 @@ export class SettingsService {
    * @throws AppError(VALIDATION) 値が不正なとき。details に不正な項目を入れる
    */
   update(patch: unknown): AppSettings {
+    const data = this.merge(patch, false);
+    const { runner } = data.agent;
+    const { provider, apiKey } = data.llm;
+    const incompatible = apiFormat(runner, provider) === null;
+    const noKey = provider === 'openai' && apiKey.trim() === '';
+    const lm = data.lightModel;
+    const noLightKey = lm.provider === 'openai' && lm.apiKey.trim() === '';
+    if (incompatible || noKey || noLightKey) {
+      throw new AppError('VALIDATION', '設定値が不正です', [
+        ...(incompatible
+          ? [{ path: 'llm.provider', message: `${runnerInfo(runner).label} で使える接続先種別は ${compatibleProviders(runner).join('・')} です` }]
+          : []),
+        ...(noKey ? [{ path: 'llm.apiKey', message: 'OpenAI では API キーが必要です' }] : []),
+        ...(noLightKey ? [{ path: 'lightModel.apiKey', message: 'OpenAI では API キーが必要です' }] : []),
+      ]);
+    }
+    if (data.agent.runner === 'mock' && !this.opts.allowMockAgent) {
+      throw new AppError('VALIDATION', 'mock エージェントはテスト環境でのみ利用できます', [
+        { path: 'agent.runner', message: 'mock は ALLOW_MOCK_AGENT=1 の場合のみ許可' },
+      ]);
+    }
+    this.repo.set(KEY, data);
+    this.cache = data;
+    for (const l of this.listeners) l(data);
+    return data;
+  }
+
+  /**
+   * 保存せずに、編集中の値を重ねた設定を作る(接続テスト用)。
+   * 伏せ字のままの API キーは、ベース URL が保存済みと同じときだけ保存済みのキーを使う(保存していない URL へキーを送らない)。
+   *
+   * @param patch - 重ねるセクションと値
+   * @returns 重ねた設定
+   * @throws AppError(VALIDATION) 値が不正なとき
+   */
+  draft(patch: unknown): AppSettings {
+    return this.merge(patch, true);
+  }
+
+  /**
+   * 現在の設定に、セクション単位で値を重ねて検証する(保存はしない)。
+   *
+   * @param patch - 重ねるセクションと値
+   * @param sameUrlOnly - true なら、伏せ字の API キーはベース URL が保存済みと同じときだけ保存済みのキーにする(違えば空)
+   * @returns 検証済みの設定
+   * @throws AppError(VALIDATION) 値が不正なとき。details に不正な項目を入れる
+   */
+  private merge(patch: unknown, sameUrlOnly: boolean): AppSettings {
     if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
       throw new AppError('VALIDATION', '設定の形式が不正です');
     }
@@ -401,14 +457,15 @@ export class SettingsService {
       if (typeof value !== 'object' || value === null) throw new AppError('VALIDATION', `${section} の形式が不正です`);
       next[section] = { ...next[section], ...(value as Record<string, unknown>) };
     }
-    if (next.llm.apiKey === SECRET_MASK) next.llm.apiKey = current.llm.apiKey;
-    if (next.lightModel.apiKey === SECRET_MASK) next.lightModel.apiKey = current.lightModel.apiKey;
+    for (const k of ['llm', 'lightModel'] as const) {
+      if (next[k].apiKey !== SECRET_MASK) continue;
+      next[k].apiKey = !sameUrlOnly || next[k].baseUrl === current[k].baseUrl ? current[k].apiKey : '';
+    }
     normalize(next);
     deriveWireApi(next);
     if (Array.isArray(next.llm.models)) {
       next.llm.models = [...new Set((next.llm.models as unknown[]).map((m) => (typeof m === 'string' ? m.trim() : m)))];
     }
-
     const parsed = settingsSchema.safeParse(next);
     if (!parsed.success) {
       throw new AppError(
@@ -417,26 +474,6 @@ export class SettingsService {
         parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
       );
     }
-    const { runner } = parsed.data.agent;
-    const { provider, apiKey } = parsed.data.llm;
-    const incompatible = apiFormat(runner, provider) === null;
-    const noKey = provider === 'openai' && apiKey.trim() === '';
-    if (incompatible || noKey) {
-      throw new AppError('VALIDATION', '設定値が不正です', [
-        ...(incompatible
-          ? [{ path: 'llm.provider', message: `${runnerInfo(runner).label} で使える接続先種別は ${compatibleProviders(runner).join('・')} です` }]
-          : []),
-        ...(noKey ? [{ path: 'llm.apiKey', message: 'OpenAI では API キーが必要です' }] : []),
-      ]);
-    }
-    if (parsed.data.agent.runner === 'mock' && !this.opts.allowMockAgent) {
-      throw new AppError('VALIDATION', 'mock エージェントはテスト環境でのみ利用できます', [
-        { path: 'agent.runner', message: 'mock は ALLOW_MOCK_AGENT=1 の場合のみ許可' },
-      ]);
-    }
-    this.repo.set(KEY, parsed.data);
-    this.cache = parsed.data;
-    for (const l of this.listeners) l(parsed.data);
     return parsed.data;
   }
 

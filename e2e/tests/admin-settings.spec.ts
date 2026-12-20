@@ -129,6 +129,41 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
     await expect(page.getByTestId('test-result-embedding')).not.toBeEmpty();
   });
 
+  test('13.7 接続テストは保存前の編集中の値で確かめ、要約モデルが空なら要約モデルテストは押せない', async ({ page }) => {
+    await page.getByTestId('tab-settings').click();
+    // 保存せずに不正なベース URL へ変えると、その値が検証される(保存済みの値では確かめない)
+    await page.getByTestId('llm-baseurl').fill('not-a-url');
+    await page.getByTestId('test-llm').click();
+    await expect(page.getByTestId('test-result-llm')).toContainText('llm.baseUrl');
+    await page.getByTestId('lm-baseurl').fill('not-a-url');
+    await page.getByTestId('test-embedding').click();
+    await expect(page.getByTestId('test-result-embedding')).toContainText('lightModel.baseUrl');
+    // 要約モデルが空なら押せず、入れると押せる
+    const summary = page.getByTestId('test-summary');
+    await expect(summary).toBeDisabled();
+    await page.locator('input[name=summaryModel]').fill('tiny');
+    await expect(summary).toBeEnabled();
+    await page.locator('input[name=summaryModel]').fill(' ');
+    await expect(summary).toBeDisabled();
+  });
+
+  test('軽量モデル(ガードレール・要約)も接続先種別を選べ、ベース URL の既定値と OpenAI の API キー必須が AI 接続先と同じく働く', async ({ page }) => {
+    await page.getByTestId('tab-settings').click();
+    const provider = page.getByTestId('lm-provider');
+    await expect(provider).toHaveValue('ollama');
+    await expect(provider.locator('option')).toHaveText(['Ollama', 'LiteLLM', 'vLLM', 'llama.cpp', 'OpenAI 互換', 'OpenAI']);
+    // 既定値のベース URL は種別に合わせて置き換わる
+    await provider.selectOption('litellm');
+    await expect(page.getByTestId('lm-baseurl')).toHaveValue('http://127.0.0.1:4000/v1');
+    await provider.selectOption('openai');
+    await expect(page.getByTestId('lm-baseurl')).toHaveValue('https://api.openai.com/v1');
+    await expect(page.getByTestId('lm-apikey-error')).toHaveText('OpenAI では API キーが必要です');
+    await expect(page.getByTestId('save-settings')).toBeDisabled();
+    await page.getByTestId('lm-apikey').fill('sk-e2e');
+    await expect(page.getByTestId('lm-apikey-error')).toHaveCount(0);
+    await expect(page.getByTestId('save-settings')).toBeEnabled();
+  });
+
   test('13.3 / 7.2 AGENTS.md を保存するとワークスペースへ反映される', async ({ page }) => {
     await openHarness(page, 'config');
     await openConfigFile(page, 'AGENTS.md');

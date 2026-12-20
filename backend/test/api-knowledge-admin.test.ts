@@ -118,10 +118,10 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     const llmOk = await test('llm');
     expect(llmOk.body).toEqual({ ok: true, message: `接続成功(Responses API・モデル ${t.c.settings.get().llm.model})` });
     expect(t.llm.probeCalls.at(-1)).toMatchObject({ format: 'responses', ep: { model: t.c.settings.get().llm.model } });
-    expect((await test('embedding')).body).toEqual({ ok: true, message: '接続成功(次元数 4)' });
+    expect((await test('embedding')).body).toEqual({ ok: true, message: '接続成功(nomic-embed-text・次元数 4)' });
     expect((await test('summary')).body.ok).toBe(false);
     t.c.settings.update({ lightModel: { summaryModel: 'tiny' } });
-    expect((await test('summary')).body).toEqual({ ok: true, message: '接続成功: chat-response' });
+    expect((await test('summary')).body).toEqual({ ok: true, message: '接続成功(tiny): chat-response' });
     t.c.settings.update({ lightModel: { embeddingModel: '' } });
     expect((await test('embedding')).body).toEqual({ ok: false, message: 'Embedding モデルが設定されていません' });
     t.llm.probeImpl = () => {
@@ -144,6 +144,36 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect((await test('llm')).body).toEqual({ ok: false, message: 'Claude Code では openai を使えません' });
     spy.mockRestore();
     expect((await test('bogus')).status).toBe(400);
+  });
+
+  it('接続テスト: 画面で編集中の値(保存前)で確かめる。伏せ字の API キーは、保存済みと同じベース URL のときだけ使う', async () => {
+    t.c.settings.update({ agent: { runner: 'shirube' }, llm: { provider: 'ollama', baseUrl: 'http://saved/v1', apiKey: 'saved-key', model: 'old' } });
+    const test = (target: string, settings: unknown) => a.agent.post('/api/admin/settings/test').set('x-xsrf-token', a.xsrf).send({ target, settings });
+    // 保存していないモデル・URL で確かめ、保存済みの設定は変えない
+    const r = await test('llm', { llm: { model: 'new', apiKey: '********' } });
+    expect(r.body.message).toContain('モデル new');
+    expect(t.llm.probeCalls.at(-1)?.ep).toEqual({ baseUrl: 'http://saved/v1', apiKey: 'saved-key', model: 'new' });
+    expect(t.c.settings.get().llm.model).toBe('old');
+    // 保存していない URL へは、保存済みのキーを送らない
+    await test('llm', { llm: { baseUrl: 'http://other/v1', apiKey: '********' } });
+    expect(t.llm.probeCalls.at(-1)?.ep).toEqual({ baseUrl: 'http://other/v1', apiKey: '', model: 'old' });
+    // 入力したキーはそのまま使う
+    await test('llm', { llm: { baseUrl: 'http://other/v1', apiKey: 'typed' } });
+    expect(t.llm.probeCalls.at(-1)?.ep.apiKey).toBe('typed');
+    // 既定のモデルが空ならエラー
+    expect((await test('llm', { llm: { model: '' } })).body).toEqual({ ok: false, message: '既定のモデルが設定されていません' });
+    // 値が不正なら、項目と理由を返す
+    const bad = await test('llm', { llm: { baseUrl: 'not a url' } });
+    expect(bad.body.ok).toBe(false);
+    expect(bad.body.message).toMatch(/^設定値が不正です: llm\.baseUrl /);
+    expect((await test('llm', { nope: {} })).body).toEqual({ ok: false, message: '不明な設定セクション: nope' });
+    // 軽量モデルも編集中の値で確かめる
+    t.c.settings.update({ lightModel: { baseUrl: 'http://lm/v1', apiKey: 'lm-key', summaryModel: '' } });
+    expect((await test('summary', { lightModel: { summaryModel: 'draft-sum', apiKey: '********' } })).body).toEqual({
+      ok: true,
+      message: '接続成功(draft-sum): chat-response',
+    });
+    expect(t.c.settings.get().lightModel.summaryModel).toBe('');
   });
 
   it('接続先のモデル一覧: 保存済みの接続先から取得し、失敗は ok: false', async () => {

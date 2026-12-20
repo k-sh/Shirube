@@ -42,6 +42,13 @@ import type {
   EvalRunSummary,
 } from './models';
 
+/** 接続テストで送る、編集中の設定(関係するセクションだけ) */
+export interface ConnectionDraft {
+  agent?: Partial<AppSettings['agent']>;
+  llm?: Partial<AppSettings['llm']>;
+  lightModel?: Partial<AppSettings['lightModel']>;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AdminService {
   private readonly http = inject(HttpClient);
@@ -70,8 +77,15 @@ export class AdminService {
   async saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
     return (await firstValueFrom(this.http.put<{ settings: AppSettings }>('/api/admin/settings', patch))).settings;
   }
-  async testConnection(target: 'llm' | 'embedding' | 'summary'): Promise<{ ok: boolean; message: string }> {
-    return firstValueFrom(this.http.post<{ ok: boolean; message: string }>('/api/admin/settings/test', { target }));
+  /**
+   * 接続テストをする。settings を渡すと、保存していない編集中の値で確かめる。
+   *
+   * @param target - 確かめる対象
+   * @param settings - 編集中の設定(省略すると保存済みの設定)
+   * @returns 結果
+   */
+  async testConnection(target: 'llm' | 'embedding' | 'summary', settings?: ConnectionDraft): Promise<{ ok: boolean; message: string }> {
+    return firstValueFrom(this.http.post<{ ok: boolean; message: string }>('/api/admin/settings/test', settings ? { target, settings } : { target }));
   }
 
   /**

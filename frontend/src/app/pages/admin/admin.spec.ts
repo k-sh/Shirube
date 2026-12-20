@@ -26,7 +26,7 @@ const user = (id: number, username: string, extra: Partial<User> = {}): User => 
 
 const settings = (): AppSettings => ({
   llm: { provider: 'ollama', baseUrl: 'http://x/v1', apiKey: '', model: 'm', models: ['m2'], wireApi: 'responses', maxConcurrent: 2, timeoutSec: 300 },
-  lightModel: { baseUrl: 'http://x/v1', apiKey: '', embeddingModel: 'e', summaryModel: '' },
+  lightModel: { provider: 'ollama', baseUrl: 'http://x/v1', apiKey: '', embeddingModel: 'e', summaryModel: '' },
   agent: {
     runner: 'codex',
     configLayout: 'codex',
@@ -1009,6 +1009,8 @@ describe('管理画面', () => {
 
     it('対応表を受け取る前は検証しない', () => {
       const f = TestBed.createComponent(AdminSettingsComponent).componentInstance;
+      // SKILL を使わない方式(今はないが、対応表の形として受け付ける)の選択肢の文言
+      expect(f.runnerOptionLabel({ id: 'codex', label: 'X', skillsDir: null, pathKey: null } as unknown as RunnerInfo)).toBe('X(SKILL なし)');
       const form = settings();
       form.llm.provider = 'openai-compatible';
       form.agent.runner = 'gemini-cli';
@@ -1028,6 +1030,64 @@ describe('管理画面', () => {
       admin['testConnection'].mockRejectedValue(new Error('500'));
       await c.test('summary');
       expect(c.testResult()['summary']).toBe('❌ 500');
+    });
+
+    it('接続テストは保存前の編集中の値(接続先・モデル・API キー)を送る', async () => {
+      const { c } = await create(AdminSettingsComponent);
+      const form = c.form()!;
+      form.llm.model = 'edited';
+      form.lightModel.summaryModel = 'sum';
+      await c.test('llm');
+      const [target, draft] = admin['testConnection'].mock.calls.at(-1)!;
+      expect(target).toBe('llm');
+      expect(draft).toMatchObject({ agent: { runner: form.agent.runner }, llm: { model: 'edited' }, lightModel: { summaryModel: 'sum' } });
+      expect(Object.keys(draft)).toEqual(['agent', 'llm', 'lightModel']);
+    });
+
+    it('要約モデルが空なら要約モデルテストは押せない', async () => {
+      const { c, f, el } = await create(AdminSettingsComponent);
+      const btn = () => el.querySelector('[data-testid=test-summary]') as HTMLButtonElement;
+      expect(btn().disabled).toBe(true);
+      const input = el.querySelector('input[name=summaryModel]') as HTMLInputElement;
+      input.value = 'tiny';
+      input.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect(btn().disabled).toBe(false);
+      c.form()!.lightModel.summaryModel = '  ';
+      c.form.set({ ...c.form()! });
+      await f.whenStable();
+      expect(btn().disabled).toBe(true);
+    });
+
+    it('軽量モデルも接続先種別を選べ、ベース URL(空・既定値のとき)を自動入力し、OpenAI は API キー必須', async () => {
+      const { c, f, el } = await create(AdminSettingsComponent);
+      const q = (id: string) => el.querySelector(`[data-testid=${id}]`);
+      const form = c.form()!;
+      expect((q('lm-baseurl') as HTMLInputElement).placeholder).toBe('http://127.0.0.1:11434/v1');
+      // 独自の URL は維持
+      c.onLightProviderChange(form, 'vllm');
+      expect(form.lightModel).toMatchObject({ provider: 'vllm', baseUrl: 'http://x/v1' });
+      // 空なら設定
+      form.lightModel.baseUrl = '';
+      const sel = q('lm-provider') as HTMLSelectElement;
+      sel.value = 'openai';
+      sel.dispatchEvent(new Event('change'));
+      await f.whenStable();
+      expect(form.lightModel).toMatchObject({ provider: 'openai', baseUrl: 'https://api.openai.com/v1' });
+      expect(q('lm-apikey-error')?.textContent).toContain('OpenAI では API キーが必要です');
+      expect((q('lm-apikey') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true');
+      expect((q('save-settings') as HTMLButtonElement).disabled).toBe(true);
+      // 既定値なら置き換え
+      c.onLightProviderChange(form, 'litellm');
+      expect(form.lightModel.baseUrl).toBe('http://127.0.0.1:4000/v1');
+      const key = q('lm-apikey') as HTMLInputElement;
+      sel.value = 'openai';
+      sel.dispatchEvent(new Event('change'));
+      key.value = 'sk-1';
+      key.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect(q('lm-apikey-error')).toBeNull();
+      expect((q('save-settings') as HTMLButtonElement).disabled).toBe(false);
     });
   });
 

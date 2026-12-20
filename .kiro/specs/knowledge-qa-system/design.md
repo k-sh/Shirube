@@ -1252,7 +1252,7 @@ function resolveWithin(root: string, relPath: string, opts?: { mustExist?: boole
 interface AppSettings {
   llm: { provider: 'ollama' | 'litellm' | 'vllm' | 'llamacpp' | 'openai-compatible' /* OpenAI 互換 */ | 'openai' /* OpenAI の API(要件 44) */; baseUrl: string; apiKey: string; model: string /* デフォルト */; models: string[] /* 追加の選択可能モデル */;
          wireApi: 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini' /* 実行方式と接続先種別から導出 */; maxConcurrent: number /* 全体 1-64 */; timeoutSec: number /* 10-3600 */ };
-  lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
+  lightModel: { provider: /* llm.provider と同じ種別 */ AppSettings['llm']['provider']; baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
   agent: { runner: 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'direct' | 'mock'; configLayout: AgentConfigLayout;
            codexPath: string; opencodePath: string; claudePath: string; geminiPath: string;     // 要件 43
            sandbox: 'read-only' | 'workspace-write' /* Codex のみ */; extraConfigToml: string /* Codex のみ */ };
