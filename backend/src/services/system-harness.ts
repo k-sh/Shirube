@@ -7,6 +7,17 @@ export interface SystemHarnessApp {
 }
 
 /**
+ * システムの紐付けを読む(`constructor` などの継承したプロパティは拾わない)。
+ *
+ * @param app - 設定の `app`
+ * @param system - システム名
+ * @returns チェックのあるスキル(ないときは空)
+ */
+function checkedSkills(app: SystemHarnessApp, system: string): string[] {
+  return Object.hasOwn(app.systemHarness, system) ? app.systemHarness[system].skills : [];
+}
+
+/**
  * 対象システムで使うスキルを返す。
  *
  * @param app - 設定の `app`
@@ -16,7 +27,7 @@ export interface SystemHarnessApp {
  */
 export function skillsForSystem(app: SystemHarnessApp, system: string | null, skills: string[]): string[] | null {
   if (system === null || !app.systems.includes(system)) return null;
-  const checked = app.systemHarness[system]?.skills ?? [];
+  const checked = checkedSkills(app, system);
   const list = skills.filter((s) => checked.includes(s));
   return list.length > 0 ? list : null;
 }
@@ -29,5 +40,5 @@ export function skillsForSystem(app: SystemHarnessApp, system: string | null, sk
  * @returns 案内できるシステムのうち、そのスキルにチェックのあるもの(案内できるシステムの順)
  */
 export function systemsForSkill(app: SystemHarnessApp, skill: string): string[] {
-  return app.systems.filter((system) => app.systemHarness[system]?.skills.includes(skill));
+  return app.systems.filter((system) => checkedSkills(app, system).includes(skill));
 }

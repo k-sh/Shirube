@@ -35,3 +35,11 @@ describe('システムごとのスキル(system-harness)', () => {
     expect(defaultSettings().app.systemHarness).toEqual({});
   });
 });
+
+describe('システム名が Object のプロパティ名と同じとき', () => {
+  it('継承したプロパティを紐付けとして読まない', () => {
+    const app = { systems: ['constructor', 'toString'], systemHarness: {} };
+    expect(skillsForSystem(app, 'constructor', ['a'])).toBeNull();
+    expect(systemsForSkill(app, 'a')).toEqual([]);
+  });
+});

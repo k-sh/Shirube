@@ -100,6 +100,7 @@ describe('SettingsService', () => {
     });
     expect(s.update({ app: { systemHarness: { c: { skills: ['y'] } } } }).app.systemHarness).toEqual({ c: { skills: ['y'] } });
     expect(() => s.update({ app: { systemHarness: { a: { skills: [''] } } } })).toThrow();
+    expect(() => s.update({ app: { systemHarness: { a: { skills: ['../x'] } } } })).toThrow();
     expect(() => s.update({ app: { systemHarness: { a: { skills: Array.from({ length: 101 }, (_, i) => `s${i}`) } } } })).toThrow();
     const many = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`sys${i}`, { skills: [] }]));
     expect(() => s.update({ app: { systemHarness: many } })).toThrow();

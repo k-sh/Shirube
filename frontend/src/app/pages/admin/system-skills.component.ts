@@ -25,7 +25,7 @@ export class SystemSkillsComponent {
   readonly saving = signal(false);
   readonly message = signal('');
   readonly error = signal('');
-  /** 保存済みの紐付け(今の画面にないシステムの分も、保存し直すときに残す) */
+  /** 保存済みの紐付け */
   private stored: Record<string, { skills: string[] }> = {};
 
   constructor() {
@@ -93,7 +93,6 @@ export class SystemSkillsComponent {
     this.error.set('');
     try {
       const next: Record<string, { skills: string[] }> = {};
-      for (const [sys, v] of Object.entries(this.stored)) if (!this.systems().includes(sys)) next[sys] = v;
       for (const sys of this.systems()) {
         const names = this.skills()
           .map((s) => s.name)

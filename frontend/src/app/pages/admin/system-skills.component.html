@@ -2,6 +2,8 @@
   <p class="muted small" role="status">読み込み中…</p>
 } @else if (systems().length === 0) {
   <p class="muted small" role="status" data-testid="system-skills-empty">案内できるシステムが設定されていません。「設定」タブの「案内できるシステム」でシステムを追加してください。</p>
+} @else if (skills().length === 0) {
+  <p class="muted small" role="status" data-testid="system-skills-no-skills">スキルがありません。「AGENT 設定」でスキルを作成してください。</p>
 } @else {
   <p class="muted small">
     スキルごとに、どのシステムで使うかを選びます。対象システムを選んだ質問では、そのシステムにチェックのあるスキルの中から選んで使うよう AI に指示します。対象システムを指定しない質問では、チェックの有無にかかわらずすべてのスキルから選びます。システムの追加・削除は「設定」タブの「案内できるシステム」で行います。

@@ -163,7 +163,7 @@ const appSchema = z.object({
     .refine((a) => new Set(a).size === a.length, { message: '同じシステム名が重複しています' }),
   /** システムごとに使う構成要素(システム名 → スキル名。今後サブエージェント・フックを加える)。キーを `systems` と照合するのは使う側 */
   systemHarness: z
-    .record(z.string().min(1).max(40), z.object({ skills: z.array(z.string().min(1).max(64)).max(100) }))
+    .record(z.string().min(1).max(40), z.object({ skills: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)).max(100) }))
     .refine((r) => Object.keys(r).length <= 20, { message: 'システムが多すぎます' }),
   /** 表示形式の規則(上から評価し、最初の一致を使う) */
   formatRules: z.array(formatRuleSchema).max(100),

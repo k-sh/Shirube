@@ -31,6 +31,12 @@ describe('SystemSkillsComponent', () => {
     expect(el.querySelector('[data-testid="system-skills"]')).toBeNull();
   });
 
+  it('スキルがないときは案内を出す', async () => {
+    const { f, el } = setup({ systems: ['s1'] }, []);
+    await settle(f);
+    expect(el.querySelector('[data-testid="system-skills-no-skills"]')?.textContent).toContain('スキルがありません');
+  });
+
   it('保存済みの紐付けを表に出す。存在しないスキルは除き、チェックのないスキルを案内する', async () => {
     const { f, el, cmp } = setup({ systems: ['s1', 's2'], systemHarness: { s1: { skills: ['a', 'gone'] }, removed: { skills: ['b'] } } });
     await settle(f);
@@ -43,7 +49,7 @@ describe('SystemSkillsComponent', () => {
     expect((el.querySelector('[data-testid="system-skills-save"]') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('チェックを変えると未保存と表示し、保存で送る(今の画面にないシステムの分は残す)', async () => {
+  it('チェックを変えると未保存と表示し、保存で送る(案内できなくなったシステムの分は捨てる)', async () => {
     const { f, el, admin, cmp } = setup({ systems: ['s1', 's2'], systemHarness: { s1: { skills: ['a'] }, removed: { skills: ['b'] } } });
     await settle(f);
     const boxes = el.querySelectorAll<HTMLInputElement>('tbody input');
@@ -55,7 +61,7 @@ describe('SystemSkillsComponent', () => {
     expect(el.querySelector('[data-testid="system-skills-dirty"]')?.textContent).toContain('変更はまだ保存していません');
     el.querySelector<HTMLButtonElement>('[data-testid="system-skills-save"]')!.click();
     await settle(f);
-    expect(admin.saveSettings).toHaveBeenCalledWith({ app: { systemHarness: { removed: { skills: ['b'] }, s1: { skills: ['b'] }, s2: { skills: ['b'] } } } });
+    expect(admin.saveSettings).toHaveBeenCalledWith({ app: { systemHarness: { s1: { skills: ['b'] }, s2: { skills: ['b'] } } } });
     expect(cmp.dirty()).toBe(false);
     expect(el.querySelector('[data-testid="system-skills-saved"]')?.textContent).toContain('保存しました');
   });
