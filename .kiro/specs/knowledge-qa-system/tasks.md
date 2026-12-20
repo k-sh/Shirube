@@ -726,7 +726,7 @@
   - _Depends: 48.1_
   - _Boundary: llm-client, admin.routes(`/settings/test`)_
   - _Requirements: 48.2, 48.7, 48.8_
-- [ ] 48.3 【第 1 段階】読み取り専用のツールを作る
+- [x] 48.3 【第 1 段階】読み取り専用のツールを作る
   - `shirube/tools.ts` に `read_skill`・`search_knowledge`・`read_file`・`list_files`・`read_attachment`(JSON Schema と実装、読める範囲の検査、上限、結果の整形)を作る。`SearchService`・`KnowledgeService` を再利用する
   - 単体テスト: 範囲外(`..`・絶対パス・隠しファイル・ナレッジ外を指すリンク・AI に渡していない SKILL)の拒否、行の範囲と上限、対応しない形式、検索結果の整形と打ち切り
   - _Depends: 48.1_
