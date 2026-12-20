@@ -465,10 +465,11 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 
 ## システムとスキルの紐付け(要件 26)
 - モック: `mockups/system-skills.html`
-- 設定: `app.systemSkills: Record<string, string[]>`(システム名 → スキル名。既定 `{}`)を `appSchema` に加える。値は 1 システムあたり 50 スキルまで、スキル名は `SKILL_NAME_RE`。読み込み時に、`app.systems` にないシステムと、存在しないスキル名は除く(`AgentWorkspace.listSkills()` と照合する層で行い、保存済みの設定は書き換えない)
-- API: 既存の設定の更新(`PUT /api/admin/settings` の `app.systemSkills`)を使う。保存すると既存どおり `settings_updated` を監査ログに残す。画面は設定を読み、スキル一覧(`GET /api/admin/skills`)と合わせて表を作る
-- 画面: `AdminHarnessComponent` に `systems` のサブタブを加え、`SystemSkillsComponent`(`ng generate` で作成、`.ts` / `.html` / `.css`)で表と保存を扱う。チェックの変更は手元の状態だけに持ち、「保存」で送る
-- AGENTS.md の自動生成(`buildAgentsMd`): スキルごとの行の末尾に「(対象システム: a、b)」、対応づけがあるときだけ末尾に「## システムごとに使うスキル」の節を加える。`agents-md-template.ts` に `systemSkills` を渡す
-- 質問の前の指示(`renderPrompt`): 対象システムに対応づけがあるとき、`system1 では、スキル a、b を使ってください。` を加える。`ChatService` が対応づけを渡す
-- テスト: バックエンド(設定の検証・除外、`buildAgentsMd`、`renderPrompt`)、フロントエンド(表・保存・未保存・システムなし)、E2E(`admin-systems.spec.ts`: 選んで保存すると AGENTS.md の自動生成と質問の指示に出る)
-
+- 設定: `app.systemHarness: Record<string, { skills: string[] }>`(システム名 → 使う構成要素。既定 `{}`)を `appSchema` に加える。システム 20 件、1 システムあたりスキル 100 件まで、スキル名は `SKILL_NAME_RE`。将来のサブエージェント・フックは同じオブジェクトに `subagents: string[]`・`hooks: string[]` を足す(`.passthrough` ではなく、足すときにスキーマを広げる。保存済みの設定はキーがなくても読める)
+- 読み込み時の整理: `app.systems` にないシステム、存在しないスキル名は、使う側(`AgentWorkspace.systemSkills(system)`)で除く。保存済みの設定は書き換えない
+- 使うスキルの決め方: `AgentWorkspace.systemSkills(system: string | null): string[] | null`。`null`(対象システムなし)・そのシステムにチェックのあるスキルが 0 件のときは `null`(= すべて)を返す
+- API: 既存の設定の更新(`PUT /api/admin/settings` の `app.systemHarness`)を使い、既存どおり `settings_updated` を監査ログに残す。画面は設定とスキル一覧(`GET /api/admin/skills`)から表を作る
+- 画面: `AdminHarnessComponent` に `systems` のサブタブを「AGENT 設定」の次に加え、`SystemSkillsComponent`(`ng generate`、`.ts` / `.html` / `.css`)で表と保存を扱う。チェックは手元の状態だけに持ち、「保存」で送る。種類ごとの表を縦に足せる構造(今回はスキルだけ)
+- AGENTS.md の自動生成(`buildAgentsMd`): スキルの行の末尾に「(使うシステム: a、b)」(どのシステムにもチェックがなければ「指定なし。対象システムを指定しない質問だけ」)、「スキルの選び方」の節に「対象システムが指定されたときは、そのシステムを使うスキルの中から選んでください。指定がないときは、すべてのスキルから選んでください。」を加える
+- 質問の前の指示(`renderPrompt`): 対象システムに使うスキルの限りがあるとき、`system1 では、次のスキルの中から選んで使ってください: a、b。ほかのスキルは使わないでください。` を加える。`ChatService` が `systemSkills(system)` を渡す。AI への指示であり、実行ディレクトリのスキルを減らす制限はしない(経路の検証も変えない)
+- テスト: バックエンド(設定の検証・除外、`systemSkills`、`buildAgentsMd`、`renderPrompt`)、フロントエンド(表・保存・未保存・システムなし)、E2E(`admin-systems.spec.ts`: 選んで保存すると AGENTS.md の自動生成と質問の指示に出る)
