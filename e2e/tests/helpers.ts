@@ -75,6 +75,27 @@ async function asAdmin<T>(fn: (request: APIRequestContext, xsrf: string) => Prom
 }
 
 /**
+ * 管理者の API で、スクリプトを 1 つ持つ SKILL を作る(`remove` を true にすると SKILL を消す)。
+ *
+ * @param name - SKILL の名前
+ * @param file - スクリプトの相対パス
+ * @param content - スクリプトの内容
+ * @param remove - true なら SKILL を削除する
+ */
+export async function setScriptSkill(name: string, file: string, content: string, remove = false): Promise<void> {
+  await asAdmin(async (request, xsrf) => {
+    const headers = { 'X-XSRF-TOKEN': xsrf };
+    if (remove) {
+      expect((await request.delete(`/api/admin/skills/${name}`, { headers })).status()).toBe(200);
+      return;
+    }
+    expect((await request.post('/api/admin/skills', { data: { name, description: 'E2E のスクリプトつき SKILL' }, headers })).status()).toBe(201);
+    const res = await request.put(`/api/admin/skills/${name}/files`, { params: { path: file }, data: { content }, headers });
+    expect(res.status(), await res.text()).toBe(200);
+  });
+}
+
+/**
  * 管理者の API でアカウントを作成する。
  *
  * @param opts - ユーザ名・パスワード・ロール。省略するとユーザ名は自動で作り、パスワードは既定の値、ロールは一般の利用者にする

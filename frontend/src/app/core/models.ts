@@ -342,6 +342,7 @@ export interface AppSettings {
     sandbox: 'read-only' | 'workspace-write';
     extraConfigToml: string;
     fileOutput: boolean;
+    scripts: boolean;
   };
   history: { compressThreshold: number; keepRecent: number; maxSummaryChars: number; maxCharsPerMessage: number };
   guardrail: {

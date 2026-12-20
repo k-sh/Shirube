@@ -714,7 +714,7 @@
   - _Depends: 47.1_
   - _Boundary: e2e, docs, deploy_
   - _Requirements: 47.4, 47.5_
-- [ ] 48. Shirube エージェント(3 段階。段階ごとにプルリクエストを分ける)
+- [x] 48. Shirube エージェント(3 段階。段階ごとにプルリクエストを分ける)
 - [x] 48.1 【第 1 段階】`direct` を `shirube` に置き換える(対応表・設定・移行・画面の型)
   - `runner-info.ts` の `direct` を `shirube`(`instructions: 'AGENTS.md'`・`skillsDir: '.agents/skills'`・`osSandbox: null`・`pathKey: null`・`configEnv: null`・`ALL('chat-completions')`)に替え、`settings.service.ts` の `agent.runner` の列挙・`env.ts` の `RUNNER_VALUES`(`AGENT_RUNNER=direct` は `shirube` に読み替える)・フロントの `AgentRunnerKind`・`runnerOptionLabel`(「(SKILL 使用・CLI 不要)」)を替える。DB マイグレーション v17 で、保存済みの `agent.runner` の `direct` を `shirube` にする。`container.ts` は、48.4 で `ShirubeRunner` に替えるまでの間、`shirube` の登録先を今の `DirectRunner` にしておく(途中でも動く状態を保つ)
   - 単体テスト(`runner-info`・`settings`・`env-db`(v17・読み替え)・`api-knowledge-admin`・フロントの `admin.spec`)でカバレッジ 100% を保つ
@@ -749,7 +749,7 @@
   - _Depends: 48.5_
   - _Boundary: settings.service, shirube/tools, frontend admin-settings, e2e, docs_
   - _Requirements: 48.9, 48.10, 48.11_
-- [ ] 48.7 【第 3 段階】SKILL のスクリプトの実行(設定・ツール・画面)
+- [x] 48.7 【第 3 段階】SKILL のスクリプトの実行(設定・ツール・画面)
   - `agent.scripts`(既定 `false`)を設定・フロントの型・画面のチェックボックスと注意(OS のサンドボックスがない旨。有効にしている間だけ)に加え、`shirube/script-runner.ts` と `run_script` を作る(SKILL の写しの中の通常のファイルだけ・`realpath` の検査・拡張子→インタプリタ・`shell: false`・環境変数の絞り込み・上限・プロセスグループの停止・同時 1 本・回数の上限)。実行を思考の過程と `audit`(`script_run`)に残す
   - 単体テスト(外を指すリンク・拡張子・環境変数・時間切れとプロセスグループの停止・出力の上限・出力先の変数がファイル出力のときだけ渡ること)・フロントのテスト・E2E(スクリプトの実行が回答に反映される)・ドキュメント(注意・専用の OS ユーザー・コンテナ)の追随
   - _Depends: 48.6_

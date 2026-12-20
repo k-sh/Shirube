@@ -6,6 +6,7 @@ import type { SearchService } from '../../search/search.service';
 import type { AppSettings } from '../../settings.service';
 import { AgentError, type AgentRunInput, type AgentRunner, type AgentRunResult } from '../agent-runner';
 import { outputTools } from './output-tools';
+import { scriptTools } from './script-tools';
 import { clip, readOnlyTools, runTool, type ShirubeTool, type ToolContext } from './tools';
 
 /** LLM を呼ぶ回数(ツールを使う手番)の上限。超えたらツールなしで最後の回答を求める */
@@ -28,6 +29,9 @@ const TOOL_NOTE = [
 const OUTPUT_ON = '- ファイルを作るときは `write_file`(テキスト)・`create_excel`(Excel)を使い、作成したファイルの名前を回答で伝えてください。';
 const OUTPUT_OFF = '- この環境ではファイルを作成できません。AGENTS.md や SKILL にファイルを作る指示があっても作らず、作れないことを回答で伝えてください。';
 
+const SCRIPT_ON =
+  '- SKILL にスクリプト(.py・.sh・.js・.mjs)があれば、`run_script` で実行できます(skill と SKILL 内の相対パス、引数の配列を指定)。シェルは通らず、パイプ・リダイレクトは使えません。';
+
 /** ツールの呼び出しの進捗の文 */
 const PROGRESS: Record<string, string> = {
   read_skill: 'SKILL を読んでいます…',
@@ -36,6 +40,7 @@ const PROGRESS: Record<string, string> = {
   list_files: 'ファイルを確かめています…',
   read_attachment: '添付ファイルを読んでいます…',
   write_file: 'ファイルを作成しています…',
+  run_script: 'スクリプトを実行しています…',
   create_excel: 'Excel ファイルを作成しています…',
 };
 
@@ -56,7 +61,7 @@ export class ShirubeRunner implements AgentRunner {
     private readonly llm: LlmClient,
     private readonly knowledge: KnowledgeService,
     private readonly search: SearchService,
-    private readonly toolsFor: (s: AppSettings) => ShirubeTool[] = (s) => (s.agent.fileOutput ? [...readOnlyTools(), ...outputTools()] : readOnlyTools()),
+    private readonly toolsFor: (s: AppSettings) => ShirubeTool[] = defaultTools,
   ) {}
 
   async run(input: AgentRunInput): Promise<AgentRunResult> {
@@ -72,11 +77,12 @@ export class ShirubeRunner implements AgentRunner {
       knowledge: this.knowledge,
       search: this.search,
       signal: input.signal,
+      audit: input.audit,
     };
     const messages: ChatMessage[] = [
       {
         role: 'system',
-        content: `${this.instructions(input.runDir)}\n\n${TOOL_NOTE}\n${tools.some((t) => t.def.function.name === 'write_file') ? OUTPUT_ON : OUTPUT_OFF}`,
+        content: `${this.instructions(input.runDir)}\n\n${TOOL_NOTE}\n${tools.some((t) => t.def.function.name === 'write_file') ? OUTPUT_ON : OUTPUT_OFF}${tools.some((t) => t.def.function.name === 'run_script') ? `\n${SCRIPT_ON}` : ''}`,
       },
       { role: 'user', content: input.prompt },
     ];
@@ -150,6 +156,20 @@ export class ShirubeRunner implements AgentRunner {
     routed.add(a.name);
     input.onRoute?.(a.name);
   }
+}
+
+/**
+ * 設定に応じたツールを作る(読み取り専用に、ファイル出力・スクリプトの実行を設定で加える)。
+ *
+ * @param s - 設定
+ * @returns ツールの一覧(スクリプトの回数はこの呼び出し = 1 回の回答ごとに数える)
+ */
+function defaultTools(s: AppSettings): ShirubeTool[] {
+  return [
+    ...readOnlyTools(),
+    ...(s.agent.fileOutput ? outputTools() : []),
+    ...(s.agent.scripts ? scriptTools({ fileOutput: s.agent.fileOutput, timeoutSec: s.llm.timeoutSec }) : []),
+  ];
 }
 
 function toMessage(tc: ToolCall): NonNullable<ChatMessage['tool_calls']>[number] {

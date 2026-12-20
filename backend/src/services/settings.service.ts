@@ -72,6 +72,8 @@ const agentSchema = z.object({
   extraConfigToml: z.string().max(20000),
   /** Shirube エージェントがファイルを作るツールを使えるか */
   fileOutput: z.boolean(),
+  /** Shirube エージェントが SKILL のスクリプトを実行できるか(OS のサンドボックスなし) */
+  scripts: z.boolean(),
 });
 
 const historySchema = z
@@ -219,6 +221,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       sandbox: 'workspace-write',
       extraConfigToml: '',
       fileOutput: false,
+      scripts: false,
     },
     history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
     guardrail: {
