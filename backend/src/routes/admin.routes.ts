@@ -99,8 +99,8 @@ export function adminRoutes(c: Container): Router {
         const { runner } = s.agent;
         const format = apiFormat(runner, s.llm.provider);
         if (!format) throw new Error(`${runnerInfo(runner).label} では ${s.llm.provider} を使えません`);
-        await c.llm.probe(format, { baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey, model: s.llm.model });
-        res.json({ ok: true, message: `接続成功(${API_FORMAT_LABELS[format]}・モデル ${s.llm.model})` });
+        await c.llm.probe(format, { baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey, model: s.llm.model }, { tools: runner === 'shirube' });
+        res.json({ ok: true, message: `接続成功(${API_FORMAT_LABELS[format]}・モデル ${s.llm.model}${runner === 'shirube' ? '・ツール呼び出し対応' : ''})` });
       } else if (target === 'embedding') {
         const lm = s.lightModel;
         if (!lm.baseUrl || !lm.embeddingModel) throw new Error('Embedding モデルが設定されていません');

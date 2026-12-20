@@ -134,7 +134,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 7.4 | AI プロセスにサーバ秘密情報を渡さない | UT(B) | agent.test.ts「引数・最小環境変数で起動…」 ※3 |
 | 7.5 | タイムアウト停止(LLM 設定のタイムアウト) | UT(B) | agent.test.ts「タイムアウトで SIGTERM→SIGKILL」 ※4 |
 | 7.6 | 全体(全アカウント合計)の同時実行数の制限と順番待ち表示 | E2E + UT(B) | models.spec.ts「7.6」、agent.test.ts「Semaphore」、api-chat.test.ts |
-| 7.7 | direct 方式 | UT(B) | agent.test.ts「DirectRunner」 ※2 |
+| 7.7 | Shirube エージェント(旧 direct 方式の置き換え) | E2E + UT(B) | shirube-agent.spec.ts、shirube-runner.test.ts |
 
 ### Requirement 8: 回答のレンダリング
 
@@ -366,6 +366,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 43.2・43.5〜43.7・44.4 | CLI の起動・環境変数・出力の読み取り・エラー(OpenCode・Claude Code・Gemini CLI・Codex) | UT(B) + 契約テスト | cli-runner.test.ts、opencode-adapter.test.ts、claude-code-adapter.test.ts、gemini-cli-adapter.test.ts、cli-runners.test.ts、contract-cli.test.ts(CLI が入っている環境のみ) ※7 |
 | 43.4・43.9 | 方式ごとの指示ファイル・SKILL の配置、実行ごとの設定の場所、試し実行 | UT(B) | agent.test.ts、agent-trial.test.ts |
 | 43.8 | OS のサンドボックスを使わない方式の扱い(画面の注意) | E2E + UT(B) | agent-runner.spec.ts「22.2・22.3」、runner-info.test.ts |
+| 48.1〜48.8 | Shirube エージェント(読み取り専用のツール・ツール呼び出しの確認・形の誤り・上限・中止・時間切れ) | E2E + UT(B) + UT(F) | shirube-agent.spec.ts、agent-runner.spec.ts「22.1」「22.2・22.3」、shirube-tools.test.ts、shirube-runner.test.ts、llm-client.test.ts、env-db.test.ts(v17)、admin.spec.ts |
 | 43.10 | 接続テストを方式の API 形式で行う | UT(B) | llm-client.test.ts、api-knowledge-admin.test.ts |
 | 44.1〜44.3 | OpenAI の API の接続先種別(Codex の組み込みの接続先・`CODEX_API_KEY`) | UT(B) | agent.test.ts、settings.test.ts |
 | 44.5 | 保存済みの「OpenAI 互換」の移行(DB マイグレーション v16) | UT(B) | env-db.test.ts |
@@ -393,7 +394,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 項目 | 結果 |
 |---|---|
 | 実施日 | 2026-12-18 |
-| テストケース | 152 件中 152 件合格 |
+| テストケース | 154 件中 154 件合格 |
 | 所要時間 | 約 3 分(フロントエンドのビルドを含む) |
 
 ### E2E で見つかり修正した不具合
@@ -556,7 +557,9 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 146 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.5 原本 Excel もナレッジパスで開き、そのナレッジを選ぶ | 合格 |
 | 147 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.7 Markdown の相対リンクは同じナレッジの中のファイルとして開く(別のナレッジへは出ない) | 合格 |
 | 148 | knowledge-multi.spec.ts | knowledge-view Requirement 9: 表示するナレッジの切替 › 9.8 URL のナレッジが登録されていなければ「ナレッジが見つかりません」と表示し、選択欄で選び直せる | 合格 |
-| 149 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.3 画面と API はサブパスの下だけで応答し、外は NOT_FOUND。末尾の / のないサブパスは / つきへ向け直す | 合格 |
-| 150 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.4 / 41.6 ログインして質問でき(生成中の受信)、Cookie の Path がサブパスで、再読み込みしても会話が残る | 合格 |
-| 151 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.4 / 41.5 ナレッジの画像・Excel の画像・HTML の表示・ダウンロードがサブパスの下から読める | 合格 |
-| 152 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.4 管理画面の API(設定の読み込み・保存)もサブパスの下で動く | 合格 |
+| 149 | shirube-agent.spec.ts | Requirement 48: Shirube エージェント › 48.2・48.3・48.5 ナレッジを検索して読み、根拠つきで回答する。検索と読み取りが思考の過程に残る | 合格 |
+| 150 | shirube-agent.spec.ts | Requirement 48: Shirube エージェント › 48.7・48.8 接続テストは、ツール呼び出しが返ることまで確かめる | 合格 |
+| 151 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.3 画面と API はサブパスの下だけで応答し、外は NOT_FOUND。末尾の / のないサブパスは / つきへ向け直す | 合格 |
+| 152 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.4 / 41.6 ログインして質問でき(生成中の受信)、Cookie の Path がサブパスで、再読み込みしても会話が残る | 合格 |
+| 153 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.4 / 41.5 ナレッジの画像・Excel の画像・HTML の表示・ダウンロードがサブパスの下から読める | 合格 |
+| 154 | subpath.spec.ts | knowledge-qa-system Requirement 41: サブパスでの公開 › 41.4 管理画面の API(設定の読み込み・保存)もサブパスの下で動く | 合格 |

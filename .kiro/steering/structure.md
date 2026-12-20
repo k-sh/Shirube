@@ -7,7 +7,7 @@
 ### Backend (`backend/src/`)
 - `routes/` : Express ルータ。入力検証と HTTP 変換のみ
 - `services/` : ドメインロジック。外部(LLM・ファイルシステム・プロセス)との境界もここ
-- `services/agent/` : AgentRunner 実装(codex / direct / mock)とワークスペース同期
+- `services/agent/` : AgentRunner 実装(codex / opencode / claude-code / gemini-cli / copilot-cli / shirube / mock)とワークスペース同期
 - `services/search/` : ナレッジの検索(照合の中核 `search-core`、別スレッドの入口 `search-worker`、起動と停止を行う `SearchService`)
 - `repositories/` : SQLite アクセス(SQL はここにのみ書く)
 - `middleware/` : 認証・CSRF・エラーハンドラ

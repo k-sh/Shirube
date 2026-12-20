@@ -16,7 +16,7 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 | `BASE_PATH` | なし(ルートで公開) | サブパスで公開するときのパス(例 `/knowledge`)。[サブパスで公開する](#サブパスで公開する)を参照 |
 | `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS のみで運用するとき。付けると http ではログインできません) |
 | `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | `admin` / 自動生成 | 初期管理者 |
-| `AGENT_RUNNER` | `codex` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `copilot-cli` / `direct`)。以降は管理画面で変更 |
+| `AGENT_RUNNER` | `shirube` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `copilot-cli` / `shirube`)。以降は管理画面で変更 |
 | `LOGIN_RATE_LIMIT` | `10` | 15 分あたりのログイン失敗の上限(IP ごと)。パスワード変更の失敗にも同じ上限を利用者ごとに適用 |
 | `ALLOW_MOCK_AGENT` | なし | `1` でテスト用モックランナーを許可(**本番では設定しない**) |
 
@@ -258,7 +258,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
   - 接続先にない行・未確認の行は削除(ごみ箱のボタン)できます。デフォルトモデルの行と、接続先にある行は削除できません(選択可能を外してください)。デフォルトを変えても、接続先にない(未確認の)前のデフォルトの行は削除するまで表に残ります。
   - 表はモデル名の一部で絞り込めます(大文字・小文字は区別しません)。取得する一覧は最大 1,000 件で、200 文字を超える名前は表示しません。一部を表示していないときはその旨を示し、一覧にない行は未確認として扱います。
   - 取得できないとき(接続できない・HTTP エラー・応答の形式が不正)は理由を表示します。行の追加で設定を続けられます。
-- エージェント方式 `direct` は CLI を使わず、OpenAI 互換の chat API を直接呼び出します(SKILL は使えません)。
+- エージェント方式 `shirube`(Shirube エージェント)は CLI を使わず、Shirube 本体が OpenAI 互換の Chat Completions API を、ツール呼び出し(function calling)つきで繰り返し呼びます。AGENTS.md と SKILL は使えますが、シェルのコマンドは使えず、ナレッジの検索・読み取りなどのツールで行います(詳しくは「[Shirube エージェント](#shirube-エージェント)」)。
 
 ### エージェント方式と接続先の組み合わせ
 
@@ -271,7 +271,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 | `claude-code`(Claude Code) | `npm install -g @anthropic-ai/claude-code`(Anthropic の利用条件に従う) | `ollama` / `litellm` / `vllm` / `llamacpp` | Anthropic Messages API | **なし** |
 | `gemini-cli`(Gemini CLI) | `npm install -g @google/gemini-cli`(Apache-2.0) | `litellm` | Gemini API | **なし** |
 | `copilot-cli`(GitHub Copilot CLI) | `npm install -g @github/copilot`([GitHub Copilot CLI のライセンス](https://github.com/github/copilot-cli/blob/main/LICENSE.md)に従う) | 6 つすべて | Chat Completions API(`openai` は Responses API) | **なし** |
-| `direct` | 不要 | 6 つすべて | Chat Completions API | 対象外(SKILL・コマンドは使わない) |
+| `shirube`(Shirube エージェント) | 不要(Shirube 本体が動く) | 6 つすべて | Chat Completions API | 対象外(シェルのコマンドを実行しない) |
 
 - 実行ファイルのパスは、設定の「エージェント」で `codexPath`・`opencodePath`・`claudePath`・`geminiPath`・`copilotPath` に指定できます(既定は `codex`・`opencode`・`claude`・`gemini`・`copilot`)。サービスの専用ユーザーから見つかる場所に入れてください。
 - **vLLM・llama.cpp**: どちらも、サーバを自分で起動しておきます(Shirube は起動・モデルの読み込みをしません)。ベース URL の既定は vLLM が `http://127.0.0.1:8000/v1`、llama.cpp が `http://127.0.0.1:8080/v1` で、API キーは、サーバを `--api-key` 付きで起動したときだけ入れます。Gemini CLI からは使えません(Gemini API を提供しないため)。接続テスト(設定画面)で、選んだ方式が使う API の形式を確かめられます。
@@ -286,6 +286,17 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 - **API キーの扱い**: OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI はシェルを実行できるため、本物の API キーを渡すと、利用者の指示(プロンプトインジェクション)で環境変数から読み出されるおそれがあります。そこでこれらには、質問ごとの**使い捨てトークン**だけを渡し、LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、同じプロセス内で追加のサービスは不要)が受けて、本物のキーを付けて接続先へ転送します。トークンは質問の終了(または時間切れ)で失効し、その質問の接続先・API の形式にしか使えません。中継はループバックからの要求だけを受け、`X-Forwarded-For` などのリバースプロキシ経由の要求は拒否します。リバースプロキシでは `/internal/` を外部へ公開しないでください。ただし中継が守るのは「CLI の環境変数」からの読み出しです。CLI のシェルは同じ OS ユーザーで動くため、そのユーザーが読める DB(`DATA_DIR/app.db` に API キーがあります)などは読めます。**専用の OS ユーザー・コンテナでの実行と、`DATA_DIR` の権限の制限は引き続き必要です**。Codex は、コマンドへ環境変数を渡さない設定(`shell_environment_policy`)でキーを守るため、中継を使いません
 - 中継から接続先への通信は Shirube 本体の Node.js が行います。社内のプロキシ経由で届く場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1`(Node.js 22.21 以降または 24 以降)と `HTTPS_PROXY`・`NO_PROXY` を指定してください。CLI から中継(ループバック)への通信はプロキシを通しません
 - CLI には、サーバの環境変数のうち `PATH`・`HOME`・`LANG` と、設定されているプロキシ・証明書の変数(`HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`https_proxy`・`http_proxy`・`no_proxy`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS`)だけを渡します。社内のプロキシ経由で接続先へ届くときは、サービスの環境変数ファイルにこれらを書き、`NO_PROXY` に社内の接続先(LLM・LiteLLM など)を含めてください。
+
+### Shirube エージェント
+
+方式 `shirube` は、外部の CLI を使わずに、Shirube 本体が LLM を繰り返し呼んで回答を作ります。CLI の導入や、OS のサンドボックスの代わりの専用ユーザーは要らず、閉域の環境でも Node.js だけで動きます。
+
+- **使うもの**: AGENTS.md(システムプロンプト)と、AI に渡した SKILL(`read_skill` で SKILL.md や SKILL 内のファイルを読みます)。SKILL の手順にある `rg`・`sed`・`cat` などのコマンドは、同じことを下のツールで行うよう、システムプロンプトで案内します
+- **ツール(読み取り専用)**: `read_skill`(SKILL の読み取り)、`search_knowledge`(ナレッジの検索。ナレッジ画面の検索と同じ上限)、`read_file`(Markdown・テキストを行番号つきで最大 400 行)、`list_files`(一覧)、`read_attachment`(添付のテキスト)。読めるのは、登録したナレッジ・添付・AI に渡した SKILL の中だけです(`..`・絶対パス・隠しファイル・外を指すリンクは読めません)。ファイルの作成やコマンドの実行はできません
+- **モデルの条件**: ツール呼び出し(OpenAI 互換の `tools`)に対応したモデルが必要です。「接続テスト」は、`shirube` のときに、実際にツールを呼べるかまで確かめます(返さなければ「ツール呼び出し(tool_calls)を返しませんでした」)。Ollama・vLLM・llama.cpp などは、モデルとサーバの設定(llama.cpp は `--jinja`)でツール呼び出しに対応させてください
+- **回数と時間**: LLM を呼ぶ手番は最大 24 回で、超えるとツールなしで「ここまでの内容での回答」を求めます。全体の時間は設定の LLM のタイムアウトです。ツールの結果は 1 件 20,000 文字までに切ります。形の誤ったツール呼び出しが 3 回続くと、エラーにします
+- **思考の過程**: モデルが `reasoning_content`(または `reasoning`)を返せばその要約と、ツールの呼び出し(`search_knowledge({…})` の形)が残ります
+- 以前の `direct` は廃止しました。保存済みの設定は自動で `shirube` に移しますが、環境変数 `AGENT_RUNNER=direct` は不明な値として無視されます(`shirube` に書き換えてください)
 
 ### OpenAI の API を使う
 

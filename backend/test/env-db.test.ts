@@ -61,7 +61,9 @@ describe('loadEnv', () => {
 
   it.each([
     ['codex', undefined, 'codex'],
-    ['direct', undefined, 'direct'],
+    ['shirube', undefined, 'shirube'],
+    // 廃止した direct は不明な値として扱う
+    ['direct', undefined, undefined],
     ['opencode', undefined, 'opencode'],
     ['claude-code', undefined, 'claude-code'],
     ['gemini-cli', undefined, 'gemini-cli'],
@@ -82,9 +84,9 @@ describe('database', () => {
     const file = path.join(tmpDir(), 'sub', 'a.db');
     const db = openDatabase(file);
     expect(fs.existsSync(file)).toBe(true);
-    expect(db.pragma('user_version')).toBe(16);
+    expect(db.pragma('user_version')).toBe(17);
     migrate(db);
-    expect(db.pragma('user_version')).toBe(16);
+    expect(db.pragma('user_version')).toBe(17);
     db.close();
   });
   it('トランザクション: 結果を返し、例外ならもとに戻し、入れ子は内側だけをもとに戻せる', () => {
@@ -180,6 +182,22 @@ describe('database', () => {
     expect(() => migrate(db)).not.toThrow();
     expect(db.prepare('SELECT COUNT(*) AS n FROM settings').get()).toEqual({ n: 0 });
   });
+  it('v17: 保存済みの実行方式 direct を shirube に移し、ほかの値は変えない', () => {
+    const db = openDatabase(':memory:');
+    const set = (v: unknown): void => void db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('app', ?)").run(JSON.stringify(v));
+    const read = (): unknown => JSON.parse((db.prepare("SELECT value FROM settings WHERE key = 'app'").get() as { value: string }).value);
+    const restore = (): void => void db.pragma('user_version = 16');
+    set({ agent: { runner: 'direct', timeoutSec: 5 }, app: { title: 'T' } });
+    restore();
+    migrate(db);
+    expect(read()).toEqual({ agent: { runner: 'shirube', timeoutSec: 5 }, app: { title: 'T' } });
+    for (const v of [{ agent: { runner: 'codex' } }, { app: { title: 'T' } }]) {
+      set(v);
+      restore();
+      migrate(db);
+      expect(read()).toEqual(v);
+    }
+  });
   it('v5〜v8: 既存の行の回答にかかった時間・思考の過程・対象システム・ピン留めは null になる', () => {
     const db = openDatabase(':memory:');
     db.exec("INSERT INTO users (username, display_name, password_hash, role, is_active, created_at) VALUES ('u', 'u', 'x', 'user', 1, 't')");
@@ -202,7 +220,7 @@ describe('database', () => {
     db.pragma('user_version = 4');
     db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");
     migrate(db);
-    expect(db.pragma('user_version')).toBe(16);
+    expect(db.pragma('user_version')).toBe(17);
     expect(db.prepare('SELECT duration_ms, thoughts, system FROM messages').get()).toEqual({ duration_ms: null, thoughts: null, system: null });
     expect(db.prepare('SELECT system, pinned_at FROM chat_sessions').get()).toEqual({ system: null, pinned_at: null });
   });
@@ -228,7 +246,7 @@ describe('database', () => {
     add.run('s', 'assistant', 'a2', 'ok', 'm', null, '{"question":"どれ","options":["a","b"]}', null, null, '2026-01-01T00:00:03.000Z');
     add.run('s', 'assistant', 'a3', 'error', null, null, null, 5, null, '2026-01-01T00:00:04.000Z');
     migrate(db);
-    expect(db.pragma('user_version')).toBe(16);
+    expect(db.pragma('user_version')).toBe(17);
     expect(
       db
         .prepare('SELECT message_id, user_id, status, clarify, model, system, routes, duration_ms, agent_version, created_at FROM answer_stats ORDER BY id')

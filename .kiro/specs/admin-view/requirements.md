@@ -276,6 +276,15 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 9. The 管理画面 shall システム情報で、CODEX_HOME の代わりに、選んだエージェント方式の設定の場所(例 Claude Code は `CLAUDE_CONFIG_DIR`)の名前と値を出す(要件 5.1)
 10. The 管理画面 shall 接続先種別の選択肢に「vLLM」と「llama.cpp」を加え(並び順は Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)、選んだときの既定のベース URL の自動入力・API 形式の表示・使えない組み合わせのエラーを、他の接続先種別と同じに扱う(knowledge-qa-system 要件 47)
 
+### Requirement 23: Shirube エージェントの設定
+**Objective:** As a 管理者, I want Shirube エージェント(knowledge-qa-system 要件 48)を選び、ファイル出力とスクリプトの実行を個別に有効・無効にしたい, so that 必要な機能だけを、危険を理解したうえで使える
+
+#### Acceptance Criteria
+1. The 管理画面 shall 実行方式の選択肢の「直接呼び出し(SKILL なし)」を「Shirube エージェント(SKILL 使用・CLI 不要)」に置き換え、選んだときに、指示ファイル `AGENTS.md`・SKILL の場所と、CLI の導入が要らないこと・使える API の形式が Chat Completions API であることを示す
+2. When 実行方式が Shirube エージェント, the 管理画面 shall 「ファイル出力」と「SKILL のスクリプトの実行」のチェックボックス(どちらも既定は無効)を出す(第 2 段階・第 3 段階で、それぞれ加える)。ほかの方式のときは出さない
+3. While 「SKILL のスクリプトの実行」が有効, the 管理画面 shall スクリプトは OS のサンドボックスで隔離されず、Shirube と同じ権限で動くこと、専用の OS ユーザー・コンテナで動かし、登録する SKILL のスクリプトを確かめることを示す注意を出す
+4. The 管理画面 shall 「ファイル出力」の説明に、ファイルはデータディレクトリの下に一時的に置かれ、一時ファイルの保持日数が過ぎると消えることを示す
+
 ## 旧番号との対応
 | 旧(knowledge-qa-system) | 新 |
 |---|---|

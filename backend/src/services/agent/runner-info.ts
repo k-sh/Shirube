@@ -1,7 +1,7 @@
 import type { LlmProvider } from '../settings.service';
 
 /** エージェントの実行方式 */
-export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'direct' | 'mock';
+export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'shirube' | 'mock';
 
 /** 接続先に対する API の形式 */
 export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';
@@ -103,10 +103,11 @@ const RUNNERS: readonly RunnerInfo[] = [
     },
   },
   {
-    id: 'direct',
-    label: '直接呼び出し',
-    instructions: null,
-    skillsDir: null,
+    // CLI を使わず、Shirube 本体が LLM をツールつきで呼ぶ(Chat Completions API)
+    id: 'shirube',
+    label: 'Shirube エージェント',
+    instructions: 'AGENTS.md',
+    skillsDir: '.agents/skills',
     osSandbox: null,
     pathKey: null,
     configEnv: null,

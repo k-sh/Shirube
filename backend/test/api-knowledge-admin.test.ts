@@ -133,6 +133,12 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     t.c.settings.update({ agent: { runner: 'claude-code' }, llm: { provider: 'ollama' } });
     expect((await test('llm')).body.message).toMatch(/^接続成功\(Anthropic Messages API・/);
     expect(t.llm.probeCalls.at(-1)?.format).toBe('anthropic-messages');
+    // Shirube エージェントは、ツール呼び出しに対応しているかまで確かめる
+    t.c.settings.update({ agent: { runner: 'shirube' }, llm: { provider: 'ollama' } });
+    expect((await test('llm')).body.message).toMatch(/^接続成功\(Chat Completions API・.*ツール呼び出し対応\)$/);
+    expect(t.llm.probeCalls.at(-1)).toMatchObject({ format: 'chat-completions', opts: { tools: true } });
+    t.c.settings.update({ agent: { runner: 'claude-code' }, llm: { provider: 'ollama' } });
+    expect(t.llm.probeCalls.length).toBeGreaterThan(0);
     const cur = t.c.settings.get();
     const spy = jest.spyOn(t.c.settings, 'get').mockReturnValue({ ...cur, llm: { ...cur.llm, provider: 'openai' } });
     expect((await test('llm')).body).toEqual({ ok: false, message: 'Claude Code では openai を使えません' });
@@ -206,7 +212,7 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
 
   it('実行方式の情報: /settings に runners、/system に選んだ方式の configHome', async () => {
     const s = await a.agent.get('/api/admin/settings');
-    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'direct', 'mock']);
+    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'shirube', 'mock']);
     expect(s.body.runners[2]).toMatchObject({
       id: 'claude-code',
       osSandbox: false,
@@ -218,13 +224,13 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect(await home()).not.toHaveProperty('codexHome');
     t.c.settings.update({ agent: { runner: 'opencode' } });
     expect((await home()).configHome).toEqual({ name: 'OPENCODE_CONFIG_DIR', path: t.c.workspace.runnerHome('opencode') });
-    t.c.settings.update({ agent: { runner: 'direct' } });
+    t.c.settings.update({ agent: { runner: 'shirube' } });
     expect((await home()).configHome).toBeNull();
   });
 
-  it('4 つの CLI と direct のランナーが登録され、設定を保存すると設定のひな形が書かれる', async () => {
+  it('5 つの CLI と shirube のランナーが登録され、設定を保存すると設定のひな形が書かれる', async () => {
     const runners = (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners;
-    expect(Object.keys(runners).sort()).toEqual(['claude-code', 'codex', 'copilot-cli', 'direct', 'gemini-cli', 'mock', 'opencode']);
+    expect(Object.keys(runners).sort()).toEqual(['claude-code', 'codex', 'copilot-cli', 'gemini-cli', 'mock', 'opencode', 'shirube']);
     await a.agent
       .put('/api/admin/settings')
       .set('x-xsrf-token', a.xsrf)

@@ -78,12 +78,12 @@ describe('SettingsService', () => {
   });
 
   it('Wire API は実行方式と接続先種別から決まり、指定値や旧保存値(chat)は無視する', () => {
-    const { repo, s } = svc();
+    const { repo, s } = svc(false, 'codex');
     for (const provider of ['ollama', 'litellm', 'vllm', 'llamacpp', 'openai-compatible', 'openai'] as const) {
       expect(s.update({ llm: { provider, apiKey: 'k', wireApi: 'chat' } }).llm.wireApi).toBe('responses');
     }
     repo.set('app', { llm: { provider: 'litellm', wireApi: 'chat' } });
-    expect(new SettingsService(repo, { allowMockAgent: false }).get().llm).toMatchObject({ provider: 'litellm', wireApi: 'responses' });
+    expect(new SettingsService(repo, { allowMockAgent: false, defaultRunner: 'codex' }).get().llm).toMatchObject({ provider: 'litellm', wireApi: 'responses' });
   });
 
   it('実行方式と接続先種別の全組み合わせ: 使えるものは API 形式を導出し、使えないものは llm.provider の 400', () => {
@@ -115,7 +115,7 @@ describe('SettingsService', () => {
         openai: null,
       },
       'gemini-cli': { ollama: null, litellm: 'gemini', vllm: null, llamacpp: null, 'openai-compatible': null, openai: null },
-      direct: {
+      shirube: {
         ollama: 'chat-completions',
         litellm: 'chat-completions',
         vllm: 'chat-completions',

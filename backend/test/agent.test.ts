@@ -7,11 +7,10 @@ import { AgentWorkspace, DEFAULT_AGENTS_MD, SAMPLE_SKILL_MD } from '../src/servi
 import { CodexRunner, type SpawnFn } from '../src/services/agent/codex-runner';
 import { PROXY_ENV_KEYS, type CliAdapter } from '../src/services/agent/cli-runner';
 import type { AgentRunnerKind } from '../src/services/agent/runner-info';
-import { DirectRunner } from '../src/services/agent/direct-runner';
 import { designatedSystem, extractQuestion, MockRunner } from '../src/services/agent/mock-runner';
 import { renderPrompt } from '../src/services/context-builder.service';
 import { defaultSettings, type AppSettings } from '../src/services/settings.service';
-import { FakeLlm, single, tmpDir, write } from './helpers';
+import { single, tmpDir, write } from './helpers';
 import { LlmProxy } from '../src/services/agent/llm-proxy';
 
 function workspace() {
@@ -133,7 +132,7 @@ describe('AgentWorkspace', () => {
   it('config.toml を生成し、skills を同期する', () => {
     const { ws } = workspace();
     ws.seedDefaults();
-    const s = defaultSettings();
+    const s = defaultSettings('codex');
     s.llm.model = 'qwen"3';
     expect(ws.buildConfigToml(s)).toContain('model = "qwen\\"3"');
     expect(ws.buildConfigToml(s)).not.toContain('管理者追加設定');
@@ -202,9 +201,9 @@ describe('AgentWorkspace', () => {
     const same = path.join(base, 'run-same');
     expect(() => ws.prepareRun(same, 'claude-code', 'claude-code')).not.toThrow();
     expect(fs.existsSync(path.join(same, 'CLAUDE.md'))).toBe(true);
-    // direct・mock は専用の置き場所を足さない
-    const direct = path.join(base, 'run-direct');
-    ws.prepareRun(direct, 'codex', 'direct');
+    // mock は専用の置き場所を足さない
+    const direct = path.join(base, 'run-mock');
+    ws.prepareRun(direct, 'codex', 'mock');
     expect(fs.existsSync(path.join(direct, 'CLAUDE.md'))).toBe(false);
     expect(fs.existsSync(path.join(direct, '.opencode'))).toBe(false);
   });
@@ -245,8 +244,8 @@ describe('AgentWorkspace', () => {
     const run2 = path.join(base, 'run-oc');
     expect(ws.prepareRun(run2, 'codex', 'opencode').configHome).toBe(path.join(run2, '.agent-home'));
     expect(fs.readdirSync(path.join(run2, '.agent-home'))).toEqual([]);
-    // Codex(共通の CODEX_HOME を使う)・direct・mock は実行ごとの場所を作らない
-    for (const k of ['codex', 'direct', 'mock'] as const) expect(ws.prepareRun(path.join(base, `run-${k}`), 'codex', k).configHome).toBeUndefined();
+    // Codex(共通の CODEX_HOME を使う)・shirube・mock は実行ごとの場所を作らない
+    for (const k of ['codex', 'shirube', 'mock'] as const) expect(ws.prepareRun(path.join(base, `run-${k}`), 'codex', k).configHome).toBeUndefined();
   });
 
   it('pathMasks: 選んだ方式の設定の場所を $<環境変数名> に置き換える', () => {
@@ -261,7 +260,7 @@ describe('AgentWorkspace', () => {
       ]),
     );
     expect(gm.some((m) => m.to === '$CODEX_HOME')).toBe(false);
-    expect(ws.pathMasks(run, 'direct').some((m) => m.to.startsWith('$'))).toBe(false);
+    expect(ws.pathMasks(run, 'shirube').some((m) => m.to.startsWith('$'))).toBe(false);
   });
 
   it('試し実行: Codex 以外は実行ごとの設定の場所を作り、共通のひな形は変えない', () => {
@@ -299,7 +298,7 @@ describe('AgentWorkspace', () => {
     it('編集中の指示ファイルを重ね、保存済みの設定と共通の CODEX_HOME は変えない', () => {
       const { ws, run, home, base } = trial();
       const before = snapshot(ws);
-      const s = defaultSettings();
+      const s = defaultSettings('codex');
       const r = ws.prepareTrialRun(run, home, 'claude-code', s, { writes: new Map([['AGENTS.md', 'draft {{OUTPUT_DIR}}']]), removes: [] });
       expect(r.outputDir).toBe(path.join(run, 'outputs'));
       expect(r.attachmentsDir).toBe(path.join(run, 'attachments'));
@@ -608,27 +607,6 @@ describe('CodexRunner', () => {
   it('既定の spawn を使える', () => {
     const m = make();
     expect(new CodexRunner(() => m.s, m.ws, proxy)).toBeInstanceOf(CodexRunner);
-  });
-});
-
-describe('DirectRunner', () => {
-  it('AGENTS.md をシステムプロンプトにし、テキスト添付を同梱する', async () => {
-    const { ws, base } = workspace();
-    ws.setAgentsMd('SYS');
-    const runDir = path.join(base, 'run');
-    write(runDir, 'attachments/a.txt', 'TEXT');
-    write(runDir, 'attachments/b.png', 'PNG');
-    const llm = new FakeLlm();
-    llm.chatImpl = () => 'OUT';
-    const input = runInput(runDir, { attachments: ['a.txt', 'b.png'] });
-    const r = await new DirectRunner(() => defaultSettings(), ws, llm.asClient()).run(input);
-    expect(r.text).toBe('OUT');
-    expect(llm.chatCalls[0][0].content).toContain('SYS');
-    expect(llm.chatCalls[0][1].content).toContain('### attachments/a.txt');
-    expect(llm.chatCalls[0][1].content).not.toContain('PNG');
-    expect(input.progress).toEqual(['AI に問い合わせています…']);
-    await new DirectRunner(() => defaultSettings(), ws, llm.asClient()).run(runInput(runDir));
-    expect(llm.chatCalls[1][1].content).toBe('P');
   });
 });
 
