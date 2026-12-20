@@ -333,6 +333,83 @@ describe('管理画面', () => {
       confirmSpy.mockRestore();
     });
 
+    describe('アカウントの検索(admin-view 24)', () => {
+      const names = (el: HTMLElement): string[] => [...el.querySelectorAll('tbody tr[data-username]')].map((r) => r.getAttribute('data-username') as string);
+      const type = async (f: { whenStable(): Promise<unknown> }, el: HTMLElement, q: string): Promise<void> => {
+        const input = el.querySelector('[data-testid=user-search]') as HTMLInputElement;
+        input.value = q;
+        input.dispatchEvent(new Event('input'));
+        await f.whenStable();
+      };
+      const count = (el: HTMLElement): string => el.querySelector('[data-testid=user-count]')?.textContent?.trim() ?? '';
+
+      beforeEach(() => {
+        admin['users'].mockResolvedValue([
+          user(1, 'admin', { role: 'admin', displayName: '管理者' }),
+          user(2, 'Bob', { displayName: '田中 太郎' }),
+          user(3, 'carol', { displayName: '田中 花子' }),
+        ]);
+      });
+
+      it('検索語がなければ全件と件数を出し、ユーザ名・表示名の部分一致(大文字・小文字を区別しない)で絞り、「該当 N 件 / 全 M 件」を出す', async () => {
+        const { f, el } = await create(AdminUsersComponent);
+        expect(names(el)).toEqual(['admin', 'Bob', 'carol']);
+        expect(count(el)).toBe('3 件');
+        expect(el.querySelector('[data-testid=user-search-clear]')).toBeNull();
+        await type(f, el, 'BOB');
+        expect(names(el)).toEqual(['Bob']);
+        expect(count(el)).toBe('該当 1 件 / 全 3 件');
+        await type(f, el, '田中');
+        expect(names(el)).toEqual(['Bob', 'carol']);
+        await type(f, el, '管理');
+        expect(names(el)).toEqual(['admin']);
+      });
+
+      it('空白(全角を含む)で区切った複数の語はすべてを含むものに絞り、前後の空白は無視する', async () => {
+        const { f, el } = await create(AdminUsersComponent);
+        await type(f, el, '  田中　花子 ');
+        expect(names(el)).toEqual(['carol']);
+        await type(f, el, '田中 carol bob');
+        expect(names(el)).toEqual([]);
+        // 空白だけは検索語なしと同じ
+        await type(f, el, '   ');
+        expect(names(el)).toEqual(['admin', 'Bob', 'carol']);
+        expect(count(el)).toBe('3 件');
+      });
+
+      it('一致がなければ案内を出し、クリアのボタン・Esc で全件に戻る', async () => {
+        const { c, f, el } = await create(AdminUsersComponent);
+        await type(f, el, 'zzz');
+        expect(el.querySelector('[data-testid=user-empty]')?.textContent).toBe('該当するアカウントがありません');
+        expect(count(el)).toBe('該当 0 件 / 全 3 件');
+        (el.querySelector('[data-testid=user-search-clear]') as HTMLButtonElement).click();
+        await f.whenStable();
+        expect(c.query()).toBe('');
+        expect(names(el)).toEqual(['admin', 'Bob', 'carol']);
+        expect(el.querySelector('[data-testid=user-empty]')).toBeNull();
+        await type(f, el, 'bob');
+        (el.querySelector('[data-testid=user-search]') as HTMLInputElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        await f.whenStable();
+        expect(c.query()).toBe('');
+      });
+
+      it('絞り込んだ行でも操作でき、操作・追加の後も検索語が残って結果が反映される。HTML として解釈しない', async () => {
+        const { c, f, el } = await create(AdminUsersComponent);
+        await type(f, el, '田中');
+        await c.update(c.filtered()[0], { role: 'admin' });
+        expect(admin['updateUser']).toHaveBeenCalledWith(2, { role: 'admin' });
+        expect(c.query()).toBe('田中');
+        // 一覧が差し替わると、検索語に合わせて絞り直す
+        admin['users'].mockResolvedValue([user(1, 'admin', { role: 'admin' }), user(4, 'dave', { displayName: '<b>田中</b>' })]);
+        await c.load();
+        await f.whenStable();
+        expect(names(el)).toEqual(['dave']);
+        expect(count(el)).toBe('該当 1 件 / 全 2 件');
+        expect(el.querySelector('tr[data-username=dave] b')).toBeNull();
+        expect(el.querySelector('tr[data-username=dave]')?.textContent).toContain('<b>田中</b>');
+      });
+    });
+
     it('一覧取得失敗', async () => {
       admin['users'].mockRejectedValue(new Error('403'));
       const { c } = await create(AdminUsersComponent);
