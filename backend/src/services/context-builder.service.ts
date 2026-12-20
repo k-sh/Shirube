@@ -78,9 +78,16 @@ function withSystem(content: string, system: string | null): string {
  * @param question - 今回の質問
  * @param attachments - 添付ファイルの名前(attachments/ に置いたもの)
  * @param system - 利用者が指定した対象システム(null・省略は指定なし)
+ * @param systemSkills - 対象システムで使うスキル(null・省略は、すべてのスキルから選べる)
  * @returns プロンプト本文
  */
-export function renderPrompt(ctx: BuiltContext, question: string, attachments: string[], system: string | null = null): string {
+export function renderPrompt(
+  ctx: BuiltContext,
+  question: string,
+  attachments: string[],
+  system: string | null = null,
+  systemSkills: string[] | null = null,
+): string {
   const parts: string[] = [];
   if (ctx.summary) parts.push(`## これまでの会話の要約\n${ctx.summary}`);
   if (ctx.recent.length) {
@@ -92,7 +99,8 @@ export function renderPrompt(ctx: BuiltContext, question: string, attachments: s
   if (system) {
     parts.push(
       `## 対象システムの指定\nユーザは対象システムとして「${system}」を指定しています。${system} についてだけ調べて回答してください。\n` +
-        'システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。',
+        'システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。' +
+        (systemSkills ? `\n${system} では、次のスキルの中から選んで使ってください: ${systemSkills.join('、')}。ほかのスキルは使わないでください。` : ''),
     );
   }
   parts.push(`## 今回の質問\n${question}`);

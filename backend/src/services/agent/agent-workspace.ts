@@ -8,6 +8,7 @@ import { runnerInfo, type AgentRunnerKind } from './runner-info';
 import type { AppSettings } from '../settings.service';
 import { resolveWithin } from '../safe-path';
 import { buildAgentsMd } from './agents-md-template';
+import { systemsForSkill } from '../system-harness';
 import type { PathMask } from './thoughts';
 import { lintConfigFile, type LintFinding } from './agent-lint';
 
@@ -129,6 +130,8 @@ export class AgentWorkspace {
     private readonly bases: KnowledgeBases,
     /** 案内できるシステム(AGENTS.md の {{SYSTEMS}} に埋め込む) */
     private readonly getSystems: () => string[] = () => [],
+    /** システムごとに使うスキル(AGENTS.md の自動生成に使う) */
+    private readonly getSystemHarness: () => Record<string, { skills: string[] }> = () => ({}),
   ) {
     this.baseDir = path.join(dataDir, 'agent');
     this.skillsDir = path.join(this.baseDir, 'skills');
@@ -186,6 +189,7 @@ export class AgentWorkspace {
       name: s.name,
       description: s.description,
       knowledge: s.knowledge.map((k) => ({ index: Number(k.variable.slice('KNOWLEDGE_DIR'.length)), name: k.name })),
+      systems: systemsForSkill({ systems: this.getSystems(), systemHarness: this.getSystemHarness() }, s.name),
     }));
     return buildAgentsMd({ knowledge, skills, systems: this.getSystems() });
   }

@@ -12,6 +12,8 @@ export interface AgentsMdSkill {
   description: string;
   /** 参照するナレッジ(番号順) */
   knowledge: AgentsMdKnowledge[];
+  /** 使うシステム(案内できるシステムの順。チェックがなければ空) */
+  systems: string[];
 }
 
 /** AGENTS.md の自動生成の入力 */
@@ -72,9 +74,16 @@ function skillKnowledge(s: AgentsMdSkill): string {
 export function buildAgentsMd(input: AgentsMdInput): string {
   const first = input.knowledge[0];
   const dir = first ? `knowledge/${first.name}/` : 'knowledge/';
+  // システムごとの対応づけが 1 つもなければ、使うシステムは書かない(どのシステムでもすべてのスキルから選ぶため)
+  const linked = input.skills.some((s) => s.systems.length > 0);
   const skillLines = input.skills.length
-    ? input.skills.map((s) => `- \`${s.name}\`: ${plain(s.description) || '(説明なし)'}(調べるナレッジ: ${skillKnowledge(s)})`)
+    ? input.skills.map((s) => {
+        const used = linked ? `(使うシステム: ${s.systems.length ? s.systems.map(plain).join('、') : '指定なし。対象システムを指定しない質問だけ'})` : '';
+        return `- \`${s.name}\`: ${plain(s.description) || '(説明なし)'}(調べるナレッジ: ${skillKnowledge(s)})${used}`;
+      })
     : ['- 使えるスキルがありません。SKILL タブで作成してください。'];
+  if (linked)
+    skillLines.push('- 対象システムが指定されたときは、そのシステムを使うスキルの中から選んでください。指定がないときは、すべてのスキルから選んでください。');
   const system = jsonText(input.systems[0] ?? 'system1');
   const agent = jsonText(input.skills[0]?.name ?? 'knowledge-search');
   const [a, b] = input.systems;

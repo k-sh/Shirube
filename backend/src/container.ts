@@ -82,7 +82,12 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const bases = new KnowledgeBases(env.knowledgeBases);
   const knowledge = new KnowledgeService(bases, undefined, () => getSettings().app.formatRules);
   const search = new SearchService(bases, () => getSettings().app.formatRules);
-  const workspace = new AgentWorkspace(env.dataDir, bases, () => getSettings().app.systems);
+  const workspace = new AgentWorkspace(
+    env.dataDir,
+    bases,
+    () => getSettings().app.systems,
+    () => getSettings().app.systemHarness,
+  );
   const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);
   // 設定のひな形(Claude Code・Gemini CLI)は、アダプタを登録すると sync が書く

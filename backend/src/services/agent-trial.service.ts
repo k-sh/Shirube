@@ -8,6 +8,7 @@ import { fromLayoutPath } from './agent/agent-layout';
 import type { AgentWorkspace, InternalChange } from './agent/agent-workspace';
 import { ThoughtCollector } from './agent/thoughts';
 import type { CitationService } from './citation.service';
+import { skillsForSystem } from './system-harness';
 import { renderPrompt } from './context-builder.service';
 import { extractRoute, type Clarify, type RouteStep } from './route.service';
 import { resolveModel, validateModel, validateSystem, type AppSettings } from './settings.service';
@@ -188,7 +189,7 @@ export class AgentTrialService {
       const s = this.d.getSettings();
       const run = this.d.workspace.prepareTrialRun(runDir, homeBase, s.agent.configLayout, s, plan);
       const thoughts = new ThoughtCollector(run.masks);
-      const prompt = renderPrompt({ summary: null, recent: [], compressed: false }, question, [], system);
+      const prompt = renderPrompt({ summary: null, recent: [], compressed: false }, question, [], system, skillsForSystem(s.app, system, run.skills));
       const runner = this.d.runners[s.agent.runner];
       if (!runner) throw new AgentError('エージェントが設定されていません');
       if (this.d.semaphore.running >= s.llm.maxConcurrent) {
