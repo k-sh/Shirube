@@ -106,7 +106,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | AC | 内容 | 検証 | テスト |
 |---|---|---|---|
 | 4.1 / 4.3 / 4.5 | 同一セッションの履歴を渡す・保存表示・他セッションを含めない | E2E | chat.spec.ts「4.1 / 4.3 / 4.5」(モックが受け取った履歴件数を表示) |
-| 4.2 | 進捗表示と重複送信の禁止 | E2E | chat.spec.ts「4.2」(画面の無効化と API の 409) |
+| 4.2 | 進捗表示と重複送信の禁止 | E2E | chat.spec.ts「4.2」(送信の無効化・生成中の入力・API の 409)、chat.page.spec.ts |
 | 4.4 | エラー時はエラー状態で保存 | E2E | chat.spec.ts「4.4」 |
 
 ### Requirement 5: 会話履歴の圧縮
@@ -460,7 +460,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 47 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.1〜3.5 / 3.7 セッションの作成・自動タイトル・選択・改名・削除・永続化 | 合格 |
 | 48 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.6 他ユーザのセッションは 404 で内容を開示しない | 合格 |
 | 49 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.1 / 4.3 / 4.5 同一セッションの履歴のみを渡して回答し、保存・表示する | 合格 |
-| 50 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中は進捗を表示し、重複送信できない | 合格 |
+| 50 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中は進捗を表示し、重複送信できない。入力はでき、回答の後に送れる | 合格 |
 | 51 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中に上部の「チャット」で移っても、その回答は移った先に出ず、元のセッションに戻ると表示される | 合格 |
 | 52 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 9.1〜9.3・knowledge-qa-system 23 思考の過程を生成中に出し、回答では折りたたんで残す | 合格 |
 | 53 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 2.8 / 2.9・knowledge-qa-system 3.7 質問の日時と回答時間を表示し、再読み込み後も同じく表示する | 合格 |

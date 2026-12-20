@@ -229,7 +229,8 @@ export async function ask(page: Page, question: string): Promise<void> {
   await page.getByTestId('chat-input').fill(question);
   await page.getByTestId('send').click();
   await expect(page.getByTestId('message-assistant')).toHaveCount(before + 1, { timeout: 20_000 });
-  await expect(page.getByTestId('chat-input')).toBeEnabled();
+  // 生成が終わる(送信できる状態に戻る)まで待つ
+  await expect(page.getByTestId('progress')).toHaveCount(0);
 }
 
 /**

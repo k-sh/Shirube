@@ -90,12 +90,18 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(lastAnswer(page)).toContainText('履歴メッセージ数: 0');
   });
 
-  test('4.2 生成中は進捗を表示し、重複送信できない', async ({ page }) => {
+  test('4.2 生成中は進捗を表示し、重複送信できない。入力はでき、回答の後に送れる', async ({ page }) => {
     await page.getByTestId('chat-input').fill('遅延 する質問');
     await page.getByTestId('send').click();
     await expect(page.getByTestId('progress')).toBeVisible();
-    await expect(page.getByTestId('chat-input')).toBeDisabled();
+    // 入力はできるが、送信ボタン・Enter では送らない
+    const input = page.getByTestId('chat-input');
+    await expect(input).toBeEnabled();
+    await expect(input).toHaveAttribute('placeholder', '回答の生成中も入力できます(送信は回答の後)');
+    await input.fill('次の質問');
+    await input.press('Enter');
     await expect(page.getByTestId('send')).toBeDisabled();
+    await expect(page.getByTestId('message-user')).toHaveCount(1);
     await expect(page.getByTestId('new-chat')).toBeDisabled();
     // API で並行送信すると 409
     const id = await currentSessionId(page);
@@ -104,6 +110,11 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     expect(dup.status()).toBe(409);
     await expect(page.getByTestId('message-assistant')).toHaveCount(1, { timeout: 15_000 });
     await expect(page.getByTestId('progress')).toHaveCount(0);
+    // 入力した文は残り、回答の後に送れる
+    await expect(input).toHaveValue('次の質問');
+    await expect(page.getByTestId('send')).toBeEnabled();
+    await page.getByTestId('send').click();
+    await expect(page.getByTestId('message-assistant')).toHaveCount(2, { timeout: 15_000 });
   });
 
   test('4.2 生成中に上部の「チャット」で移っても、その回答は移った先に出ず、元のセッションに戻ると表示される', async ({ page }) => {
@@ -115,7 +126,7 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(page).toHaveURL(/\/chat$/);
     await expect(page.getByTestId('message-user')).toHaveCount(0);
     // 生成が終わっても新しいチャットの画面には何も入らない
-    await expect(page.getByTestId('chat-input')).toBeEnabled({ timeout: 15_000 });
+    await expect(page.getByTestId('new-chat')).toBeEnabled({ timeout: 15_000 });
     await expect(page.getByTestId('message-assistant')).toHaveCount(0);
     await expect(page.getByTestId('progress')).toHaveCount(0);
     await page.getByTestId('session-list').locator('[data-testid=session-item]', { hasText: '遅延 する質問' }).locator('.session-title').click();

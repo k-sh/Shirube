@@ -471,6 +471,9 @@ export class ChatPage {
     this.progress.set('送信しています…');
     clearTimeout(this.pollTimer);
     const files = this.pendingFiles();
+    // 生成中も入力できるため、送る内容はすぐ入力欄から外す(待っている間に入力した文を消さない)
+    this.input = '';
+    this.pendingFiles.set([]);
     let id: string | null = null;
     let accepted = false;
     try {
@@ -479,8 +482,6 @@ export class ChatPage {
       id = await this.ensureSession();
       this.streamingId = id;
       this.liveSession.set(id);
-      this.input = '';
-      this.pendingFiles.set([]);
       const sid = id;
       await this.chat.ask(
         sid,
@@ -494,8 +495,8 @@ export class ChatPage {
     } catch (e) {
       // 質問が受け付けられる前に失敗したら(生成中・通信エラーなど)、入力と添付を戻して送り直せるようにする
       if (!accepted && (id === null || this.currentId() === id)) {
-        // 生成中は入力欄・添付が無効なので、戻す前に新しい入力はない
-        this.input = content;
+        // 待っている間に入力した文があれば、送れなかった質問の後ろに残す(添付は生成中に加えられない)
+        this.input = this.input.trim() ? `${content}\n${this.input}` : content;
         this.pendingFiles.set(files);
       }
       this.error.set(errorMessage(e));

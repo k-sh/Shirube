@@ -253,6 +253,36 @@ describe('ChatPage', () => {
     expect(c.input).toBe('');
   });
 
+  it('生成中も入力でき(送信はしない)、入力した文は残る。受け付け前に失敗したら、送れなかった質問の後ろに残す', async () => {
+    const { c, f, el } = await create();
+    c.currentId.set('s1');
+    let done!: () => void;
+    chat['ask'].mockImplementationOnce(() => new Promise<void>((r) => (done = r)));
+    c.input = '最初';
+    const p = c.send();
+    await vi.waitFor(() => expect(done).toBeDefined());
+    await f.whenStable();
+    const ta = el.querySelector('[data-testid=chat-input]') as HTMLTextAreaElement;
+    expect(ta.disabled).toBe(false);
+    expect(ta.placeholder).toBe('回答の生成中も入力できます(送信は回答の後)');
+    expect((el.querySelector('[data-testid=send]') as HTMLButtonElement).disabled).toBe(true);
+    c.input = '次';
+    await c.send();
+    expect(chat['ask']).toHaveBeenCalledTimes(1);
+    done();
+    await p;
+    expect(c.input).toBe('次');
+    // 受け付け前の失敗: 待っている間に入力した文を消さない
+    let fail!: (e: unknown) => void;
+    chat['ask'].mockImplementationOnce(() => new Promise((_r, j) => (fail = j)));
+    const p2 = c.send();
+    await vi.waitFor(() => expect(fail).toBeDefined());
+    c.input = '追記';
+    fail(new Error('x'));
+    await p2;
+    expect(c.input).toBe('次\n追記');
+  });
+
   it('新規・選択(送信中は無効)', async () => {
     const { c } = await create();
     await c.newChat();
