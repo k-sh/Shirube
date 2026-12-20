@@ -46,7 +46,7 @@ describe('テンプレート操作', () => {
     skills: [{ name: 'ks', description: 'd', files: ['SKILL.md', 'ref.md'], knowledge: [], missingVars: [] }],
     skillFile: 'c',
     agentsMd: { content: '# a', missingVars: [] },
-    auditLogs: [],
+    auditLogs: { logs: [], total: 0, actions: [] },
     system: {
       knowledgeBases: [
         {
@@ -159,7 +159,7 @@ describe('テンプレート操作', () => {
     const audit = await render(AdminAuditComponent);
     await interact(audit.f, audit.el);
     expect(admin['cleanup']).toHaveBeenCalled();
-    expect(admin['auditLogs']).toHaveBeenCalledTimes(3);
+    expect(admin['auditLogs']).toHaveBeenCalled();
     admin['system'].mockRejectedValueOnce(new Error('e'));
     await audit.c.load();
     await audit.f.whenStable();

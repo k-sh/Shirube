@@ -400,6 +400,25 @@ export interface KnowledgeBaseInfo {
   workspacePath: string;
 }
 
+/** 監査ログの検索条件(省略した条件では絞らない) */
+export interface AuditFilter {
+  q?: string;
+  action?: string;
+  /** この日時以上(ISO 8601) */
+  from?: string;
+  /** この日時より前(ISO 8601) */
+  to?: string;
+}
+
+/** 監査ログの検索結果 */
+export interface AuditSearchResult {
+  logs: AuditLog[];
+  /** 条件に一致した全件数(logs は新しい順に上限まで) */
+  total: number;
+  /** 記録にある操作名 */
+  actions: string[];
+}
+
 export interface AuditLog {
   id: number;
   user_id: number | null;

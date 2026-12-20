@@ -20,7 +20,8 @@ import type {
   AgentVersionSummary,
   AgentsMd,
   AppSettings,
-  AuditLog,
+  AuditFilter,
+  AuditSearchResult,
   AutoProposal,
   AutoProposalSummary,
   FeedbackDetail,
@@ -439,9 +440,10 @@ export class AdminService {
     return (await firstValueFrom(this.http.get<{ item: AutoProposal }>(`/api/admin/feedback/auto-proposals/${id}`))).item;
   }
 
-  async auditLogs(limit = 200): Promise<AuditLog[]> {
-    const params = new HttpParams().set('limit', limit);
-    return (await firstValueFrom(this.http.get<{ logs: AuditLog[] }>('/api/admin/audit-logs', { params }))).logs;
+  async auditLogs(filter: AuditFilter = {}, limit = 200): Promise<AuditSearchResult> {
+    let params = new HttpParams().set('limit', limit);
+    for (const [k, v] of Object.entries(filter)) if (v) params = params.set(k, v);
+    return firstValueFrom(this.http.get<AuditSearchResult>('/api/admin/audit-logs', { params }));
   }
   async system(): Promise<SystemInfo> {
     return firstValueFrom(this.http.get<SystemInfo>('/api/admin/system'));
