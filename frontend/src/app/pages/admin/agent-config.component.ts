@@ -87,7 +87,6 @@ export class AgentConfigComponent {
   /** まとめての保存・変更の一覧の操作の失敗(帯の下に出す) */
   readonly draftError = signal('');
   /** 開いている指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
-  readonly missingVars = signal<string[]>([]);
   readonly bases = signal<KnowledgeBaseInfo[]>([]);
   readonly diff = signal<ConfigDiff | null>(null);
   /** 履歴で開いた版と別の版を比べている状態 */
@@ -415,7 +414,6 @@ export class AgentConfigComponent {
       this.open.set(path);
       this.original.set(f?.content ?? null);
       this.content.set(entry.content ?? f?.content ?? '');
-      this.missingVars.set(f?.missingVars ?? []);
       this.loaded.set(true);
       this.error.set('');
     } catch (e) {
@@ -428,7 +426,6 @@ export class AgentConfigComponent {
     this.open.set(null);
     this.content.set('');
     this.original.set(null);
-    this.missingVars.set([]);
     this.loaded.set(false);
   }
 

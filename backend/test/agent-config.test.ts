@@ -40,13 +40,11 @@ describe('AGENT 設定のファイルの API', () => {
     const saved = t.c.workspace.getAgentsMd();
     const r = await preview({ path: 'AGENTS.md', content: 'K={{KNOWLEDGE_DIR}} {{KNOWLEDGE_LIST}}' }).expect(200);
     expect(r.body).toEqual({
-      content: 'K=knowledge/default/ - `knowledge/default/`(default、KNOWLEDGE_DIR1): スキル knowledge-search が参照する',
-      missingVars: [],
-      skills: { passed: ['knowledge-search'], skipped: [] },
+      content: 'K={{KNOWLEDGE_DIR}} - `knowledge/default/`(default、KNOWLEDGE_DIR1): スキル knowledge-search が参照する',
     });
     t.c.settings.update({ agent: { configLayout: 'claude-code' } });
     const s = await preview({ path: '.claude/skills/knowledge-search/SKILL.md', content: '{{OUTPUT_DIR}} {{KNOWLEDGE_DIR3}}' }).expect(200);
-    expect(s.body).toEqual({ content: 'outputs/ {{KNOWLEDGE_DIR3}}', missingVars: ['KNOWLEDGE_DIR3'] });
+    expect(s.body).toEqual({ content: 'outputs/ {{KNOWLEDGE_DIR3}}' });
     expect((await preview({ path: 'AGENTS.md', content: 'x' })).body.error.code).toBe('BAD_PATH');
     expect((await preview({ path: '.claude/skills/knowledge-search', content: 'x' })).body.error.code).toBe('BAD_PATH');
     expect((await preview({ path: 'CLAUDE.md' })).status).toBe(400);
@@ -80,7 +78,7 @@ describe('AGENT 設定のファイルの API', () => {
       .body;
     expect(none.findings.map((f: { rule: string }) => f.rule)).toEqual(['broken-link']);
     const ref = (await lint({ path: '.agents/skills/knowledge-search/references/a.md', content: '[s](../SKILL.md) {{KNOWLEDGE_DIR3}}' }).expect(200)).body;
-    expect(ref.findings.map((f: { rule: string }) => f.rule)).toEqual(['missing-var']);
+    expect(ref.findings.map((f: { rule: string }) => f.rule)).toEqual(['unknown-placeholder']);
     expect((await lint({ path: '.agents/skills/knowledge-search', content: 'x' })).body.error.code).toBe('BAD_PATH');
     expect((await lint({ path: 'CLAUDE.md', content: 'x' })).body.error.code).toBe('BAD_PATH');
     expect((await lint({ path: 'AGENTS.md' })).status).toBe(400);
@@ -95,7 +93,7 @@ describe('AGENT 設定のファイルの API', () => {
   it('ツリー: 構成のパスで指示ファイルと SKILL のファイルを返し、構成を変えてもファイルと版はそのまま', async () => {
     await a.agent.post(file('.agents/skills/knowledge-search/references/a.md')).set('x-xsrf-token', x()).expect(201);
     const codex = (await a.agent.get('/api/admin/agent-config/tree').expect(200)).body;
-    expect(codex).toMatchObject({ layout: 'codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills', instructionsMissingVars: [] });
+    expect(codex).toMatchObject({ layout: 'codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills' });
     expect(codex.files).toEqual([
       { path: 'AGENTS.md', skill: null },
       { path: '.agents/skills/knowledge-search/SKILL.md', skill: 'knowledge-search' },
@@ -123,15 +121,12 @@ describe('AGENT 設定のファイルの API', () => {
     expect(copilot).toMatchObject({ instructions: '.github/copilot-instructions.md', skillsDir: '.github/skills' });
   });
 
-  it('ファイルの読み込み・保存・作成・削除が版と監査ログに残り、指示ファイルの未設定の番号を示す', async () => {
+  it('ファイルの読み込み・保存・作成・削除が版と監査ログに残り', async () => {
     const got = (await a.agent.get(file('AGENTS.md')).expect(200)).body;
-    expect(got).toMatchObject({ path: 'AGENTS.md', missingVars: [] });
+    expect(got).toMatchObject({ path: 'AGENTS.md', content: expect.any(String) });
     await a.agent.put(file('AGENTS.md')).set('x-xsrf-token', x()).send({ content: '# 新' }).expect(200);
     expect(t.c.workspace.getAgentsMd()).toBe('# 新');
     expect(latest().action).toBe('agents_md_saved');
-    fs.writeFileSync(t.c.workspace.agentsMdPath, '{{KNOWLEDGE_DIR9}}');
-    expect((await a.agent.get(file('AGENTS.md'))).body.missingVars).toEqual(['KNOWLEDGE_DIR9']);
-    expect((await a.agent.get('/api/admin/agent-config/tree')).body.instructionsMissingVars).toEqual(['KNOWLEDGE_DIR9']);
 
     const p = '.agents/skills/knowledge-search/references/a.md';
     await a.agent.post(file(p)).set('x-xsrf-token', x()).expect(201);

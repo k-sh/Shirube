@@ -9,16 +9,16 @@ test.describe('admin-view: 複数のナレッジ', () => {
     await page.goto('/admin');
   });
 
-  test('3.4 / 4.10 指示ファイル・SKILL の編集エリアにプレースホルダと環境変数の表を出す', async ({ page }) => {
+  test('3.4 / 4.10 指示ファイル・SKILL の編集エリアにナレッジの場所(knowledge/<名前>/)と環境変数の表を出す', async ({ page }) => {
     await openHarness(page, 'config');
     for (const file of ['AGENTS.md', '.agents/skills/knowledge-search/SKILL.md']) {
       await openConfigFile(page, file);
       await page.getByTestId('config-help').locator('summary').click();
       const rows = page.getByTestId('knowledge-vars').locator('tbody tr');
-      await expect(rows).toHaveCount(3);
-      await expect(rows.nth(0).locator('td')).toHaveText([/^\{\{KNOWLEDGE_DIR1\}\}/, 'KNOWLEDGE_DIR1', 'system1', 'knowledge/system1/']);
-      await expect(rows.nth(1).locator('td')).toHaveText(['{{KNOWLEDGE_DIR2}}', 'KNOWLEDGE_DIR2', 'system2', 'knowledge/system2/']);
-      await expect(rows.nth(2).locator('td')).toHaveText(['{{KNOWLEDGE_ROOT}}', '—', 'すべてのナレッジ', 'knowledge/']);
+      await expect(rows).toHaveCount(2);
+      await expect(rows.nth(0).locator('td')).toHaveText(['KNOWLEDGE_DIR1', 'system1', /system1$/, 'knowledge/system1/']);
+      await expect(rows.nth(1).locator('td')).toHaveText(['KNOWLEDGE_DIR2', 'system2', /system2$/, 'knowledge/system2/']);
+      await expect(page.getByTestId('knowledge-vars-note')).toContainText('knowledge/<名前>/ にリンクされます');
     }
   });
 
@@ -43,8 +43,8 @@ test.describe('admin-view: 複数のナレッジ', () => {
     await page.getByTestId('config-generate').click();
     await expect(page.getByTestId('config-message')).toContainText('自動生成した内容を編集欄に入れました');
     await expect(editor).toHaveValue(/## スキルの選び方/);
-    await expect(editor).toHaveValue(/- `knowledge-search`: .*\(調べるナレッジ: すべてのナレッジ\(`\{\{KNOWLEDGE_ROOT\}\}`\)\)/);
-    await expect(editor).toHaveValue(/\{\{KNOWLEDGE_DIR1\}\}運用手順\.md/);
+    await expect(editor).toHaveValue(/- `knowledge-search`: .*\(調べるナレッジ: `knowledge\/system1\/`、`knowledge\/system2\/`\)/);
+    await expect(editor).toHaveValue(/knowledge\/system1\/運用手順\.md/);
     const generated = await editor.inputValue();
     expect(await saved()).toBe(original);
 
@@ -57,11 +57,11 @@ test.describe('admin-view: 複数のナレッジ', () => {
     }
   });
 
-  test('4.8 / 4.9 / 4.11 スキルの参照するナレッジはファイルの番号から決まり、設定されていない番号は保存できない', async ({ page }) => {
+  test('4.8 / 4.9 / 4.11 スキルの参照するナレッジは、ファイルに書いた knowledge/<名前>/ から決まる', async ({ page }) => {
     await openHarness(page, 'config');
     page.on('dialog', (d) => void d.accept());
     await openConfigFile(page, '.agents/skills/knowledge-search/SKILL.md');
-    // サンプルスキルは {{KNOWLEDGE_ROOT}}(すべてのナレッジ)を使う
+    // サンプルスキルは すべてのナレッジの knowledge/<名前>/ を並べて使う
     await expect(page.getByTestId('skill-knowledge')).toHaveText(
       'SKILL「knowledge-search」の参照するナレッジ: system1(KNOWLEDGE_DIR1)、system2(KNOWLEDGE_DIR2)',
     );
@@ -71,13 +71,7 @@ test.describe('admin-view: 複数のナレッジ', () => {
     await expect(page.getByTestId('editor-path')).toHaveText('.agents/skills/e2e-multi/SKILL.md');
     await expect(page.getByTestId('config-content')).toHaveValue(/name: e2e-multi/);
 
-    // 設定されていない番号はエラーになり、内容は残る
-    await page.getByTestId('config-content').fill('rg x {{KNOWLEDGE_DIR3}}');
-    await saveDraft(page);
-    await expect(page.getByTestId('draft-error')).toContainText('KNOWLEDGE_DIR3');
-    await expect(page.getByTestId('config-content')).toHaveValue('rg x {{KNOWLEDGE_DIR3}}');
-
-    await page.getByTestId('config-content').fill('---\nname: e2e-multi\ndescription: d\n---\nrg x {{KNOWLEDGE_DIR2}}');
+    await page.getByTestId('config-content').fill('---\nname: e2e-multi\ndescription: d\n---\nrg x knowledge/system2/');
     await saveDraft(page);
     await expect(page.getByTestId('config-message')).toContainText('保存しました');
     await expect(page.getByTestId('skill-knowledge')).toHaveText('SKILL「e2e-multi」の参照するナレッジ: system2(KNOWLEDGE_DIR2)');
@@ -85,18 +79,7 @@ test.describe('admin-view: 複数のナレッジ', () => {
     const skills = (await (await page.request.get('/api/admin/skills')).json()).skills as { name: string; knowledge: unknown }[];
     expect(skills.find((s) => s.name === 'e2e-multi')?.knowledge).toEqual([{ variable: 'KNOWLEDGE_DIR2', name: 'system2' }]);
 
-    // AGENTS.md も設定されていない番号は保存できない
-    await openConfigFile(page, 'AGENTS.md');
-    const editor = page.getByTestId('config-content');
-    await expect(editor).toHaveValue(/KNOWLEDGE_LIST/);
-    const original = await editor.inputValue();
-    await editor.fill(`${original}\n{{KNOWLEDGE_DIR5}}`);
-    await saveDraft(page);
-    await expect(page.getByTestId('draft-error')).toContainText('KNOWLEDGE_DIR5');
-
-    // 保存していない変更を破棄して、SKILL を削除する
-    await page.getByTestId('draft-discard').click();
-    await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');
+    // SKILL を削除する
     await treeMenu(page, '.agents/skills/e2e-multi', 'delete');
     await saveDraft(page);
     await expect(treeItem(page, '.agents/skills/e2e-multi')).toHaveCount(0);

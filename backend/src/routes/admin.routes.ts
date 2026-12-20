@@ -149,7 +149,7 @@ export function adminRoutes(c: Container): Router {
   // ---- AGENTS.md
   r.get('/agents-md', (_req, res) => {
     const content = c.workspace.getAgentsMd();
-    res.json({ content, missingVars: c.workspace.missingVars(content) });
+    res.json({ content });
   });
   r.get('/agents-md/generated', (_req, res) => {
     res.json({ content: c.workspace.generateAgentsMd() });

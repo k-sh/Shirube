@@ -200,17 +200,6 @@ export class ConfigTreeComponent {
   }
 
   /**
-   * 警告の印を付けるか(指示ファイル・SKILL のフォルダに、設定されていない番号のプレースホルダがあるとき)。
-   *
-   * @param n - 節
-   * @returns 付けるか
-   */
-  warn(n: TreeNode): boolean {
-    if (n.kind === 'instructions') return this.tree().instructionsMissingVars.length > 0;
-    return n.kind === 'skill' && !!this.tree().skills.find((s) => s.name === n.skill)?.missingVars.length;
-  }
-
-  /**
    * 節の下のファイルがすべて削除されているか(削除したファイルは取り消し線で出し、開かない)。
    *
    * @param n - 節

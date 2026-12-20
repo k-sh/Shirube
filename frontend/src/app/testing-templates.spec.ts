@@ -43,9 +43,9 @@ describe('テンプレート操作', () => {
       { id: 1, username: 'admin', displayName: 'A', role: 'admin', isActive: true, createdAt: '' },
       { id: 2, username: 'bob', displayName: 'B', role: 'user', isActive: true, createdAt: '' },
     ],
-    skills: [{ name: 'ks', description: 'd', files: ['SKILL.md', 'ref.md'], knowledge: [], missingVars: [] }],
+    skills: [{ name: 'ks', description: 'd', files: ['SKILL.md', 'ref.md'], knowledge: [] }],
     skillFile: 'c',
-    agentsMd: { content: '# a', missingVars: [] },
+    agentsMd: { content: '# a' },
     auditLogs: { logs: [], total: 0, actions: [] },
     system: {
       knowledgeBases: [
@@ -57,7 +57,6 @@ describe('テンプレート操作', () => {
           dirVar: 'KNOWLEDGE_DIR1',
           originalsDir: '/o',
           originalsVar: 'ORIGINALS_DIR1',
-          placeholder: '{{KNOWLEDGE_DIR1}}',
           workspacePath: 'knowledge/default/',
         },
       ],
@@ -137,10 +136,9 @@ describe('テンプレート操作', () => {
         skillsDir: '.agents/skills',
         files: [{ path: 'AGENTS.md', skill: null }],
         skills: [],
-        instructionsMissingVars: [],
       }),
     );
-    admin['agentConfigFile'].mockImplementation(later({ content: '# a', missingVars: [] }));
+    admin['agentConfigFile'].mockImplementation(later({ content: '# a' }));
     admin['agentHistory'].mockImplementation(later({ items: [], total: 0 }));
     const config = TestBed.createComponent(AgentConfigComponent);
     config.autoDetectChanges(true);

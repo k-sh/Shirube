@@ -184,12 +184,12 @@ frontend/public/favicon.svg            # ブランドの印
   - `backend/src/services/knowledge-bases.ts`(新規)— `KnowledgeBases`
   - `backend/src/services/knowledge.service.ts`・`routes/knowledge.routes.ts`・`services/search/search.service.ts` — ナレッジパスの解決、`kb` による検索
   - `backend/src/services/citation.service.ts` — ナレッジパスの解決、絶対パス表記の読み替え
-  - `backend/src/services/agent/agent-workspace.ts`・`mock-runner.ts` — `knowledge/<名前>` の配置、プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`・`missingVars`)、既定 AGENTS.md
-  - `routes/admin.routes.ts`・`app.ts` — `/api/config` と `/api/admin/system`(`KnowledgeBaseInfo`)、`/api/admin/agents-md` の `missingVars`
+  - `backend/src/services/agent/agent-workspace.ts`・`mock-runner.ts` — `knowledge/<名前>` の配置、既定 AGENTS.md
+  - `routes/admin.routes.ts`・`app.ts` — `/api/config` と `/api/admin/system`(`KnowledgeBaseInfo`)、`/api/admin/agents-md`
   - `frontend/src/app/core/models.ts`・`knowledge.service.ts`・`admin.service.ts`・`util.ts` — 型、`kb`、ナレッジパスの分割(`splitKnowledgePath`)
   - `frontend/src/app/shared/markdown.component.ts` — 入力 `rootDir`(相対リンクの `..` をその中に収める。`knowledge-view` 9.7)
   - `e2e/scripts/start-server.sh`・`playwright.config.ts` — 複数構成のサーバとプロジェクト
-  - `docs/admin-guide.md`・`CHANGELOG.md` — 環境変数、移行の手順、`{{KNOWLEDGE_DIR}}` の変更
+  - `docs/admin-guide.md`・`CHANGELOG.md` — 環境変数、移行の手順、`{{KNOWLEDGE_DIR}}`・`{{KNOWLEDGE_ROOT}}` の廃止
 
 - AGENTS.md の自動生成(14.11、14.12):
   - `backend/src/services/agent/agents-md-template.ts`(新規)— `buildAgentsMd(input)`(純粋関数)
@@ -405,27 +405,21 @@ sequenceDiagram
 - **根拠**(22.6、22.7): CitationService は、`knowledge/` 配下に解決したパスをナレッジパスとして `KnowledgeBases.resolve` し、実在するファイルだけをリンク化する。
   互換の絶対パス表記は、各ナレッジディレクトリ(とその実パス)を `knowledge/<名前>/` に読み替える。
   原本の探索(フロントマター・同一相対パス・同名)は、根拠ファイルのナレッジの原本ディレクトリの中で行い、`original` もナレッジパスで返す
-- **プレースホルダ**(22.8〜22.10): `AgentWorkspace` が `/\{\{KNOWLEDGE_DIR(\d*)\}\}/g` で扱う。番号なしは 1 とする。
-  置き換え後の値は `knowledge/<名前>/`。`{{KNOWLEDGE_ROOT}}` は常に `knowledge/`(すべてのナレッジ)。AGENTS.md とスキルで同じ値にする
+- **ナレッジの場所**(22.8〜22.10): ナレッジはすべて、実行ディレクトリの `knowledge/<名前>/` にシンボリックリンクで置く。AGENTS.md・SKILL には、この場所を直接書く。環境変数の値(実ディレクトリ)は AI には渡らない。
+  `{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_ROOT}}` は廃止し、置き換えない(書き換えの移行処理もない。まだ使っている人がいないため)。
   (以前は単一構成の AGENTS.md だけナレッジディレクトリの絶対パスだった。根拠リンクの書き方とそろえるために変える。`CHANGELOG.md` の「更新時の作業」に記載)。
-  - **設定されていない番号**: 登録されたナレッジの番号にない `{{KNOWLEDGE_DIR<番号>}}`(先頭が 0 の番号を含む)を「未設定」とし、変数名(`KNOWLEDGE_DIR3`。番号なしは `KNOWLEDGE_DIR1`)の一覧を返す `missingVars(text)` を設ける。
-    - 保存(22.9): `setAgentsMd`・`writeSkillFile` は、未設定があれば `AppError('VALIDATION', '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR3', details [{ path: 'content' }])` を投げ、書き込まない
-    - 保存済み(22.10): スキル(1MB 以下で NUL を含まないファイルを調べる)に未設定があれば、同期(`copySkills`)で渡さず、`listSkills` の `missingVars` に変数名を返す。
-      チャットの `skills`(経路の検証用)も、AI に渡したスキルだけにする。
-      AGENTS.md に未設定があれば `prepareRun` が `AppError('VALIDATION', 'AGENTS.md に設定されていない環境変数(KNOWLEDGE_DIR3)のプレースホルダがあります。管理者に連絡してください')` を投げ、チャットはこれまでのエラーと同じく回答をエラーにする。
-      `GET /api/admin/agents-md` は `missingVars` を返す
-  - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(ファイルに書かれた設定済みのプレースホルダ。`{{KNOWLEDGE_ROOT}}` ならすべてのナレッジ。番号順、重複なし)を返す
-  - サンプルスキル(`SAMPLE_SKILL_MD`)は `{{KNOWLEDGE_ROOT}}` で、すべてのナレッジを調べる
+  - **保存・保存済みの検証**(22.9、22.10): 設定されていない番号のプレースホルダの検証(保存の拒否・スキルを渡さない・起動時の警告)は、プレースホルダの廃止により行わない。`missingVars`・`placeholderWarnings` は廃止。点検(`lintConfigFile`)は `{{KNOWLEDGE_DIR…}}`・`{{KNOWLEDGE_ROOT}}` を「廃止した」警告にする。
+  - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(スキルの文字ファイルに書かれた `knowledge/<名前>/`。名前の途中までの一致・ほかのパスの一部は数えない。番号順、重複なし)を返す
+  - サンプルスキル(`sampleSkillMd(dirs)`)は、登録されたすべてのナレッジの `knowledge/<名前>/` を並べて調べる(新しく足したナレッジは自動では含まれない)
   - **ファイルの読み込みは 1 回**: `prepareRun` はスキルの一覧を 1 回だけ作り、`{{KNOWLEDGE_LIST}}`・2 か所への同期に使い、AI に渡したスキルの名前を返す(チャットの経路の検証はこれを使う)
-  - **起動時の警告**: `placeholderWarnings()` が、未設定の番号を含む AGENTS.md・スキルを文で返し、`index.ts` が起動時にログへ出す
   - スキルごとの参照ナレッジの設定(`agent.skillKnowledge`、`PUT /api/admin/skills/:name/knowledge`)は廃止する。保存済みの設定の `skillKnowledge` は読み込み時に捨てる
 - **AGENTS.md**(22.11): プレースホルダ `{{KNOWLEDGE_LIST}}` を、ナレッジごとに 1 行の Markdown の箇条書きにする。
   例 `` - `knowledge/system1/`(system1、KNOWLEDGE_DIR1): スキル system1-search が参照する ``。参照するスキルがなければ「参照するスキルなし」とする(変数名は波括弧なしで書き、置き換えの対象にしない)。
   既定 AGENTS.md の「絶対に守るルール」のナレッジの行は「ナレッジは作業ディレクトリの `knowledge/` にあります。各スキルは、次のナレッジだけを調べてください。」+ `{{KNOWLEDGE_LIST}}`。保存済みの AGENTS.md は書き換えない
 - **画面への提供**(22.12): `GET /api/config`(ログイン時)に `knowledge: { names: string[] }` を加える。
   `GET /api/admin/system` は `knowledgeBases: KnowledgeBaseInfo[]` を返す。
-  `KnowledgeBaseInfo = { index; name; nameVar; dir; dirVar; originalsDir: string | null; originalsVar; placeholder; workspacePath }`
-  (例 `{ index: 1, name: 'system1', nameVar: 'KNOWLEDGE_NAME1', dirVar: 'KNOWLEDGE_DIR1', originalsVar: 'ORIGINALS_DIR1', placeholder: '{{KNOWLEDGE_DIR1}}', workspacePath: 'knowledge/system1/' }`)
+  `KnowledgeBaseInfo = { index; name; nameVar; dir; dirVar; originalsDir: string | null; originalsVar; workspacePath }`
+  (例 `{ index: 1, name: 'system1', nameVar: 'KNOWLEDGE_NAME1', dirVar: 'KNOWLEDGE_DIR1', originalsVar: 'ORIGINALS_DIR1', workspacePath: 'knowledge/system1/' }`)
 - **モック**: MockRunner は `KnowledgeBases` を受け取り、最初のナレッジの最初の Markdown をナレッジパスで `knowledge/<ナレッジパス>` として示す
 
 ### 経路と確認の取り出し(要件 18)
@@ -647,7 +641,6 @@ interface AgentConfigTree {
   layout: AgentConfigLayout; instructions: string; skillsDir: string;
   files: Array<{ path: string; skill: string | null }>;      // 構成のパス。指示ファイルと各 SKILL のファイル(名前の順)
   skills: SkillSummary[];                                     // 参照するナレッジ・未設定の番号(既存)
-  instructionsMissingVars: string[];
 }
 ```
 - 保存(31.1、31.4): ディスク上の保存先は今のまま(`<作業>/AGENTS.md` と `<作業>/skills/<名前>/`)。版の `files` のパスも内部のパス(`AGENTS.md`・`skills/…`)のままにし、API の境界で構成のパスに変える。構成を変えてもファイルと版は動かさない
@@ -682,7 +675,7 @@ class AgentTrialService {
 ```
 - API(32.1〜32.3): `POST /api/admin/agent-config/trial`(管理者のみ。CSRF は既存のミドルウェア)。本文を zod で検証(質問の長さ・`file.content` は 1MB まで)し、検証の誤り・`fromLayoutPath` の `BAD_PATH`・未設定の番号(`details` に構成のパスと番号)は SSE を始める前に 400 で返す。受け付けたら `text/event-stream` で `AgentTrialEvent` を送る。チャットの SSE と同じく、接続が切れたら `AbortController` で止める(32.6)
 - 実行ディレクトリ(32.1): `fileStore.runsDir` の下に `trial-<uuid>`。`AgentWorkspace.prepareTrialRun(runDir, layout, override)` は `readConfigFiles()` の写し(内部のパス → 内容)に、`fromLayoutPath` で内部のパスにした `override` を重ね、その写しから `prepareRun` と同じ配置(`AGENTS.md`・`.agents/skills`・`.github/skills`・構成の指示ファイルと `skillsDir`・`knowledge` のリンク)を作る。`prepareRun` と書き出しの処理を共有し、保存済みの設定はディスクから読むだけにする。SKILL の中の新しいファイルのパス(保存済みにないもの)も重ねられるが、SKILL 自体を作ることはしない(SKILL の外は `BAD_PATH`)
-  - 置換と検証(32.5): 重ねた後の写しで `missingVars` を確かめ、`override` のファイルに未設定の番号があれば 400。ほかの保存済みの SKILL の扱いはチャットと同じ(未設定の番号のある SKILL は渡さない)
+  - 置換(32.5): 重ねた後の写しを `prepareRun` と同じ規則で置き換える。未設定の番号の検証はない
 - Codex の共通の SKILL(32.1): Codex は `CODEX_HOME/skills` の SKILL も読むため、試し実行では `runsDir` の下に `trial-<uuid>-home` を作り、`config.toml`(`buildConfigToml`)と重ねた写しの SKILL を置く。`AgentRunInput.codexHome?` で `CodexRunner.buildEnv` の `CODEX_HOME` を差し替える(省略時は今の `workspace.codexHome`)。`HOME` は共通のまま。終わったら実行ディレクトリと一緒に消す。`pathMasks` には試し実行の `CODEX_HOME` も `$CODEX_HOME` として加える
 - 流れ(32.2〜32.4): `ChatService.execute` の 4〜9(プロンプト・モデル・枠・実行・出力の回収・経路の取り出し・リンク)と同じ部品を使う。プロンプトは `renderPrompt({ summary: null, recent: [], compressed: false }, question, [], system)`。ガードレール・`contextBuilder`・メッセージ・`answerStats` は使わない。`collectOutputs` は名前だけを返し、ファイルは登録しない。`citation.linkify` で根拠のリンクを付ける。エラー(`AgentError`・時間切れ・中止)は `error` イベント(中止は送らない)
 - 枠と重複(32.6): `Semaphore` はチャットと共有(順番待ちの進捗も同じ文言)。管理者ごとの実行中の印(`Set<userId>`)があれば `CONFLICT`(409。SSE の前)。終わり・エラー・中止で印を外す
@@ -694,12 +687,11 @@ class AgentTrialService {
 interface AgentPreviewRequest { path: string; content: string }   // 構成のパス。content は 1MB まで
 interface AgentPreview {
   content: string;            // 置き換え後の内容
-  missingVars: string[];      // 設定されていない番号の環境変数の名前(置き換えずに残した部分)
   skills?: { passed: string[]; skipped: string[] };   // 指示ファイルのときだけ。保存済みの SKILL のうち AI に渡すもの・渡さないもの(名前の順)
 }
 ```
 - API(33.1〜33.4): `POST /api/admin/agent-config/preview`(管理者のみ。読み取りだけなので版・監査ログには残さない)。`fromLayoutPath` で内部のパスにし、`AGENTS.md` か `skills/<名前>/<相対パス>` でなければ `BAD_PATH`(SKILL のフォルダ自身も)。SKILL がなくてもよい(作る前の名前でも置き換えの結果は同じため)
-- 置き換え(33.1〜33.3): `AgentWorkspace.preview(internalPath, content)`。SKILL のファイルは `renderPlaceholders(content, 'outputs/')`(`copySkills` と同じ)。指示ファイルは `renderPlaceholders(content, 'outputs/')` の後に `{{KNOWLEDGE_LIST}}` を `knowledgeList(listSkills())` で置き換える(`renderAgentsMd` と同じ。保存済みの AGENTS.md を読む部分と未設定の番号のエラーを除いた処理を共有する)。設定されていない番号は `renderPlaceholders` がそのまま残すので、`missingVars(content)` を添える
+- 置き換え(33.1〜33.3): `AgentWorkspace.preview(internalPath, content)`。SKILL のファイルは `renderPlaceholders(content, 'outputs/')`(`copySkills` と同じ)。指示ファイルは `renderPlaceholders(content, 'outputs/')` の後に `{{KNOWLEDGE_LIST}}` を `knowledgeList(listSkills())` で置き換える(`renderAgentsMd` と同じ)。返すのは `content` だけ
 - 試し実行(要件 32)とは独立で、AI は呼ばない
 
 ### AGENT 設定の点検(要件 34)
@@ -731,12 +723,11 @@ interface AgentLint { findings: LintFinding[] }                 // エラー →
 | `body-template` | info | SKILL.md | 本文に「手順を記述してください。」がある | その行 |
 | `too-long` | info | SKILL.md | 500 行を超える | null |
 | `unreferenced-file` | info | SKILL.md | SKILL の中の SKILL.md 以外の保存済みのファイルの相対パスが本文に現れない(ファイルごとに 1 件) | null |
-| `missing-var` | error | すべて | 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}`(出現ごと) | その行 |
-| `unknown-placeholder` | warning | すべて | `{{` 英大文字・数字・`_` `}}` の形で、知られていないもの(出現ごと)。知られているもの: `KNOWLEDGE_DIR<番号>`(番号なし含む)・`KNOWLEDGE_ROOT`・`OUTPUT_DIR`・`SYSTEMS`、指示ファイルでは加えて `KNOWLEDGE_LIST` | その行 |
+| `unknown-placeholder` | warning | すべて | `{{` 英大文字・数字・`_` `}}` の形で、知られていないもの(出現ごと)。知られているもの: `OUTPUT_DIR`・`SYSTEMS`、指示ファイルでは加えて `KNOWLEDGE_LIST`。廃止した `KNOWLEDGE_DIR<番号>`・`KNOWLEDGE_ROOT` は「廃止しました。ナレッジの場所(knowledge/<名前>/)を直接書いてください」とする | その行 |
 | `broken-link` | warning | SKILL の `.md` | `[文字](先)` の先が相対パスで(スキームのある URL(`https:`・`mailto:`・`knowledge:` など)でない、`#`・`/` で始まらない、`{{` を含まない。`knowledge/`・`outputs/` で始まらない(作業ディレクトリの場所。回答の根拠の書き方の例など)。`<先>` と後ろの題は除く。コードブロック・インラインコードの中は対象外)、`#` 以降を除いてファイルの場所から解決した SKILL の中のパスが保存済みのファイルにない(SKILL の外に出るものも含む) | その行 |
 
 - フロントマターの読み取りは今の `frontMatterField` と同じ規則(1 行の `key: value`、前後の引用符を除く)。行番号は `\n` で数える(`\r\n` も可)
-- 設定されていない番号は今の `missingVars` と同じ判定。preview・試し実行・保存の検証は変えない(点検は保存を止めない)
+- preview・試し実行・保存の検証は変えない(点検は保存を止めない)
 
 ### 確認用の質問集(要件 36)
 ```typescript
@@ -814,7 +805,7 @@ function commitAction(changes: InternalChange[]): { action: AgentChangeAction; d
 - まとめての保存(38.1): `POST /api/admin/agent-config/commit`、本文 `{ base: number, note?: string, changes: ConfigChange[] }`(1〜2,000 件) → `{ version: number | null }`。`base` は画面が基準にした最新の版。サーバは (1) 競合と検証(`planConfigChanges`)、(2) 今の内容を `readConfigFiles` で控える、(3) `writeConfigFiles(writes, removes)` で反映(中身のなくなった SKILL のディレクトリは消える)、(4) `resync`、(5) `record(…, note)` の順に行う。(3) の途中で失敗したら控えを書き戻してからエラーにする。反映の結果が同じで `record` が `null` を返したら `{ version: null }`
 - 写し(38.1): `{ path, from }` は、反映の前の保存済みの `from` の内容を `path` に書く(画面が中身を読み込んでいない名前の変更を、内容を送らずに表す)。名前の変更は「写し + 元の削除」の 2 つで送る
 - 版の操作(38.2): `commitAction` が変更の中身から決める。(a) 書き込み 1 件 → `agents_md_saved` / `skill_file_saved`(書き先の SKILL が保存前になく、その SKILL の SKILL.md だけなら `skill_created`)、(b) 削除 1 件 → `skill_file_deleted`、(c) すべてが 1 つの SKILL の下の書き込みで、その SKILL が保存前にない → `skill_created`、(d) すべてが 1 つの SKILL の下のファイルの削除で、保存後にその SKILL が残らない → `skill_deleted`、(e) すべてが写しと削除で、写し元の集合 = 削除の集合、かつ 1 つの元のパス(写し元の共通のフォルダ、1 件ならそのファイル)を 1 つの新しいパスに置き換えた対応になっている → `renamed`(`{ from, to }`)、(f) それ以外 → `files_changed`(`{ count }`。変わったパスの数。画面の表示は「<N> 個のファイルを変更」)。版の `detail` の SKILL の名前・パスは既存の操作と同じ形(内部のパス)
-- 検証(38.3): すべての変更を書く前に確かめる。パスは `pathSchema` と `fromLayoutPath`(不正は `BAD_PATH`)、同じ `path` の重複・指示ファイルの削除と写し先・写し元にすること・フォルダの指定は `VALIDATION`、ない写し元・ないファイルの削除は `NOT_FOUND`。保存後の状態で、SKILL のディレクトリにファイルがあれば SKILL.md があり、新しい SKILL の名前は規則(`SKILL_NAME_RE`)に合うこと(違反は `VALIDATION`、`details` に該当の `changes.<i>.path`)。書き込みの内容は既存の `contentSchema` の上限と、設定されていない番号のプレースホルダ(`missingVars`。`VALIDATION`、`details` に `changes.<i>.content`)。写しの内容は保存済みのため確かめない。SKILL のファイルの形(フロントマターなど)は保存を止めず、点検(要件 34)で示す
+- 検証(38.3): すべての変更を書く前に確かめる。パスは `pathSchema` と `fromLayoutPath`(不正は `BAD_PATH`)、同じ `path` の重複・指示ファイルの削除と写し先・写し元にすること・フォルダの指定は `VALIDATION`、ない写し元・ないファイルの削除は `NOT_FOUND`。保存後の状態で、SKILL のディレクトリにファイルがあれば SKILL.md があり、新しい SKILL の名前は規則(`SKILL_NAME_RE`)に合うこと(違反は `VALIDATION`、`details` に該当の `changes.<i>.path`)。書き込みの内容は既存の `contentSchema` の上限と。写しの内容は保存済みのため確かめない。SKILL のファイルの形(フロントマターなど)は保存を止めず、点検(要件 34)で示す
 - 競合(38.4): `base` が最新の版の ID と違えば、何も書かずに `CONFLICT`(「ほかの管理者の変更が先に保存されています。履歴を読み直してから保存してください」)
 - あとからのメモ(38.5): `PUT /api/admin/agent-history/:id/note`、本文 `{ note: string }` → `{ note: string | null }`。版・AGENT 設定のファイルは変えない(`agent_versions.note` だけを更新)。`:id` は既存の `idParam`。版がなければ `NOT_FOUND`(「版が見つかりません」)
 - メモの形(38.6): 共通の zod スキーマ `noteSchema` で、前後の空白を除いた後に 200 文字以下・`\r` / `\n` を含まないとする(`VALIDATION`)。空は `null` として保存する。`GET /api/admin/agent-history` の各版と `GET /api/admin/stats` の `versions` の各行(`versionInfo` が `note` も返す)に `note` を含める。まとめての保存以外(既存のファイルごとの API・SKILL の作成と削除・名前の変更の API・改善案の適用・戻す・起動時の記録)が作る版の `note` は NULL
@@ -884,7 +875,7 @@ class ImprovementService {
 - API(27.1): `POST /api/admin/feedback/proposals`(`{ids: number[] (1〜20), model?: string | null}`)。モデルは `validateModel` で選択可能モデルに限り、省略は既定のモデル。同時実行数の上限(`llm.maxConcurrent`)の枠を回答と共有し、`llm.timeoutSec` で打ち切る。監査ログ `feedback_proposal`(`{count}`。27.8)
 - 生成(27.1、27.7): 実行方式が `mock` なら `MockProposalGenerator`(決まった JSON。AGENTS.md の末尾に 1 行加える更新と、先頭のスキルの `references/feedback-notes.md` の新規)、それ以外は `LlmClient.chat`(`llm.baseUrl`・`llm.apiKey`・選んだモデル)
 - プロンプト(27.4、27.6):
-  - システム: ナレッジ検索エージェントの指示書を改善する役割。出力は JSON(`{"summary": string, "changes": [{"path", "reason", "content"}]}`)だけ。変更するファイルだけを全文で返す。プレースホルダ(`{{KNOWLEDGE_ROOT}}` など)と、AGENTS.md の「絶対に守るルール」「経路と確認の書き方」の節を保つ。スキルのフロントマター(`name`・`description`)を保つ。長い手順・事例・用語集・システムごとの細目は `skills/<名前>/references/<内容を表す名前>.md` に分け、SKILL.md には参照先と読む条件(「〜のときは references/x.md を読む」)だけを書く。フィードバックにない推測の事実(ナレッジの内容)を書かない
+  - システム: ナレッジ検索エージェントの指示書を改善する役割。出力は JSON(`{"summary": string, "changes": [{"path", "reason", "content"}]}`)だけ。変更するファイルだけを全文で返す。プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}` など)と、AGENTS.md の「絶対に守るルール」「経路と確認の書き方」の節を保つ。スキルのフロントマター(`name`・`description`)を保つ。長い手順・事例・用語集・システムごとの細目は `skills/<名前>/references/<内容を表す名前>.md` に分け、SKILL.md には参照先と読む条件(「〜のときは references/x.md を読む」)だけを書く。フィードバックにない推測の事実(ナレッジの内容)を書かない
   - 利用者: 現在の AGENTS.md(プレースホルダを置き換える前の原文)、各スキルのファイル一覧と Markdown の内容(1 ファイル 20,000 文字、全体 120,000 文字まで)、選んだフィードバック(評価・質問・対象システム・経路・思考の過程・回答・メモ。質問とメモは 2,000 文字、回答と思考の過程は 6,000 文字まで)。長さを超えたら切り詰めて「…(以下略)」を付け、そのファイルには「変更しないでください」と添える。途中までにしたファイル・上限で省いたファイルへの(既存のファイルの)変更は、見ていない部分を消すおそれがあるため除いて `ignored` に数える(新規のファイルは対象)
 - 読み取り(27.2、27.3、27.5): 出力の ```json``` ブロック、なければ最初の `{` から最後の `}` を JSON として読み、zod で `summary`(2,000 文字まで)・`changes`(20 件まで)を検証する。読めなければ `AppError('UPSTREAM', '改善案を読み取れませんでした…')`(502。LLM のエラーも同じコード)。各変更のパスは `AGENTS.md`、または `skills/<既存のスキル名>/SKILL.md`・`skills/<既存のスキル名>/references/` の下の `.md`(`..`・ドットで始まる名前を含まない)に限り、1 MiB を超えるもの・、それ以外・内容が空・同じパスの重複(後のもの)は除いて `ignored` に数える。内容が今と同じものも除く
 - 適用は既存の管理 API(`PUT /api/admin/agents-md`、`POST`・`PUT /api/admin/skills/:name/files`)で行う(プレースホルダの検証・監査ログは既存のまま)。改善案の API は保存しない
@@ -1066,7 +1057,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 **ツール(第 1 段階、48.4)** — 引数は `additionalProperties: false`
 | ツール | 引数 | 内容 |
 |---|---|---|
-| `read_skill` | `name`、`path?`(既定 `SKILL.md`) | 実行ディレクトリの `.agents/skills/<name>/<path>` を読む(`{{KNOWLEDGE_ROOT}}` などは展開済み)。AI に渡した SKILL だけ。テキストのみ |
+| `read_skill` | `name`、`path?`(既定 `SKILL.md`) | 実行ディレクトリの `.agents/skills/<name>/<path>` を読む(`{{KNOWLEDGE_DIR<番号>}}` などは展開済み)。AI に渡した SKILL だけ。テキストのみ |
 | `search_knowledge` | `q`、`kb`、`mode?`(`content`|`name`)、`regex?`、`dir?`、`caseSensitive?` | `SearchService.search`(ナレッジ画面と同じ Worker・上限)。結果は「パス:行番号: 行」の形で、ヒット数の上限(例 40 件)まで。打ち切ったら理由を添える |
 | `read_file` | `kb`、`path`、`startLine?`、`endLine?` | `KnowledgeService.read('knowledge', '<kb>/<path>')`(隠しファイル・ナレッジ外を指すリンクは読めない)。`markdown`・`text` だけ(それ以外は「この形式は読めません」)。1 回に最大 400 行・20,000 文字。行番号を付けて返す |
 | `list_files` | `kb`、`path?` | `KnowledgeService.list`。名前・種類・サイズ |
@@ -1206,7 +1197,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 | 22.4 | 作業ディレクトリへの配置 | AgentWorkspace.prepareRun |
 | 22.5 | ナレッジごとの提供と検索 | KnowledgeBases.resolve / get, KnowledgeService, knowledge.routes, SearchService(`kb`), search-core(dirMatches) |
 | 22.6, 22.7 | 根拠と原本の対応付け | CitationService, KnowledgeService.findOriginal |
-| 22.8〜22.10 | プレースホルダと未設定の番号 | AgentWorkspace(renderPlaceholders, missingVars, setAgentsMd, writeSkillFile, copySkills, prepareRun, listSkills), ChatService(skills) |
+| 22.8〜22.10 | ナレッジの場所(knowledge/<名前>/) | AgentWorkspace(renderPlaceholders, skillKnowledge, prepareRun, listSkills) |
 | 22.11 | ナレッジの一覧 | AgentWorkspace(knowledgeList, 既定 AGENTS.md) |
 | 22.12 | 画面への提供 | admin.routes(system, agents-md), app.ts(/api/config) |
 | 33.1〜33.4 | AI に渡る内容のプレビュー | AgentWorkspace.preview, admin.routes(agent-config/preview) |
@@ -1291,9 +1282,9 @@ interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
 - 保持: `DATA_DIR/agent/AGENTS.md`, `DATA_DIR/agent/skills/<name>/**`(Copilot 互換 `.github/skills/<name>/SKILL.md` と同構成)
 - 生成: `DATA_DIR/agent/codex-home/config.toml`(model_provider, approval_policy="never", sandbox, web_search 無効, extra TOML)、
   `codex-home/skills/` へ同期
-- AGENTS.md 中の `{{KNOWLEDGE_DIR}}`, `{{OUTPUT_DIR}}`, `{{SYSTEMS}}`(案内できるシステムを読点区切り。未設定は「(未設定)」)を実行時に置換
+- AGENTS.md 中の `{{OUTPUT_DIR}}`, `{{SYSTEMS}}`(案内できるシステムを読点区切り。未設定は「(未設定)」)を実行時に置換
 - 既定 AGENTS.md に「経路と確認の書き方」の節を加える(上記の JSON 形式、決めきれないときは確認を返すこと)。保存済みの AGENTS.md は書き換えない
-- **自動生成**(14.11、14.12): `generateAgentsMd(systems: string[]): string` が、`listSkills()` のうち `missingVars` のないスキルと、登録されたナレッジ・システムから
+- **自動生成**(14.11、14.12): `generateAgentsMd(systems: string[]): string` が、`listSkills()` のスキルと、登録されたナレッジ・システムから
   `buildAgentsMd`(`agents-md-template.ts`、純粋関数)で組み立てる。保存はしない(保存は既存の `setAgentsMd` と同じ検証を通る)
   ```typescript
   interface AgentsMdInput {
@@ -1304,9 +1295,9 @@ interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
   buildAgentsMd(input: AgentsMdInput): string;
   ```
   - 節は既定の AGENTS.md と同じ(守るルール・回答の書き方・ファイルの扱い・経路と確認の書き方)。守るルールの後に「スキルの選び方」の節を加え、
-    スキルごとに `` - `名前`: 説明(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(system2)) `` を 1 行で書く(`{{KNOWLEDGE_ROOT}}` を使うスキルは「すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`)」。プレースホルダのないスキルは、`{{KNOWLEDGE_LIST}}` でどのナレッジの参照するスキルにも数えないため「指定なし」)。スキルがなければ「使えるスキルがありません。SKILL タブで作成してください」
+    スキルごとに `` - `名前`: 説明(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(system2)) `` を 1 行で書く(プレースホルダのないスキルは、`{{KNOWLEDGE_LIST}}` でどのナレッジの参照するスキルにも数えないため「指定なし」)。スキルがなければ「使えるスキルがありません。SKILL タブで作成してください」
   - ナレッジの一覧は `{{KNOWLEDGE_LIST}}`、システムは `{{SYSTEMS}}` のまま書き、実行時に最新の値へ置き換わるようにする
-  - 根拠のリンクの例は最初のナレッジの `{{KNOWLEDGE_DIR<番号>}}` で書く(例 `[運用手順.md]({{KNOWLEDGE_DIR1}}運用手順.md)`)。設定済みの番号しか使わないため、保存で拒否されない
+  - 根拠のリンクの例は最初のナレッジの `knowledge/<名前>/` で書く(例 `[運用手順.md](knowledge/system1/運用手順.md)`)
   - 経路の例の `system` は最初のシステム(なければ `system1`)、`agent` は最初のスキル(なければ `knowledge-search`)。確認の例は、システムが 2 件以上なら最初の 2 件と「どちらも調べる」、1 件ならそのシステムの環境(本番・開発)を確かめる例、0 件なら既定と同じ
   - スキルの説明の改行は空白にし、波括弧を全角にする。経路と確認の例の JSON の中のシステム名・スキル名は、経路の検証が完全一致のため名前を変えず、波括弧だけを JSON のエスケープ(`\u007b` / `\u007d`)で書く。どちらも意図しない置き換えや保存の拒否を防ぐ
 
@@ -1598,7 +1589,7 @@ erDiagram
   - CitationService: `[x](knowledge/a.md)`・`./knowledge/`・`x/../knowledge/`・`<…>`・`%20` の解決、`../`・`AGENTS.md`・`attachments/` などナレッジ外と存在しないファイルの解除、
     画像記法、`#章` の保持(存在確認は `#` より前)、`knowledge://`・絶対パス・裸のパスの互換、コードブロック除外(9.6、12.1、12.2、12.6、12.7)
   - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
-  - buildAgentsMd: ナレッジ 1 つ・複数、スキルなし・`{{KNOWLEDGE_ROOT}}` のスキル・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
+  - buildAgentsMd: ナレッジ 1 つ・複数、スキルなし・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
   - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
   - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
   - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)
@@ -1635,9 +1626,9 @@ erDiagram
   - KnowledgeBases / KnowledgeService / knowledge API(複数構成): ナレッジの一覧のツリー、ナレッジパスの解決、未登録の名前・ナレッジをまたぐ `..` の 404 / 400、
     原本のないナレッジの原本 404、検索の `kb`(必須・未登録・`/` を含む値)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、単一構成で従来と同じ応答(22.5)
   - CitationService(複数構成): `knowledge/<名前>/…`・絶対パス表記のリンク化、未登録の名前の解除、原本をナレッジの原本ディレクトリから探す(22.6、22.7)
-  - AgentWorkspace: `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_DIR}}` の置換(AGENTS.md とスキルで同じ値)、
-    未設定の番号での保存の拒否(AGENTS.md・スキルのファイル)、保存済みの未設定のスキルを渡さない・AGENTS.md でエラー、`knowledge` / `missingVars`、サンプルの番号の書き換え、`{{KNOWLEDGE_LIST}}`(22.4、22.8〜22.11)
-  - 管理 API: `/api/admin/system` の `knowledgeBases`、`/api/admin/agents-md` の `missingVars`、未設定の番号の保存で 400(22.9、22.12)
+  - AgentWorkspace: `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}` を置き換えないこと、スキルのファイルの `knowledge/<名前>/` から決まる `knowledge`、
+    サンプルスキル、`{{KNOWLEDGE_LIST}}`(22.4、22.8〜22.11)
+  - 管理 API: `/api/admin/system` の `knowledgeBases`、`/api/admin/agents-md`(`content` のみ)(22.12)
   - LlmClient.listModels / `GET /api/admin/llm/models`: 空・重複の除去と並べ替え、件数・長さの上限、`data` がない・`id` が文字列でない応答、HTTP エラー・接続失敗の `ok: false`、管理者以外は 403(14.9、14.10)
   - ChatService / CodexRunner: SKILL.md の読み取りで `route` イベントを 1 回だけ送る、`routes` / `clarify` の保存と再取得、`/api/config` の `systems` はログイン時のみ(18.6、18.8)
   - エージェント CLI(要件 43・44): アダプタごとに `fixtures/agent-cli/*.jsonl`(模擬 LLM に実際の CLI をつないで記録した出力)から、進捗・思考の過程・`skill`・本文・エラーが取れること(OpenCode の `tool_use`・`reasoning`・`text`、Claude Code の `assistant`・`result`・`init.sandbox_enabled`、Gemini の `message`・`tool_use`・`result`)と、知らない型・JSON でない行・空の本文の扱い。`CliRunner` は Codex と同じ時間切れ・中止・終了コード・標準エラーのテスト(`spawn` の模擬)。方式ごとの引数・環境変数(許可リスト・プロキシの通過・API キーが引数・設定の文字列に出ないこと・OpenAI の `CODEX_API_KEY`)、`serverRoot`、`apiFormat` の全組み合わせ(使える・使えない)と `update()` の検証(`llm.provider`・`llm.apiKey`)、保存済みの `openai` が互換のままであること、`buildConfigToml` の OpenAI、`prepareRun` の方式別の配置、実行ごとの設定の場所の写しと試し実行で共通の場所が変わらないこと、DB マイグレーション v16(`llm.provider` が `openai` の保存済みの設定が `openai-compatible` になる。ほかの値・ほかの項目・設定のない DB は変わらない。2 回目は何もしない。移行の後に保存した `openai`(OpenAI の API)が読み込みで変わらない)、`LlmClient.probe` の 4 形式、`/settings/test`・`/system` の `configHome`・`/settings` の `runners`(43.1〜43.10、44.1〜44.6)

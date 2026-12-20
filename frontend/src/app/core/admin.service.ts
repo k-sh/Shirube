@@ -317,9 +317,9 @@ export class AdminService {
    * @param path - 構成のパス
    * @returns 内容と、指示ファイルなら設定されていない番号のプレースホルダの環境変数の名前
    */
-  async agentConfigFile(path: string): Promise<{ content: string; missingVars?: string[] }> {
+  async agentConfigFile(path: string): Promise<{ content: string }> {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
-    return firstValueFrom(this.http.get<{ content: string; missingVars?: string[] }>('/api/admin/agent-config/file', { params }));
+    return firstValueFrom(this.http.get<{ content: string }>('/api/admin/agent-config/file', { params }));
   }
   /**
    * AGENT 設定のファイルを保存する。
