@@ -1,13 +1,14 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
 import type { Role, User } from '../../core/models';
 import { errorMessage } from '../../core/util';
+import { IconComponent } from '../../shared/icon.component';
 
 @Component({
   selector: 'app-admin-users',
-  imports: [FormsModule],
+  imports: [FormsModule, IconComponent],
   template: `
     <section class="card">
       <h3>アカウントの追加</h3>
@@ -39,12 +40,33 @@ import { errorMessage } from '../../core/util';
         </form>
       </section>
     }
+    <div class="user-search">
+      <div class="history-search">
+        <span class="history-search-icon" aria-hidden="true"><app-icon name="search" [size]="14" /></span>
+        <input
+          type="search"
+          [value]="query()"
+          (input)="query.set(value($event))"
+          (keydown.escape)="query.set('')"
+          placeholder="ユーザ名・表示名で検索"
+          aria-label="アカウントを検索"
+          maxlength="200"
+          data-testid="user-search"
+        />
+        @if (query()) {
+          <button type="button" class="icon history-search-clear" title="検索をクリア" aria-label="検索をクリア" (click)="query.set('')" data-testid="user-search-clear">
+            <app-icon name="x" [size]="14" />
+          </button>
+        }
+      </div>
+      <span class="user-count" role="status" data-testid="user-count">{{ countText() }}</span>
+    </div>
     <table class="grid" data-testid="user-table">
       <thead>
         <tr><th>ユーザ名</th><th>表示名</th><th>ロール</th><th>状態</th><th>操作</th></tr>
       </thead>
       <tbody>
-        @for (u of users(); track u.id) {
+        @for (u of filtered(); track u.id) {
           <tr [attr.data-username]="u.username">
             <td>{{ u.username }}</td>
             <td>{{ u.displayName }}</td>
@@ -65,6 +87,10 @@ import { errorMessage } from '../../core/util';
               <button type="button" class="danger" (click)="remove(u)" [disabled]="u.id === me()" data-testid="user-delete">削除</button>
             </td>
           </tr>
+        } @empty {
+          @if (users().length) {
+            <tr><td colspan="5" class="muted" data-testid="user-empty">該当するアカウントがありません</td></tr>
+          }
         }
       </tbody>
     </table>
@@ -74,6 +100,21 @@ export class AdminUsersComponent {
   private readonly admin = inject(AdminService);
   private readonly auth = inject(AuthService);
   readonly users = signal<User[]>([]);
+  /** 検索語(ユーザ名・表示名で絞り込む。サーバには送らない) */
+  readonly query = signal('');
+  /** 検索語を空白(全角を含む)で区切った語(小文字にそろえる) */
+  private readonly terms = computed(() => this.query().toLowerCase().split(/\s+/).filter(Boolean));
+  /** 検索語のすべてをユーザ名または表示名に含むアカウント */
+  readonly filtered = computed(() => {
+    const terms = this.terms();
+    if (!terms.length) return this.users();
+    return this.users().filter((u) => {
+      const text = `${u.username}\n${u.displayName}`.toLowerCase();
+      return terms.every((t) => text.includes(t));
+    });
+  });
+  /** 件数の表示(検索中は「該当 N 件 / 全 M 件」) */
+  readonly countText = computed(() => (this.terms().length ? `該当 ${this.filtered().length} 件 / 全 ${this.users().length} 件` : `${this.users().length} 件`));
   readonly error = signal('');
   readonly message = signal('');
   readonly me = (): number | undefined => this.auth.user()?.id;
@@ -85,6 +126,10 @@ export class AdminUsersComponent {
 
   constructor() {
     void this.load();
+  }
+
+  value(ev: Event): string {
+    return (ev.target as HTMLInputElement).value;
   }
 
   async load(): Promise<void> {

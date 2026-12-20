@@ -95,6 +95,7 @@ frontend/src/app/pages/admin/
 | 22.9 | システム情報の設定の場所 | AdminAuditComponent(`configHome`) |
 | 22.10 | 接続先種別に vLLM・llama.cpp | AdminSettingsComponent(`PROVIDER_LABELS`・`PROVIDER_DEFAULTS` の 2 件、既存の自動入力・API 形式の表示・エラー) |
 | 23.1〜23.4 | Shirube エージェントの設定 | AdminSettingsComponent(`runnerOptionLabel`・`agent.fileOutput`・`agent.scripts` のチェックボックスと注意。モック `mockups/builtin-agent.html`) |
+| 24.1〜24.6 | アカウントの検索 | AdminUsersComponent(`query`・`filtered`・`user-search`・`user-count`)、styles.css(`.user-search`・`.user-count`。検索欄は `.history-search` を使い回す)。モック `mockups/user-search.html` |
 | 2.5, 2.6 | モデル・同時接続数・タイムアウト、1 行 1 件 | AdminSettingsComponent(lists, fromLines) |
 | 2.7 | API キーの伏せ字 | AdminSettingsComponent(password 入力、マスク値をそのまま送信) |
 | 2.8 | 接続テスト | AdminSettingsComponent.test |
@@ -404,6 +405,15 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - 表示(11.4〜11.6): 実行中は `progress` の最新の文言、`RouteTrailComponent`(`routes`)、`ThoughtListComponent`(`steps`、`follow`)。`trial_result` で `MarkdownComponent` の回答、経路、確認(問いと選択肢を一覧で。選んでも送らない)、「<秒> 秒・<モデル>」、出力ファイルの名前の一覧(ダウンロードはしない)、「<パス> の編集中の内容で実行」/「保存済みの設定で実行」(`trial-used`)。`error` イベントと例外は `errorMessage` で欄の中に(`role="alert"`)。止めたら「止めました」
 - 「止める」は `AbortController.abort()`。コンポーネントの破棄でも止める
 
+### アカウントの検索(要件 24)
+- 画面イメージ案: `mockups/user-search.html`
+- **検索欄**(24.1): `AdminUsersComponent` の、追加フォームと一覧の間に `.user-search`(flex)を置く。検索欄は質問履歴の検索と同じ `.history-search`(アイコン・入力・クリアのボタン)を使い回し、プレースホルダ・`aria-label`「ユーザ名・表示名で検索」「アカウントを検索」、testid `user-search`。右に件数 `.user-count`(`role="status"`、testid `user-count`)
+- **絞り込み**(24.2): `query = signal('')` と、`filtered = computed(...)` を置く。検索語は前後の空白を除き、空白(全角を含む。`/\s+/`)で区切った語のすべてが、ユーザ名または表示名(小文字にそろえて比べる)に含まれるアカウントを残す。語がなければ全件。サーバには送らず、`users` をそのまま絞る
+- **件数・クリア**(24.3): 検索語(空白を除いたもの)があるときは「該当 N 件 / 全 M 件」と、クリアのボタン(testid `user-search-clear`)を出し、なければ「M 件」。クリアのボタンと Esc で `query` を空にする
+- **0 件**(24.4): `@for` の `@empty` で `<tr><td colspan="5" class="muted">該当するアカウントがありません</td></tr>`。全アカウントが 0 件のとき(通常は管理者自身がいる)は同じ文言にならないよう、`users()` が空のときは何も出さない
+- **操作・更新**(24.5): 行の操作は `filtered()` の行にも従来どおり付く。操作や追加の後の `load()` で `users` が差し替わっても `query` は変えず、`filtered` が再計算されて反映する
+- **安全**(24.6): すべて補間(`{{ }}`)で出し、HTML として解釈しない。検索のためのサーバ API・保存はない
+
 ## Testing Strategy
 - Unit(`admin-stats.spec.ts`): 期間の選択と読み直し・古い応答の破棄、主な数値(時間・率・「—」)、SKILL の表の並び・棒・削除済み・経路なし・0 回、システム・モデルの表、注記、空と失敗(8.1、8.2、8.5〜8.8)。StatsChartComponent の目盛り・縦棒・折れ線の切れ目・上下の縦棒・凡例・吹き出し(ポインタとキーボード)・表で見る(8.3、8.4)
 - Unit(`agent-config.spec.ts`・`config-tree.spec.ts`・`config-history.spec.ts`・`config-editor.spec.ts`): ツリーの組み立てと開閉・キーボード、左クリックで開く(保存していない変更の確認)、右クリックのメニューの項目の出し分け・Esc・外のクリック・入力のポップアップ・削除の確認、名前の変更後に開いたままにすること、編集エリアの保存・自動生成・警告・プレースホルダの欄、版の項目と変わったファイル・戻すボタンの出し分け、差分の表示と閉じる(編集欄の内容が保たれる)、戻す(確認・送る base・読み直し・開いていたファイルがなくなる・409・400)(3.x、4.x、9.x)
@@ -437,3 +447,5 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - E2E: `agent-config.spec.ts`(SKILL を zip で書き出し、名前を変えた zip を取り込むと新しい SKILL として未保存の変更に加わり、保存すると 1 つの版になる。既にある SKILL の zip を取り込むと置き換えになり、zip にないファイルが削除になる。SKILL.md のない zip はエラー)
 - Unit(`agent-config-draft.spec.ts`・`agent-config.spec.ts`・`config-draft-bar.spec.ts`): 保存済みの一覧の取り込み(追加・削除・変えたファイル)、作業の元と保存の base、確かめる時機(30 秒・フォーカス・表示・破棄で止める・重ねない)、未保存の変更がないときの読み直し、重ならないときの取り込み、重なるときの警告・差分・保存の無効・上書きを承知で続ける、409 の確かめ、比べられないとき(20.1〜20.7)
 - E2E: `agent-config.spec.ts`(画面で AGENTS.md を編集中に API で同じファイルを保存すると、画面に戻ったときに警告が出て保存できず、「上書きを承知で続ける」で保存できる。別のファイルを API で保存すると取り込まれ、未保存の変更が残る)
+- Unit(`admin.spec.ts`): アカウントの検索(ユーザ名・表示名の部分一致・大文字小文字・複数語の AND・前後と全角の空白・件数の表示・クリア・Esc・0 件の案内・絞り込み中の更新後も検索語が残り反映される・HTML として解釈しない)(24.1〜24.6)
+- E2E(`admin-users.spec.ts`): 複数のアカウントを作って検索すると該当だけが残り、絞った行でロールを変更でき、クリアで全件に戻り、一致しない語で 0 件の案内が出る(24.2〜24.5)
