@@ -1402,6 +1402,55 @@ a.chip:hover {
 .composer {
   padding: var(--space-2) var(--space-6) var(--space-4);
 }
+.send-queue {
+  max-width: var(--chat-column);
+  margin: 0 auto var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.send-queue.stopped {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+}
+.send-queue-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+.send-queue-resume {
+  margin-left: auto;
+}
+.send-queue ol {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+}
+.send-queue-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px 0;
+  font-size: var(--text-sm);
+}
+.send-queue-no {
+  flex: none;
+  width: 1.5em;
+  color: var(--muted);
+  text-align: right;
+}
+.send-queue-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.send-queue-full {
+  margin: var(--space-1) 0 0;
+}
 .composer-row {
   display: flex;
   gap: var(--space-2);

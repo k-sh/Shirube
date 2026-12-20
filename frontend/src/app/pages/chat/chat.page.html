@@ -232,6 +232,31 @@
     }
 
     <form class="composer" (ngSubmit)="send()">
+      @if (queueVisible()) {
+        <div class="send-queue" [class.stopped]="queue().stopped" role="region" aria-label="送信待ち" data-testid="send-queue">
+          <div class="send-queue-head">
+            <strong data-testid="send-queue-count">送信待ち {{ queue().items.length }} 件</strong>
+            <span class="muted small">{{ queue().stopped ? '送信を止めています' : '回答が終わると、上から順に送ります' }}</span>
+            @if (queue().stopped) {
+              <button type="button" class="subtle send-queue-resume" [disabled]="busy()" (click)="resumeQueue()" data-testid="send-queue-resume">続きを送る</button>
+            }
+          </div>
+          <ol>
+            @for (q of queue().items; track $index) {
+              <li class="send-queue-item" data-testid="send-queue-item">
+                <span class="send-queue-no">{{ $index + 1 }}</span>
+                <span class="send-queue-text" [title]="q">{{ q }}</span>
+                <button type="button" class="icon" title="取り消す" aria-label="送信待ちから取り消す" (click)="cancelQueued($index)" data-testid="send-queue-cancel">
+                  <app-icon name="x" [size]="14" />
+                </button>
+              </li>
+            }
+          </ol>
+          @if (queueFull()) {
+            <p class="muted small send-queue-full" data-testid="send-queue-full">送信待ちは {{ queueMax }} 件までです。送られるか取り消すと加えられます</p>
+          }
+        </div>
+      }
       @if (pendingFiles().length) {
         <ul class="pending-files" data-testid="pending-files">
           @for (f of pendingFiles(); track f.id) {
@@ -253,10 +278,19 @@
           (keydown)="onKeydown($event)"
           rows="1"
           aria-label="質問"
-          [placeholder]="busy() ? '回答の生成中も入力できます(送信は回答の後)' : '質問を入力(Enter で送信 / Shift+Enter で改行)'"
+          [placeholder]="busy() ? '回答の生成中も入力できます(Enter で送信待ちに追加)' : '質問を入力(Enter で送信 / Shift+Enter で改行)'"
           data-testid="chat-input"
         ></textarea>
-        <button class="primary send" type="submit" [disabled]="busy() || uploading() || !input.trim()" title="送信" aria-label="送信" data-testid="send"><app-icon name="arrow-up" [size]="18" /></button>
+        <button
+          class="primary send"
+          type="submit"
+          [disabled]="uploading() || !input.trim() || (busy() && queueFull())"
+          [title]="busy() ? '送信待ちに追加' : '送信'"
+          [attr.aria-label]="busy() ? '送信待ちに追加' : '送信'"
+          data-testid="send"
+        >
+          <app-icon [name]="busy() ? 'list-plus' : 'arrow-up'" [size]="18" />
+        </button>
       </div>
       @if (uploading()) {
         <p class="uploading">アップロード中…</p>
