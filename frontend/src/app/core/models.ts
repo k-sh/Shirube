@@ -293,7 +293,7 @@ export interface ModelChoices {
 /** 接続先種別。`openai-compatible` が OpenAI 互換、`openai` が OpenAI の API */
 export type LlmProvider = 'ollama' | 'litellm' | 'vllm' | 'llamacpp' | 'openai-compatible' | 'openai';
 
-export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'direct' | 'mock';
+export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'shirube' | 'mock';
 
 /** 接続先に対する API の形式 */
 export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';

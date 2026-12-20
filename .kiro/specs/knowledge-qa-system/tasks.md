@@ -715,7 +715,7 @@
   - _Boundary: e2e, docs, deploy_
   - _Requirements: 47.4, 47.5_
 - [ ] 48. Shirube エージェント(3 段階。段階ごとにプルリクエストを分ける)
-- [ ] 48.1 【第 1 段階】`direct` を `shirube` に置き換える(対応表・設定・移行・画面の型)
+- [x] 48.1 【第 1 段階】`direct` を `shirube` に置き換える(対応表・設定・移行・画面の型)
   - `runner-info.ts` の `direct` を `shirube`(`instructions: 'AGENTS.md'`・`skillsDir: '.agents/skills'`・`osSandbox: null`・`pathKey: null`・`configEnv: null`・`ALL('chat-completions')`)に替え、`settings.service.ts` の `agent.runner` の列挙・`env.ts` の `RUNNER_VALUES`(`AGENT_RUNNER=direct` は `shirube` に読み替える)・フロントの `AgentRunnerKind`・`runnerOptionLabel`(「(SKILL 使用・CLI 不要)」)を替える。DB マイグレーション v17 で、保存済みの `agent.runner` の `direct` を `shirube` にする。`container.ts` は、48.4 で `ShirubeRunner` に替えるまでの間、`shirube` の登録先を今の `DirectRunner` にしておく(途中でも動く状態を保つ)
   - 単体テスト(`runner-info`・`settings`・`env-db`(v17・読み替え)・`api-knowledge-admin`・フロントの `admin.spec`)でカバレッジ 100% を保つ
   - _Boundary: runner-info, settings.service, env, db migration, frontend models_

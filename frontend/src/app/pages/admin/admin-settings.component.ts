@@ -138,7 +138,8 @@ export class AdminSettingsComponent {
    */
   runnerOptionLabel(r: RunnerInfo): string {
     if (r.id === 'mock') return 'モック(テスト用)';
-    return r.skillsDir ? `${r.label}(SKILL 使用)` : `${r.label}(SKILL なし)`;
+    if (!r.skillsDir) return `${r.label}(SKILL なし)`;
+    return r.pathKey ? `${r.label}(SKILL 使用)` : `${r.label}(SKILL 使用・CLI 不要)`;
   }
 
   /**

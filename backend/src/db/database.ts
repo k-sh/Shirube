@@ -315,6 +315,11 @@ const MIGRATIONS: string[] = [
   UPDATE settings SET value = json_set(value, '$.llm.provider', 'openai-compatible')
     WHERE key = 'app' AND json_extract(value, '$.llm.provider') = 'openai';
   `,
+  // v17: 実行方式「直接呼び出し」(direct)を「Shirube エージェント」(shirube)に置き換えたため、保存済みの値を移す
+  `
+  UPDATE settings SET value = json_set(value, '$.agent.runner', 'shirube')
+    WHERE key = 'app' AND json_extract(value, '$.agent.runner') = 'direct';
+  `,
 ];
 
 /**

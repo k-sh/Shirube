@@ -115,7 +115,7 @@ describe('SettingsService', () => {
         openai: null,
       },
       'gemini-cli': { ollama: null, litellm: 'gemini', vllm: null, llamacpp: null, 'openai-compatible': null, openai: null },
-      direct: {
+      shirube: {
         ollama: 'chat-completions',
         litellm: 'chat-completions',
         vllm: 'chat-completions',

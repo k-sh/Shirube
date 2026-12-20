@@ -312,8 +312,8 @@ describe('質問応答(SSE)', () => {
   });
 
   it('ランナー未登録はエラー', async () => {
-    t.c.settings.update({ agent: { runner: 'direct' } });
-    (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners.direct = undefined;
+    t.c.settings.update({ agent: { runner: 'shirube' } });
+    (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners.shirube = undefined;
     const a = await login(t.app);
     const sid = await newSession(a);
     const r = await ask(a, sid, 'q');

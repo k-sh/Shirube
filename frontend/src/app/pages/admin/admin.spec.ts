@@ -151,10 +151,10 @@ const RUNNERS: RunnerInfo[] = [
     },
   },
   {
-    id: 'direct',
-    label: '直接呼び出し',
-    instructions: null,
-    skillsDir: null,
+    id: 'shirube',
+    label: 'Shirube エージェント',
+    instructions: 'AGENTS.md',
+    skillsDir: '.agents/skills',
     osSandbox: null,
     pathKey: null,
     configEnv: null,
@@ -870,7 +870,7 @@ describe('管理画面', () => {
         'Claude Code(SKILL 使用)',
         'Gemini CLI(SKILL 使用)',
         'GitHub Copilot CLI(SKILL 使用)',
-        '直接呼び出し(SKILL なし)',
+        'Shirube エージェント(SKILL 使用・CLI 不要)',
         'モック(テスト用)',
       ]);
       const providers = Array.from(el.querySelectorAll('[data-testid=llm-provider] option')).map((o) => o.textContent?.trim());
@@ -908,13 +908,16 @@ describe('管理画面', () => {
         expect(el.querySelector('textarea[name=extraConfigToml]')).toBeNull();
         expect(el.querySelector('select[name=sandbox]')).toBeNull();
       }
-      // direct・mock: 欄も説明も注意も出さない
-      for (const runner of ['direct', 'mock']) {
-        await pick(runner);
-        expect(q('agent-runner-info')).toBeNull();
-        expect(q('agent-runner-warning')).toBeNull();
-        expect(q('agent-runner-path')).toBeNull();
-      }
+      // shirube: 指示ファイルと SKILL の場所は出すが、実行ファイルの欄も注意も出さない(CLI を使わない)
+      await pick('shirube');
+      expect(q('agent-runner-info')?.textContent).toContain('AGENTS.md');
+      expect(q('agent-runner-warning')).toBeNull();
+      expect(q('agent-runner-path')).toBeNull();
+      // mock: 欄も説明も注意も出さない
+      await pick('mock');
+      expect(q('agent-runner-info')).toBeNull();
+      expect(q('agent-runner-warning')).toBeNull();
+      expect(q('agent-runner-path')).toBeNull();
     });
 
     it('API 形式は実行方式と接続先種別から決まり、使えない組み合わせは欄のエラーと保存の無効化・選択肢の注記になる', async () => {

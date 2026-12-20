@@ -60,7 +60,7 @@ const lightModelSchema = z.object({
 });
 
 const agentSchema = z.object({
-  runner: z.enum(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'direct', 'mock']),
+  runner: z.enum(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'shirube', 'mock']),
   /** AGENT 設定のディレクトリ構成(画面のパスと、実行ディレクトリに置く配置) */
   configLayout: z.enum(['codex', 'claude-code', 'copilot']),
   codexPath: z.string().min(1).max(500),

@@ -94,7 +94,8 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     'claude-code': new CliRunner(claudeCodeAdapter, getSettings, workspace, llmProxy),
     'gemini-cli': new CliRunner(geminiCliAdapter, getSettings, workspace, llmProxy),
     'copilot-cli': new CliRunner(copilotCliAdapter, getSettings, workspace, llmProxy),
-    direct: new DirectRunner(getSettings, workspace, llm),
+    // 48.4 で ShirubeRunner に替えるまでの間は、これまでの直接呼び出しを使う
+    shirube: new DirectRunner(getSettings, workspace, llm),
     ...(env.allowMockAgent ? { mock: new MockRunner(bases) } : {}),
     ...overrides.runners,
   };

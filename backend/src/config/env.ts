@@ -106,7 +106,7 @@ export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases
   return { bases, ignored };
 }
 
-const RUNNER_VALUES: readonly string[] = ['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'direct'];
+const RUNNER_VALUES: readonly string[] = ['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'shirube'];
 
 /**
  * 環境変数 AGENT_RUNNER の値を実行方式に直す。
@@ -117,6 +117,8 @@ const RUNNER_VALUES: readonly string[] = ['codex', 'opencode', 'claude-code', 'g
  */
 export function parseRunner(raw: string | undefined, allowMock: boolean): AgentRunnerKind | undefined {
   if (raw === undefined) return undefined;
+  // 「直接呼び出し」(direct)は Shirube エージェントに置き換えた(これまでの指定はそのまま使えるようにする)
+  if (raw === 'direct') return 'shirube';
   if (RUNNER_VALUES.includes(raw) || (raw === 'mock' && allowMock)) return raw as AgentRunnerKind;
   return undefined;
 }
