@@ -5,11 +5,6 @@ import { createContainer } from './container';
 const env = loadEnv();
 const c = createContainer(env);
 c.workspace.seedDefaults();
-const migrated = c.workspace.migrateKnowledgePlaceholders();
-if (migrated.length > 0) {
-  console.log(`[migrate] 廃止した {{KNOWLEDGE_ROOT}}・{{KNOWLEDGE_DIR<番号>}} を knowledge/<名前>/ に書き換えました: ${migrated.join(', ')}`);
-  c.repos.audit.log(null, 'knowledge_placeholder_migrated', { files: migrated });
-}
 c.agentHistory.recordStartup();
 c.evals.recoverInterrupted();
 for (const v of env.ignoredVars) {

@@ -21,8 +21,6 @@ const MAX_SKILL_FILES = 100;
 export const AGENTS_MD_PATH = 'AGENTS.md';
 /** 版のパスでのスキルのファイルの接頭辞 */
 export const SKILLS_PREFIX = 'skills/';
-/** 廃止したナレッジの場所のプレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`。番号なしは 1)。起動時の書き換えだけで使う */
-const LEGACY_DIR_RE = /\{\{KNOWLEDGE_DIR([1-9][0-9]?)?\}\}/g;
 
 /** 保存後の状態に向けた変更(内部のパス) */
 export type InternalChange = { path: string; content: string } | { path: string; from: string } | { path: string; deleted: true };
@@ -159,43 +157,6 @@ export class AgentWorkspace {
       .list()
       .map((b) => this.bases.workspacePath(b))
       .join(' ');
-  }
-
-  /**
-   * 廃止したプレースホルダ `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ)・`{{KNOWLEDGE_DIR<番号>}}`(その番号のナレッジ)が
-   * 保存済みの AGENTS.md・SKILL に残っていれば、作業ディレクトリ内の場所(`knowledge/<名前>/`)に書き換える(起動時に 1 回呼ぶ)。
-   * `{{KNOWLEDGE_ROOT}}` はすべてのナレッジの場所を空白で並べる。あとにパスが続く書き方(`{{KNOWLEDGE_ROOT}}a.md`)は、先頭のナレッジだけにする。
-   * 登録されていない番号の `{{KNOWLEDGE_DIR<番号>}}` は、そのまま残す。
-   *
-   * @returns 書き換えたファイル(`AGENTS.md`、`skills/<名前>/<パス>`)
-   */
-  migrateKnowledgePlaceholders(): string[] {
-    const all = this.allKnowledgePaths();
-    const first = all.split(' ')[0] as string;
-    const rewrite = (text: string): string =>
-      text
-        .replace(/\{\{KNOWLEDGE_ROOT\}\}(?=[^\s`'")\]。、,])/g, first)
-        .replaceAll('{{KNOWLEDGE_ROOT}}', all)
-        .replace(LEGACY_DIR_RE, (whole, digits: string | undefined) => {
-          const base = this.bases.byIndex(Number(digits ?? 1));
-          return base ? this.bases.workspacePath(base) : whole;
-        });
-    const changed: string[] = [];
-    const targets: Array<{ label: string; full: string }> = [{ label: AGENTS_MD_PATH, full: this.agentsMdPath }];
-    for (const skill of this.listSkills()) {
-      for (const rel of skill.files) targets.push({ label: `skills/${skill.name}/${rel}`, full: path.join(this.skillsDir, skill.name, rel) });
-    }
-    for (const t of targets) {
-      if (!fs.existsSync(t.full)) continue;
-      const buf = fs.readFileSync(t.full);
-      if (buf.length > MAX_SKILL_FILE_BYTES || buf.includes(0)) continue;
-      const text = buf.toString('utf8');
-      const next = rewrite(text);
-      if (next === text) continue;
-      fs.writeFileSync(t.full, next);
-      changed.push(t.label);
-    }
-    return changed;
   }
 
   getAgentsMd(): string {

@@ -255,7 +255,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 22.4 / 22.6 / 22.7 | 作業ディレクトリの `knowledge/<名前>`、根拠のナレッジパス、ナレッジごとの原本 | E2E + UT(B) | knowledge-multi.spec.ts「9.5 / 9.6」「9.5 原本」、knowledge-multi.test.ts |
 | 22.5 | ナレッジごとの提供と検索(`kb` は名前だけ)、ディレクトリの絞り込み、ナレッジをまたぐ `..` の拒否 | E2E + UT(B) + UT(F) | knowledge-multi.spec.ts「9.3 / 9.4」、knowledge-multi.test.ts、search.test.ts、knowledge-admin.service.spec.ts |
 | 22.8 / 22.11 / AV 3.1 / 3.4 / 4.8 / 4.10 | 廃止した `{{KNOWLEDGE_DIR<番号>}}` を置き換えない、`{{KNOWLEDGE_LIST}}`、ファイルの `knowledge/<名前>/` から決まる参照するナレッジ、ナレッジの場所の表と説明 | E2E + UT(B) + UT(F) | admin-multi.spec.ts「3.4 / 4.10」「4.8 / 4.9 / 4.11」、knowledge-multi.test.ts、agent.test.ts、agent-config.spec.ts(F) |
-| 22.9 / 22.10 / AV 3.3 / 3.5 / 4.9 / 4.11 | (廃止)未設定の番号の検証。起動時の書き換え(`{{KNOWLEDGE_ROOT}}`・`{{KNOWLEDGE_DIR<番号>}}` → `knowledge/<名前>/`) | E2E + UT(B) + UT(F) | admin-multi.spec.ts「4.8 / 4.9 / 4.11」、knowledge-multi.test.ts、agent-config.spec.ts(F) |
+| 22.9 / 22.10 / AV 3.3 / 3.5 / 4.9 / 4.11 | (廃止)未設定の番号の検証 | E2E + UT(B) + UT(F) | admin-multi.spec.ts「4.8 / 4.9 / 4.11」、knowledge-multi.test.ts、agent-config.spec.ts(F) |
 | 22.12 / AV 5.1 | システム情報のナレッジごとの番号と環境変数の名前・値(単一構成では名前の列なし・番号なしの変数名) | E2E + UT(B) + UT(F) | admin-multi.spec.ts「5.1」、admin-settings.spec.ts「14.5」、knowledge-multi.test.ts、api-knowledge-admin.test.ts、admin.spec.ts |
 | KV 9.1 / 9.3 / 9.9 | 選択欄、既定は最初のナレッジ、切替でツリーが替わりファイルを閉じる | E2E + UT(F) | knowledge-multi.spec.ts「9.1 / 9.3 / 9.9」、knowledge.page.spec.ts |
 | KV 9.2 | ナレッジが 1 つなら選択欄を出さない | E2E + UT(F) | knowledge.spec.ts「12.1」、knowledge.page.spec.ts |

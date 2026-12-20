@@ -428,32 +428,3 @@ describe('管理 API(ナレッジの場所)', () => {
     expect(t.c.settings.get().agent).not.toHaveProperty('skillKnowledge');
   });
 });
-
-describe('migrateKnowledgePlaceholders(廃止した {{KNOWLEDGE_ROOT}}・{{KNOWLEDGE_DIR<番号>}} の書き換え)', () => {
-  it('AGENTS.md とスキルの文字ファイルを、knowledge/<名前>/ に書き換える', async () => {
-    const base = tmpDir();
-    const ws = new AgentWorkspace(path.join(base, 'data'), await makeMulti(base));
-    ws.seedDefaults();
-    expect(ws.migrateKnowledgePlaceholders()).toEqual([]);
-    const all = 'knowledge/a/ knowledge/b/';
-    fs.writeFileSync(
-      ws.agentsMdPath,
-      'a {{KNOWLEDGE_ROOT}}\nb `{{KNOWLEDGE_ROOT}}`, c {{KNOWLEDGE_ROOT}}x.md\nd {{KNOWLEDGE_DIR}} {{KNOWLEDGE_DIR2}}x.md {{KNOWLEDGE_DIR9}}',
-    );
-    ws.createSkill('m', '');
-    ws.writeSkillFile('m', 'SKILL.md', 'rg "k" {{KNOWLEDGE_ROOT}}');
-    ws.writeSkillFile('m', 'refs/r.md', 'なし');
-    const bin = path.join(ws.skillsDir, 'm', 'refs', 'bin.md');
-    fs.writeFileSync(bin, Buffer.from([0x7b, 0x00, 0x7d]));
-    const big = path.join(ws.skillsDir, 'm', 'refs', 'big.md');
-    fs.writeFileSync(big, '{{KNOWLEDGE_ROOT}}' + 'x'.repeat(2_000_000));
-    expect(ws.migrateKnowledgePlaceholders()).toEqual(['AGENTS.md', 'skills/m/SKILL.md']);
-    expect(fs.readFileSync(ws.agentsMdPath, 'utf8')).toBe(`a ${all}\nb \`${all}\`, c knowledge/a/x.md\nd knowledge/a/ knowledge/b/x.md {{KNOWLEDGE_DIR9}}`);
-    expect(ws.readSkillFile('m', 'SKILL.md')).toBe(`rg "k" ${all}`);
-    expect(fs.readFileSync(big, 'utf8').startsWith('{{KNOWLEDGE_ROOT}}')).toBe(true);
-    expect(ws.migrateKnowledgePlaceholders()).toEqual([]);
-    // AGENTS.md がなくても落ちない
-    fs.rmSync(ws.agentsMdPath);
-    expect(ws.migrateKnowledgePlaceholders()).toEqual([]);
-  });
-});

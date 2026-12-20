@@ -184,7 +184,7 @@ frontend/public/favicon.svg            # ブランドの印
   - `backend/src/services/knowledge-bases.ts`(新規)— `KnowledgeBases`
   - `backend/src/services/knowledge.service.ts`・`routes/knowledge.routes.ts`・`services/search/search.service.ts` — ナレッジパスの解決、`kb` による検索
   - `backend/src/services/citation.service.ts` — ナレッジパスの解決、絶対パス表記の読み替え
-  - `backend/src/services/agent/agent-workspace.ts`・`mock-runner.ts` — `knowledge/<名前>` の配置、起動時の書き換え(`migrateKnowledgePlaceholders`)、既定 AGENTS.md
+  - `backend/src/services/agent/agent-workspace.ts`・`mock-runner.ts` — `knowledge/<名前>` の配置、既定 AGENTS.md
   - `routes/admin.routes.ts`・`app.ts` — `/api/config` と `/api/admin/system`(`KnowledgeBaseInfo`)、`/api/admin/agents-md`
   - `frontend/src/app/core/models.ts`・`knowledge.service.ts`・`admin.service.ts`・`util.ts` — 型、`kb`、ナレッジパスの分割(`splitKnowledgePath`)
   - `frontend/src/app/shared/markdown.component.ts` — 入力 `rootDir`(相対リンクの `..` をその中に収める。`knowledge-view` 9.7)
@@ -406,7 +406,7 @@ sequenceDiagram
   互換の絶対パス表記は、各ナレッジディレクトリ(とその実パス)を `knowledge/<名前>/` に読み替える。
   原本の探索(フロントマター・同一相対パス・同名)は、根拠ファイルのナレッジの原本ディレクトリの中で行い、`original` もナレッジパスで返す
 - **ナレッジの場所**(22.8〜22.10): ナレッジはすべて、実行ディレクトリの `knowledge/<名前>/` にシンボリックリンクで置く。AGENTS.md・SKILL には、この場所を直接書く。環境変数の値(実ディレクトリ)は AI には渡らない。
-  `{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_ROOT}}` は廃止し、置き換えない。起動時に `migrateKnowledgePlaceholders()` が、保存済みの AGENTS.md・スキルの文字ファイル(1MB 以下で NUL を含まない)の `{{KNOWLEDGE_ROOT}}`(すべての場所を空白で並べる。直後にパスが続くときは先頭のナレッジだけ)と `{{KNOWLEDGE_DIR<番号>}}`(番号なしは 1。登録されていない番号は残す)を `knowledge/<名前>/` に書き換え、書き換えたファイルを起動ログと監査ログ `knowledge_placeholder_migrated` に残す。
+  `{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_ROOT}}` は廃止し、置き換えない(書き換えの移行処理もない。まだ使っている人がいないため)。
   (以前は単一構成の AGENTS.md だけナレッジディレクトリの絶対パスだった。根拠リンクの書き方とそろえるために変える。`CHANGELOG.md` の「更新時の作業」に記載)。
   - **保存・保存済みの検証**(22.9、22.10): 設定されていない番号のプレースホルダの検証(保存の拒否・スキルを渡さない・起動時の警告)は、プレースホルダの廃止により行わない。`missingVars`・`placeholderWarnings` は廃止。点検(`lintConfigFile`)は `{{KNOWLEDGE_DIR…}}`・`{{KNOWLEDGE_ROOT}}` を「廃止した」警告にする。
   - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(スキルの文字ファイルに書かれた `knowledge/<名前>/`。名前の途中までの一致・ほかのパスの一部は数えない。番号順、重複なし)を返す
@@ -1197,7 +1197,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 | 22.4 | 作業ディレクトリへの配置 | AgentWorkspace.prepareRun |
 | 22.5 | ナレッジごとの提供と検索 | KnowledgeBases.resolve / get, KnowledgeService, knowledge.routes, SearchService(`kb`), search-core(dirMatches) |
 | 22.6, 22.7 | 根拠と原本の対応付け | CitationService, KnowledgeService.findOriginal |
-| 22.8〜22.10 | ナレッジの場所(knowledge/<名前>/)と廃止したプレースホルダの書き換え | AgentWorkspace(renderPlaceholders, migrateKnowledgePlaceholders, skillKnowledge, prepareRun, listSkills) |
+| 22.8〜22.10 | ナレッジの場所(knowledge/<名前>/) | AgentWorkspace(renderPlaceholders, skillKnowledge, prepareRun, listSkills) |
 | 22.11 | ナレッジの一覧 | AgentWorkspace(knowledgeList, 既定 AGENTS.md) |
 | 22.12 | 画面への提供 | admin.routes(system, agents-md), app.ts(/api/config) |
 | 33.1〜33.4 | AI に渡る内容のプレビュー | AgentWorkspace.preview, admin.routes(agent-config/preview) |
@@ -1627,7 +1627,7 @@ erDiagram
     原本のないナレッジの原本 404、検索の `kb`(必須・未登録・`/` を含む値)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、単一構成で従来と同じ応答(22.5)
   - CitationService(複数構成): `knowledge/<名前>/…`・絶対パス表記のリンク化、未登録の名前の解除、原本をナレッジの原本ディレクトリから探す(22.6、22.7)
   - AgentWorkspace: `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}` を置き換えないこと、スキルのファイルの `knowledge/<名前>/` から決まる `knowledge`、
-    起動時の書き換え(`migrateKnowledgePlaceholders`: `{{KNOWLEDGE_ROOT}}`・`{{KNOWLEDGE_DIR<番号>}}`)、サンプルスキル、`{{KNOWLEDGE_LIST}}`(22.4、22.8〜22.11)
+    サンプルスキル、`{{KNOWLEDGE_LIST}}`(22.4、22.8〜22.11)
   - 管理 API: `/api/admin/system` の `knowledgeBases`、`/api/admin/agents-md`(`content` のみ)(22.12)
   - LlmClient.listModels / `GET /api/admin/llm/models`: 空・重複の除去と並べ替え、件数・長さの上限、`data` がない・`id` が文字列でない応答、HTTP エラー・接続失敗の `ok: false`、管理者以外は 403(14.9、14.10)
   - ChatService / CodexRunner: SKILL.md の読み取りで `route` イベントを 1 回だけ送る、`routes` / `clarify` の保存と再取得、`/api/config` の `systems` はログイン時のみ(18.6、18.8)

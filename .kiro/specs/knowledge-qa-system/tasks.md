@@ -328,7 +328,6 @@
 - [x] 18.12 ナレッジのプレースホルダを廃止し、`knowledge/<名前>/` を直接書く
   - ナレッジはすべて実行ディレクトリの `knowledge/<名前>/` にリンクされることを管理画面の表と説明に書き、AGENTS.md・SKILL には `knowledge/<名前>/` を直接書く。`{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_ROOT}}` は置き換えず、点検で「廃止した」警告にする
   - スキルの参照するナレッジは、スキルの文字ファイルの `knowledge/<名前>/` から決める。設定されていない番号の検証(`missingVars`・保存の拒否・スキルを渡さない・起動時の警告)は廃止する
-  - 起動時に保存済みの AGENTS.md・スキルの `{{KNOWLEDGE_ROOT}}`・`{{KNOWLEDGE_DIR<番号>}}` を `knowledge/<名前>/` に書き換え、起動ログと監査ログ(`knowledge_placeholder_migrated`)に残す
   - `docs/admin-guide.md`・`CHANGELOG.md`・テスト仕様書が追随し、バックエンドは 100%、既存のテストがすべて通る
   - _Requirements: 22.8, 22.9, 22.10, 22.11, 22.12_
 - [x] 19. AGENTS.md の自動生成

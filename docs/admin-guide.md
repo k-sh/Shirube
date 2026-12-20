@@ -47,7 +47,7 @@ KNOWLEDGE_NAME3=manual
 
 - ナレッジはすべて、AI の実行ディレクトリの `knowledge/<名前>/` にリンクされます(名前は `KNOWLEDGE_NAME<番号>`)。環境変数の値(実際のディレクトリ)は AI には見えません。AGENTS.md・SKILL には、`knowledge/<名前>/`(例 `knowledge/system1/`)を直接書いてください。管理画面 → ハーネス設計 → AGENT 設定の説明の下の表で、環境変数・ナレッジの名前・実際のディレクトリ・AI から見える場所を確かめられます。
 - スキルが参照するナレッジは、そのスキルのファイルに書いた `knowledge/<名前>/` で決まります(スキルのファイルを開くと表示されます)。既定のサンプルスキル `knowledge-search` は、登録されたすべてのナレッジの `knowledge/<名前>/` を並べて調べます。あとからナレッジを足したときは、スキルに `knowledge/<名前>/` を書き足してください。
-- 以前の `{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_DIR}}`・`{{KNOWLEDGE_ROOT}}` は廃止しました。置き換えられないので、点検で警告します。保存済みの AGENTS.md・SKILL に残っているものは、起動時に `knowledge/<名前>/` へ自動で書き換えます(`{{KNOWLEDGE_ROOT}}` はすべてのナレッジの場所を並べ、あとにパスが続くときは先頭のナレッジだけにします)。書き換えたファイルは起動ログと監査ログ(`knowledge_placeholder_migrated`)に残ります。
+- 以前の `{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_DIR}}`・`{{KNOWLEDGE_ROOT}}` は廃止しました。置き換えられないので、点検で警告します。
   - SKILL: そのスキルは AI に渡されません
   - AGENTS.md: 質問への回答がエラーになります
   - 起動時にも、それぞれをサーバのログに `[warn]` で出します
@@ -62,7 +62,7 @@ KNOWLEDGE_NAME3=manual
 1. 直下のディレクトリごとに番号を決め、同じ名前で `KNOWLEDGE_DIR<番号>` と `KNOWLEDGE_NAME<番号>` を書く(例 `KNOWLEDGE_DIR1=/srv/shirube/knowledge/system1`、`KNOWLEDGE_NAME1=system1`)
 2. 原本は `ORIGINALS_DIR<番号>` に書く。根拠ファイル(Markdown)のフロントマター `original:` は、そのナレッジの原本ディレクトリからのパスとして探します
 3. `KNOWLEDGE_DIR` / `ORIGINALS_DIR`(番号なし)を消して再起動する
-4. 管理画面 → ハーネス設計 → AGENT 設定で、システム別の SKILL の `{{KNOWLEDGE_DIR}}` を、そのシステムの `{{KNOWLEDGE_DIR<番号>}}` に書き換える。AGENTS.md に `{{KNOWLEDGE_LIST}}` を加える(次の節)
+4. 管理画面 → ハーネス設計 → AGENT 設定で、システム別の SKILL に、そのシステムの `knowledge/<名前>/` を書く。AGENTS.md に `{{KNOWLEDGE_LIST}}` を加える(次の節)
 
 初回起動時、管理者が存在しなければ `INITIAL_ADMIN_USERNAME`(既定 `admin`)を作成します。`INITIAL_ADMIN_PASSWORD` を省略するとランダムなパスワードを生成し、コンソールに 1 度だけ表示します。
 
