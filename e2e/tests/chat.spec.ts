@@ -76,6 +76,26 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await newChat(page);
   });
 
+  test('chat-view 2.10 入力欄が空のとき ↑ で前の質問、↓ で次の質問を入力欄に出す', async ({ page }) => {
+    await ask(page, '一つ目の質問');
+    await ask(page, '二つ目の質問');
+    const input = page.getByTestId('chat-input');
+    await input.focus();
+    await input.press('ArrowUp');
+    await expect(input).toHaveValue('二つ目の質問');
+    await input.press('ArrowUp');
+    await expect(input).toHaveValue('一つ目の質問');
+    await input.press('ArrowDown');
+    await expect(input).toHaveValue('二つ目の質問');
+    await input.press('ArrowDown');
+    await expect(input).toHaveValue('');
+    // 出した質問をそのまま送れる
+    await input.press('ArrowUp');
+    await input.press('Enter');
+    await expect(page.getByTestId('message-user')).toHaveCount(3);
+    await expect(page.getByTestId('message-user').last()).toContainText('二つ目の質問');
+  });
+
   test('4.1 / 4.3 / 4.5 同一セッションの履歴のみを渡して回答し、保存・表示する', async ({ page }) => {
     await ask(page, '最初の質問');
     await expect(lastAnswer(page)).toContainText('履歴メッセージ数: 0');

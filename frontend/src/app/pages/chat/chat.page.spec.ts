@@ -500,6 +500,61 @@ describe('ChatPage', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('入力欄が空のとき ↑ で前の質問、↓ で次の質問を出す(書き換えたら止める。修飾キー・IME 変換中は扱わない)', async () => {
+    const { c } = await create();
+    const ta = document.createElement('textarea');
+    const key = (k: string, init: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent('keydown', { cancelable: true, key: k, ...init });
+      Object.defineProperty(e, 'target', { value: ta });
+      c.onKeydown(e);
+      ta.value = c.input;
+      return e;
+    };
+    // 質問がなければ何もしない(カーソルの移動を止めない)
+    c.messages.set([]);
+    expect(key('ArrowUp').defaultPrevented).toBe(false);
+    c.messages.set([msg(1, 'user', { content: '一つ目' }), msg(2, 'assistant'), msg(3, 'user', { content: '二つ目' }), msg(4, 'assistant')]);
+    // 空でなければ扱わない。↓ も、出していないときは扱わない
+    c.input = '書きかけ';
+    expect(key('ArrowUp').defaultPrevented).toBe(false);
+    c.input = '';
+    expect(key('ArrowDown').defaultPrevented).toBe(false);
+    // 修飾キー・IME 変換中は扱わない
+    for (const init of [{ shiftKey: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true }, { isComposing: true }]) key('ArrowUp', init);
+    expect(c.input).toBe('');
+    // ↑ で新しい順に出し、いちばん古いところで止まる
+    expect(key('ArrowUp').defaultPrevented).toBe(true);
+    expect(c.input).toBe('二つ目');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ta.selectionStart).toBe('二つ目'.length);
+    key('ArrowUp');
+    expect(c.input).toBe('一つ目');
+    expect(key('ArrowUp').defaultPrevented).toBe(true);
+    expect(c.input).toBe('一つ目');
+    // ↓ で新しい方へ戻り、最後は空になる
+    key('ArrowDown');
+    expect(c.input).toBe('二つ目');
+    key('ArrowDown');
+    expect(c.input).toBe('');
+    // 書き換えたら、↑↓ は通常の動き(カーソルの移動)に戻る
+    key('ArrowUp');
+    c.input = '二つ目と追記';
+    expect(key('ArrowUp').defaultPrevented).toBe(false);
+    expect(c.input).toBe('二つ目と追記');
+    // セッションを切り替えたら、最初から
+    key('ArrowUp', {});
+    c.input = '';
+    await c.loadMessages(null);
+    c.messages.set([msg(5, 'user', { content: '別のセッション' })]);
+    key('ArrowUp');
+    expect(c.input).toBe('別のセッション');
+    // textarea 以外から呼ばれてもカーソルは触らない
+    c.input = '';
+    const e = new KeyboardEvent('keydown', { cancelable: true, key: 'ArrowUp' });
+    c.onKeydown(e);
+    expect(c.input).toBe('別のセッション');
+  });
+
   it('送信: イベントを反映し、タイトル・一覧を更新', async () => {
     const { c, f, el } = await create();
     c.currentId.set('s2');
