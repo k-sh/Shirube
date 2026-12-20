@@ -96,6 +96,7 @@ frontend/src/app/pages/admin/
 | 22.10 | 接続先種別に vLLM・llama.cpp | AdminSettingsComponent(`PROVIDER_LABELS`・`PROVIDER_DEFAULTS` の 2 件、既存の自動入力・API 形式の表示・エラー) |
 | 23.1〜23.4 | Shirube エージェントの設定 | AdminSettingsComponent(`runnerOptionLabel`・`agent.fileOutput`・`agent.scripts` のチェックボックスと注意。モック `mockups/builtin-agent.html`) |
 | 24.1〜24.6 | アカウントの検索 | AdminUsersComponent(`query`・`filtered`・`user-search`・`user-count`)、styles.css(`.user-search`・`.user-count`。検索欄は `.history-search` を使い回す)。モック `mockups/user-search.html` |
+| 25.1〜25.9 | 監査ログの検索 | admin.routes.ts(`auditQuery`・`/audit-logs`)、AuditRepository(`search`・`actions`)、AdminService(`auditLogs`)、AdminAuditComponent(`filter`・`audit-filter`・`audit-count`)、styles.css(`.audit-filter`)。モック `mockups/audit-search.html` |
 | 2.5, 2.6 | モデル・同時接続数・タイムアウト、1 行 1 件 | AdminSettingsComponent(lists, fromLines) |
 | 2.7 | API キーの伏せ字 | AdminSettingsComponent(password 入力、マスク値をそのまま送信) |
 | 2.8 | 接続テスト | AdminSettingsComponent.test |
@@ -414,6 +415,17 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - **操作・更新**(24.5): 行の操作は `filtered()` の行にも従来どおり付く。操作や追加の後の `load()` で `users` が差し替わっても `query` は変えず、`filtered` が再計算されて反映する
 - **安全**(24.6): すべて補間(`{{ }}`)で出し、HTML として解釈しない。検索のためのサーバ API・保存はない
 
+### 監査ログの検索(要件 25)
+- 画面イメージ案: `mockups/audit-search.html`
+- **API**(25.2〜25.5、25.9): `GET /api/admin/audit-logs` に、省略できる条件 `q`(キーワード、200 文字まで)・`action`(操作名、100 文字まで)・`from`・`to`(ISO 8601 の日時。`from` 以上 `to` 未満)を加える。`limit` は従来どおり(省略・不正は 200、1〜1000)。zod(`auditQuery`)で検証し、不正な日時は 400。レスポンスは `{ logs, total, actions }`(`total` は条件に一致する全件数、`actions` は記録にある操作名の一覧(重複なし・名前順)。従来の `logs` はそのまま)
+- **リポジトリ**(25.2、25.9): `AuditRepository.search({ q, action, from, to, limit })` が `{ rows, total }` を、`actions()` が操作名の一覧を返す。キーワードは空白(全角を含む)で語に分け、各語を `LIKE ? ESCAPE '\'`(`%`・`_`・`\` をエスケープしたパラメータ)で、ユーザ名・操作・詳細のいずれかに一致させ、語どうしは AND。条件はプレースホルダだけで組み立て、値を SQL に埋め込まない。条件がなければ従来の `list` と同じ結果(`list` は `search` を使う形に置き換える)
+- **画面**(25.1〜25.8): `AdminAuditComponent` に `filter`(`q`・`action`・`from`・`to`)と、検索欄 `.audit-filter`(`app-admin-audit` の「監査ログ」の見出しの下。キーワードは `.history-search` を使い回し、日付は `<input type="date">`)を置く。入力・選択のたびに `load()` を呼び、キーワードは 300ms 待つ(Enter・選択・日付はすぐ)。`seq` で古い応答を捨てる。日付はブラウザの時刻の日の始まり(`from`)と、終了日の翌日の始まり(`to`)を ISO にして送る。開始日が終了日より後のときは送らずメッセージを出す(`role="alert"`)
+- **表示**(25.1、25.5、25.6): 表の上に件数 `.audit-count`(`role="status"`、testid `audit-count`)を「該当 N 件」と出し、`total` が `logs` より多いときは「該当 N 件(新しい順に 200 件を表示。条件を絞ってください)」。0 件は表の中に「該当する記録がありません」(testid `audit-empty`)。「条件をクリア」で `filter` を空にして読み直す
+- **更新・失敗**(25.7、25.8): 「更新」は現在の `filter` で読み直す。失敗は `error` に出し、`logs` はそのまま残す
+- **操作の選択肢**: `actions` を `<select>`(「すべて」+操作名)にする。選んでいる操作が一覧から消えても選択は変えない
+- **スタイル**: `.audit-filter`(flex・折り返し・`align-items: flex-end`)、`.audit-field`、入力・選択・日付・ボタンは高さ 36px にそろえ、余白は 0(`label` の既定の下余白と、日付欄・検索欄の既定の高さの違いを打ち消す)
+- **安全**(25.9): すべて補間で出し、HTML として解釈しない
+
 ## Testing Strategy
 - Unit(`admin-stats.spec.ts`): 期間の選択と読み直し・古い応答の破棄、主な数値(時間・率・「—」)、SKILL の表の並び・棒・削除済み・経路なし・0 回、システム・モデルの表、注記、空と失敗(8.1、8.2、8.5〜8.8)。StatsChartComponent の目盛り・縦棒・折れ線の切れ目・上下の縦棒・凡例・吹き出し(ポインタとキーボード)・表で見る(8.3、8.4)
 - Unit(`agent-config.spec.ts`・`config-tree.spec.ts`・`config-history.spec.ts`・`config-editor.spec.ts`): ツリーの組み立てと開閉・キーボード、左クリックで開く(保存していない変更の確認)、右クリックのメニューの項目の出し分け・Esc・外のクリック・入力のポップアップ・削除の確認、名前の変更後に開いたままにすること、編集エリアの保存・自動生成・警告・プレースホルダの欄、版の項目と変わったファイル・戻すボタンの出し分け、差分の表示と閉じる(編集欄の内容が保たれる)、戻す(確認・送る base・読み直し・開いていたファイルがなくなる・409・400)(3.x、4.x、9.x)
@@ -449,3 +461,6 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - E2E: `agent-config.spec.ts`(画面で AGENTS.md を編集中に API で同じファイルを保存すると、画面に戻ったときに警告が出て保存できず、「上書きを承知で続ける」で保存できる。別のファイルを API で保存すると取り込まれ、未保存の変更が残る)
 - Unit(`admin.spec.ts`): アカウントの検索(ユーザ名・表示名の部分一致・大文字小文字・複数語の AND・前後と全角の空白・件数の表示・クリア・Esc・0 件の案内・絞り込み中の更新後も検索語が残り反映される・HTML として解釈しない)(24.1〜24.6)
 - E2E(`admin-users.spec.ts`): 複数のアカウントを作って検索すると該当だけが残り、絞った行でロールを変更でき、クリアで全件に戻り、一致しない語で 0 件の案内が出る(24.2〜24.5)
+- Unit(backend `audit.repository.test.ts`・`api-knowledge-admin.test.ts`): 条件なし(従来どおり新しい順・limit)、キーワード(ユーザ名・操作・詳細・大文字小文字・複数語の AND・全角の空白・`%` `_` `\` を文字として・SQL を含む語)、操作、期間(以上・未満)、組み合わせ、`total` と `limit`、`actions`、不正な日時は 400、一般ユーザは 403(25.2〜25.5、25.9)。バックエンドのカバレッジは 100% を保つ
+- Unit(`admin.spec.ts`): 検索欄の表示と件数、キーワードの待ち・Enter、操作・日付の送信(日の始まりと翌日の始まり)、開始日 > 終了日、上限を超える案内、0 件、条件のクリア、更新が条件を保つ、古い応答の破棄、失敗で表を残す、操作の選択肢(25.1〜25.9)
+- E2E(`admin-audit.spec.ts`): 操作を行ったあと、監査ログをキーワード・操作・期間で検索して該当だけが残り、0 件の案内とクリアで元に戻る(25.1〜25.6)

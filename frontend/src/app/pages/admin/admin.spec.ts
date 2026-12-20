@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
-import type { ApiFormat, AppConfig, AppSettings, KnowledgeBaseInfo, RunnerInfo, Skill, User } from '../../core/models';
+import type { ApiFormat, AppConfig, AuditFilter, AppSettings, KnowledgeBaseInfo, RunnerInfo, Skill, User } from '../../core/models';
 import { AdminAuditComponent } from './admin-audit.component';
 import { AdminSettingsComponent, fromLines, PROVIDER_DEFAULTS, toLines } from './admin-settings.component';
 import { AdminUsersComponent } from './admin-users.component';
@@ -191,10 +191,14 @@ describe('管理画面', () => {
       saveSkillFile: vi.fn().mockResolvedValue(undefined),
       createSkillFile: vi.fn().mockResolvedValue(undefined),
       deleteSkillFile: vi.fn().mockResolvedValue(undefined),
-      auditLogs: vi.fn().mockResolvedValue([
-        { id: 1, user_id: 1, username: 'admin', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' },
-        { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' },
-      ]),
+      auditLogs: vi.fn().mockResolvedValue({
+        logs: [
+          { id: 1, user_id: 1, username: 'admin', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' },
+          { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' },
+        ],
+        total: 2,
+        actions: ['cleanup', 'login'],
+      }),
       system: vi.fn().mockResolvedValue(systemInfo([kbInfo(1, 'sys1', '/o1'), kbInfo(3, 'sys2', null)])),
       cleanup: vi.fn().mockResolvedValue({ files: 2, runs: 1 }),
       feedback: vi.fn().mockResolvedValue({ items: [], total: 0 }),
@@ -1183,6 +1187,175 @@ describe('管理画面', () => {
       ({ el } = await create(AdminAuditComponent));
       expect(dts(el).filter((d) => d?.endsWith('_HOME') || d?.endsWith('_DIR'))).toEqual([]);
       expect(dts(el)).toContain('Node.js');
+    });
+
+    describe('監査ログの検索(admin-view 25)', () => {
+      const q = (el: HTMLElement, id: string): HTMLInputElement => el.querySelector(`[data-testid=${id}]`) as HTMLInputElement;
+      const set = (el: HTMLElement, id: string, v: string, ev = 'input'): void => {
+        const e = q(el, id);
+        e.value = v;
+        e.dispatchEvent(new Event(ev));
+      };
+      const lastFilter = (): AuditFilter => admin['auditLogs'].mock.calls.at(-1)?.[0] ?? {};
+      const text = (el: HTMLElement, id: string): string => el.querySelector(`[data-testid=${id}]`)?.textContent?.trim() ?? '';
+
+      it('条件がなければ最新の記録と「該当 N 件」を出し、操作の選択肢に記録にある操作を並べる', async () => {
+        const { el } = await create(AdminAuditComponent);
+        expect(admin['auditLogs']).toHaveBeenCalledWith({ q: undefined, action: undefined, from: undefined, to: undefined });
+        expect(text(el, 'audit-count')).toBe('該当 2 件');
+        expect(el.querySelector('[data-testid=audit-count]')?.getAttribute('role')).toBe('status');
+        expect([...q(el, 'audit-action').querySelectorAll('option')].map((o) => o.textContent?.trim())).toEqual(['すべて', 'cleanup', 'login']);
+        expect(el.querySelector('[data-testid=audit-empty]')).toBeNull();
+      });
+
+      it('キーワードは入力が止まって 300ms 後に検索し(前後の空白は除く)、Enter では直ちに検索する', async () => {
+        const { f, el } = await create(AdminAuditComponent);
+        vi.useFakeTimers();
+        try {
+          admin['auditLogs'].mockClear();
+          set(el, 'audit-q', '  login  admin ');
+          vi.advanceTimersByTime(299);
+          expect(admin['auditLogs']).not.toHaveBeenCalled();
+          vi.advanceTimersByTime(1);
+          expect(lastFilter().q).toBe('login  admin');
+          admin['auditLogs'].mockClear();
+          set(el, 'audit-q', 'x');
+          (el.querySelector('form.audit-filter') as HTMLFormElement).dispatchEvent(new Event('submit'));
+          expect(admin['auditLogs']).toHaveBeenCalledTimes(1);
+          vi.advanceTimersByTime(500);
+          expect(admin['auditLogs']).toHaveBeenCalledTimes(1);
+          // 画面を閉じたら、待っている検索は行わない
+          set(el, 'audit-q', 'y');
+          admin['auditLogs'].mockClear();
+          f.destroy();
+          vi.advanceTimersByTime(500);
+          expect(admin['auditLogs']).not.toHaveBeenCalled();
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('操作・開始日・終了日を選ぶと、ブラウザの時刻での日の始まり〜終了日の翌日の始まりで検索する', async () => {
+        const { el } = await create(AdminAuditComponent);
+        set(el, 'audit-action', 'login', 'change');
+        expect(lastFilter().action).toBe('login');
+        set(el, 'audit-from', '2026-03-02', 'change');
+        expect(lastFilter().from).toBe(new Date('2026-03-02T00:00:00').toISOString());
+        set(el, 'audit-to', '2026-03-31', 'change');
+        expect(lastFilter().to).toBe(new Date('2026-04-01T00:00:00').toISOString());
+        // 片方だけでもよい
+        set(el, 'audit-from', '', 'change');
+        expect(lastFilter().from).toBeUndefined();
+        expect(lastFilter().to).toBeDefined();
+      });
+
+      it('開始日が終了日より後なら検索せずメッセージを出し、直せば消える', async () => {
+        const { el, f } = await create(AdminAuditComponent);
+        set(el, 'audit-from', '2026-03-10', 'change');
+        admin['auditLogs'].mockClear();
+        set(el, 'audit-to', '2026-03-01', 'change');
+        await f.whenStable();
+        expect(admin['auditLogs']).not.toHaveBeenCalled();
+        expect(el.querySelector('[data-testid=audit-date-error]')?.getAttribute('role')).toBe('alert');
+        // 「更新」でも、誤った条件では記録を読み直さない
+        (el.querySelector('[data-testid=audit-reload]') as HTMLButtonElement).click();
+        await f.whenStable();
+        expect(admin['auditLogs']).not.toHaveBeenCalled();
+        set(el, 'audit-to', '2026-03-20', 'change');
+        await f.whenStable();
+        expect(admin['auditLogs']).toHaveBeenCalledTimes(1);
+        expect(el.querySelector('[data-testid=audit-date-error]')).toBeNull();
+      });
+
+      it('該当が表示件数を超えるときは、件数とともに「条件を絞ってください」を出す', async () => {
+        admin['auditLogs'].mockResolvedValue({
+          logs: [{ id: 1, user_id: 1, username: 'a', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' }],
+          total: 350,
+          actions: ['login'],
+        });
+        const { el } = await create(AdminAuditComponent);
+        expect(text(el, 'audit-count')).toContain('該当 350 件');
+        expect(text(el, 'audit-count')).toContain('条件を絞ってください');
+      });
+
+      it('該当がなければ「該当する記録がありません」を出し、「条件をクリア」で全条件を戻して検索し直す', async () => {
+        const { c, el, f } = await create(AdminAuditComponent);
+        admin['auditLogs'].mockResolvedValueOnce({ logs: [], total: 0, actions: ['login'] });
+        set(el, 'audit-action', 'login', 'change');
+        await f.whenStable();
+        expect(text(el, 'audit-empty')).toBe('該当する記録がありません');
+        expect(text(el, 'audit-count')).toBe('該当 0 件');
+        set(el, 'audit-from', '2026-01-01', 'change');
+        set(el, 'audit-q', 'zzz');
+        await f.whenStable();
+        (el.querySelector('[data-testid=audit-clear]') as HTMLButtonElement).click();
+        await f.whenStable();
+        expect([c.q(), c.action(), c.from(), c.to()]).toEqual(['', '', '', '']);
+        expect(lastFilter()).toEqual({ q: undefined, action: undefined, from: undefined, to: undefined });
+        expect(el.querySelector('[data-testid=audit-empty]')).toBeNull();
+      });
+
+      it('キーワード欄のクリアボタンと Esc で検索語を消す', async () => {
+        const { c, el, f } = await create(AdminAuditComponent);
+        set(el, 'audit-q', 'abc');
+        await f.whenStable();
+        (el.querySelector('[data-testid=audit-q-clear]') as HTMLButtonElement).click();
+        await f.whenStable();
+        expect(c.q()).toBe('');
+        expect(el.querySelector('[data-testid=audit-q-clear]')).toBeNull();
+        set(el, 'audit-q', 'abc');
+        q(el, 'audit-q').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        expect(c.q()).toBe('');
+      });
+
+      it('「更新」は、いまの条件のまま読み直す', async () => {
+        const { el, f } = await create(AdminAuditComponent);
+        set(el, 'audit-action', 'login', 'change');
+        await f.whenStable();
+        admin['auditLogs'].mockClear();
+        (el.querySelector('[data-testid=audit-reload]') as HTMLButtonElement).click();
+        await f.whenStable();
+        expect(lastFilter().action).toBe('login');
+      });
+
+      it('失敗したらエラーを出して、それまでの表を残す。古い応答は捨てる', async () => {
+        const { c, el, f } = await create(AdminAuditComponent);
+        admin['auditLogs'].mockRejectedValueOnce(new Error('boom'));
+        set(el, 'audit-action', 'login', 'change');
+        await f.whenStable();
+        expect(c.error()).toBe('boom');
+        expect(el.querySelectorAll('[data-testid=audit-table] tbody tr').length).toBe(2);
+        // 先に出した検索の応答が後から届いても、表を上書きしない
+        let slow!: (v: unknown) => void;
+        admin['auditLogs'].mockImplementationOnce(() => new Promise((r) => (slow = r)));
+        const first = c.searchNow();
+        admin['auditLogs'].mockResolvedValueOnce({ logs: [], total: 0, actions: [] });
+        await c.searchNow();
+        slow({ logs: [{ id: 9, user_id: 1, username: 'old', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' }], total: 1, actions: [] });
+        await first;
+        expect(c.logs()).toEqual([]);
+        // 古い応答の失敗も、エラーにしない
+        c.error.set('');
+        let fail!: (e: unknown) => void;
+        admin['auditLogs'].mockImplementationOnce(() => new Promise((_r, j) => (fail = j)));
+        const stale = c.searchNow();
+        admin['auditLogs'].mockResolvedValueOnce({ logs: [], total: 0, actions: [] });
+        await c.searchNow();
+        fail(new Error('late'));
+        await stale;
+        expect(c.error()).toBe('');
+      });
+
+      it('記録は文字として表示する(HTML として解釈しない)', async () => {
+        admin['auditLogs'].mockResolvedValue({
+          logs: [{ id: 1, user_id: 1, username: '<b>x</b>', action: 'login', detail: '<img src=x onerror=alert(1)>', created_at: '2026-01-01T00:00:00Z' }],
+          total: 1,
+          actions: [],
+        });
+        const { el } = await create(AdminAuditComponent);
+        expect(el.querySelector('[data-testid=audit-table] b, [data-testid=audit-table] img')).toBeNull();
+        expect(el.textContent).toContain('<img src=x onerror=alert(1)>');
+      });
     });
 
     it('監査ログ・システム情報・クリーンアップ', async () => {

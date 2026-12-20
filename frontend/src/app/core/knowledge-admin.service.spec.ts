@@ -304,7 +304,21 @@ describe('AdminService', () => {
   });
 
   it('監査ログ・システム・クリーンアップ', async () => {
-    expect(await call(svc.auditLogs(), 'GET', '/api/admin/audit-logs', { logs: [1] }, (_b, p) => expect(p.get('limit')).toBe('200'))).toEqual([1]);
+    const res = { logs: [], total: 0, actions: [] };
+    expect(
+      await call(svc.auditLogs(), 'GET', '/api/admin/audit-logs', res, (_b, p) => {
+        expect(p.get('limit')).toBe('200');
+        expect(p.has('q')).toBe(false);
+      }),
+    ).toEqual(res);
+    // 条件は、指定したものだけをクエリに載せる
+    await call(svc.auditLogs({ q: 'a b', action: 'login', from: '2026-01-01T00:00:00.000Z', to: '' }, 50), 'GET', '/api/admin/audit-logs', res, (_b, p) => {
+      expect(p.get('limit')).toBe('50');
+      expect(p.get('q')).toBe('a b');
+      expect(p.get('action')).toBe('login');
+      expect(p.get('from')).toBe('2026-01-01T00:00:00.000Z');
+      expect(p.has('to')).toBe(false);
+    });
     expect(await call(svc.system(), 'GET', '/api/admin/system', { knowledgeBases: [] })).toEqual({ knowledgeBases: [] });
     expect(await call(svc.cleanup(), 'POST', '/api/admin/cleanup', { files: 1, runs: 0 })).toEqual({ files: 1, runs: 0 });
   });

@@ -36,6 +36,12 @@ const testSchema = z.object({
   /** 画面で編集中の設定(保存前)。省略すると保存済みの設定で確かめる */
   settings: z.record(z.string(), z.unknown()).optional(),
 });
+const auditQuery = z.object({
+  q: z.string().max(200).optional(),
+  action: z.string().max(100).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+});
 const feedbackQuery = z.object({
   rating: z.enum(['good', 'bad']).optional(),
   status: z.enum(['open', 'done']).optional(),
@@ -270,7 +276,11 @@ export function adminRoutes(c: Container): Router {
   // ---- audit / system
   r.get('/audit-logs', (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 1000);
-    res.json({ logs: c.repos.audit.list(limit) });
+    const q = parse(auditQuery, req.query);
+    // 保存する時刻(ミリ秒つきの ISO 8601)と文字列で比べるため、同じ形に直す
+    const iso = (v?: string): string | undefined => (v ? new Date(v).toISOString() : undefined);
+    const { rows, total } = c.repos.audit.search({ q: q.q, action: q.action, from: iso(q.from), to: iso(q.to), limit });
+    res.json({ logs: rows, total, actions: c.repos.audit.actions() });
   });
   // 選んだ方式の設定の場所(環境変数の名前と、サーバ上の共通の場所)。direct・mock は null
   const configHome = (): { name: string; path: string } | null => {
