@@ -132,7 +132,7 @@ describe('AgentWorkspace', () => {
   it('config.toml を生成し、skills を同期する', () => {
     const { ws } = workspace();
     ws.seedDefaults();
-    const s = defaultSettings();
+    const s = defaultSettings('codex');
     s.llm.model = 'qwen"3';
     expect(ws.buildConfigToml(s)).toContain('model = "qwen\\"3"');
     expect(ws.buildConfigToml(s)).not.toContain('管理者追加設定');
@@ -298,7 +298,7 @@ describe('AgentWorkspace', () => {
     it('編集中の指示ファイルを重ね、保存済みの設定と共通の CODEX_HOME は変えない', () => {
       const { ws, run, home, base } = trial();
       const before = snapshot(ws);
-      const s = defaultSettings();
+      const s = defaultSettings('codex');
       const r = ws.prepareTrialRun(run, home, 'claude-code', s, { writes: new Map([['AGENTS.md', 'draft {{OUTPUT_DIR}}']]), removes: [] });
       expect(r.outputDir).toBe(path.join(run, 'outputs'));
       expect(r.attachmentsDir).toBe(path.join(run, 'attachments'));

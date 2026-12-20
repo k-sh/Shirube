@@ -62,8 +62,8 @@ describe('loadEnv', () => {
   it.each([
     ['codex', undefined, 'codex'],
     ['shirube', undefined, 'shirube'],
-    // 以前の「直接呼び出し」の指定は、Shirube エージェントとして読む
-    ['direct', undefined, 'shirube'],
+    // 廃止した direct は不明な値として扱う
+    ['direct', undefined, undefined],
     ['opencode', undefined, 'opencode'],
     ['claude-code', undefined, 'claude-code'],
     ['gemini-cli', undefined, 'gemini-cli'],

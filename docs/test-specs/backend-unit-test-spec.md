@@ -255,7 +255,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 2 | loadEnv > 環境変数を反映する | 合格 |
 | 3 | loadEnv > AGENT_RUNNER=codex (mock許可=undefined) → codex | 合格 |
 | 4 | loadEnv > AGENT_RUNNER=shirube (mock許可=undefined) → shirube | 合格 |
-| 5 | loadEnv > AGENT_RUNNER=direct (mock許可=undefined) → shirube | 合格 |
+| 5 | loadEnv > AGENT_RUNNER=direct (mock許可=undefined) → undefined | 合格 |
 | 6 | loadEnv > AGENT_RUNNER=opencode (mock許可=undefined) → opencode | 合格 |
 | 7 | loadEnv > AGENT_RUNNER=claude-code (mock許可=undefined) → claude-code | 合格 |
 | 8 | loadEnv > AGENT_RUNNER=gemini-cli (mock許可=undefined) → gemini-cli | 合格 |

@@ -117,8 +117,6 @@ const RUNNER_VALUES: readonly string[] = ['codex', 'opencode', 'claude-code', 'g
  */
 export function parseRunner(raw: string | undefined, allowMock: boolean): AgentRunnerKind | undefined {
   if (raw === undefined) return undefined;
-  // 「直接呼び出し」(direct)は Shirube エージェントに置き換えた(これまでの指定はそのまま使えるようにする)
-  if (raw === 'direct') return 'shirube';
   if (RUNNER_VALUES.includes(raw) || (raw === 'mock' && allowMock)) return raw as AgentRunnerKind;
   return undefined;
 }

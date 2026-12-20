@@ -16,7 +16,7 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 | `BASE_PATH` | なし(ルートで公開) | サブパスで公開するときのパス(例 `/knowledge`)。[サブパスで公開する](#サブパスで公開する)を参照 |
 | `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS のみで運用するとき。付けると http ではログインできません) |
 | `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | `admin` / 自動生成 | 初期管理者 |
-| `AGENT_RUNNER` | `codex` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `copilot-cli` / `shirube`)。以降は管理画面で変更 |
+| `AGENT_RUNNER` | `shirube` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `copilot-cli` / `shirube`)。以降は管理画面で変更 |
 | `LOGIN_RATE_LIMIT` | `10` | 15 分あたりのログイン失敗の上限(IP ごと)。パスワード変更の失敗にも同じ上限を利用者ごとに適用 |
 | `ALLOW_MOCK_AGENT` | なし | `1` でテスト用モックランナーを許可(**本番では設定しない**) |
 
@@ -296,7 +296,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 - **モデルの条件**: ツール呼び出し(OpenAI 互換の `tools`)に対応したモデルが必要です。「接続テスト」は、`shirube` のときに、実際にツールを呼べるかまで確かめます(返さなければ「ツール呼び出し(tool_calls)を返しませんでした」)。Ollama・vLLM・llama.cpp などは、モデルとサーバの設定(llama.cpp は `--jinja`)でツール呼び出しに対応させてください
 - **回数と時間**: LLM を呼ぶ手番は最大 24 回で、超えるとツールなしで「ここまでの内容での回答」を求めます。全体の時間は設定の LLM のタイムアウトです。ツールの結果は 1 件 20,000 文字までに切ります。形の誤ったツール呼び出しが 3 回続くと、エラーにします
 - **思考の過程**: モデルが `reasoning_content`(または `reasoning`)を返せばその要約と、ツールの呼び出し(`search_knowledge({…})` の形)が残ります
-- 以前の `direct`(AGENT_RUNNER=direct・保存済みの設定)は、自動で `shirube` に読み替えます
+- 以前の `direct` は廃止しました。保存済みの設定は自動で `shirube` に移しますが、環境変数 `AGENT_RUNNER=direct` は不明な値として無視されます(`shirube` に書き換えてください)
 
 ### OpenAI の API を使う
 

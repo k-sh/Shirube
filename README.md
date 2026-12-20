@@ -49,12 +49,12 @@ AI の実行には、エージェント CLI(**Codex CLI**・**OpenCode**・**Cla
 
 - Node.js 24(LTS。22.22.3 以上の 22 系でも動きます)
 - エージェント CLI(使う方式のものを 1 つ以上。管理画面の設定で選びます。接続先との組み合わせと詳しい導入は[運用・管理ガイド](docs/admin-guide.md#エージェント方式と接続先の組み合わせ))
-  - [Codex CLI](https://github.com/openai/codex)(`npm install -g @openai/codex`。Apache-2.0)… 既定。OS のサンドボックスがあります
+  - [Codex CLI](https://github.com/openai/codex)(`npm install -g @openai/codex`。Apache-2.0)… OS のサンドボックスがあります
   - [OpenCode](https://opencode.ai/)(MIT)
   - Claude Code(`npm install -g @anthropic-ai/claude-code`。Anthropic の利用条件に従う)
   - [Gemini CLI](https://github.com/google-gemini/gemini-cli)(`npm install -g @google/gemini-cli`。Apache-2.0)
   - [GitHub Copilot CLI](https://github.com/github/copilot-cli)(`npm install -g @github/copilot`。GitHub のライセンスに従う)… 独自のモデルだけで使い、GitHub のアカウントは使いません
-  - 方式 `shirube`(Shirube エージェント)なら CLI は不要です。Shirube 自身が LLM をツール呼び出し(function calling)つきで呼び、SKILL・AGENTS.md に従ってナレッジの検索と読み取りを行います(ツール呼び出しに対応したモデルが必要です)
+  - 方式 `shirube`(Shirube エージェント。**既定**)なら CLI は不要です。Shirube 自身が LLM をツール呼び出し(function calling)つきで呼び、SKILL・AGENTS.md に従ってナレッジの検索と読み取りを行います(ツール呼び出しに対応したモデルが必要です)
   - OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI は OS のサンドボックスがないため、専用の OS ユーザーかコンテナで動かしてください
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`

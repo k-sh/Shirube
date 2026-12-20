@@ -192,7 +192,7 @@ export const DEFAULT_BASE_URLS: Record<LlmProvider, string> = {
   openai: 'https://api.openai.com/v1',
 };
 
-export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 'codex'): AppSettings {
+export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 'shirube'): AppSettings {
   const provider = compatibleProviders(defaultRunner)[0];
   return {
     llm: {
