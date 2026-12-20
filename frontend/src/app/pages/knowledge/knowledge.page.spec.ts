@@ -141,6 +141,102 @@ describe('KnowledgePage', () => {
     expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/z', 'a/b.md', 'a/top.txt']);
   });
 
+  describe('ツリーの読み直し(knowledge-view 11)', () => {
+    const paths = (c: KnowledgePage): string[] => c.nodes().map((n) => n.path);
+    const button = (el: HTMLElement): HTMLButtonElement => el.querySelector('[data-testid=tree-reload]') as HTMLButtonElement;
+
+    it('開いていたディレクトリを開いたまま読み直し、増えた項目を入れて消えた項目を外す。ファイルの表示と URL は変えない', async () => {
+      query.next(convertToParamMap({ path: 'a/sub/c.png' }));
+      const { c, f, el } = await create();
+      await vi.waitFor(() => expect(c.file()?.path).toBe('a/sub/c.png'));
+      await f.whenStable();
+      expect(paths(c)).toEqual(['a/sub', 'a/sub/c.png', 'a/z', 'a/b.md', 'a/top.txt']);
+      expect(button(el).title).toBe('一覧を読み直す');
+      expect(button(el).getAttribute('aria-label')).toBe('一覧を読み直す');
+      // 裏で a/sub にファイルが増え、a/z と a/top.txt が消え、a/new ができた
+      const latest: Record<string, TreeEntry[]> = {
+        a: [dir('a/new'), dir('a/sub'), fileE('a/b.md')],
+        'a/sub': [fileE('a/sub/added.md'), fileE('a/sub/c.png', 'image')],
+      };
+      let release!: () => void;
+      svc['tree'].mockImplementationOnce(async (p: string) => {
+        await new Promise<void>((r) => (release = r));
+        return latest[p];
+      });
+      svc['tree'].mockImplementation(async (p: string) => latest[p]);
+      const fileCalls = svc['file'].mock.calls.length;
+      const nav = vi.spyOn(TestBed.inject(Router), 'navigate');
+      button(el).click();
+      await f.whenStable();
+      // 読み直し中は押せず、アイコンを回す
+      expect(c.reloading()).toBe(true);
+      expect(button(el).disabled).toBe(true);
+      expect(button(el).classList).toContain('busy');
+      expect(button(el).getAttribute('aria-busy')).toBe('true');
+      // 読み直し中にもう一度呼んでも読まない
+      await c.reloadTree();
+      expect(svc['tree']).toHaveBeenCalledTimes(3);
+      release();
+      await vi.waitFor(() => expect(c.reloading()).toBe(false));
+      await f.whenStable();
+      expect(c.nodes().map((n) => [n.path, n.depth, n.expanded])).toEqual([
+        ['a/new', 0, false],
+        ['a/sub', 0, true],
+        ['a/sub/added.md', 1, false],
+        ['a/sub/c.png', 1, false],
+        ['a/b.md', 0, false],
+      ]);
+      expect(svc['tree']).not.toHaveBeenCalledWith('a/new');
+      expect(button(el).disabled).toBe(false);
+      expect(button(el).classList).not.toContain('busy');
+      // 選択中のファイルの強調を保ち、ファイルは読み直さず、URL も変えない
+      expect(el.querySelector('[data-testid=tree-file].active')?.textContent).toContain('c.png');
+      expect(svc['file'].mock.calls.length).toBe(fileCalls);
+      expect(c.file()?.path).toBe('a/sub/c.png');
+      expect(nav).not.toHaveBeenCalled();
+      expect(el.querySelector('[data-testid=tree-announce]')?.textContent?.trim()).toBe('一覧を読み直しました');
+    });
+
+    it('失敗したらそれまでのツリーを残してエラーを出し、次に読み直せたらエラーを消す', async () => {
+      const { c, f, el } = await create();
+      await c.toggle(c.nodes()[0]);
+      const before = c.nodes();
+      svc['tree'].mockRejectedValueOnce(new Error('読み直し失敗'));
+      await c.reloadTree();
+      await f.whenStable();
+      expect(c.nodes()).toBe(before);
+      expect(c.treeError()).toBe('読み直し失敗');
+      expect(c.treeAnnounce()).toBe('');
+      expect(el.querySelector('.tree-body [role=alert]')?.textContent).toContain('読み直し失敗');
+      expect(button(el).disabled).toBe(false);
+      await c.reloadTree();
+      expect(c.treeError()).toBe('');
+      expect(paths(c)).toEqual(['a/sub', 'a/sub/c.png', 'a/z', 'a/b.md', 'a/top.txt']);
+      expect(c.treeAnnounce()).toBe('一覧を読み直しました');
+    });
+
+    it('読み直しの間に開き直したディレクトリの子を二重に入れない', async () => {
+      const { c } = await create();
+      await c.toggle(c.nodes()[0]);
+      const pending: Array<() => void> = [];
+      svc['tree'].mockImplementation(async (p: string) => {
+        await new Promise<void>((r) => pending.push(r));
+        return tree[p];
+      });
+      const reload = c.reloadTree();
+      await c.toggle(c.nodes()[0]); // a/sub を畳む
+      const expand = c.toggle(c.nodes()[0]); // もう一度開く(子の読み込み中)
+      // 読み直し(ルート → a/sub)を先に終える
+      pending.shift()!();
+      await vi.waitFor(() => expect(pending).toHaveLength(2));
+      pending.pop()!();
+      await reload;
+      pending.shift()!();
+      await expand;
+      expect(paths(c)).toEqual(['a/sub', 'a/sub/c.png', 'a/z', 'a/b.md', 'a/top.txt']);
+    });
+  });
+
   it('一覧取得の失敗を表示', async () => {
     svc['tree'].mockRejectedValueOnce(new Error('一覧失敗'));
     const { c, f, el } = await create();
@@ -618,6 +714,36 @@ describe('KnowledgePage', () => {
       pending[2].resolve(tree['a']);
       await settle(f);
       expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/z', 'a/b.md', 'a/top.txt']);
+    });
+
+    it('読み直しの間にナレッジを切り替えたら、読み直しの結果(成功・失敗)は使わない。未登録のナレッジでは読み直さない', async () => {
+      setNested();
+      const { c, f } = await create();
+      const pending: Array<{ resolve: (v: TreeEntry[]) => void; reject: (e: unknown) => void }> = [];
+      svc['tree'].mockImplementation((p: string) =>
+        p === 'a' ? new Promise((resolve, reject) => pending.push({ resolve, reject })) : Promise.resolve(tree[p]),
+      );
+      const first = c.reloadTree();
+      query.next(convertToParamMap({ kb: 'k2' }));
+      await settle(f);
+      pending[0].resolve(tree['a']);
+      await first;
+      expect(c.nodes().map((n) => n.path)).toEqual(['k2/d', 'k2/b.md']);
+      expect(c.treeAnnounce()).toBe('');
+      query.next(convertToParamMap({ kb: 'a' }));
+      // ルートの読み込み(pending[1])の後に読み直し(pending[2])を始め、k2 に切り替えてから失敗させる
+      const second = c.reloadTree();
+      query.next(convertToParamMap({ kb: 'k2' }));
+      await settle(f);
+      pending[2].reject(new Error('x'));
+      await second;
+      expect(c.treeError()).toBe('');
+      expect(c.reloading()).toBe(false);
+      query.next(convertToParamMap({ kb: 'zzz' }));
+      await settle(f);
+      const calls = svc['tree'].mock.calls.length;
+      await c.reloadTree();
+      expect(svc['tree'].mock.calls.length).toBe(calls);
     });
 
     it('ツリーの読み込みに失敗したらエラーを出す', async () => {
