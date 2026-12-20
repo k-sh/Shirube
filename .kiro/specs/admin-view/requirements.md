@@ -265,7 +265,7 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 ### Requirement 22: エージェント方式と接続先の組み合わせ
 **Objective:** As a 管理者, I want エージェント方式(Codex CLI・OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI・直接呼び出し)と接続先を、使える組み合わせを確かめながら設定したい, so that 保存してから質問して初めて動かないと分かる、ということをなくせる(`knowledge-qa-system` 43・44)
 #### Acceptance Criteria
-1. The 管理画面 shall 「エージェント」の実行方式の選択肢に、Codex CLI・OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI(いずれも SKILL 使用)・直接呼び出し(SKILL なし)を出す
+1. The 管理画面 shall 「エージェント」の実行方式の選択肢に、Shirube エージェントを先頭に、続けて Claude Code・Codex CLI・Gemini CLI・GitHub Copilot CLI・OpenCode(アルファベット順。いずれも SKILL 使用)を出す
 2. The 管理画面 shall 実行方式の下に、選んだ方式の CLI の実行ファイルの入力欄だけを出す。Codex CLI のときだけ、サンドボックスと追加 config.toml を出す
 3. The 管理画面 shall 選んだ方式について、指示ファイルと SKILL を置く場所(例 Claude Code は `CLAUDE.md`・`.claude/skills/`)と、コマンドを OS のサンドボックスで制限するかを 1 行で示す。サンドボックスで制限しない方式では、専用の OS ユーザーで動かすよう注意を出す
 4. The 管理画面 shall 「AI 接続先」の見出しを、Codex に限らない書き方(「AI 接続先(エージェントが使用)」)にし、接続先種別の選択肢に「OpenAI」を加える(「OpenAI 互換」とは別)

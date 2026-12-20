@@ -31,6 +31,16 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
         'Shirube エージェント(SKILL 使用・CLI 不要)',
       ]),
     );
+    // 並びは、Shirube エージェントが先頭、続けてアルファベット順(モックは開発用なので最後)
+    expect(options.map((o) => o.replace(/\(.*$/, ''))).toEqual([
+      'Shirube エージェント',
+      'Claude Code',
+      'Codex CLI',
+      'Gemini CLI',
+      'GitHub Copilot CLI',
+      'OpenCode',
+      'モック',
+    ]);
   });
 
   test('22.2・22.3 方式ごとに実行ファイルの欄と説明が変わり、OS のサンドボックスがない方式には注意が出る', async ({ page }) => {
