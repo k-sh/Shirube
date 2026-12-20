@@ -43,9 +43,12 @@ function fieldErrorsOf(e: unknown): { q?: string; dir?: string } {
   imports: [RouterLink, IconComponent],
   template: `
     <form class="search-form" role="search" aria-label="ナレッジの検索" (submit)="$event.preventDefault(); run()" data-testid="search-form">
-      <div class="sheet-tabs search-mode" role="tablist" aria-label="検索の種類">
-        <button type="button" role="tab" [class.active]="mode() === 'content'" [attr.aria-selected]="mode() === 'content'" (click)="mode.set('content')" data-testid="search-mode-content">全文</button>
-        <button type="button" role="tab" [class.active]="mode() === 'name'" [attr.aria-selected]="mode() === 'name'" (click)="mode.set('name')" data-testid="search-mode-name">ファイル名</button>
+      <div class="search-head">
+        <div class="sheet-tabs search-mode" role="tablist" aria-label="検索の種類">
+          <button type="button" role="tab" [class.active]="mode() === 'content'" [attr.aria-selected]="mode() === 'content'" (click)="mode.set('content')" data-testid="search-mode-content">全文</button>
+          <button type="button" role="tab" [class.active]="mode() === 'name'" [attr.aria-selected]="mode() === 'name'" (click)="mode.set('name')" data-testid="search-mode-name">ファイル名</button>
+        </div>
+        <ng-content />
       </div>
       <div class="search-row">
         <input

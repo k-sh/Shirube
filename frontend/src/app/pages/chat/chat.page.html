@@ -1,6 +1,17 @@
 <div class="chat-layout">
-  <aside class="sidebar" aria-label="セッション一覧">
-    <button class="primary new-chat" type="button" (click)="newChat()" [disabled]="busy()" data-testid="new-chat"><app-icon name="plus" />新しいチャット</button>
+  <aside class="sidebar" [class.collapsed]="!sidebarOpen()" aria-label="セッション一覧">
+    <div class="sidebar-rail" [hidden]="sidebarOpen()">
+      <button type="button" class="icon sidebar-toggle sidebar-open" (click)="toggleSidebar()" [attr.aria-expanded]="sidebarOpen()" title="サイドバーを開く" aria-label="サイドバーを開く" data-testid="sidebar-open">
+        <app-icon name="panel-left-open" />
+      </button>
+    </div>
+    <div class="sidebar-body" [hidden]="!sidebarOpen()">
+    <div class="sidebar-head">
+      <button class="primary new-chat" type="button" (click)="newChat()" [disabled]="busy()" data-testid="new-chat"><app-icon name="plus" />新しいチャット</button>
+      <button type="button" class="icon sidebar-toggle sidebar-close" (click)="toggleSidebar()" [attr.aria-expanded]="sidebarOpen()" title="サイドバーを閉じる" aria-label="サイドバーを閉じる" data-testid="sidebar-close">
+        <app-icon name="panel-left-close" />
+      </button>
+    </div>
     <app-history-search
       [disabled]="busy()"
       [currentId]="currentId()"
@@ -51,6 +62,7 @@
         }
       </ul>
     }
+    </div>
   </aside>
 
   <section class="chat-main">

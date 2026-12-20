@@ -372,3 +372,30 @@ test.describe('chat-view Requirement 13: 質問履歴の検索', () => {
     await expect(page.getByTestId('session-item')).toHaveCount(2);
   });
 });
+
+test.describe('chat-view Requirement 15: サイドバーの開閉', () => {
+  test('15.2 / 15.3 / 15.5 閉じると帯になって会話の欄が広がり、開くと検索の入力が残る。再読み込みしても閉じたまま', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    const sidebar = page.locator('aside.sidebar');
+    const main = page.locator('.chat-main');
+    await expect(page.getByTestId('sidebar-open')).toBeHidden();
+    const openWidth = (await sidebar.boundingBox())!.width;
+    const mainWidth = (await main.boundingBox())!.width;
+    await page.getByTestId('history-search-input').fill('残る語');
+    await page.getByTestId('sidebar-close').click();
+    await expect(page.getByTestId('sidebar-open')).toBeFocused();
+    await expect(page.getByTestId('new-chat')).toBeHidden();
+    expect((await sidebar.boundingBox())!.width).toBeLessThan(openWidth / 2);
+    expect((await main.boundingBox())!.width).toBeGreaterThan(mainWidth);
+    // 再読み込みしても閉じたまま
+    await page.reload();
+    await expect(page.getByTestId('sidebar-open')).toBeVisible();
+    await expect(page.getByTestId('new-chat')).toBeHidden();
+    await page.getByTestId('sidebar-open').click();
+    await expect(page.getByTestId('sidebar-close')).toBeFocused();
+    await expect(page.getByTestId('new-chat')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('new-chat')).toBeVisible();
+  });
+});

@@ -1,5 +1,18 @@
 <div class="knowledge-layout">
-  <aside class="sidebar tree" aria-label="ナレッジ一覧" data-testid="knowledge-tree">
+  <aside class="sidebar tree" [class.collapsed]="!sidebarOpen()" aria-label="ナレッジ一覧" data-testid="knowledge-tree">
+    <div class="sidebar-rail" [hidden]="sidebarOpen()">
+      <button type="button" class="icon sidebar-toggle sidebar-open" (click)="toggleSidebar()" [attr.aria-expanded]="sidebarOpen()" title="サイドバーを開く" aria-label="サイドバーを開く" data-testid="sidebar-open">
+        <app-icon name="panel-left-open" />
+      </button>
+    </div>
+    <div class="sidebar-body" [hidden]="!sidebarOpen()">
+    @if (kbMissing()) {
+      <div class="sidebar-head sidebar-head-end">
+        <button type="button" class="icon sidebar-toggle sidebar-close" (click)="toggleSidebar()" [attr.aria-expanded]="sidebarOpen()" title="サイドバーを閉じる" aria-label="サイドバーを閉じる" data-testid="sidebar-close">
+        <app-icon name="panel-left-close" />
+      </button>
+      </div>
+    }
     @if (multiple()) {
       <div class="kb-select">
         <label for="kb-select">ナレッジ</label>
@@ -14,7 +27,11 @@
       </div>
     }
     @if (!kbMissing()) {
-    <app-knowledge-search #search [selected]="selected()" [kb]="kb()" [ready]="configReady()" (jump)="rejump($event)" />
+    <app-knowledge-search #search [selected]="selected()" [kb]="kb()" [ready]="configReady()" (jump)="rejump($event)">
+      <button type="button" class="icon sidebar-toggle sidebar-close" (click)="toggleSidebar()" [attr.aria-expanded]="sidebarOpen()" title="サイドバーを閉じる" aria-label="サイドバーを閉じる" data-testid="sidebar-close">
+        <app-icon name="panel-left-close" />
+      </button>
+    </app-knowledge-search>
     <div class="tree-body" [hidden]="search.active()">
       <div class="tree-title">
         <span>ナレッジ</span>
@@ -57,6 +74,7 @@
       </ul>
     </div>
     }
+    </div>
   </aside>
 
   <section class="viewer" data-testid="knowledge-viewer" #viewer>

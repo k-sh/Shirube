@@ -792,6 +792,47 @@ a.chip:hover {
   width: 100%;
   margin-bottom: var(--space-3);
 }
+/* サイドバーの開閉(閉じると細い帯になり、開くボタンだけを出す) */
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.sidebar-head .new-chat {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.sidebar-head-end {
+  justify-content: flex-end;
+}
+.search-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.search-form .search-head .search-mode {
+  flex: 1;
+  margin-bottom: 0;
+  border-bottom: none;
+}
+.sidebar.collapsed {
+  width: 48px;
+  padding: var(--space-2) 0;
+  overflow: hidden;
+}
+.sidebar-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.sidebar-rail[hidden] {
+  display: none;
+}
 .session-list li {
   position: relative;
   display: flex;

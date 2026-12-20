@@ -1,9 +1,10 @@
-import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { AppUrlPipe } from '../../core/base-path';
 import { ChatService } from '../../core/chat.service';
+import { createSidebarState, toggleSidebarWithFocus } from '../../core/sidebar-state';
 import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices, RouteStep, ThoughtStep } from '../../core/models';
 import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery, originalKind } from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
@@ -57,6 +58,11 @@ export class ChatPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  private readonly injector = inject(Injector);
+  private readonly sidebar = createSidebarState('chat');
+  /** サイドバーが開いているか(chat-view 15) */
+  readonly sidebarOpen = this.sidebar.open;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly sessions = signal<ChatSession[]>([]);
   readonly currentId = signal<string | null>(null);
@@ -175,6 +181,11 @@ export class ChatPage {
   readonly formatDuration = formatDuration;
   readonly knowledgeQuery = knowledgeQuery;
   readonly originalKind = originalKind;
+
+  /** サイドバーを開く・閉じる。描画が終わってから、もう一方のボタンにフォーカスを移す */
+  toggleSidebar(): void {
+    toggleSidebarWithFocus(this.sidebar, this.host.nativeElement, this.injector);
+  }
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
