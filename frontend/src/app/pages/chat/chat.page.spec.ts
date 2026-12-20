@@ -1222,6 +1222,58 @@ describe('ChatPage', () => {
     });
   });
 
+  describe('サイドバーの開閉(chat-view 15)', () => {
+    beforeEach(() => localStorage.clear());
+    afterEach(() => localStorage.clear());
+    const btn = (el: HTMLElement, id: 'sidebar-open' | 'sidebar-close'): HTMLButtonElement => el.querySelector(`[data-testid=${id}]`) as HTMLButtonElement;
+    const rail = (el: HTMLElement): HTMLElement => el.querySelector('.sidebar-rail') as HTMLElement;
+    const body = (el: HTMLElement): HTMLElement => el.querySelector('.sidebar-body') as HTMLElement;
+
+    it('開いた状態では閉じるボタンを出し、押すと帯に畳んで開くボタンだけを出す。もう一方のボタンにフォーカスが移る', async () => {
+      const { f, c, el } = await create();
+      expect(c.sidebarOpen()).toBe(true);
+      expect(btn(el, 'sidebar-close').getAttribute('aria-expanded')).toBe('true');
+      expect(btn(el, 'sidebar-close').getAttribute('aria-label')).toBe('サイドバーを閉じる');
+      expect(body(el).hidden).toBe(false);
+      expect(rail(el).hidden).toBe(true);
+      btn(el, 'sidebar-close').click();
+      await f.whenStable();
+      expect(c.sidebarOpen()).toBe(false);
+      expect(el.querySelector('aside')?.classList).toContain('collapsed');
+      expect(body(el).hidden).toBe(true);
+      expect(rail(el).hidden).toBe(false);
+      expect(btn(el, 'sidebar-open').getAttribute('aria-expanded')).toBe('false');
+      expect(btn(el, 'sidebar-open').getAttribute('aria-label')).toBe('サイドバーを開く');
+      await vi.waitFor(() => expect(document.activeElement).toBe(btn(el, 'sidebar-open')));
+      expect(localStorage.getItem('shirube.sidebar.chat')).toBe('closed');
+      btn(el, 'sidebar-open').click();
+      await f.whenStable();
+      expect(c.sidebarOpen()).toBe(true);
+      expect(body(el).hidden).toBe(false);
+      await vi.waitFor(() => expect(document.activeElement).toBe(btn(el, 'sidebar-close')));
+    });
+
+    it('閉じても質問履歴の検索の入力は残る(中身を DOM から外さない)', async () => {
+      const { f, el } = await create();
+      const input = el.querySelector('app-history-search input') as HTMLInputElement;
+      input.value = '残る語';
+      input.dispatchEvent(new Event('input'));
+      btn(el, 'sidebar-close').click();
+      await f.whenStable();
+      btn(el, 'sidebar-open').click();
+      await f.whenStable();
+      expect((el.querySelector('app-history-search input') as HTMLInputElement).value).toBe('残る語');
+    });
+
+    it('保存した閉じた状態で始まる', async () => {
+      localStorage.setItem('shirube.sidebar.chat', 'closed');
+      const { c, el } = await create();
+      expect(c.sidebarOpen()).toBe(false);
+      expect(rail(el).hidden).toBe(false);
+      expect(body(el).hidden).toBe(true);
+    });
+  });
+
   describe('質問履歴の検索', () => {
     const hits = {
       results: [

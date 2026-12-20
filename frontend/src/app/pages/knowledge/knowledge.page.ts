@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { AppUrlPipe, appUrl } from '../../core/base-path';
 import { KnowledgeService } from '../../core/knowledge.service';
+import { createSidebarState, toggleSidebarWithFocus } from '../../core/sidebar-state';
 import { IconComponent, type IconName } from '../../shared/icon.component';
 import type { KnowledgeFile, KnowledgeRoot, TreeEntry } from '../../core/models';
 import { errorMessage, formatBytes, knowledgeQuery, originalKind, splitKnowledgePath } from '../../core/util';
@@ -49,6 +50,12 @@ export class KnowledgePage {
   private readonly viewer = viewChild.required<ElementRef<HTMLElement>>('viewer');
   /** 最後に開いたファイルの指定(章の指定だけが変わったときは開き直さない) */
   private openedKey: string | null = null;
+
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly sidebar = createSidebarState('knowledge');
+  /** サイドバーが開いているか(knowledge-view 12) */
+  readonly sidebarOpen = this.sidebar.open;
 
   readonly nodes = signal<TreeNode[]>([]);
   readonly file = signal<KnowledgeFile | null>(null);
@@ -153,6 +160,11 @@ export class KnowledgePage {
       }
     })();
     return this.treeLoad;
+  }
+
+  /** サイドバーを開く・閉じる。描画が終わってから、もう一方のボタンにフォーカスを移す */
+  toggleSidebar(): void {
+    toggleSidebarWithFocus(this.sidebar, this.host.nativeElement, this.injector);
   }
 
   /**

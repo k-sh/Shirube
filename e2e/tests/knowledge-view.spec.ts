@@ -717,3 +717,38 @@ test.describe('knowledge-view Requirement 11: ツリーの読み直し', () => {
     await expect(page.getByTestId('tree-file').filter({ hasText: 'FAQ.md' })).toBeVisible();
   });
 });
+
+test.describe('knowledge-view Requirement 12: サイドバーの開閉', () => {
+  test('12.2〜12.4 / 12.6 / 12.7 閉じるとファイルの表示が広がり PDF も広がった幅に合わせる。開くと検索とツリーは閉じる前のまま、URL は変わらない', async ({
+    page,
+  }) => {
+    // PDF は枠の幅に合わせて縮むが原寸より大きくはしないので、狭い画面で、サイドバーの分だけ縮んでいる状態から始める
+    await page.setViewportSize({ width: 1000, height: 800 });
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await page.goto('/knowledge?path=' + encodeURIComponent('default/office/運用マニュアル.pdf'));
+    await expect(page.getByTestId('viewer-title')).toHaveText('運用マニュアル.pdf');
+    const url = page.url();
+    const viewer = page.getByTestId('knowledge-viewer');
+    const pdfPage = page.locator('.pdf-page').first();
+    await expect(pdfPage).toBeVisible();
+    await page.getByTestId('search-q').fill('残る語');
+    const viewerWidth = (await box(viewer)).width;
+    const pageWidth = (await box(pdfPage)).width;
+    await page.getByTestId('sidebar-close').click();
+    await expect(page.getByTestId('sidebar-open')).toBeFocused();
+    await expect(page.getByTestId('search-q')).toBeHidden();
+    expect((await box(viewer)).width).toBeGreaterThan(viewerWidth);
+    await expect.poll(async () => (await box(pdfPage)).width).toBeGreaterThan(pageWidth);
+    expect(page.url()).toBe(url);
+    // 再読み込みしても閉じたまま
+    await page.reload();
+    await expect(page.getByTestId('sidebar-open')).toBeVisible();
+    await expect(page.getByTestId('search-q')).toBeHidden();
+    await page.getByTestId('sidebar-open').click();
+    await expect(page.getByTestId('sidebar-close')).toBeFocused();
+    await expect(page.getByTestId('search-q')).toBeVisible();
+    await expect(page.locator('[data-testid=tree-file].active')).toHaveText(/運用マニュアル\.pdf/);
+    expect(page.url()).toBe(url);
+  });
+});

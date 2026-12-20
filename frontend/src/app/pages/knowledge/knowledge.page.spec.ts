@@ -141,6 +141,59 @@ describe('KnowledgePage', () => {
     expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/z', 'a/b.md', 'a/top.txt']);
   });
 
+  describe('サイドバーの開閉(knowledge-view 12)', () => {
+    beforeEach(() => localStorage.clear());
+    afterEach(() => localStorage.clear());
+    const btn = (el: HTMLElement, id: 'sidebar-open' | 'sidebar-close'): HTMLButtonElement => el.querySelector(`[data-testid=${id}]`) as HTMLButtonElement;
+
+    it('検索のタブの行に閉じるボタンを出し、押すと帯に畳んで開くボタンだけを出す。ツリーの展開・検索の入力・ファイルの表示は残り、フォーカスが移る', async () => {
+      const { f, c, el } = await create();
+      await c.toggle(c.nodes()[0]);
+      const q = el.querySelector('[data-testid=search-q]') as HTMLInputElement;
+      q.value = '残る語';
+      q.dispatchEvent(new Event('input'));
+      expect(btn(el, 'sidebar-close').closest('.search-head')?.querySelector('[data-testid=search-mode-content]')).not.toBeNull();
+      expect(btn(el, 'sidebar-close').getAttribute('aria-expanded')).toBe('true');
+      const fileCalls = svc['file'].mock.calls.length;
+      btn(el, 'sidebar-close').click();
+      await f.whenStable();
+      expect(c.sidebarOpen()).toBe(false);
+      expect(el.querySelector('aside')?.classList).toContain('collapsed');
+      expect((el.querySelector('.sidebar-body') as HTMLElement).hidden).toBe(true);
+      expect((el.querySelector('.sidebar-rail') as HTMLElement).hidden).toBe(false);
+      expect(btn(el, 'sidebar-open').getAttribute('aria-expanded')).toBe('false');
+      await vi.waitFor(() => expect(document.activeElement).toBe(btn(el, 'sidebar-open')));
+      expect(localStorage.getItem('shirube.sidebar.knowledge')).toBe('closed');
+      btn(el, 'sidebar-open').click();
+      await f.whenStable();
+      expect(c.sidebarOpen()).toBe(true);
+      await vi.waitFor(() => expect(document.activeElement).toBe(btn(el, 'sidebar-close')));
+      expect((el.querySelector('[data-testid=search-q]') as HTMLInputElement).value).toBe('残る語');
+      expect(c.nodes().map((n) => n.path)).toEqual(['a/sub', 'a/sub/c.png', 'a/z', 'a/b.md', 'a/top.txt']);
+      expect(svc['file'].mock.calls.length).toBe(fileCalls);
+    });
+
+    it('未登録のナレッジ(検索欄なし)でも、先頭の右端に閉じるボタンを出す。チャット画面とは別のキーに保存する', async () => {
+      config.update((cfg) => ({ ...cfg, knowledge: { names: ['a', 'k2'] } }));
+      query.next(convertToParamMap({ kb: 'zzz' }));
+      const { f, c, el } = await create();
+      expect(c.kbMissing()).toBe(true);
+      expect(el.querySelector('app-knowledge-search')).toBeNull();
+      expect(btn(el, 'sidebar-close').closest('.sidebar-head')).not.toBeNull();
+      btn(el, 'sidebar-close').click();
+      await f.whenStable();
+      expect(localStorage.getItem('shirube.sidebar.knowledge')).toBe('closed');
+      expect(localStorage.getItem('shirube.sidebar.chat')).toBeNull();
+    });
+
+    it('保存した閉じた状態で始まる', async () => {
+      localStorage.setItem('shirube.sidebar.knowledge', 'closed');
+      const { c, el } = await create();
+      expect(c.sidebarOpen()).toBe(false);
+      expect((el.querySelector('.sidebar-rail') as HTMLElement).hidden).toBe(false);
+    });
+  });
+
   describe('ツリーの読み直し(knowledge-view 11)', () => {
     const paths = (c: KnowledgePage): string[] => c.nodes().map((n) => n.path);
     const button = (el: HTMLElement): HTMLButtonElement => el.querySelector('[data-testid=tree-reload]') as HTMLButtonElement;
