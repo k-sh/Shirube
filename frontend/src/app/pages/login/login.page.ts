@@ -8,26 +8,8 @@ import { IconComponent } from '../../shared/icon.component';
 @Component({
   selector: 'app-login-page',
   imports: [FormsModule, IconComponent],
-  template: `
-    <div class="login-wrap">
-      <form class="card login-card" (ngSubmit)="submit()" #f="ngForm">
-        <h1 class="login-brand"><img class="brand-mark large" src="favicon.svg" alt="" width="32" height="32" />{{ auth.config().title }}</h1>
-        <p class="login-tagline" data-testid="login-tagline">ナレッジの AI 司書</p>
-        <label>
-          ユーザ名
-          <input name="username" [(ngModel)]="username" required autocomplete="username" data-testid="login-username" />
-        </label>
-        <label>
-          パスワード
-          <input name="password" type="password" [(ngModel)]="password" required autocomplete="current-password" data-testid="login-password" />
-        </label>
-        @if (error()) {
-          <p class="error banner" role="alert" data-testid="login-error"><app-icon name="warning" />{{ error() }}</p>
-        }
-        <button class="primary" type="submit" [disabled]="busy() || !username || !password" data-testid="login-submit">ログイン</button>
-      </form>
-    </div>
-  `,
+  templateUrl: './login.page.html',
+  styleUrl: './login.page.css',
 })
 export class LoginPage {
   readonly auth = inject(AuthService);

@@ -10,35 +10,8 @@ export type AdminTab = 'users' | 'settings' | 'harness' | 'stats' | 'audit';
 @Component({
   selector: 'app-admin-page',
   imports: [AdminUsersComponent, AdminSettingsComponent, AdminHarnessComponent, AdminStatsComponent, AdminAuditComponent],
-  template: `
-    <div class="page admin">
-      <h2 class="page-title">管理</h2>
-      <nav class="tabs" role="tablist">
-        @for (t of tabs; track t.id) {
-          <button type="button" role="tab" [class.active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" (click)="tab.set(t.id)" [attr.data-testid]="'tab-' + t.id">
-            {{ t.label }}
-          </button>
-        }
-      </nav>
-      @switch (tab()) {
-        @case ('users') {
-          <app-admin-users />
-        }
-        @case ('settings') {
-          <app-admin-settings />
-        }
-        @case ('harness') {
-          <app-admin-harness />
-        }
-        @case ('stats') {
-          <app-admin-stats />
-        }
-        @case ('audit') {
-          <app-admin-audit />
-        }
-      }
-    </div>
-  `,
+  templateUrl: './admin.page.html',
+  styleUrl: './admin.page.css',
 })
 export class AdminPage {
   readonly tab = signal<AdminTab>('users');

@@ -1,0 +1,91 @@
+.sheet-table-wrap {
+  overflow: auto;
+  max-height: 70vh;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+/* Excel の格子: 列幅・行の高さはファイルの値(px)。格子線は内側の影で描き、セルの罫線だけが border を使う */
+.sheet-canvas {
+  position: relative;
+}
+
+.sheet-table {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  background: var(--panel);
+  color: var(--fg);
+}
+
+.sheet-table td,
+.sheet-table th {
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+  box-shadow: inset -1px -1px 0 var(--grid-line);
+}
+
+.sheet-table td .xl-cell {
+  padding: 0 3px;
+  overflow: hidden;
+}
+
+.sheet-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-sunken);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.sheet-table .row-head {
+  background: var(--surface-sunken);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  text-align: center;
+  vertical-align: middle;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.sheet-table thead th.corner {
+  left: 0;
+  z-index: 3;
+}
+
+.sheet-image,
+.sheet-image-unsupported {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.sheet-image {
+  object-fit: fill;
+}
+
+.sheet-image-unsupported {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-sunken);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-align: center;
+  overflow: hidden;
+}

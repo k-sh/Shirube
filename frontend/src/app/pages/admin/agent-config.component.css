@@ -1,0 +1,64 @@
+/* AGENT 設定の画面: 左上にファイルツリー、左下に履歴、右に編集エリア(狭い画面ではツリー・編集エリア・履歴の順に縦) */
+.config-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas:
+    'tree editor'
+    'history editor'
+    'trial editor';
+  gap: var(--space-4);
+  /* 上に「未保存の変更」の帯(約 60px)が付くぶん、高さを引く */
+  height: calc(100vh - 350px);
+  min-height: 560px;
+}
+
+.config-layout > .card {
+  margin: 0;
+  padding: var(--space-3);
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 試し実行を開いている間は、左の列を広げ、試し実行に高さを多めに使う */
+.config-layout.trial-open {
+  grid-template-columns: 380px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+}
+
+/* 試し実行は左の列の履歴の下。閉じている間は見出しだけ、開いたら残りの高さを多めに使う */
+.config-trial-card {
+  grid-area: trial;
+}
+
+.config-trial-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.config-trial-head .config-pane-title {
+  margin: 0;
+}
+
+@media (max-width: 899px) {
+  .config-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      'tree'
+      'editor'
+      'history'
+      'trial';
+    height: auto;
+  }
+  .config-layout.trial-open {
+    grid-template-rows: auto;
+  }
+  .config-tree,
+  .config-history,
+  .config-trial-card {
+    max-height: 50vh;
+  }
+}

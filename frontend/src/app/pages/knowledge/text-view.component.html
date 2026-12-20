@@ -1,0 +1,8 @@
+@if (tooLarge()) {
+  <p class="muted text-view-note" data-testid="text-view-note">大きいファイルのため色分けしていません</p>
+}
+<div class="text-view" [attr.data-format]="format()">
+  <pre class="line-numbers" aria-hidden="true">{{ numbers() }}</pre>
+  <!-- 帯は本文の pre(最も長い行の幅まで広がる)の中に置き、横にスクロールしても行に付いて動く -->
+  <pre class="code-lines">@if (hitLine(); as n) {<span #hit class="line-hit" [style.top]="'calc(var(--space-4) + ' + (n - 1) + ' * 1lh)'" aria-hidden="true" data-testid="line-hit" [attr.data-line]="n"></span>}@if (html(); as h) {<code class="hljs" data-testid="text-view" [innerHTML]="h"></code>} @else {<code data-testid="text-view">{{ content() }}</code>}</pre>
+</div>

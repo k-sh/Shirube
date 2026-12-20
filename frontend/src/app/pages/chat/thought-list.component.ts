@@ -9,24 +9,8 @@ import { IconComponent } from '../../shared/icon.component';
 @Component({
   selector: 'app-thought-list',
   imports: [IconComponent],
-  template: `
-    <ol class="thought-list" [class.live]="follow()" #list data-testid="thought-list">
-      @for (s of steps(); track $index) {
-        <li class="thought-step" [class.command]="s.kind === 'command'" [class.reasoning]="s.kind === 'reasoning'" data-testid="thought-step">
-          <!-- 種類はアイコンで示し、読み上げと tooltip には文言を使う -->
-          <span class="thought-kind" [title]="s.kind === 'command' ? '実行したコマンド' : '考え'">
-            <app-icon [name]="s.kind === 'command' ? 'terminal' : 'brain'" [size]="14" />
-            <span class="sr-only">{{ s.kind === 'command' ? '実行' : '考え' }}</span>
-          </span>
-          @if (s.kind === 'command') {
-            <code class="thought-text">{{ s.text }}</code>
-          } @else {
-            <span class="thought-text">{{ s.text }}</span>
-          }
-        </li>
-      }
-    </ol>
-  `,
+  templateUrl: './thought-list.component.html',
+  styleUrl: './thought-list.component.css',
 })
 export class ThoughtListComponent {
   /** 思考の過程(受け取った順) */

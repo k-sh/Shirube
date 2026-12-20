@@ -1,0 +1,27 @@
+.format-rule-list {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.format-rule {
+  display: grid;
+  grid-template-columns: 24px 130px minmax(120px, 1fr) 150px repeat(3, 28px);
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.format-rule-no {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.format-rule .field-error {
+  grid-column: 2 / -1;
+  margin: 0;
+}

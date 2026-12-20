@@ -1,4 +1,4 @@
-import { Component, DestroyRef, effect, ElementRef, inject, InjectionToken, input, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, effect, ElementRef, inject, InjectionToken, input, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import { KnowledgeService } from '../../core/knowledge.service';
 import type { KnowledgeFile } from '../../core/models';
 import { errorMessage } from '../../core/util';
@@ -87,15 +87,9 @@ interface Frame {
 /** PDF の表示 */
 @Component({
   selector: 'app-pdf-view',
-  template: `
-    @if (loading()) {
-      <p class="progress" data-testid="pdf-loading"><span class="spinner" aria-hidden="true"></span>読み込み中…</p>
-    }
-    @if (error()) {
-      <p class="error banner" role="alert" data-testid="pdf-error">{{ error() }}</p>
-    }
-    <div #container class="pdf-view" [hidden]="!shown()" data-testid="pdf-view"></div>
-  `,
+  templateUrl: './pdf-view.component.html',
+  styleUrl: './pdf-view.component.css',
+  encapsulation: ViewEncapsulation.None,
 })
 export class PdfViewComponent {
   readonly file = input.required<KnowledgeFile>();

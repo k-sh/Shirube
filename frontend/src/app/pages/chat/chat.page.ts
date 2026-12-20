@@ -51,6 +51,7 @@ interface SessionGroup {
     HistorySearchComponent,
   ],
   templateUrl: './chat.page.html',
+  styleUrl: './chat.page.css',
 })
 export class ChatPage {
   readonly auth = inject(AuthService);

@@ -17,6 +17,8 @@
 - `core/` : サービス、ガード、インターセプタ、型
 - `pages/` : ルーティング単位の画面(chat / knowledge / admin / login / account)
 - `shared/` : 再利用コンポーネント(markdown 表示、Excel 表示 など)
+- コンポーネントは `ng generate`(`cd frontend && npx ng g c <パス/名前>`。画面は `--type=page`)で作り、`.ts`・`.html`・`.css` を別のファイルに分ける(インラインの `template` / `styles` は使わない。`angular.json` の `schematics` に、フラットな配置・css・テストなしを既定にしてある。テストは機能ごとの `*.spec.ts` にまとめる)
+- スタイル: そのコンポーネントだけで使うものはコンポーネントの `.css` に置く(既定のビューのカプセル化)。デザイントークン(`:root`)・共通のクラス(ボタン・入力欄・表・バナーなど)・複数のコンポーネントにまたがる規則は `frontend/src/styles.css`。innerHTML や DOM の直接生成で描く部品(Markdown・PDF・アイコンなど)は `ViewEncapsulation.None`
 
 ### E2E (`e2e/`)
 - `tests/` : 受け入れ条件(requirements.md)単位の spec

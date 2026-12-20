@@ -1,0 +1,88 @@
+@if (error()) {
+  <p class="error" role="alert" data-testid="config-error">{{ error() }}</p>
+}
+@if (message()) {
+  <p class="success small" role="status" data-testid="config-message">{{ message() }}</p>
+}
+<app-config-draft-bar
+  [(listOpen)]="draftListOpen"
+  [changes]="draft.changes()"
+  [(note)]="draft.note"
+  [saving]="saving()"
+  [error]="draftError()"
+  [conflict]="conflict()"
+  (conflictFile)="openConflictFile($event)"
+  (conflictContinue)="continueAnyway()"
+  (save)="commit()"
+  (discard)="discardAll()"
+  (openFile)="openFile($event)"
+  (diff)="openDraftDiff($event)"
+  (revert)="revert($event)"
+/>
+<input #zipInput type="file" accept=".zip,application/zip" hidden aria-label="取り込む zip" (change)="onImportFile($event)" data-testid="import-file" />
+@if (importing(); as im) {
+  <app-config-import [fileName]="im.fileName" [rows]="im.rows" [skipped]="im.skipped" [x]="im.x" [y]="im.y" (confirm)="applyImport()" (dismiss)="importing.set(null)" />
+}
+<div class="config-layout" [class.trial-open]="trialOpen()" data-testid="agent-config">
+  <section class="config-tree card" aria-label="ファイルツリー">
+    @if (workTree(); as t) {
+      <app-config-tree [tree]="t" [open]="open()" [draft]="draft.marks()" [check]="checkAction" (openFile)="openFile($event)" (action)="onAction($event)" />
+    } @else {
+      <p class="muted small" role="status">読み込み中…</p>
+    }
+  </section>
+  <section class="config-history card" aria-label="履歴">
+    <app-config-history
+      [items]="items()"
+      [total]="total()"
+      [loading]="historyLoading()"
+      [busy]="busy()"
+      [instructions]="instructionsPath()"
+      [selected]="diffSel()"
+      [comparison]="comparison()"
+      (more)="more()"
+      (compare)="compare($event.version, $event.other)"
+      (openCompared)="openCompared($event.version, $event.comparison, $event.change)"
+      (openDiff)="openDiff($event.version, $event.change)"
+      (restoreAll)="restoreAll($event)"
+      (restoreSkill)="restoreSkill($event)"
+      (noteSave)="saveNote($event.version, $event.note, $event.done)"
+    />
+  </section>
+  <section class="config-trial-card card" aria-labelledby="config-trial-title">
+    <div class="config-trial-head">
+      <h3 class="config-pane-title" id="config-trial-title">試し実行</h3>
+      <button type="button" (click)="trialOpen.set(!trialOpen())" [attr.aria-expanded]="trialOpen()" aria-controls="config-trial-body" data-testid="trial-toggle">
+        {{ trialOpen() ? '閉じる' : '開く' }}
+      </button>
+    </div>
+    @if (trialOpen()) {
+      <div id="config-trial-body">
+        <app-config-trial [changes]="trialChanges()" />
+      </div>
+    }
+  </section>
+  <section class="config-editor card" aria-label="編集エリア">
+    <app-config-editor
+      [path]="open()"
+      [instructions]="isInstructions()"
+      [content]="content()"
+      (contentChange)="onEdit($event)"
+      [loaded]="loaded()"
+      [generating]="generating()"
+      [dirty]="openChanged()"
+      [busy]="busy()"
+      [missingVars]="missingVars()"
+      [skill]="openSkill()"
+      [bases]="bases()"
+      [diff]="diff()"
+      [view]="view()"
+      [preview]="preview()"
+      [lint]="lint()"
+      (changeView)="view.set($event)"
+      (generate)="generate()"
+      (restoreFile)="restoreDiffFile()"
+      (closeDiff)="closeDiff()"
+    />
+  </section>
+</div>

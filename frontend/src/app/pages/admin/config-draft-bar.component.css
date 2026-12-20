@@ -1,0 +1,76 @@
+/* 未保存の変更の帯 */
+.config-draft {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.config-draft-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.config-draft-count {
+  padding: 0 var(--space-2);
+}
+
+.config-draft-note {
+  flex: 1 1 20em;
+  min-width: 12em;
+  margin-top: 0;
+}
+
+.draft-conflict {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  color: var(--warning);
+  font-size: 13px;
+}
+
+.draft-conflict > span {
+  flex: 1;
+  min-width: 240px;
+}
+
+.config-draft-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) 0 0;
+  border-top: 1px solid var(--border);
+  max-height: 240px;
+  overflow: auto;
+}
+
+.draft-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px 0;
+}
+
+.draft-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.draft-actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.draft-error {
+  margin: var(--space-2) 0 0;
+}

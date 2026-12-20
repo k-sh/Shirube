@@ -1,0 +1,40 @@
+.brand-mark.large {
+  width: 32px;
+  height: 32px;
+}
+
+.login-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: var(--space-4);
+  border-top: 4px solid var(--primary);
+}
+
+.login-card {
+  width: 400px;
+  max-width: 100%;
+  padding: var(--space-8);
+  box-shadow: var(--shadow-2);
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-2xl);
+}
+
+.login-tagline {
+  margin: var(--space-1) 0 var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.login-card button {
+  width: 100%;
+  min-height: 40px;
+  margin-top: var(--space-2);
+}
