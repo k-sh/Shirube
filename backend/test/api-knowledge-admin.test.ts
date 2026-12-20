@@ -242,8 +242,8 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
 
   it('実行方式の情報: /settings に runners、/system に選んだ方式の configHome', async () => {
     const s = await a.agent.get('/api/admin/settings');
-    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'shirube', 'mock']);
-    expect(s.body.runners[2]).toMatchObject({
+    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['shirube', 'claude-code', 'codex', 'gemini-cli', 'copilot-cli', 'opencode', 'mock']);
+    expect(s.body.runners[1]).toMatchObject({
       id: 'claude-code',
       osSandbox: false,
       providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages', vllm: 'anthropic-messages', llamacpp: 'anthropic-messages' },

@@ -3,7 +3,7 @@ import { apiFormat, isRunner, compatibleProviders, runnerInfo, runnerInfos, serv
 describe('runner-info', () => {
   it('7 つの方式が表にあり、コピーを変えても正本は変わらない', () => {
     const list = runnerInfos();
-    expect(list.map((r) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'shirube', 'mock']);
+    expect(list.map((r) => r.id)).toEqual(['shirube', 'claude-code', 'codex', 'gemini-cli', 'copilot-cli', 'opencode', 'mock']);
     list[0].label = 'x';
     expect(runnerInfo('codex').label).toBe('Codex CLI');
   });
