@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { AgentError, type ThoughtStep } from '../src/services/agent/agent-runner';
 import { MAX_BAD_CALLS, MAX_TOTAL_TOOL_CHARS, MAX_TURNS, ShirubeRunner } from '../src/services/agent/shirube/shirube-runner';
@@ -222,6 +223,31 @@ describe('ShirubeRunner', () => {
       throw new AgentError('このモデルはツール呼び出しに対応していない可能性があります: HTTP 400');
     };
     await expect(run()).rejects.toThrow('ツール呼び出しに対応していない');
+  });
+
+  it('既定のツールは、ファイル出力の設定が無効なら読み取り専用、有効ならファイルを作るツールを加える。システムの注記も変わる', async () => {
+    const bases = single(path.join(dir, 'k'));
+    for (const fileOutput of [false, true]) {
+      const st = defaultSettings();
+      st.agent.fileOutput = fileOutput;
+      seen = [];
+      await run(new ShirubeRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])));
+      const names = seen[0].tools.map((t) => t.function.name);
+      expect(names.includes('write_file') && names.includes('create_excel')).toBe(fileOutput);
+      expect(seen[0].messages[0].content).toContain(fileOutput ? '`write_file`' : 'ファイルを作成できません');
+    }
+  });
+
+  it('write_file を呼ぶと、出力先にファイルができる', async () => {
+    const bases = single(path.join(dir, 'k'));
+    const st = defaultSettings();
+    st.agent.fileOutput = true;
+    let n = 0;
+    script = () =>
+      [calls(['write_file', { name: 'a.md', content: 'x' }], ['create_excel', { name: 'b', sheets: [{ name: 's', rows: [['a']] }] }]), text('作りました')][n++];
+    await run(new ShirubeRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])));
+    expect(fs.readdirSync(path.join(runDir, 'outputs')).sort()).toEqual(['a.md', 'b.xlsx']);
+    expect(progress).toEqual(expect.arrayContaining(['ファイルを作成しています…', 'Excel ファイルを作成しています…']));
   });
 
   it('使えるツールは設定から決められる', async () => {

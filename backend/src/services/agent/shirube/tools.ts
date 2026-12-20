@@ -32,6 +32,8 @@ export interface ToolContext {
   skills: string[];
   /** 添付ファイルの名前 */
   attachments: string[];
+  /** 生成ファイルの出力先(ファイル出力のツールだけが書く) */
+  outputDir: string;
   knowledge: KnowledgeService;
   search: SearchService;
   signal: AbortSignal;
