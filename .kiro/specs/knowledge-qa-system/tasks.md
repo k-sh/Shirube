@@ -738,7 +738,7 @@
   - _Depends: 48.2, 48.3_
   - _Boundary: shirube-runner, container, chat.service, agent-runner, fake-llm_
   - _Requirements: 48.2, 48.3, 48.5, 48.6, 48.7, 48.8_
-- [ ] 48.5 【第 1 段階】画面・E2E・ドキュメント・テスト仕様書を追随させる
+- [x] 48.5 【第 1 段階】画面・E2E・ドキュメント・テスト仕様書を追随させる
   - 設定画面の実行方式の文言と、`shirube` の説明(CLI の導入不要・Chat Completions API)を確かめる(`admin.spec`・E2E `agent-runner.spec.ts`)。E2E に、模擬のツール呼び出し LLM で、質問から回答・根拠・SKILL の通知までを通すテストを加える。`docs/admin-guide.md`(方式の表・Shirube エージェントの説明)・README・`CHANGELOG.md`・`deploy/shirube.env.example`・テスト仕様書を直す。全テストと型・lint・build が通る
   - _Depends: 48.4_
   - _Boundary: frontend, e2e, docs, deploy_

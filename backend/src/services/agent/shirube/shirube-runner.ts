@@ -9,6 +9,8 @@ import { clip, readOnlyTools, runTool, type ShirubeTool, type ToolContext } from
 
 /** LLM を呼ぶ回数(ツールを使う手番)の上限。超えたらツールなしで最後の回答を求める */
 export const MAX_TURNS = 24;
+/** ツールの結果の合計の上限(文字数)。超えたら、モデルの入力の上限を超える前に最後の回答を求める */
+export const MAX_TOTAL_TOOL_CHARS = 150_000;
 /** 連続して形の誤ったツール呼び出しをしたときに打ち切る回数 */
 export const MAX_BAD_CALLS = 3;
 /** 思考の過程に残すツール呼び出しの引数の最大の長さ(文字数) */
@@ -19,7 +21,7 @@ const TOOL_NOTE = [
   '- シェルのコマンドは使えません。SKILL や指示にある `rg`・`grep`・`sed`・`cat`・`ls` などのコマンドは、同じことを次のツールで行ってください。',
   '  - ナレッジの検索: `search_knowledge`、ファイルの読み取り: `read_file`、一覧: `list_files`',
   '  - SKILL の手順やファイルの読み取り: `read_skill`、添付ファイル: `read_attachment`',
-  '- 回答に使った根拠は、回答本文に Markdown のリンク(`[表示名](ナレッジのパス)`)として書いてください。',
+  '- 回答に使った根拠は、回答本文に Markdown のリンク(`[表示名](knowledge/<ナレッジの名前>/<ファイルのパス>)`)として書いてください。',
 ].join('\n');
 
 /** ツールの呼び出しの進捗の文 */
@@ -71,6 +73,7 @@ export class ShirubeRunner implements AgentRunner {
     const deadline = Date.now() + s.llm.timeoutSec * 1000;
     const routed = new Set<string>();
     let bad = 0;
+    let used = 0;
     input.onProgress('AI に問い合わせています…');
 
     const call = async (withTools: boolean) => {
@@ -86,7 +89,7 @@ export class ShirubeRunner implements AgentRunner {
       }
     };
 
-    for (let turn = 0; turn < MAX_TURNS; turn++) {
+    for (let turn = 0; turn < MAX_TURNS && used <= MAX_TOTAL_TOOL_CHARS; turn++) {
       const r = await call(true);
       if (r.reasoning) input.onThought?.({ kind: 'reasoning', text: r.reasoning });
       if (r.toolCalls.length === 0) return { text: answer(r.content) };
@@ -99,12 +102,14 @@ export class ShirubeRunner implements AgentRunner {
         if (bad >= MAX_BAD_CALLS)
           throw new AgentError('AI が正しい形のツール呼び出しを返せませんでした(モデルがツール呼び出しに対応していない可能性があります)');
         if (out.ok && tc.name === 'read_skill') this.notifyRoute(tc, ctx.skills, routed, input);
-        messages.push({ role: 'tool', tool_call_id: tc.id, content: clip(out.text) });
+        const result = clip(out.text);
+        used += result.length;
+        messages.push({ role: 'tool', tool_call_id: tc.id, content: result });
       }
     }
-    // 手番の上限: ツールなしで、ここまでの内容での回答を求める
+    // 手番または調べた量の上限: ツールなしで、ここまでの内容での回答を求める
     input.onProgress('回答をまとめています…');
-    messages.push({ role: 'user', content: '調べる回数の上限に達しました。ここまでに分かった内容で回答してください。' });
+    messages.push({ role: 'user', content: '調べる回数・量の上限に達しました。ここまでに分かった内容で回答してください。' });
     return { text: answer((await call(false)).content) };
   }
 

@@ -192,7 +192,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 31 | 管理画面 > AdminSettingsComponent > OpenAI は API キーが必須: 空ならエラーで保存できず、入れると保存できる | 合格 |
 | 32 | 管理画面 > AdminSettingsComponent > 対応表を受け取る前は検証しない | 合格 |
 | 33 | 管理画面 > AdminSettingsComponent > 接続テスト(成功・失敗応答・例外) | 合格 |
-| 34 | 管理画面 > AdminAuditComponent > システム情報に、選んだ方式の設定の場所を出す(direct・mock は行を出さない) | 合格 |
+| 34 | 管理画面 > AdminAuditComponent > システム情報に、選んだ方式の設定の場所を出す(Shirube エージェント・mock は行を出さない) | 合格 |
 | 35 | 管理画面 > AdminAuditComponent > 監査ログ・システム情報・クリーンアップ | 合格 |
 
 ### shared/shared.spec.ts

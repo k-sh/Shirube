@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { AgentError, type ThoughtStep } from '../src/services/agent/agent-runner';
-import { MAX_BAD_CALLS, MAX_TURNS, ShirubeRunner } from '../src/services/agent/shirube/shirube-runner';
+import { MAX_BAD_CALLS, MAX_TOTAL_TOOL_CHARS, MAX_TURNS, ShirubeRunner } from '../src/services/agent/shirube/shirube-runner';
 import { readOnlyTools } from '../src/services/agent/shirube/tools';
 import type { ChatMessage, LlmClient, ToolChatResult, ToolDef } from '../src/services/llm-client';
 import { KnowledgeService } from '../src/services/knowledge.service';
@@ -166,6 +166,15 @@ describe('ShirubeRunner', () => {
     expect(last.tools).toEqual([]);
     expect(last.messages.at(-1)).toMatchObject({ role: 'user', content: expect.stringContaining('上限に達しました') });
     expect(progress).toContain('回答をまとめています…');
+  });
+
+  it('ツールの結果の合計が上限を超えたら、手番が残っていてもツールなしで最後の回答を求める', async () => {
+    write(path.join(dir, 'k'), 'big.md', 'あ'.repeat(19_000));
+    script = (_m, tools) => (tools.length ? calls(['read_file', { kb: 'default', path: 'big.md' }]) : text('まとめ'));
+    expect((await run()).text).toBe('まとめ');
+    expect(seen.length).toBeLessThan(MAX_TURNS);
+    expect(seen.length).toBe(Math.floor(MAX_TOTAL_TOOL_CHARS / 19_000) + 1 + 1);
+    expect(seen.at(-1)!.tools).toEqual([]);
   });
 
   it('回答が空ならエラー', async () => {

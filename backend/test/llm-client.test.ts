@@ -189,6 +189,10 @@ describe('LlmClient', () => {
       const e = await http.chatWithTools(ep, [], tools).catch((x: Error) => x);
       expect(e).toBeInstanceOf(AgentError);
       expect((e as Error).message).toBe('このモデルはツール呼び出しに対応していない可能性があります: HTTP 400: bad tools');
+      const auth = new LlmClient(jest.fn().mockResolvedValue(res('bad key', false, 401)) as unknown as typeof fetch);
+      const ea = await auth.chatWithTools(ep, [], tools).catch((x: Error) => x);
+      expect(ea).toBeInstanceOf(AgentError);
+      expect((ea as Error).message).toBe('AI の呼び出しに失敗しました: HTTP 401: bad key');
       const net = new LlmClient(jest.fn().mockRejectedValue(new Error('ECONNREFUSED')) as unknown as typeof fetch);
       await expect(net.chatWithTools(ep, [], tools)).rejects.toThrow('ECONNREFUSED');
       await expect(net.chatWithTools(ep, [], tools)).rejects.not.toBeInstanceOf(AgentError);

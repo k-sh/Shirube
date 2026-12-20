@@ -54,7 +54,7 @@ AI の実行には、エージェント CLI(**Codex CLI**・**OpenCode**・**Cla
   - Claude Code(`npm install -g @anthropic-ai/claude-code`。Anthropic の利用条件に従う)
   - [Gemini CLI](https://github.com/google-gemini/gemini-cli)(`npm install -g @google/gemini-cli`。Apache-2.0)
   - [GitHub Copilot CLI](https://github.com/github/copilot-cli)(`npm install -g @github/copilot`。GitHub のライセンスに従う)… 独自のモデルだけで使い、GitHub のアカウントは使いません
-  - 方式 `direct`(直接呼び出し)なら CLI は不要ですが、SKILL やコマンドは使いません
+  - 方式 `shirube`(Shirube エージェント)なら CLI は不要です。Shirube 自身が LLM をツール呼び出し(function calling)つきで呼び、SKILL・AGENTS.md に従ってナレッジの検索と読み取りを行います(ツール呼び出しに対応したモデルが必要です)
   - OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI は OS のサンドボックスがないため、専用の OS ユーザーかコンテナで動かしてください
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`

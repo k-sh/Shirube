@@ -85,7 +85,7 @@ export class LlmClient {
    * @param tools - モデルに使わせるツール。空なら `tools` を付けない
    * @param opts - 中止の合図と時間切れ(ミリ秒)。`toolChoice` で `tool_choice` を指定できる
    * @returns 本文・ツールの呼び出し・思考の要約・終了の理由
-   * @throws AgentError HTTP エラー(ツール呼び出しに対応していない可能性を添える)・応答の形が不正なとき
+   * @throws AgentError HTTP エラー(400・422 はツール呼び出しに対応していない可能性を添える)・応答の形が不正なとき
    */
   async chatWithTools(
     ep: Endpoint,
@@ -102,8 +102,11 @@ export class LlmClient {
     try {
       json = await this.post(ep, '/chat/completions', body, opts);
     } catch (e) {
-      if (!/^HTTP \d+/.test((e as Error).message)) throw e;
-      throw new AgentError(`このモデルはツール呼び出しに対応していない可能性があります: ${(e as Error).message}`);
+      const m = /^HTTP (\d+)/.exec((e as Error).message);
+      if (!m) throw e;
+      // 400・422 は、ツールの指定を受け付けないサーバ・モデルの可能性が高い(認証・接続先の誤りなどは、そのままの理由を示す)
+      const hint = m[1] === '400' || m[1] === '422' ? 'このモデルはツール呼び出しに対応していない可能性があります: ' : 'AI の呼び出しに失敗しました: ';
+      throw new AgentError(`${hint}${(e as Error).message}`);
     }
     const choice = (json as { choices?: Array<{ message?: Record<string, unknown>; finish_reason?: string }> } | null)?.choices?.[0];
     const msg = choice?.message;
