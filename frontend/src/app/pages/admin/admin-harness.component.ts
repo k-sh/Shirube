@@ -3,14 +3,15 @@ import { AdminService } from '../../core/admin.service';
 import { AdminEvalComponent } from './admin-eval.component';
 import { AdminFeedbackComponent } from './admin-feedback.component';
 import { AgentConfigComponent } from './agent-config.component';
+import { SystemSkillsComponent } from './system-skills.component';
 
 /** ハーネス設計タブの中の切り替え */
-export type HarnessTab = 'config' | 'feedback' | 'eval';
+export type HarnessTab = 'config' | 'systems' | 'feedback' | 'eval';
 
 /** AI への指示(AGENT 設定)と、利用者のフィードバック・改善案をまとめたタブ */
 @Component({
   selector: 'app-admin-harness',
-  imports: [AgentConfigComponent, AdminFeedbackComponent, AdminEvalComponent],
+  imports: [AgentConfigComponent, SystemSkillsComponent, AdminFeedbackComponent, AdminEvalComponent],
   templateUrl: './admin-harness.component.html',
   styleUrl: './admin-harness.component.css',
 })
@@ -35,6 +36,7 @@ export class AdminHarnessComponent {
 
   readonly tabs: Array<{ id: HarnessTab; label: string }> = [
     { id: 'config', label: 'AGENT 設定' },
+    { id: 'systems', label: 'システムとスキル' },
     { id: 'feedback', label: 'フィードバック・改善案' },
     { id: 'eval', label: '確認用の質問集' },
   ];

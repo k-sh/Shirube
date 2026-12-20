@@ -371,3 +371,18 @@
   - 操作(アカウントの追加など)のあと、監査ログをキーワード・操作・期間で検索して該当だけが残り、一致しない語で 0 件の案内が出て、クリアで戻ることを確認できる。既存の E2E がすべて通る
   - _Depends: 26.2_
   - _Requirements: 25.2, 25.3, 25.4, 25.6_
+
+- [x] 27. システムとスキルの紐付け
+- [x] 27.1 設定と AI への反映を加える
+  - `app.systemHarness`(システムごとの `skills`)を保存でき(システム 20 件・スキル 100 件・名前の長さを検証)、対象システムを選んだ質問と試し実行の指示に、チェックのあるスキルから選ぶ一文を加える。指定なし・紐付けなし・存在しないものだけのときは足さない。AGENTS.md の自動生成は、紐付けがあるときだけ各スキルの「(使うシステム: …)」と選び方の一文を加える。バックエンドの単体テストが通り、カバレッジが 100% のまま
+  - _Boundary: SettingsService, system-harness.ts, context-builder, ChatService, AgentTrialService, agents-md-template, AgentWorkspace_
+  - _Requirements: 26.2, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9_
+- [x] 27.2 「システムとスキル」タブを加える
+  - ハーネス設計の AGENT 設定の次に、スキルを行・システムを列にした表が出て、チェックを入れて「保存」できる(未保存の表示・システム 0 件の案内・失敗のエラー)。単体テストが通る
+  - _Depends: 27.1_
+  - _Boundary: SystemSkillsComponent, AdminHarnessComponent, AdminService_
+  - _Requirements: 26.1, 26.2, 26.3_
+- [x] 27.3 E2E を加える
+  - システムを足してチェックを入れて保存すると、設定と AGENTS.md の自動生成に反映され、再読み込みしてもチェックが残る。既存の E2E がすべて通る
+  - _Depends: 27.2_
+  - _Requirements: 26.1, 26.2, 26.3_

@@ -43,7 +43,7 @@ test.describe('admin-view Requirement 9 / 10: AGENT 設定の画面', () => {
   }) => {
     await expect(page.locator('.tabs [role=tab]')).toHaveText(['アカウント', '設定', 'ハーネス設計', '統計', '監査ログ / システム']);
     await openHarness(page, 'config');
-    await expect(page.locator('.subtabs [role=tab]')).toHaveText(['AGENT 設定', 'フィードバック・改善案', '確認用の質問集']);
+    await expect(page.locator('.subtabs [role=tab]')).toHaveText(['AGENT 設定', 'システムとスキル', 'フィードバック・改善案', '確認用の質問集']);
     await expect(page.getByTestId('history-note')).toContainText('最新の 100 個まで');
     await expect(page.getByTestId('editor-empty')).toHaveText('左のファイルを選んでください');
     await expect(page.getByTestId('draft-count')).toHaveText('未保存の変更はありません');

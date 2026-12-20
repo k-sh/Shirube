@@ -134,7 +134,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<vo
  * @param page - ページ
  * @param sub - 切り替え(AGENT 設定・フィードバック・改善案)
  */
-export async function openHarness(page: Page, sub: 'config' | 'feedback' | 'eval'): Promise<void> {
+export async function openHarness(page: Page, sub: 'config' | 'systems' | 'feedback' | 'eval'): Promise<void> {
   await page.getByTestId('tab-harness').click();
   await page.getByTestId(`tab-${sub}`).click();
 }

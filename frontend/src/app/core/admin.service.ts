@@ -50,6 +50,9 @@ export interface ConnectionDraft {
   lightModel?: Partial<AppSettings['lightModel']>;
 }
 
+/** 設定の更新。セクションごとに、変えるキーだけを送れる */
+export type SettingsPatch = { [K in keyof AppSettings]?: Partial<AppSettings[K]> };
+
 @Injectable({ providedIn: 'root' })
 export class AdminService {
   private readonly http = inject(HttpClient);
@@ -75,7 +78,7 @@ export class AdminService {
   async settings(): Promise<{ settings: AppSettings; allowMockAgent: boolean; runners: RunnerInfo[] }> {
     return firstValueFrom(this.http.get<{ settings: AppSettings; allowMockAgent: boolean; runners: RunnerInfo[] }>('/api/admin/settings'));
   }
-  async saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+  async saveSettings(patch: SettingsPatch): Promise<AppSettings> {
     return (await firstValueFrom(this.http.put<{ settings: AppSettings }>('/api/admin/settings', patch))).settings;
   }
   /**
