@@ -32,7 +32,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | `pages/admin/admin.spec.ts` | 管理画面 | タブ、アカウント管理(自分は操作不可)、設定の保存・検証エラー・接続テスト(保存前の編集中の値を送る・要約モデルが空ならボタンを無効)・軽量モデルの接続先種別・選択可能モデル・実行方式ごとの欄・注意・使えない組み合わせのエラー・OpenAI の API キー必須・接続先種別によるベース URL の自動入力、表示形式の規則(追加・削除・並べ替え・100 件の上限・行ごとのエラー)、AGENT 設定のディレクトリ構成の選択、ハーネス設計のサブタブ(AGENT 設定・フィードバック・改善案)、監査ログ・クリーンアップ、システム情報のナレッジごとの番号と環境変数の名前・値(単一構成では名前の列なし)・方式ごとの設定の場所 | 2, 10.4, 13, admin-view 2.11, 2.17, 5.1, 10.1, 22 | 38 |
 | `shared/shared.spec.ts` | 共通部品 | Markdown 描画とサニタイズ、言語名付きコードブロックの色分け(言語名なし・対応外・mermaid は対象外)、HighlightService(別名の解決、対応 10 言語の実際の色分け、対応外・512KB 超・読み込み失敗)、knowledge:// リンク・相対画像の変換、mermaid の描画・失敗時表示、見出しの章の目印と章付きリンク・同じファイル内の章の通知・描画完了の通知、Excel 表示(初期シートの番号/名前指定、列幅・行の高さ・結合・書式・画像の重ね表示・表示できない画像・省略表示)、mermaid の遅延ロードと配色、線のアイコン(DESIGN.md)、相対リンク・相対画像の `..` を `rootDir` の中に止める | 8.1〜8.5, 9.6, 9.8, 9.9, 11.1, 11.3, 12.2, 12.5, knowledge-view 3, knowledge-view 9.7 | 28 |
 | `shared/excel-grid.spec.ts` | Excel の格子 | 列名、非表示の行・列の除外と寸法の合計、結合(非表示をまたぐ・起点が非表示・すべて非表示)、書式の CSS 変換と不正な色の無視 | knowledge-view 3.2〜3.5 | 5 |
-| `pages/knowledge/knowledge.page.spec.ts` | ナレッジ画面 | ツリーの遅延展開・URL 指定時の展開、種別ごとの表示(表示形式ごとのテキスト・CSV / TSV 表示、HTML・Word・PowerPoint、表示形式名・種類名)、原本リンク(種類の名前とアイコン)・ダウンロード、エラー表示、「ファイルが見つかりません」、章の指定でのスクロール(章だけの変化では開き直さない・章が無いときは先頭)、同じファイル内の章リンク、検索結果の表示中にツリーを隠す・URL の行への移動・同じ行の選び直しで移動し直す(URL に残る章より行を優先)、続けて開いたときの古い読み込みの破棄、中身が読めない Excel の案内、複数構成の選択欄(単一構成では出さない)・選択中のナレッジの決め方(path の先頭・kb・最初の名前)・切替の移動先・名前とナレッジ内の相対パスの表示・未登録のナレッジ・後から届いた設定でのツリーの読み直し・切替前のツリーの結果の破棄・`rootDir` | 11.2, 11.3, 12.1〜12.6, knowledge-view 5.6, 7.6, 8.6, 8.7, knowledge-view 9.1〜9.9 | 48 |
+| `pages/knowledge/knowledge.page.spec.ts` | ナレッジ画面 | ツリーの遅延展開・URL 指定時の展開、種別ごとの表示(表示形式ごとのテキスト・CSV / TSV 表示、HTML・Word・PowerPoint、表示形式名・種類名)、原本リンク(種類の名前とアイコン)・ダウンロード、エラー表示、「ファイルが見つかりません」、章の指定でのスクロール(章だけの変化では開き直さない・章が無いときは先頭)、同じファイル内の章リンク、検索結果の表示中にツリーを隠す・URL の行への移動・同じ行の選び直しで移動し直す(URL に残る章より行を優先)、続けて開いたときの古い読み込みの破棄、中身が読めない Excel の案内、複数構成の選択欄(単一構成では出さない)・選択中のナレッジの決め方(path の先頭・kb・最初の名前)・切替の移動先・名前とナレッジ内の相対パスの表示・未登録のナレッジ・後から届いた設定でのツリーの読み直し・切替前のツリーの結果の破棄・`rootDir`、ツリーの読み直し(開いていたディレクトリを保つ・増えた項目と消えた項目・読み直し中は押せない・失敗でツリーを残す・切替で結果を捨てる・読み上げ・ファイルと URL を変えない) | 11.2, 11.3, 12.1〜12.6, knowledge-view 5.6, 7.6, 8.6, 8.7, knowledge-view 9.1〜9.9, knowledge-view 11.1〜11.6 | 52 |
 | `pages/knowledge/text-view.spec.ts` | テキスト表示 | CSV / TSV の解析(引用符内の区切り文字・改行・`""`、CRLF・CR・BOM、列数の不ぞろい、未終了の引用符)、行番号付きの表示と色分け・失敗時と古い結果の破棄・512KB 超の案内、表とテキストの切替・ファイルが変わったら切替を選び直す・2,000 行の上限 | knowledge-view 5.1〜5.5, 5.7 | 14 |
 | `pages/knowledge/office-view.spec.ts` | HTML・Word・PowerPoint の表示 | HTML の URL の解析、リンクの判定と書き換え、sandbox の枠・表示とソースの切替(ファイルが変わったら選び直す)・配信口以外の URL の拒否・高さの追従・リンクの処理(章・ナレッジ内・外部・危険・不正)、Word の描画引数と幅合わせ、PowerPoint の描画引数とスライド番号、事前確認の失敗・描画失敗(描画済みの部分を残す)・古い描画の破棄、既定のローダ | knowledge-qa-system 20.4, 20.6、knowledge-view 6.1〜6.4, 7.1〜7.5, 8.7 | 10 |
 | `pages/knowledge/pdf-view.spec.ts` | PDF の表示 | 事前確認の失敗・読み込み中、ページの枠と「n / 総数」・ライブラリの設定(配信先・スクリプトの停止)、見えた枠から描く・同時 2 ページまで・見えなくなった待ちを捨てる、幅に合わせた縮小(実寸止まり・描いたときの実際の大きさ)・画素数の上限、リンク(https は新しいタブ・危険なもの/相対 URL/注釈の種類違い/宛先なしは置かない・文書内の宛先・名前付き・壊れた宛先・古い移動の破棄)、パスワード付き・開けない・取得失敗、一部のページの失敗、古い描画の破棄(各段階)、幅の変化での合わせ直し、描いたページの上限と遠いページの消去、片付け、既定のローダ | knowledge-view 10.1〜10.8、knowledge-qa-system 42.3, 42.4 | 34 |
@@ -57,11 +57,11 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 478 件中 478 件合格 |
-| Statements | 99.52%(7258 / 7293) |
-| Branches | 98.69%(2874 / 2912) |
-| Functions | 98.04%(1106 / 1128) |
-| Lines | 99.93%(4763 / 4766) |
+| テストケース | 482 件中 482 件合格 |
+| Statements | 99.52%(7287 / 7322) |
+| Branches | 98.70%(2890 / 2928) |
+| Functions | 98.05%(1110 / 1132) |
+| Lines | 99.93%(4789 / 4792) |
 
 ### 5.1 カバレッジ未達箇所と理由
 
@@ -245,51 +245,55 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 1 | KnowledgePage > ルート一覧を表示し、ディレクトリを展開・折りたたみ | 合格 |
 | 2 | KnowledgePage > 展開の読み込み中に続けて押す・自動展開と重なっても、子を二重に入れない | 合格 |
 | 3 | KnowledgePage > 子の読み込み中に親が畳まれたら、子は入れない | 合格 |
-| 4 | KnowledgePage > 一覧取得の失敗を表示 | 合格 |
-| 5 | KnowledgePage > 空のナレッジ | 合格 |
-| 6 | KnowledgePage > クエリでファイルを開き、祖先ディレクトリを展開・選択表示 | 合格 |
-| 7 | KnowledgePage > 原本 Excel を root=originals で開く(ツリーは展開しない) | 合格 |
-| 8 | KnowledgePage > 種別ごとの表示 { kind: 'markdown', …(3) } | 合格 |
-| 9 | KnowledgePage > 種別ごとの表示 { kind: 'markdown', content: undefined } | 合格 |
-| 10 | KnowledgePage > 種別ごとの表示 { kind: 'text', content: 'TEXT' } | 合格 |
-| 11 | KnowledgePage > 種別ごとの表示 { kind: 'text', format: 'c', …(1) } | 合格 |
-| 12 | KnowledgePage > 種別ごとの表示 { kind: 'text', format: 'csv', …(1) } | 合格 |
-| 13 | KnowledgePage > 種別ごとの表示 { kind: 'text', format: 'tsv', …(1) } | 合格 |
-| 14 | KnowledgePage > 種別ごとの表示 { kind: 'image' } | 合格 |
-| 15 | KnowledgePage > 種別ごとの表示 { kind: 'html', …(2) } | 合格 |
-| 16 | KnowledgePage > 種別ごとの表示 { kind: 'word', preview: [Object] } | 合格 |
-| 17 | KnowledgePage > 種別ごとの表示 { kind: 'powerpoint', …(1) } | 合格 |
-| 18 | KnowledgePage > 種別ごとの表示 { kind: 'pdf', preview: [Object] } | 合格 |
-| 19 | KnowledgePage > 種別ごとの表示 { kind: 'excel', sheets: undefined } | 合格 |
-| 20 | KnowledgePage > 種別ごとの表示 { kind: 'excel', …(2) } | 合格 |
-| 21 | KnowledgePage > 種別ごとの表示 { kind: 'other' } | 合格 |
-| 22 | KnowledgePage > 原本の種類をボタンに出す o/b.xlsx | 合格 |
-| 23 | KnowledgePage > 原本の種類をボタンに出す o/手順.pdf | 合格 |
-| 24 | KnowledgePage > 原本の種類をボタンに出す o/図.png | 合格 |
-| 25 | KnowledgePage > 表示形式名を見出し情報に出し、TSV はタブで区切る | 合格 |
-| 26 | KnowledgePage > 種類名・表示形式名 { kind: 'html', …(1) } | 合格 |
-| 27 | KnowledgePage > 種類名・表示形式名 { kind: 'word', preview: [Object] } | 合格 |
-| 28 | KnowledgePage > 種類名・表示形式名 { kind: 'powerpoint', …(1) } | 合格 |
-| 29 | KnowledgePage > 種類名・表示形式名 { kind: 'pdf', preview: { ok: false } } | 合格 |
-| 30 | KnowledgePage > 種類名・表示形式名 { kind: 'text', format: 'xml', …(1) } | 合格 |
-| 31 | KnowledgePage > 読み込み失敗・古い応答は無視 | 合格 |
-| 32 | KnowledgePage > URL からファイルの指定が無くなったら、読み込み中のファイルの結果は使わない | 合格 |
-| 33 | KnowledgePage > 404 / 400 は「ファイルが見つかりません」、その他の HTTP エラーは API のメッセージを表示する | 合格 |
-| 34 | KnowledgePage > 検索結果の表示中はツリーを隠し(展開状態は保つ)、クリアで戻す(knowledge-view 8.2、8.3) | 合格 |
-| 35 | KnowledgePage > URL の line をテキストの表示に渡し、不正な値は無視する(knowledge-view 8.7) | 合格 |
-| 36 | KnowledgePage > 章へのスクロール > 章付き URL で開くと描画完了後にその章へ、章が無い・見つからないときは先頭を表示する | 合格 |
-| 37 | KnowledgePage > 章へのスクロール > 章の指定だけが変わったときは開き直さずにスクロールし、ファイルが変わったときだけ開き直す | 合格 |
-| 38 | KnowledgePage > 章へのスクロール > line を指定すると直前の見出しへ、行だけの変化でも開き直さずに移動し、章の指定を優先する(knowledge-view 8.7) | 合格 |
-| 39 | KnowledgePage > 章へのスクロール > 検索結果で表示中の行を選び直すと、Markdown はもう一度直前の見出しへ移動する | 合格 |
-| 40 | KnowledgePage > 章へのスクロール > Markdown 以外・読み込み中・行が変わらないときはスクロールしない | 合格 |
-| 41 | KnowledgePage > 章へのスクロール > 同じファイル内の章リンクは URL に章を残してスクロールする | 合格 |
-| 42 | KnowledgePage > ナレッジの切替 > ナレッジが 1 つなら選択欄を出さず、そのナレッジのツリーを読む | 合格 |
-| 43 | KnowledgePage > ナレッジの切替 > URL にナレッジがなければ最初のナレッジを表示し、選択欄で選ぶと ?kb=<名前> に移る | 合格 |
-| 44 | KnowledgePage > ナレッジの切替 > ファイルの URL ではそのファイルのナレッジを選び、名前とナレッジ内の相対パスを出す | 合格 |
-| 45 | KnowledgePage > ナレッジの切替 > 未登録のナレッジは「ナレッジが見つかりません」と選択欄を出し、ツリー・ファイルを読まない | 合格 |
-| 46 | KnowledgePage > ナレッジの切替 > ログイン後に設定が届いたら、選択中のナレッジのツリーに読み直し、開いているファイルを示す | 合格 |
-| 47 | KnowledgePage > ナレッジの切替 > 切り替える前のナレッジのツリーの結果(成功・失敗)は使わない | 合格 |
-| 48 | KnowledgePage > ナレッジの切替 > ツリーの読み込みに失敗したらエラーを出す | 合格 |
+| 4 | KnowledgePage > ツリーの読み直し(knowledge-view 11) > 開いていたディレクトリを開いたまま読み直し、増えた項目を入れて消えた項目を外す。ファイルの表示と URL は変えない | 合格 |
+| 5 | KnowledgePage > ツリーの読み直し(knowledge-view 11) > 失敗したらそれまでのツリーを残してエラーを出し、次に読み直せたらエラーを消す | 合格 |
+| 6 | KnowledgePage > ツリーの読み直し(knowledge-view 11) > 読み直しの間に開き直したディレクトリの子を二重に入れない | 合格 |
+| 7 | KnowledgePage > 一覧取得の失敗を表示 | 合格 |
+| 8 | KnowledgePage > 空のナレッジ | 合格 |
+| 9 | KnowledgePage > クエリでファイルを開き、祖先ディレクトリを展開・選択表示 | 合格 |
+| 10 | KnowledgePage > 原本 Excel を root=originals で開く(ツリーは展開しない) | 合格 |
+| 11 | KnowledgePage > 種別ごとの表示 { kind: 'markdown', …(3) } | 合格 |
+| 12 | KnowledgePage > 種別ごとの表示 { kind: 'markdown', content: undefined } | 合格 |
+| 13 | KnowledgePage > 種別ごとの表示 { kind: 'text', content: 'TEXT' } | 合格 |
+| 14 | KnowledgePage > 種別ごとの表示 { kind: 'text', format: 'c', …(1) } | 合格 |
+| 15 | KnowledgePage > 種別ごとの表示 { kind: 'text', format: 'csv', …(1) } | 合格 |
+| 16 | KnowledgePage > 種別ごとの表示 { kind: 'text', format: 'tsv', …(1) } | 合格 |
+| 17 | KnowledgePage > 種別ごとの表示 { kind: 'image' } | 合格 |
+| 18 | KnowledgePage > 種別ごとの表示 { kind: 'html', …(2) } | 合格 |
+| 19 | KnowledgePage > 種別ごとの表示 { kind: 'word', preview: [Object] } | 合格 |
+| 20 | KnowledgePage > 種別ごとの表示 { kind: 'powerpoint', …(1) } | 合格 |
+| 21 | KnowledgePage > 種別ごとの表示 { kind: 'pdf', preview: [Object] } | 合格 |
+| 22 | KnowledgePage > 種別ごとの表示 { kind: 'excel', sheets: undefined } | 合格 |
+| 23 | KnowledgePage > 種別ごとの表示 { kind: 'excel', …(2) } | 合格 |
+| 24 | KnowledgePage > 種別ごとの表示 { kind: 'other' } | 合格 |
+| 25 | KnowledgePage > 原本の種類をボタンに出す o/b.xlsx | 合格 |
+| 26 | KnowledgePage > 原本の種類をボタンに出す o/手順.pdf | 合格 |
+| 27 | KnowledgePage > 原本の種類をボタンに出す o/図.png | 合格 |
+| 28 | KnowledgePage > 表示形式名を見出し情報に出し、TSV はタブで区切る | 合格 |
+| 29 | KnowledgePage > 種類名・表示形式名 { kind: 'html', …(1) } | 合格 |
+| 30 | KnowledgePage > 種類名・表示形式名 { kind: 'word', preview: [Object] } | 合格 |
+| 31 | KnowledgePage > 種類名・表示形式名 { kind: 'powerpoint', …(1) } | 合格 |
+| 32 | KnowledgePage > 種類名・表示形式名 { kind: 'pdf', preview: { ok: false } } | 合格 |
+| 33 | KnowledgePage > 種類名・表示形式名 { kind: 'text', format: 'xml', …(1) } | 合格 |
+| 34 | KnowledgePage > 読み込み失敗・古い応答は無視 | 合格 |
+| 35 | KnowledgePage > URL からファイルの指定が無くなったら、読み込み中のファイルの結果は使わない | 合格 |
+| 36 | KnowledgePage > 404 / 400 は「ファイルが見つかりません」、その他の HTTP エラーは API のメッセージを表示する | 合格 |
+| 37 | KnowledgePage > 検索結果の表示中はツリーを隠し(展開状態は保つ)、クリアで戻す(knowledge-view 8.2、8.3) | 合格 |
+| 38 | KnowledgePage > URL の line をテキストの表示に渡し、不正な値は無視する(knowledge-view 8.7) | 合格 |
+| 39 | KnowledgePage > 章へのスクロール > 章付き URL で開くと描画完了後にその章へ、章が無い・見つからないときは先頭を表示する | 合格 |
+| 40 | KnowledgePage > 章へのスクロール > 章の指定だけが変わったときは開き直さずにスクロールし、ファイルが変わったときだけ開き直す | 合格 |
+| 41 | KnowledgePage > 章へのスクロール > line を指定すると直前の見出しへ、行だけの変化でも開き直さずに移動し、章の指定を優先する(knowledge-view 8.7) | 合格 |
+| 42 | KnowledgePage > 章へのスクロール > 検索結果で表示中の行を選び直すと、Markdown はもう一度直前の見出しへ移動する | 合格 |
+| 43 | KnowledgePage > 章へのスクロール > Markdown 以外・読み込み中・行が変わらないときはスクロールしない | 合格 |
+| 44 | KnowledgePage > 章へのスクロール > 同じファイル内の章リンクは URL に章を残してスクロールする | 合格 |
+| 45 | KnowledgePage > ナレッジの切替 > ナレッジが 1 つなら選択欄を出さず、そのナレッジのツリーを読む | 合格 |
+| 46 | KnowledgePage > ナレッジの切替 > URL にナレッジがなければ最初のナレッジを表示し、選択欄で選ぶと ?kb=<名前> に移る | 合格 |
+| 47 | KnowledgePage > ナレッジの切替 > ファイルの URL ではそのファイルのナレッジを選び、名前とナレッジ内の相対パスを出す | 合格 |
+| 48 | KnowledgePage > ナレッジの切替 > 未登録のナレッジは「ナレッジが見つかりません」と選択欄を出し、ツリー・ファイルを読まない | 合格 |
+| 49 | KnowledgePage > ナレッジの切替 > ログイン後に設定が届いたら、選択中のナレッジのツリーに読み直し、開いているファイルを示す | 合格 |
+| 50 | KnowledgePage > ナレッジの切替 > 切り替える前のナレッジのツリーの結果(成功・失敗)は使わない | 合格 |
+| 51 | KnowledgePage > ナレッジの切替 > 読み直しの間にナレッジを切り替えたら、読み直しの結果(成功・失敗)は使わない。未登録のナレッジでは読み直さない | 合格 |
+| 52 | KnowledgePage > ナレッジの切替 > ツリーの読み込みに失敗したらエラーを出す | 合格 |
 
 ### pages/login/login.page.spec.ts
 

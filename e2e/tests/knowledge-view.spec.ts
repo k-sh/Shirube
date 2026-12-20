@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ask, createUser, loginUi, newChat, updateSettings } from './helpers';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ask, createUser, loginUi, newChat, uniqueName, updateSettings, WORK_DIR } from './helpers';
 
 const EXCEL = '/knowledge?path=' + encodeURIComponent('default/manual/図入り手順書.xlsx');
 const OPERATION = '/knowledge?path=' + encodeURIComponent('default/system2/画面操作.md');
@@ -681,5 +683,37 @@ test.describe('knowledge-view Requirement 8 / knowledge-qa-system Requirement 21
     await search(page, 'a', { dir: '[', dirRegex: true });
     await expect(page.getByTestId('search-q-error')).toHaveCount(0);
     await expect(page.getByTestId('search-dir-error')).toContainText('正規表現が正しくありません');
+  });
+});
+
+test.describe('knowledge-view Requirement 11: ツリーの読み直し', () => {
+  test('11.1〜11.6 裏で増えたファイルは読み直すと開いたディレクトリに出て、消えたファイルは外れる。開いているファイルと URL は変わらない', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await page.goto(OPERATION);
+    await expect(page.getByTestId('viewer-title')).toHaveText('画面操作.md');
+    const name = `${uniqueName('reload-')}.md`;
+    const file = path.join(WORK_DIR, 'samples', 'knowledge', 'system2', name);
+    const added = page.getByTestId('tree-file').filter({ hasText: name });
+    const reload = page.getByTestId('tree-reload');
+    await expect(reload).toHaveAccessibleName('一覧を読み直す');
+    const url = page.url();
+    try {
+      fs.writeFileSync(file, '# 読み直しの確認\n');
+      await expect(added).toHaveCount(0);
+      await reload.click();
+      await expect(added).toBeVisible();
+      await expect(page.getByTestId('tree-announce')).toHaveText('一覧を読み直しました');
+      // 開いていたファイル・強調・URL はそのまま
+      await expect(page.getByTestId('viewer-title')).toHaveText('画面操作.md');
+      await expect(page.locator('[data-testid=tree-file].active')).toHaveText(/画面操作\.md/);
+      expect(page.url()).toBe(url);
+      await expect(reload).toBeEnabled();
+    } finally {
+      fs.rmSync(file, { force: true });
+    }
+    await reload.click();
+    await expect(added).toHaveCount(0);
+    await expect(page.getByTestId('tree-file').filter({ hasText: 'FAQ.md' })).toBeVisible();
   });
 });

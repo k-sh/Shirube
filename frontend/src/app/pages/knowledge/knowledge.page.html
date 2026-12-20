@@ -16,7 +16,23 @@
     @if (!kbMissing()) {
     <app-knowledge-search #search [selected]="selected()" [kb]="kb()" [ready]="configReady()" (jump)="rejump($event)" />
     <div class="tree-body" [hidden]="search.active()">
-      <div class="tree-title">ナレッジ</div>
+      <div class="tree-title">
+        <span>ナレッジ</span>
+        <button
+          type="button"
+          class="icon tree-reload"
+          [class.busy]="reloading()"
+          [disabled]="reloading()"
+          [attr.aria-busy]="reloading()"
+          (click)="reloadTree()"
+          title="一覧を読み直す"
+          aria-label="一覧を読み直す"
+          data-testid="tree-reload"
+        >
+          <app-icon name="refresh" />
+        </button>
+      </div>
+      <span class="sr-only" aria-live="polite" data-testid="tree-announce">{{ treeAnnounce() }}</span>
       @if (treeError()) {
         <p class="error" role="alert">{{ treeError() }}</p>
       }
