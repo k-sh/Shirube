@@ -15,6 +15,7 @@ Shirube のナレッジ画面で、ファイルがどう表示されるか、ど
    | C | `.c` `.h` |
    | Makefile | `Makefile` `makefile` `GNUmakefile` `.mk` |
    | TypeScript | `.ts` `.tsx` `.mts` `.cts` |
+   | シェル / PowerShell / Windows バッチ | `.sh` / `.ps1` / `.bat` `.cmd` |
    | YAML / JSON / SQL / XML | `.yaml` `.yml` / `.json` / `.sql` / `.xml` |
    | CSV / TSV | `.csv` / `.tsv` |
    | プレーンテキスト | `.txt` `.log` |

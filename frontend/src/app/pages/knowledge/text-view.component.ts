@@ -12,6 +12,9 @@ export const FORMAT_LABELS: Record<TextFormat, string> = {
   json: 'JSON',
   sql: 'SQL',
   xml: 'XML',
+  shell: 'シェル',
+  powershell: 'PowerShell',
+  batch: 'Windows バッチ',
   csv: 'CSV',
   tsv: 'TSV',
 };

@@ -144,7 +144,7 @@ export type KnowledgeKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | '
 export type KnowledgeRoot = 'knowledge' | 'originals';
 
 /** テキストファイルの表示形式 */
-export type TextFormat = 'plain' | 'c' | 'makefile' | 'typescript' | 'yaml' | 'json' | 'sql' | 'xml' | 'csv' | 'tsv';
+export type TextFormat = 'plain' | 'c' | 'makefile' | 'typescript' | 'yaml' | 'json' | 'sql' | 'xml' | 'shell' | 'powershell' | 'batch' | 'csv' | 'tsv';
 export type RuleFormat = TextFormat | 'markdown' | 'html';
 
 /** 表示形式の規則(上から評価し、最初の一致を使う) */

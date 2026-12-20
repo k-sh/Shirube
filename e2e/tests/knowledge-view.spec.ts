@@ -173,6 +173,10 @@ test.describe('knowledge-view Requirement 5 / knowledge-qa-system Requirement 19
       ['code/config/app.yaml', 'YAML', '.hljs-attr'],
       ['code/config/app.json', 'JSON', '.hljs-attr'],
       ['code/sql/集計.sql', 'SQL', '.hljs-keyword'],
+      ['code/scripts/deploy.sh', 'シェル', '.hljs-comment'],
+      ['code/scripts/backup.ps1', 'PowerShell', '.hljs-comment'],
+      ['code/scripts/run.bat', 'Windows バッチ', '.hljs-comment'],
+      ['code/scripts/setup.cmd', 'Windows バッチ', '.hljs-comment'],
     ];
     for (const [p, label, token] of cases) {
       await open(page, p);

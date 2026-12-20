@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** テキストファイルの表示形式 */
-export const TEXT_FORMATS = ['plain', 'c', 'makefile', 'typescript', 'yaml', 'json', 'sql', 'xml', 'csv', 'tsv'] as const;
+export const TEXT_FORMATS = ['plain', 'c', 'makefile', 'typescript', 'yaml', 'json', 'sql', 'xml', 'shell', 'powershell', 'batch', 'csv', 'tsv'] as const;
 export type TextFormat = (typeof TEXT_FORMATS)[number];
 /** 規則で選べる表示形式(Markdown・HTML を含む) */
 export const RULE_FORMATS = [...TEXT_FORMATS, 'markdown', 'html'] as const;
@@ -62,6 +62,10 @@ const DEFAULT_EXT: Record<string, TextFormat> = {
   '.txt': 'plain',
   '.log': 'plain',
   '.xml': 'xml',
+  '.sh': 'shell',
+  '.ps1': 'powershell',
+  '.bat': 'batch',
+  '.cmd': 'batch',
 };
 
 const DEFAULT_NAME: Record<string, TextFormat> = {
