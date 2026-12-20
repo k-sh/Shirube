@@ -1,3 +1,4 @@
+import { AgentError } from '../src/services/agent/agent-runner';
 import { cosine, joinUrl, LlmClient, MODEL_ID_MAX_LENGTH, MODEL_LIST_MAX } from '../src/services/llm-client';
 
 function res(body: unknown, ok = true, status = 200) {
@@ -144,6 +145,83 @@ describe('LlmClient', () => {
     }
     const bad = new LlmClient(jest.fn().mockResolvedValue(res('no', false, 404)) as unknown as typeof fetch);
     await expect(bad.probe('gemini', ep)).rejects.toThrow('HTTP 404');
+  });
+  describe('chatWithTools', () => {
+    const tools = [{ type: 'function' as const, function: { name: 'f', description: 'd', parameters: { type: 'object' } } }];
+    const msg = (m: unknown, finish: string | null = 'stop') => res({ choices: [{ message: m, finish_reason: finish }] });
+
+    it('tools と tool_choice を送り、本文・ツール呼び出し・思考・終了の理由を取り出す', async () => {
+      const f = jest
+        .fn()
+        .mockResolvedValue(
+          msg(
+            { content: null, reasoning_content: ' 考え中 ', tool_calls: [{ id: 'c1', type: 'function', function: { name: 'f', arguments: '{"a":1}' } }] },
+            'tool_calls',
+          ),
+        );
+      const r = await new LlmClient(f as unknown as typeof fetch).chatWithTools(ep, [{ role: 'user', content: 'q' }], tools, { toolChoice: 'required' });
+      expect(r).toEqual({ content: '', toolCalls: [{ id: 'c1', name: 'f', arguments: '{"a":1}' }], reasoning: '考え中', finish: 'tool_calls' });
+      expect(JSON.parse(f.mock.calls[0][1].body)).toMatchObject({ model: 'm', stream: false, tools, tool_choice: 'required' });
+    });
+
+    it('tools が空なら付けない。reasoning も読み、tool_calls のない回答も受け付ける', async () => {
+      const f = jest.fn().mockResolvedValue(msg({ content: '答え', reasoning: 'r' }));
+      const r = await new LlmClient(f as unknown as typeof fetch).chatWithTools(ep, [], []);
+      expect(r).toEqual({ content: '答え', toolCalls: [], reasoning: 'r', finish: 'stop' });
+      const body = JSON.parse(f.mock.calls[0][1].body);
+      expect(body.tools).toBeUndefined();
+      expect(body.tool_choice).toBeUndefined();
+    });
+
+    it('欠けた id・名前・引数を補い、オブジェクトの引数は JSON にし、空の思考は無視する', async () => {
+      const f = jest.fn().mockResolvedValue(msg({ content: 'x', reasoning: '  ', tool_calls: [{ function: { name: 'g', arguments: { b: 2 } } }, {}] }, null));
+      const r = await new LlmClient(f as unknown as typeof fetch).chatWithTools(ep, [], tools);
+      expect(r.toolCalls).toEqual([
+        { id: 'call_0', name: 'g', arguments: '{"b":2}' },
+        { id: 'call_1', name: '', arguments: '{}' },
+      ]);
+      expect(r.reasoning).toBeUndefined();
+      expect(r.finish).toBe('');
+    });
+
+    it('HTTP エラーはツール呼び出しに対応していない可能性として示し、それ以外の失敗はそのまま、形が不正ならエラー', async () => {
+      const http = new LlmClient(jest.fn().mockResolvedValue(res('bad tools', false, 400)) as unknown as typeof fetch);
+      const e = await http.chatWithTools(ep, [], tools).catch((x: Error) => x);
+      expect(e).toBeInstanceOf(AgentError);
+      expect((e as Error).message).toBe('このモデルはツール呼び出しに対応していない可能性があります: HTTP 400: bad tools');
+      const net = new LlmClient(jest.fn().mockRejectedValue(new Error('ECONNREFUSED')) as unknown as typeof fetch);
+      await expect(net.chatWithTools(ep, [], tools)).rejects.toThrow('ECONNREFUSED');
+      await expect(net.chatWithTools(ep, [], tools)).rejects.not.toBeInstanceOf(AgentError);
+      const bad = new LlmClient(jest.fn().mockResolvedValue(res({ choices: [] })) as unknown as typeof fetch);
+      await expect(bad.chatWithTools(ep, [], tools)).rejects.toThrow('応答形式が不正');
+      const nul = new LlmClient(jest.fn().mockResolvedValue(res(null)) as unknown as typeof fetch);
+      await expect(nul.chatWithTools(ep, [], tools)).rejects.toThrow('応答形式が不正');
+    });
+
+    it('probe(tools): required で呼び、tool_calls が返れば成功。受け付けなければ auto でやり直し、返らなければエラー', async () => {
+      const call = msg({ content: '', tool_calls: [{ id: 'c', function: { name: 'ping', arguments: '{}' } }] });
+      const f1 = jest.fn().mockResolvedValue(call);
+      await new LlmClient(f1 as unknown as typeof fetch).probe('chat-completions', ep, { tools: true });
+      expect(f1).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(f1.mock.calls[0][1].body)).toMatchObject({ tool_choice: 'required', tools: [{ function: { name: 'ping' } }] });
+
+      const f2 = jest
+        .fn()
+        .mockResolvedValueOnce(res('no required', false, 400))
+        .mockResolvedValueOnce(call);
+      await new LlmClient(f2 as unknown as typeof fetch).probe('chat-completions', ep, { tools: true });
+      expect(f2).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(f2.mock.calls[1][1].body).tool_choice).toBe('auto');
+
+      const f3 = jest.fn().mockResolvedValue(msg({ content: 'ping' }));
+      await expect(new LlmClient(f3 as unknown as typeof fetch).probe('chat-completions', ep, { tools: true })).rejects.toThrow('tool_calls');
+
+      const f4 = jest.fn().mockResolvedValue(res('nope', false, 400));
+      await expect(new LlmClient(f4 as unknown as typeof fetch).probe('chat-completions', ep, { tools: true })).rejects.toThrow(
+        'ツール呼び出しに対応していない',
+      );
+      expect(f4).toHaveBeenCalledTimes(2);
+    });
   });
 });
 

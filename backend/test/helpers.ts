@@ -102,7 +102,7 @@ export class FakeLlm {
   embedImpl: (inputs: string[]) => number[][] = (inputs) => inputs.map((t) => vec(t));
   chatImpl: (messages: ChatMessage[]) => string = () => 'chat-response';
   listModelsImpl: () => string[] = () => ['m1'];
-  probeCalls: Array<{ format: string; ep: Endpoint }> = [];
+  probeCalls: Array<{ format: string; ep: Endpoint; opts?: { tools?: boolean } }> = [];
   probeImpl: () => void = () => undefined;
 
   async embed(_ep: Endpoint, inputs: string[]): Promise<number[][]> {
@@ -116,8 +116,8 @@ export class FakeLlm {
   async listModels(): Promise<{ models: string[]; truncated: boolean }> {
     return { models: this.listModelsImpl(), truncated: false };
   }
-  async probe(format: string, ep: Endpoint): Promise<void> {
-    this.probeCalls.push({ format, ep });
+  async probe(format: string, ep: Endpoint, opts?: { tools?: boolean }): Promise<void> {
+    this.probeCalls.push({ format, ep, opts });
     this.probeImpl();
   }
   asClient(): LlmClient {

@@ -720,7 +720,7 @@
   - 単体テスト(`runner-info`・`settings`・`env-db`(v17・読み替え)・`api-knowledge-admin`・フロントの `admin.spec`)でカバレッジ 100% を保つ
   - _Boundary: runner-info, settings.service, env, db migration, frontend models_
   - _Requirements: 48.1_
-- [ ] 48.2 【第 1 段階】`LlmClient.chatWithTools` と接続テストのツール確認を作る
+- [x] 48.2 【第 1 段階】`LlmClient.chatWithTools` と接続テストのツール確認を作る
   - `ChatMessage` に `tool` の役割と assistant の `tool_calls` を加え、`chatWithTools`(`tools` つきの Chat Completions、`tool_calls`・`reasoning_content`/`reasoning` の取り出し、HTTP エラーを `AgentError('このモデルはツール呼び出しに対応していない可能性があります: …')` にする)を作る。`probe` に `tools` の確認(`tool_choice: 'required'`、受け付けなければ `auto` で 1 回やり直し、`tool_calls` が返らなければエラー)を加え、`/settings/test` が `shirube` のときに使う
   - 模擬の fetch で、ツール呼び出しの取り出し・思考の要約・エラー・確認の各経路をテストする
   - _Depends: 48.1_

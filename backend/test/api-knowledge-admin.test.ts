@@ -133,6 +133,12 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     t.c.settings.update({ agent: { runner: 'claude-code' }, llm: { provider: 'ollama' } });
     expect((await test('llm')).body.message).toMatch(/^接続成功\(Anthropic Messages API・/);
     expect(t.llm.probeCalls.at(-1)?.format).toBe('anthropic-messages');
+    // Shirube エージェントは、ツール呼び出しに対応しているかまで確かめる
+    t.c.settings.update({ agent: { runner: 'shirube' }, llm: { provider: 'ollama' } });
+    expect((await test('llm')).body.message).toMatch(/^接続成功\(Chat Completions API・.*ツール呼び出し対応\)$/);
+    expect(t.llm.probeCalls.at(-1)).toMatchObject({ format: 'chat-completions', opts: { tools: true } });
+    t.c.settings.update({ agent: { runner: 'claude-code' }, llm: { provider: 'ollama' } });
+    expect(t.llm.probeCalls.length).toBeGreaterThan(0);
     const cur = t.c.settings.get();
     const spy = jest.spyOn(t.c.settings, 'get').mockReturnValue({ ...cur, llm: { ...cur.llm, provider: 'openai' } });
     expect((await test('llm')).body).toEqual({ ok: false, message: 'Claude Code では openai を使えません' });
