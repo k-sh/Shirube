@@ -114,7 +114,10 @@
       <label>タイムアウト(秒。1 回の回答生成の上限)
         <input name="timeoutSec" type="number" min="10" [(ngModel)]="f.llm.timeoutSec" data-testid="llm-timeout" />
       </label>
-      <button type="button" (click)="test('llm')" data-testid="test-llm">接続テスト</button> <span class="muted" data-testid="test-result-llm">{{ testResult()['llm'] }}</span>
+      <div class="test-actions">
+        <button type="button" (click)="test('llm')" data-testid="test-llm">接続テスト</button>
+        <span class="muted" data-testid="test-result-llm">{{ testResult()['llm'] }}</span>
+      </div>
     </fieldset>
 
     <fieldset>
@@ -143,8 +146,12 @@
       }
       <label>Embedding モデル <input name="embeddingModel" [(ngModel)]="f.lightModel.embeddingModel" /></label>
       <label>要約用 chat モデル(空欄なら Embedding による抽出型要約) <input name="summaryModel" [(ngModel)]="f.lightModel.summaryModel" /></label>
-      <button type="button" (click)="test('embedding')" data-testid="test-embedding">Embedding テスト</button> <span class="muted" data-testid="test-result-embedding">{{ testResult()['embedding'] }}</span>
-      <button type="button" (click)="test('summary')" [disabled]="!f.lightModel.summaryModel.trim()" data-testid="test-summary">要約モデルテスト</button> <span class="muted" data-testid="test-result-summary">{{ testResult()['summary'] }}</span>
+      <div class="test-actions">
+        <button type="button" (click)="test('embedding')" data-testid="test-embedding">Embedding テスト</button>
+        <span class="muted" data-testid="test-result-embedding">{{ testResult()['embedding'] }}</span>
+        <button type="button" (click)="test('summary')" [disabled]="!f.lightModel.summaryModel.trim()" data-testid="test-summary">要約モデルテスト</button>
+        <span class="muted" data-testid="test-result-summary">{{ testResult()['summary'] }}</span>
+      </div>
     </fieldset>
 
     <fieldset>

@@ -408,6 +408,9 @@ input[aria-invalid='true'] {
   font-size: var(--text-xs);
   color: var(--muted);
 }
+.provider-models .hint button {
+  margin-right: var(--space-3);
+}
 .provider-models .warn {
   margin: 0 0 var(--space-2);
   padding: 6px 10px;
@@ -2458,6 +2461,20 @@ app-html-view {
   font-weight: 600;
   padding: 0 6px;
   color: var(--fg);
+}
+/* 接続テストのボタンと結果(ボタン・結果のそれぞれの間を空ける。空の結果は詰める) */
+.test-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.test-actions > span:empty {
+  display: none;
+}
+/* 結果と次のボタンの間はさらに空けて、ボタンと結果の組が分かるようにする */
+.test-actions > span + button {
+  margin-left: var(--space-3);
 }
 /* 保存ボタンは画面下端に固定する帯に置く */
 .save-bar {
