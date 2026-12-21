@@ -1,5 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, output, signal, untracked, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostListener,
+  computed,
+  effect,
+  inject,
+  output,
+  signal,
+  untracked,
+  viewChild,
+  ViewEncapsulation,
+} from '@angular/core';
 import { AdminService } from '../../core/admin.service';
 import { AgentConfigDraftService, type DraftChange } from '../../core/agent-config-draft.service';
 import type {
@@ -14,7 +27,8 @@ import type {
 } from '../../core/models';
 import { errorMessage } from '../../core/util';
 import { actionLabel, HISTORY_PAGE } from './agent-labels';
-import { checkMove, checkNewFile, checkNewSkill } from './config-draft-rules';
+import { checkMove, checkMoveExtra, checkNewExtra, checkNewFile, checkNewSkill } from './config-draft-rules';
+import { agentTemplate, extraKindOf, hookTemplate } from './config-extras';
 import { ConfigDraftBarComponent, type EditConflict } from './config-draft-bar.component';
 import { ConfigEditorComponent, DRAFT_VERSION, type ConfigDiff } from './config-editor.component';
 import { ConfigHistoryComponent, type HistoryComparison } from './config-history.component';
@@ -34,96 +48,9 @@ const CHECK_INTERVAL_MS = 30_000;
 @Component({
   selector: 'app-agent-config',
   imports: [ConfigTreeComponent, ConfigHistoryComponent, ConfigEditorComponent, ConfigTrialComponent, ConfigDraftBarComponent, ConfigImportComponent],
-  template: `
-    @if (error()) {
-      <p class="error" role="alert" data-testid="config-error">{{ error() }}</p>
-    }
-    @if (message()) {
-      <p class="success small" role="status" data-testid="config-message">{{ message() }}</p>
-    }
-    <app-config-draft-bar
-      [(listOpen)]="draftListOpen"
-      [changes]="draft.changes()"
-      [(note)]="draft.note"
-      [saving]="saving()"
-      [error]="draftError()"
-      [conflict]="conflict()"
-      (conflictFile)="openConflictFile($event)"
-      (conflictContinue)="continueAnyway()"
-      (save)="commit()"
-      (discard)="discardAll()"
-      (openFile)="openFile($event)"
-      (diff)="openDraftDiff($event)"
-      (revert)="revert($event)"
-    />
-    <input #zipInput type="file" accept=".zip,application/zip" hidden aria-label="取り込む zip" (change)="onImportFile($event)" data-testid="import-file" />
-    @if (importing(); as im) {
-      <app-config-import [fileName]="im.fileName" [rows]="im.rows" [skipped]="im.skipped" [x]="im.x" [y]="im.y" (confirm)="applyImport()" (dismiss)="importing.set(null)" />
-    }
-    <div class="config-layout" [class.trial-open]="trialOpen()" data-testid="agent-config">
-      <section class="config-tree card" aria-label="ファイルツリー">
-        @if (workTree(); as t) {
-          <app-config-tree [tree]="t" [open]="open()" [draft]="draft.marks()" [check]="checkAction" (openFile)="openFile($event)" (action)="onAction($event)" />
-        } @else {
-          <p class="muted small" role="status">読み込み中…</p>
-        }
-      </section>
-      <section class="config-history card" aria-label="履歴">
-        <app-config-history
-          [items]="items()"
-          [total]="total()"
-          [loading]="historyLoading()"
-          [busy]="busy()"
-          [instructions]="instructionsPath()"
-          [selected]="diffSel()"
-          [comparison]="comparison()"
-          (more)="more()"
-          (compare)="compare($event.version, $event.other)"
-          (openCompared)="openCompared($event.version, $event.comparison, $event.change)"
-          (openDiff)="openDiff($event.version, $event.change)"
-          (restoreAll)="restoreAll($event)"
-          (restoreSkill)="restoreSkill($event)"
-          (noteSave)="saveNote($event.version, $event.note, $event.done)"
-        />
-      </section>
-      <section class="config-trial-card card" aria-labelledby="config-trial-title">
-        <div class="config-trial-head">
-          <h3 class="config-pane-title" id="config-trial-title">試し実行</h3>
-          <button type="button" (click)="trialOpen.set(!trialOpen())" [attr.aria-expanded]="trialOpen()" aria-controls="config-trial-body" data-testid="trial-toggle">
-            {{ trialOpen() ? '閉じる' : '開く' }}
-          </button>
-        </div>
-        @if (trialOpen()) {
-          <div id="config-trial-body">
-            <app-config-trial [changes]="trialChanges()" />
-          </div>
-        }
-      </section>
-      <section class="config-editor card" aria-label="編集エリア">
-        <app-config-editor
-          [path]="open()"
-          [instructions]="isInstructions()"
-          [content]="content()"
-          (contentChange)="onEdit($event)"
-          [loaded]="loaded()"
-          [generating]="generating()"
-          [dirty]="openChanged()"
-          [busy]="busy()"
-          [missingVars]="missingVars()"
-          [skill]="openSkill()"
-          [bases]="bases()"
-          [diff]="diff()"
-          [view]="view()"
-          [preview]="preview()"
-          [lint]="lint()"
-          (changeView)="view.set($event)"
-          (generate)="generate()"
-          (restoreFile)="restoreDiffFile()"
-          (closeDiff)="closeDiff()"
-        />
-      </section>
-    </div>
-  `,
+  templateUrl: './agent-config.component.html',
+  styleUrl: './agent-config.component.css',
+  encapsulation: ViewEncapsulation.None,
 })
 export class AgentConfigComponent {
   /** フィードバックを対応済みにした(自動の改善案の数を読み直す) */
@@ -161,7 +88,6 @@ export class AgentConfigComponent {
   /** まとめての保存・変更の一覧の操作の失敗(帯の下に出す) */
   readonly draftError = signal('');
   /** 開いている指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
-  readonly missingVars = signal<string[]>([]);
   readonly bases = signal<KnowledgeBaseInfo[]>([]);
   readonly diff = signal<ConfigDiff | null>(null);
   /** 履歴で開いた版と別の版を比べている状態 */
@@ -212,6 +138,13 @@ export class AgentConfigComponent {
     if (!t || !p || !p.startsWith(`${t.skillsDir}/`)) return null;
     const name = p.slice(t.skillsDir.length + 1).split('/')[0];
     return t.skills.find((s) => s.name === name) ?? null;
+  });
+  /** 開いているファイルがサブエージェント・フックなら、その種類と、構成の説明に使う情報 */
+  readonly openExtra = computed(() => {
+    const t = this.tree();
+    const p = this.open();
+    const kind = t && p ? extraKindOf(t, p) : null;
+    return t && kind ? { kind, layout: t.layout, runner: t.runner, hooksTarget: t.hooksTarget, ext: t.agentExt } : null;
   });
   readonly diffSel = computed(() => {
     const d = this.diff();
@@ -489,7 +422,6 @@ export class AgentConfigComponent {
       this.open.set(path);
       this.original.set(f?.content ?? null);
       this.content.set(entry.content ?? f?.content ?? '');
-      this.missingVars.set(f?.missingVars ?? []);
       this.loaded.set(true);
       this.error.set('');
     } catch (e) {
@@ -502,7 +434,6 @@ export class AgentConfigComponent {
     this.open.set(null);
     this.content.set('');
     this.original.set(null);
-    this.missingVars.set([]);
     this.loaded.set(false);
   }
 
@@ -550,14 +481,19 @@ export class AgentConfigComponent {
     const files = this.draft.files();
     const skillOf = (p: string): string => p.slice(t.skillsDir.length + 1).split('/')[0];
     switch (a.type) {
+      case 'create-extra':
+        return a.kind === 'agent' ? checkNewExtra(a.name, t.agentsDir, t.agentExt, files) : checkNewExtra(a.name, t.hooksDir, '.json', files);
       case 'create-skill':
         return checkNewSkill(a.name, t.skillsDir, files);
       case 'create-file': {
         const folder = `${t.skillsDir}/${skillOf(a.path)}`;
         return checkNewFile(folder, a.path.slice(folder.length + 1), files);
       }
-      case 'rename':
+      case 'rename': {
+        const kind = extraKindOf(t, a.from);
+        if (kind) return checkMoveExtra(a.from, a.to, kind === 'agent' ? t.agentsDir : t.hooksDir, kind === 'agent' ? ['.md', '.toml'] : ['.json'], files);
         return checkMove(a.from, a.to, a.from === `${t.skillsDir}/${skillOf(a.from)}` ? 'skill' : 'file', t.skillsDir, skillOf(a.from), files);
+      }
       default:
         return null;
     }
@@ -578,6 +514,13 @@ export class AgentConfigComponent {
         const t = this.tree() as AgentConfigTree;
         const path = `${t.skillsDir}/${a.name}/SKILL.md`;
         this.draft.add(path, `---\nname: ${a.name}\ndescription: ${a.description}\n---\n\n# ${a.name}\n\n手順を記述してください。\n`);
+        await this.openFile(path);
+        break;
+      }
+      case 'create-extra': {
+        const t = this.tree() as AgentConfigTree;
+        const path = a.kind === 'agent' ? `${t.agentsDir}/${a.name}${t.agentExt}` : `${t.hooksDir}/${a.name}.json`;
+        this.draft.add(path, a.kind === 'agent' ? agentTemplate(t.agentExt, a.name, a.description) : hookTemplate(t.runner));
         await this.openFile(path);
         break;
       }

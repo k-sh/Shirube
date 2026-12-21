@@ -1,0 +1,26 @@
+.sys-kind {
+  margin-top: var(--space-5);
+}
+.sys-skill-table {
+  table-layout: fixed;
+}
+.sys-skill-table th:first-child {
+  width: 40%;
+}
+.sys-skill-table td.check,
+.sys-skill-table th.check {
+  text-align: center;
+}
+.sys-skill-table td.sys {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sys-skill-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+.sys-skill-all {
+  color: var(--muted);
+}

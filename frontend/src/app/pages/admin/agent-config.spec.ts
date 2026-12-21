@@ -15,7 +15,6 @@ const skill = (name: string, extra: Partial<Skill> = {}): Skill => ({
   description: `${name} の説明`,
   files: ['SKILL.md'],
   knowledge: [],
-  missingVars: [],
   ...extra,
 });
 
@@ -23,6 +22,13 @@ const tree = (extra: Partial<AgentConfigTree> = {}): AgentConfigTree => ({
   layout: 'codex',
   instructions: 'AGENTS.md',
   skillsDir: '.agents/skills',
+  agentsDir: '.codex/agents',
+  hooksDir: '.codex/hooks',
+  agentExt: '.toml',
+  hooksTarget: '.codex/hooks.json',
+  runner: 'codex',
+  agents: [],
+  hooks: [],
   files: [
     { path: 'AGENTS.md', skill: null },
     { path: '.agents/skills/faq/SKILL.md', skill: 'faq' },
@@ -31,8 +37,7 @@ const tree = (extra: Partial<AgentConfigTree> = {}): AgentConfigTree => ({
     { path: '.agents/skills/faq/z.md', skill: 'faq' },
     { path: '.agents/skills/api/SKILL.md', skill: 'api' },
   ],
-  skills: [skill('faq', { knowledge: [{ name: 'sys1', variable: 'KNOWLEDGE_DIR1' }] }), skill('api', { missingVars: ['KNOWLEDGE_DIR9'] })],
-  instructionsMissingVars: [],
+  skills: [skill('faq', { knowledge: [{ name: 'sys1', variable: 'KNOWLEDGE_DIR1' }] }), skill('api')],
   ...extra,
 });
 
@@ -58,7 +63,6 @@ const kb: KnowledgeBaseInfo = {
   dirVar: 'KNOWLEDGE_DIR1',
   originalsDir: null,
   originalsVar: 'ORIGINALS_DIR1',
-  placeholder: '{{KNOWLEDGE_DIR1}}',
   workspacePath: 'knowledge/sys1/',
 };
 
@@ -119,14 +123,14 @@ describe('AGENT 設定の画面', () => {
       agentHistoryFile: vi.fn().mockResolvedValue({ path: 'x', before: 'A\n', after: 'B\n' }),
       agentHistoryCompare: vi.fn().mockResolvedValue({ from: 2, to: 3, changes: [{ path: 'AGENTS.md', kind: 'modified' }] }),
       agentHistoryCompareFile: vi.fn().mockResolvedValue({ from: 2, to: 3, before: 'A\n', after: 'B\n' }),
-      agentConfigFile: vi.fn(async (p: string) => (p === 'AGENTS.md' ? { content: '# AGENTS', missingVars: [] } : { content: `内容 ${p}` })),
+      agentConfigFile: vi.fn(async (p: string) => (p === 'AGENTS.md' ? { content: '# AGENTS' } : { content: `内容 ${p}` })),
       commitAgentConfig: vi.fn().mockResolvedValue(4),
       setAgentVersionNote: vi.fn(async (_id: number, note: string) => note.trim() || null),
       generatedAgentsMd: vi.fn().mockResolvedValue('# 生成'),
       restoreAgentVersion: vi.fn().mockResolvedValue(4),
       system: vi.fn().mockResolvedValue({ knowledgeBases: [kb] }),
       agentTrial: vi.fn().mockResolvedValue(undefined),
-      agentPreview: vi.fn(async (_p: string, c: string) => ({ content: `置換後 ${c}`, missingVars: [] })),
+      agentPreview: vi.fn(async (_p: string, c: string) => ({ content: `置換後 ${c}` })),
       agentLint: vi.fn().mockResolvedValue({ findings: [] }),
     };
     TestBed.configureTestingModule({
@@ -159,14 +163,12 @@ describe('AGENT 設定の画面', () => {
   const key = (target: Element, k: string, extra: KeyboardEventInit = {}) =>
     target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
 
-  it('ツリーと履歴を読み込み、何も開いていなければ案内を出す。SKILL のフォルダには説明と警告の印', async () => {
+  it('ツリーと履歴を読み込み、何も開いていなければ案内を出す。SKILL のフォルダには説明', async () => {
     const { qa, q, item } = await create(AgentConfigComponent);
-    expect(qa('[role=treeitem]').map((x) => x.textContent?.trim())).toEqual(['AGENTS.md', '.agents/skills', 'api', 'faq']);
+    expect(qa('[role=treeitem]').map((x) => x.textContent?.trim())).toEqual(['AGENTS.md', '.agents/skills', 'api', 'faq', '.codex/agents', '.codex/hooks']);
     expect(item('.agents/skills').getAttribute('aria-expanded')).toBe('true');
     expect(item('.agents/skills/faq').getAttribute('aria-expanded')).toBe('false');
     expect(item('.agents/skills/faq').getAttribute('title')).toBe('faq の説明');
-    expect(item('.agents/skills/api').querySelector('[data-testid=tree-warning]')?.getAttribute('aria-label')).toContain('警告');
-    expect(item('AGENTS.md').querySelector('[data-testid=tree-warning]')).toBeNull();
     expect(item('AGENTS.md').getAttribute('tabindex')).toBe('0');
     expect(q('[data-testid=editor-empty]').textContent).toContain('左のファイルを選んでください');
     expect(qa('[data-testid=history-row]').length).toBe(3);
@@ -260,15 +262,12 @@ describe('AGENT 設定の画面', () => {
     await settle();
     c.content.set('# 編集中');
     await settle();
-    admin['agentPreview'].mockResolvedValueOnce({ content: '<b>置換後</b>', missingVars: ['KNOWLEDGE_DIR9'], skills: { passed: ['faq'], skipped: ['api'] } });
+    admin['agentPreview'].mockResolvedValueOnce({ content: '<b>置換後</b>' });
     q('[data-testid=view-preview]').click();
     await settle();
     expect(admin['agentPreview']).toHaveBeenCalledWith('AGENTS.md', '# 編集中');
     expect(q('[data-testid=config-preview]').textContent).toBe('<b>置換後</b>');
     expect(q('[data-testid=config-preview] b')).toBeNull();
-    expect(q('[data-testid=preview-skills]').textContent).toContain('AI に渡す SKILL: faq');
-    expect(q('[data-testid=preview-skills]').textContent).toContain('渡さない SKILL: api');
-    expect(q('[data-testid=preview-missing]').textContent).toContain('KNOWLEDGE_DIR9');
     expect(q<HTMLTextAreaElement>('[data-testid=config-content]').hidden).toBe(true);
     expect(q<HTMLInputElement>('[data-testid=view-preview]').checked).toBe(true);
     q('[data-testid=view-edit]').click();
@@ -290,14 +289,12 @@ describe('AGENT 設定の画面', () => {
     // 読み込み中に内容が変わったら、前の応答は捨てる
     c.content.set('# 新しい');
     await settle();
-    resolve({ content: '古い', missingVars: [], skills: { passed: [], skipped: [] } });
+    resolve({ content: '古い' });
     await settle();
     expect(q('[data-testid=config-preview]').textContent).toBe('置換後 # 新しい');
-    admin['agentPreview'].mockResolvedValueOnce({ content: 'x', missingVars: [], skills: { passed: [], skipped: [] } });
+    admin['agentPreview'].mockResolvedValueOnce({ content: 'x' });
     c.content.set('# 3');
     await settle();
-    expect(q('[data-testid=preview-skills]').textContent).toContain('AI に渡す SKILL: なし');
-    expect(q('[data-testid=preview-skills]').textContent).not.toContain('渡さない');
     admin['agentPreview'].mockRejectedValueOnce(new HttpErrorResponse({ status: 400, error: { error: { message: '不正なパスです' } } }));
     c.content.set('# 4');
     await settle();
@@ -319,8 +316,6 @@ describe('AGENT 設定の画面', () => {
     q('[data-testid=view-preview]').click();
     await settle();
     expect(admin['agentPreview']).toHaveBeenLastCalledWith('.agents/skills/api/SKILL.md', '内容 .agents/skills/api/SKILL.md');
-    expect(q('[data-testid=preview-skills]')).toBeNull();
-    expect(q('[data-testid=preview-missing]')).toBeNull();
     // 差分を出すと編集に戻る
     await c.openDiff(v(2), v(2).changes[0]);
     await settle();
@@ -368,11 +363,9 @@ describe('AGENT 設定の画面', () => {
     expect(el.querySelector('[data-testid=agent-config]')?.classList.contains('trial-open')).toBe(false);
   });
 
-  it('指示ファイルの警告の印と、読み込みの失敗', async () => {
-    admin['agentConfigTree'].mockResolvedValueOnce(tree({ instructionsMissingVars: ['KNOWLEDGE_DIR5'] }));
+  it('履歴の読み込みの失敗を出す', async () => {
     admin['agentHistory'].mockRejectedValueOnce(new HttpErrorResponse({ status: 500, error: { error: { message: '履歴の失敗' } } }));
-    const { item, q } = await create(AgentConfigComponent);
-    expect(item('AGENTS.md').querySelector('[data-testid=tree-warning]')).not.toBeNull();
+    const { q } = await create(AgentConfigComponent);
     expect(q('[data-testid=config-error]').textContent).toContain('履歴の失敗');
   });
 
@@ -403,6 +396,7 @@ describe('AGENT 設定の画面', () => {
     expect(item('AGENTS.md').getAttribute('aria-selected')).toBe('true');
     expect(q('[data-testid=config-help]').textContent).toContain('{{SYSTEMS}}');
     expect(q('[data-testid=knowledge-vars]')).not.toBeNull();
+    expect(q('[data-testid=knowledge-vars-note]').textContent).toContain('knowledge/<名前>/');
     expect(q('[data-testid=skill-knowledge]')).toBeNull();
     // 同じファイルをもう一度押しても読み直さない
     item('AGENTS.md').click();
@@ -411,7 +405,7 @@ describe('AGENT 設定の画面', () => {
     expect(c.isInstructions()).toBe(true);
   });
 
-  it('SKILL のファイルは参照するナレッジ・警告・説明を出し、開くと上のフォルダが開く', async () => {
+  it('SKILL のファイルは参照するナレッジ・説明を出し、開くと上のフォルダが開く', async () => {
     const { q, item, settle, c } = await create(AgentConfigComponent);
     await c.openFile('.agents/skills/faq/references/a.md');
     await settle();
@@ -422,7 +416,6 @@ describe('AGENT 設定の画面', () => {
     expect(q('[data-testid=config-help]').textContent).toContain('そのスキルの参照するナレッジ');
     await c.openFile('.agents/skills/api/SKILL.md');
     await settle();
-    expect(q('[data-testid=skill-knowledge-missing]').textContent).toContain('KNOWLEDGE_DIR9');
     expect(q('[data-testid=skill-knowledge]').textContent).toContain('なし');
   });
 
@@ -586,18 +579,6 @@ describe('AGENT 設定の画面', () => {
     await c.commit();
     await settle();
     expect(q('[data-testid=draft-error]')).toBeNull();
-  });
-
-  it('保存できたら、指示ファイルの未設定の警告は消える', async () => {
-    admin['agentConfigFile'].mockResolvedValueOnce({ content: '{{KNOWLEDGE_DIR5}}', missingVars: ['KNOWLEDGE_DIR5'] });
-    const { q, settle, c } = await create(AgentConfigComponent);
-    await c.openFile('AGENTS.md');
-    await settle();
-    expect(q('[data-testid=agents-md-missing]').textContent).toContain('KNOWLEDGE_DIR5');
-    c.onEdit('# 直した');
-    await c.commit();
-    await settle();
-    expect(q('[data-testid=agents-md-missing]')).toBeNull();
   });
 
   it('設定から自動生成: 確認して編集欄に入れ(未保存の変更になる)、保存はしない。取り消し・失敗・指示ファイル以外では変えない', async () => {
@@ -917,6 +898,20 @@ describe('AGENT 設定の画面', () => {
       expect(c.draft.changes()).toEqual([{ kind: 'added', path: '.agents/skills/newskill/SKILL.md', from: null, edited: false }]);
       expect(admin['commitAgentConfig']).not.toHaveBeenCalled();
       expect(item('.agents/skills/newskill/SKILL.md').querySelector('[data-testid=tree-change]')?.textContent?.trim()).toBe('A');
+    });
+
+    it('新しいサブエージェント・フック: 雛形が未保存の変更(追加)になって開く。重複はその場で誤りを出す', async () => {
+      const a = await viaMenu('.codex/agents', 'new-subagent', { name: 'reviewer', desc: '説明' });
+      expect(a.c.open()).toBe('.codex/agents/reviewer.toml');
+      expect(a.c.draft.changes()).toEqual([{ kind: 'added', path: '.codex/agents/reviewer.toml', from: null, edited: false }]);
+      expect(a.c.content()).toContain('reviewer');
+      const h = await viaMenu('.codex/hooks', 'new-hook', { name: 'audit' });
+      expect(h.c.open()).toBe('.codex/hooks/audit.json');
+      expect(h.c.content()).toContain('PostToolUse');
+      expect(h.c.draft.changes().map((x) => x.path)).toContain('.codex/hooks/audit.json');
+      const bad = await viaMenu('.codex/hooks', 'new-hook', { name: 'Bad Name' }, true);
+      expect(bad.q('[data-testid=popup-error]')).not.toBeNull();
+      expect(bad.c.draft.changes().length).toBe(2);
     });
 
     it('新しいファイル: フォルダからの相対パスで作り、空で開く', async () => {

@@ -1,4 +1,4 @@
-import { Component, ElementRef, effect, inject, input } from '@angular/core';
+import { Component, ElementRef, effect, inject, input, ViewEncapsulation } from '@angular/core';
 import {
   ArrowUp,
   BookOpenText,
@@ -17,9 +17,12 @@ import {
   FileText,
   Folder,
   Info,
+  ListPlus,
   FolderOpen,
   LogOut,
   Paperclip,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Pin,
   PinOff,
@@ -58,8 +61,11 @@ export const ICONS = {
   folder: Folder,
   'folder-open': FolderOpen,
   info: Info,
+  'list-plus': ListPlus,
   'log-out': LogOut,
   paperclip: Paperclip,
+  'panel-left-close': PanelLeftClose,
+  'panel-left-open': PanelLeftOpen,
   pencil: Pencil,
   pin: Pin,
   'pin-off': PinOff,
@@ -115,7 +121,9 @@ export function createIconSvg(doc: Document, node: IconNode, size: number): SVGS
  */
 @Component({
   selector: 'app-icon',
-  template: '',
+  templateUrl: './icon.component.html',
+  styleUrl: './icon.component.css',
+  encapsulation: ViewEncapsulation.None,
   host: { class: 'icon', 'aria-hidden': 'true' },
 })
 export class IconComponent {

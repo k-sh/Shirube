@@ -19,6 +19,9 @@ export const RULE_FORMAT_OPTIONS: Array<{ value: RuleFormat; label: string }> = 
   { value: 'json', label: 'JSON' },
   { value: 'sql', label: 'SQL' },
   { value: 'xml', label: 'XML' },
+  { value: 'shell', label: 'シェル' },
+  { value: 'powershell', label: 'PowerShell' },
+  { value: 'batch', label: 'Windows バッチ' },
   { value: 'csv', label: 'CSV' },
   { value: 'tsv', label: 'TSV' },
   { value: 'markdown', label: 'Markdown' },
@@ -29,47 +32,8 @@ export const RULE_FORMAT_OPTIONS: Array<{ value: RuleFormat; label: string }> = 
 @Component({
   selector: 'app-format-rules',
   imports: [FormsModule],
-  template: `
-    <div class="format-rules" data-testid="format-rules">
-      <p class="hint">上の行から順に評価し、最初に一致した規則を使います(画像・Excel は対象外)。ディレクトリはナレッジ内の相対パスです。</p>
-      @if (rules().length) {
-        <ol class="format-rule-list">
-          @for (r of rules(); track $index; let i = $index, first = $first, last = $last) {
-            <li class="format-rule" data-testid="format-rule">
-              <span class="format-rule-no" aria-hidden="true">{{ i + 1 }}</span>
-              <select [name]="'ruleType' + i" [(ngModel)]="r.type" [attr.aria-label]="i + 1 + ' 行目の条件'" data-testid="rule-type">
-                @for (t of types; track t.value) {
-                  <option [value]="t.value">{{ t.label }}</option>
-                }
-              </select>
-              <input
-                [name]="'ruleValue' + i"
-                [(ngModel)]="r.value"
-                [placeholder]="placeholder(r.type)"
-                [attr.aria-label]="i + 1 + ' 行目の値'"
-                [attr.aria-invalid]="errors()[i] ? 'true' : null"
-                data-testid="rule-value"
-              />
-              <select [name]="'ruleFormat' + i" [(ngModel)]="r.format" [attr.aria-label]="i + 1 + ' 行目の表示形式'" data-testid="rule-format">
-                @for (o of formats; track o.value) {
-                  <option [value]="o.value">{{ o.label }}</option>
-                }
-              </select>
-              <button type="button" class="icon" (click)="move(i, -1)" [disabled]="first" [attr.aria-label]="i + 1 + ' 行目を上へ'" data-testid="rule-up">↑</button>
-              <button type="button" class="icon" (click)="move(i, 1)" [disabled]="last" [attr.aria-label]="i + 1 + ' 行目を下へ'" data-testid="rule-down">↓</button>
-              <button type="button" class="icon" (click)="remove(i)" [attr.aria-label]="i + 1 + ' 行目を削除'" data-testid="rule-remove">✕</button>
-              @if (errors()[i]) {
-                <p class="field-error" role="alert" data-testid="rule-error">{{ errors()[i] }}</p>
-              }
-            </li>
-          }
-        </ol>
-      } @else {
-        <p class="muted" data-testid="format-rules-empty">規則はありません(既定の拡張子で判定します)</p>
-      }
-      <button type="button" (click)="add()" [disabled]="rules().length >= max" data-testid="rule-add">規則を追加</button>
-    </div>
-  `,
+  templateUrl: './format-rules.component.html',
+  styleUrl: './format-rules.component.css',
 })
 export class FormatRulesComponent {
   readonly rules = model<FormatRule[]>([]);

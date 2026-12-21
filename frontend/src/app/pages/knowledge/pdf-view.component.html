@@ -1,0 +1,7 @@
+@if (loading()) {
+  <p class="progress" data-testid="pdf-loading"><span class="spinner" aria-hidden="true"></span>読み込み中…</p>
+}
+@if (error()) {
+  <p class="error banner" role="alert" data-testid="pdf-error">{{ error() }}</p>
+}
+<div #container class="pdf-view" [hidden]="!shown()" data-testid="pdf-view"></div>

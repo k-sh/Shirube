@@ -5,7 +5,6 @@ const base = (over: Partial<LintInput>): LintInput => ({
   skill: 'demo',
   rel: 'SKILL.md',
   content: '',
-  knownIndex: (d) => d === '' || d === '1',
   skillFiles: ['SKILL.md'],
   otherDescriptions: [],
   ...over,
@@ -48,22 +47,23 @@ describe('AGENT 設定の点検(lintConfigFile)', () => {
     expect(rules({ content: md('name: demo\ndescription: d', 'references/a.md を読む\n'), skillFiles: files })).toEqual(['info:unreferenced-file:null']);
   });
 
-  it('設定されていない番号と知られていないプレースホルダ(指示ファイルの KNOWLEDGE_LIST は知られている)', () => {
-    const text = '{{KNOWLEDGE_DIR}} {{KNOWLEDGE_DIR1}} {{KNOWLEDGE_ROOT}} {{OUTPUT_DIR}} {{SYSTEMS}}\n{{KNOWLEDGE_DIR3}} {{KNOWLEDGE_LIST}} {{system}}';
+  it('廃止した・知られていないプレースホルダ(指示ファイルの KNOWLEDGE_LIST は知られている)', () => {
+    const text = '{{OUTPUT_DIR}} {{SYSTEMS}}\n{{KNOWLEDGE_DIR3}} {{KNOWLEDGE_LIST}} {{system}}';
     const ins = lintConfigFile(base({ kind: 'instructions', skill: undefined, rel: undefined, content: text }));
-    expect(ins.map((f) => `${f.rule}:${f.line}`)).toEqual(['missing-var:2']);
-    expect(ins[0].message).toContain('KNOWLEDGE_DIR3 が設定されていないため、このままでは質問に回答できません');
+    expect(ins.map((f) => `${f.level}:${f.rule}:${f.line}`)).toEqual(['warning:unknown-placeholder:2']);
+    expect(ins[0].message).toContain('{{KNOWLEDGE_DIR3}} は廃止しました');
     const file = lintConfigFile(base({ kind: 'skill-file', rel: 'scripts/a.py', content: text }));
-    expect(file.map((f) => `${f.level}:${f.rule}:${f.line}`)).toEqual(['error:missing-var:2', 'warning:unknown-placeholder:2']);
-    expect(file[0].message).toContain('この SKILL は AI に渡されません');
-    const none = lintConfigFile(base({ kind: 'skill-file', rel: 'a.md', content: '{{KNOWLEDGE_DIR}}', knownIndex: () => false }));
-    expect(none[0].message).toContain('KNOWLEDGE_DIR1 が設定されていない');
+    expect(file.map((f) => `${f.level}:${f.rule}:${f.line}`)).toEqual(['warning:unknown-placeholder:2', 'warning:unknown-placeholder:2']);
+    // 廃止した {{KNOWLEDGE_ROOT}} は知られていないプレースホルダとして警告する
+    const root = lintConfigFile(base({ kind: 'skill-file', rel: 'a.md', content: 'rg x {{KNOWLEDGE_ROOT}}' }));
+    expect(root.map((f) => `${f.level}:${f.rule}:${f.line}`)).toEqual(['warning:unknown-placeholder:1']);
+    expect(root[0].message).toContain('{{KNOWLEDGE_ROOT}} は廃止しました');
   });
 
   it('Markdown の相対リンクの先が SKILL の中にあるか(対象外のリンク・コードブロック・SKILL の外)', () => {
     const content = [
       '[ok](references/a.md#節) ![img](<references/a.md> "題")',
-      '[ng](references/b.md) [web](https://example.com) [mail](mailto:a@b) [k](knowledge://x) [top](#節) [abs](/etc/x) [ph]({{KNOWLEDGE_DIR}}x.md) [empty]()',
+      '[ng](references/b.md) [web](https://example.com) [mail](mailto:a@b) [k](knowledge://x) [top](#節) [abs](/etc/x) [ph]({{OUTPUT_DIR}}x.md) [empty]()',
       '```',
       '[code](none.md)',
       '```',

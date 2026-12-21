@@ -1,7 +1,7 @@
 import type { LlmProvider } from '../settings.service';
 
 /** エージェントの実行方式 */
-export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'direct' | 'mock';
+export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'shirube' | 'mock';
 
 /** 接続先に対する API の形式 */
 export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';
@@ -36,6 +36,8 @@ export interface RunnerInfo {
 const ALL = (format: ApiFormat): RunnerInfo['providers'] => ({
   ollama: format,
   litellm: format,
+  vllm: format,
+  llamacpp: format,
   'openai-compatible': format,
   openai: format,
 });
@@ -43,23 +45,14 @@ const ALL = (format: ApiFormat): RunnerInfo['providers'] => ({
 /** 実行方式と接続先種別の対応表(バックエンドの唯一の正本。画面にも `/api/admin/settings` で渡す) */
 const RUNNERS: readonly RunnerInfo[] = [
   {
-    id: 'codex',
-    label: 'Codex CLI',
+    // CLI を使わず、Shirube 本体が LLM をツールつきで呼ぶ(Chat Completions API)
+    id: 'shirube',
+    label: 'Shirube エージェント',
     instructions: 'AGENTS.md',
     skillsDir: '.agents/skills',
-    osSandbox: true,
-    pathKey: 'codexPath',
-    configEnv: 'CODEX_HOME',
-    providers: ALL('responses'),
-  },
-  {
-    id: 'opencode',
-    label: 'OpenCode',
-    instructions: 'AGENTS.md',
-    skillsDir: '.opencode/skills',
-    osSandbox: false,
-    pathKey: 'opencodePath',
-    configEnv: 'OPENCODE_CONFIG_DIR',
+    osSandbox: null,
+    pathKey: null,
+    configEnv: null,
     providers: ALL('chat-completions'),
   },
   {
@@ -70,7 +63,17 @@ const RUNNERS: readonly RunnerInfo[] = [
     osSandbox: false,
     pathKey: 'claudePath',
     configEnv: 'CLAUDE_CONFIG_DIR',
-    providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages' },
+    providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages', vllm: 'anthropic-messages', llamacpp: 'anthropic-messages' },
+  },
+  {
+    id: 'codex',
+    label: 'Codex CLI',
+    instructions: 'AGENTS.md',
+    skillsDir: '.agents/skills',
+    osSandbox: true,
+    pathKey: 'codexPath',
+    configEnv: 'CODEX_HOME',
+    providers: ALL('responses'),
   },
   {
     id: 'gemini-cli',
@@ -91,16 +94,23 @@ const RUNNERS: readonly RunnerInfo[] = [
     pathKey: 'copilotPath',
     configEnv: 'COPILOT_HOME',
     // 独自のモデル(BYOK)だけで使う。OpenAI の API は Responses API(GPT-5 系に必要)、ほかは Chat Completions API
-    providers: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'responses' },
+    providers: {
+      ollama: 'chat-completions',
+      litellm: 'chat-completions',
+      vllm: 'chat-completions',
+      llamacpp: 'chat-completions',
+      'openai-compatible': 'chat-completions',
+      openai: 'responses',
+    },
   },
   {
-    id: 'direct',
-    label: '直接呼び出し',
-    instructions: null,
-    skillsDir: null,
-    osSandbox: null,
-    pathKey: null,
-    configEnv: null,
+    id: 'opencode',
+    label: 'OpenCode',
+    instructions: 'AGENTS.md',
+    skillsDir: '.opencode/skills',
+    osSandbox: false,
+    pathKey: 'opencodePath',
+    configEnv: 'OPENCODE_CONFIG_DIR',
     providers: ALL('chat-completions'),
   },
   {

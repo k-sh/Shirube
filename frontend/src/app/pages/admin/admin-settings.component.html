@@ -35,6 +35,26 @@
         </select>
       </label>
       <p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p>
+      @if (f.agent.runner === 'shirube') {
+        <label class="check"
+          ><input type="checkbox" name="fileOutput" [(ngModel)]="f.agent.fileOutput" data-testid="agent-file-output" /> ファイル出力(Markdown・CSV・JSON・テキスト・Excel を作って回答に添付する)</label
+        >
+        <p class="muted small" data-testid="agent-file-output-note">
+          作ったファイルはデータディレクトリの下に一時的に置かれ、「一時ファイルの保持日数」が過ぎると消えます。1 ファイル 5MB・1 回の回答で 10 ファイルまでです。
+        </p>
+      }
+      @if (f.agent.runner === 'shirube') {
+        <label class="check"
+          ><input type="checkbox" name="scripts" [(ngModel)]="f.agent.scripts" data-testid="agent-scripts" /> SKILL
+          のスクリプトの実行(.py・.sh・.js・.mjs)</label
+        >
+        @if (f.agent.scripts) {
+          <p class="warning banner" role="note" data-testid="agent-scripts-warning">
+            スクリプトは OS のサンドボックスで隔離されず、Shirube と同じ OS の権限で動きます(ファイルの読み書き・ネットワークは制限されません)。専用の OS
+            ユーザーかコンテナで動かし、登録する SKILL のスクリプトの内容を確かめてください。
+          </p>
+        }
+      }
       @if (f.agent.runner === 'codex') {
         <label>サンドボックス
           <select name="sandbox" [(ngModel)]="f.agent.sandbox">
@@ -94,17 +114,44 @@
       <label>タイムアウト(秒。1 回の回答生成の上限)
         <input name="timeoutSec" type="number" min="10" [(ngModel)]="f.llm.timeoutSec" data-testid="llm-timeout" />
       </label>
-      <button type="button" (click)="test('llm')">接続テスト</button> <span class="muted" data-testid="test-result-llm">{{ testResult()['llm'] }}</span>
+      <div class="test-actions">
+        <button type="button" (click)="test('llm')" data-testid="test-llm">接続テスト</button>
+        <span class="muted" data-testid="test-result-llm">{{ testResult()['llm'] }}</span>
+      </div>
     </fieldset>
 
     <fieldset>
       <legend>軽量モデル(ガードレール・要約)</legend>
-      <label>ベース URL <input name="lmBaseUrl" [(ngModel)]="f.lightModel.baseUrl" /></label>
-      <label>API キー <input name="lmApiKey" type="password" [(ngModel)]="f.lightModel.apiKey" autocomplete="off" /></label>
+      @let lmErrors = formErrors(f);
+      <label>接続先種別
+        <select name="lmProvider" [ngModel]="f.lightModel.provider" (ngModelChange)="onLightProviderChange(f, $event)" data-testid="lm-provider">
+          @for (p of providers; track p) {
+            <option [value]="p">{{ providerLabel(p) }}</option>
+          }
+        </select>
+      </label>
+      <label>ベース URL <input name="lmBaseUrl" [(ngModel)]="f.lightModel.baseUrl" [placeholder]="defaultBaseUrl(f.lightModel.provider)" data-testid="lm-baseurl" /></label>
+      <label>API キー
+        <input
+          name="lmApiKey"
+          type="password"
+          [(ngModel)]="f.lightModel.apiKey"
+          autocomplete="off"
+          [attr.aria-invalid]="lmErrors.lightApiKey ? 'true' : null"
+          data-testid="lm-apikey"
+        />
+      </label>
+      @if (lmErrors.lightApiKey) {
+        <p class="field-error" role="alert" data-testid="lm-apikey-error">{{ lmErrors.lightApiKey }}</p>
+      }
       <label>Embedding モデル <input name="embeddingModel" [(ngModel)]="f.lightModel.embeddingModel" /></label>
       <label>要約用 chat モデル(空欄なら Embedding による抽出型要約) <input name="summaryModel" [(ngModel)]="f.lightModel.summaryModel" /></label>
-      <button type="button" (click)="test('embedding')">Embedding テスト</button> <span class="muted" data-testid="test-result-embedding">{{ testResult()['embedding'] }}</span>
-      <button type="button" (click)="test('summary')">要約モデルテスト</button> <span class="muted" data-testid="test-result-summary">{{ testResult()['summary'] }}</span>
+      <div class="test-actions">
+        <button type="button" (click)="test('embedding')" data-testid="test-embedding">Embedding テスト</button>
+        <span class="muted" data-testid="test-result-embedding">{{ testResult()['embedding'] }}</span>
+        <button type="button" (click)="test('summary')" [disabled]="!f.lightModel.summaryModel.trim()" data-testid="test-summary">要約モデルテスト</button>
+        <span class="muted" data-testid="test-result-summary">{{ testResult()['summary'] }}</span>
+      </div>
     </fieldset>
 
     <fieldset>

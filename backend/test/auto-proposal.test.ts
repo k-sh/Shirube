@@ -1,4 +1,5 @@
 import { AppError } from '../src/errors';
+import { NO_MODEL_MESSAGE } from '../src/services/settings.service';
 import request from 'supertest';
 import { login, setup, type TestCtx } from './helpers';
 
@@ -75,7 +76,7 @@ describe('改善案の自動作成', () => {
 
   it('失敗は理由を残し、その日はもう作らず、使ったフィードバックは次の回の対象に残る', async () => {
     const id = addFeedback('q');
-    t.c.settings.update({ agent: { runner: 'direct' } });
+    t.c.settings.update({ agent: { runner: 'shirube' } });
     enable();
     t.llm.chatImpl = () => {
       throw new Error('接続できません');
@@ -111,6 +112,15 @@ describe('改善案の自動作成', () => {
     clock = new Date(2026, 11, 18, 4, 0, 0);
     await t.c.autoProposals.tick();
     expect(t.c.autoProposals.list()[0]).toMatchObject({ status: 'open', model: 'big' });
+  });
+
+  it('既定のモデルが設定されていなければ、その理由で失敗として残す', async () => {
+    addFeedback('q');
+    enable({ autoModel: null });
+    t.c.settings.update({ llm: { model: '' } });
+    at(4);
+    await t.c.autoProposals.tick();
+    expect(t.c.autoProposals.list()[0]).toMatchObject({ status: 'failed', error: NO_MODEL_MESSAGE });
   });
 
   it('作成中の再実行は拒み、モデル以外の検証エラーは理由をそのまま残す', async () => {

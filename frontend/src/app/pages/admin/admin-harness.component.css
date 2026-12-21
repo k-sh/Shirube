@@ -1,0 +1,35 @@
+/* 下線タブの中の切り替え(ハーネス設計タブ) */
+.subtabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  margin-bottom: var(--space-5);
+}
+
+.subtabs button {
+  min-height: 32px;
+  border: none;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: none;
+  color: var(--fg-secondary);
+  font-weight: 400;
+}
+
+.subtabs button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.subtabs button.active {
+  background: var(--panel);
+  color: var(--wine-700);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.subtab-count {
+  margin-left: 6px;
+}

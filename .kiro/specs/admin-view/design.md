@@ -27,7 +27,7 @@
 
 ### Revalidation Triggers
 - `AppSettings` の形・検証エラーの `details` 形式の変更
-- `SkillSummary`(`knowledge` / `missingVars`)・`SystemInfo`(`knowledgeBases`)・`AgentsMd`(`missingVars`)の形の変更
+- `SkillSummary`(`knowledge`)・`SystemInfo`(`knowledgeBases`)・`AgentsMd`(`content` のみ)の形の変更
 - 管理 API の URL・応答の変更
 - `GET /api/admin/settings` の `runners`(`RunnerInfo`)と `GET /api/admin/system` の `configHome` の形、`llm.provider`(`openai-compatible`・`openai`)・`llm.wireApi` の値の変更(`knowledge-qa-system` 43・44)
 
@@ -39,16 +39,16 @@
 - SKILL の「+ ファイル」は作成 API(`POST /api/admin/skills/<name>/files`、既にあれば 409)を使い、既存のファイル(SKILL.md など)を空で上書きしない。
   ファイルを開く要求は連番(`openSeq`)で管理し、遅れて返った前のファイルの内容を後で選んだファイルとして表示・保存しない
 - 監査ログ / システムタブは、読み込み・クリーンアップに成功したら前のエラー表示を消す
-- **ナレッジのプレースホルダの表**(3.4、4.10): 共通の部品 `KnowledgeVarsComponent`(`app-knowledge-vars`、testid `knowledge-vars`)が、`AdminService.system()` の `knowledgeBases` から
-  「プレースホルダ(`{{KNOWLEDGE_DIR1}}`)・環境変数(`KNOWLEDGE_DIR1`)・ナレッジの名前・置き換え後の値(`knowledge/system1/`)」の表を出す。
-  番号 1 の行には「`{{KNOWLEDGE_DIR}}` も同じ」を添え、最後に `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ、`knowledge/`)の行を加える。AGENTS.md タブと SKILL タブの説明の下に置く
-- **スキルの参照するナレッジ**(4.8、4.9): スキル一覧の各スキルに「参照するナレッジ: system1(KNOWLEDGE_DIR1)、…」を読み取り専用で出す(testid `skill-knowledge`。なければ「なし」)。
-  `missingVars` があるスキルには「環境変数 KNOWLEDGE_DIR3 が設定されていないため、このスキルは AI に渡されません」を警告の色で出す(testid `skill-knowledge-missing`)。
-  タブの説明は「SKILL のファイルの `{{KNOWLEDGE_DIR<番号>}}` は、その番号のナレッジの場所に置き換わります。設定されていない番号は保存できません」とする(4.10)。
+- **ナレッジの場所の表**(3.4、4.10): 共通の部品 `KnowledgeVarsComponent`(`app-knowledge-vars`、testid `knowledge-vars`)が、`AdminService.system()` の `knowledgeBases` から
+  「環境変数(`KNOWLEDGE_DIR1`)・ナレッジの名前・実際のディレクトリ(AI には見えない)・AI から見える場所(`knowledge/system1/`)」の表を出す。表の上に「ナレッジはすべて実行ディレクトリの `knowledge/<名前>/` にリンクされます。AGENTS.md・SKILL には『AI から見える場所』を直接書いてください。環境変数の値は AI には見えません」(testid `knowledge-vars-note`)を置く。
+  AGENTS.md タブと SKILL タブの説明の下に置く
+- **スキルの参照するナレッジ**(4.8、4.9): スキル一覧の各スキルに「参照するナレッジ: system1(KNOWLEDGE_DIR1)、…」を読み取り専用で出す(testid `skill-knowledge`。なければ「なし」)。ナレッジはスキルのファイルに書かれた `knowledge/<名前>/` から決まる。
+  設定されていない番号の警告・ツリーの警告の印は、プレースホルダの廃止により出さない。
+  タブの説明は「ナレッジの場所は、`knowledge/<名前>/`(下の表)を直接書きます。ファイルに書いた場所のナレッジが、そのスキルの参照するナレッジになります」とする(4.10)。
   以前の参照するナレッジの選択欄と `AdminService.setSkillKnowledge` は除く
 - **保存の拒否**(3.3、4.11): AGENTS.md・スキルのファイルの保存が 400 のとき、サーバのメッセージ(設定されていない変数名を含む)をエラーとして出し、編集欄の内容は残す(既存の失敗時の動きと同じ)
-- **AGENTS.md タブ**(3.1、3.4、3.5): プレースホルダの説明に `{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_LIST}}`(ナレッジの一覧と、それぞれを参照するスキル)・`{{SYSTEMS}}` を書く。
-  `GET /api/admin/agents-md` の `missingVars` があれば「環境変数 KNOWLEDGE_DIR3 が設定されていないため、このままでは質問に回答できません」を警告の色で出す(testid `agents-md-missing`)。保存に成功したら読み直す
+- **AGENTS.md タブ**(3.1、3.4、3.5): プレースホルダの説明に `{{KNOWLEDGE_LIST}}`(ナレッジの一覧と、それぞれを参照するスキル)・`{{SYSTEMS}}`・`{{OUTPUT_DIR}}` を書き、ナレッジの場所は `knowledge/<名前>/` を直接書くと説明する。
+  `GET /api/admin/agents-md` は `content` だけを返す。保存に成功したら読み直す
 - **自動生成**(3.6〜3.8): AGENTS.md タブの保存ボタンの隣に「設定から自動生成」(testid `agents-md-generate`)を置く。押したら、編集欄が空白だけでなければ
   `confirm('編集欄の内容を、設定から自動生成した内容に置き換えますか?保存するまで反映されません。')` で確かめ、取り消されたら何もしない。
   `AdminService.generatedAgentsMd()`(`GET /api/admin/agents-md/generated`)の `content` を編集欄に入れ、「自動生成した内容を編集欄に入れました。確認して保存してください」を出す。保存はしない。
@@ -93,6 +93,10 @@ frontend/src/app/pages/admin/
 | 22.6、22.7 | 使えない組み合わせ・OpenAI の API キー必須のエラーと保存の無効化 | AdminSettingsComponent(`formErrors`・`canSave`) |
 | 22.8 | 方式ごとの設定の場所の表示順の説明(エージェントを上に) | admin-settings.component.html |
 | 22.9 | システム情報の設定の場所 | AdminAuditComponent(`configHome`) |
+| 22.10 | 接続先種別に vLLM・llama.cpp | AdminSettingsComponent(`PROVIDER_LABELS`・`PROVIDER_DEFAULTS` の 2 件、既存の自動入力・API 形式の表示・エラー) |
+| 23.1〜23.4 | Shirube エージェントの設定 | AdminSettingsComponent(`runnerOptionLabel`・`agent.fileOutput`・`agent.scripts` のチェックボックスと注意。モック `mockups/builtin-agent.html`) |
+| 24.1〜24.6 | アカウントの検索 | AdminUsersComponent(`query`・`filtered`・`user-search`・`user-count`)、styles.css(`.user-search`・`.user-count`。検索欄は `.history-search` を使い回す)。モック `mockups/user-search.html` |
+| 25.1〜25.9 | 監査ログの検索 | admin.routes.ts(`auditQuery`・`/audit-logs`)、AuditRepository(`search`・`actions`)、AdminService(`auditLogs`)、AdminAuditComponent(`filter`・`audit-filter`・`audit-count`)、styles.css(`.audit-filter`)。モック `mockups/audit-search.html` |
 | 2.5, 2.6 | モデル・同時接続数・タイムアウト、1 行 1 件 | AdminSettingsComponent(lists, fromLines) |
 | 2.7 | API キーの伏せ字 | AdminSettingsComponent(password 入力、マスク値をそのまま送信) |
 | 2.8 | 接続テスト | AdminSettingsComponent.test |
@@ -382,8 +386,6 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 ### AI に渡る内容のプレビュー(要件 12)
 - 切り替え(12.1、12.5): `ConfigEditorComponent` の見出しの行(パスと「未保存」の右、保存ボタンの左)に、`role="radiogroup"` の小さな切り替え「編集」/「AI に渡る内容」(`data-testid="view-edit"` / `"view-preview"`)。状態は親の `AgentConfigComponent.view`(`'edit' | 'preview'`)。ファイルを開く・差分を出す・ファイルを閉じるときに `'edit'` に戻す
 - 表示(12.2〜12.4): `'preview'` を選ぶたびに `AdminService.agentPreview(path, content)`(`POST /api/admin/agent-config/preview`)を呼ぶ(連番で古い応答を捨てる)。編集欄を `hidden` で隠し(内容は保つ)、`<pre class="config-preview">`(`data-testid="config-preview"`。テキストとして表示し、Markdown として解釈しない)を出す。上に「編集中の内容のプレースホルダを置き換えた姿です(保存していない変更を含みます)」。
-  - 指示ファイルでは「AI に渡す SKILL: a、b」「設定されていない番号のため渡さない SKILL: c」(`data-testid="preview-skills"`。なければ「なし」)
-  - `missingVars` があれば「環境変数 X が設定されていないため、置き換えずに残っています」(`role="alert"`、`data-testid="preview-missing"`)
   - 読み込み中は「読み込み中…」、失敗は `errorMessage` を欄の中に
 - 保存・自動生成のボタンはプレビュー中も使える(保存するのは編集欄の内容)
 
@@ -401,6 +403,26 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - 実行(11.4): `AdminService.agentTrial(req, onEvent, signal)` は `fetch`(`credentials: 'same-origin'`、`X-XSRF-TOKEN`、`Content-Type: application/json`)で `POST /api/admin/agent-config/trial` を送り、`core/sse.ts` の `readSse` でイベントを渡す。SSE の前の 400・409 は本文の `error` を `AppHttpError` 相当で投げる。`req.file` は「編集中の内容で試す」が選ばれていて有効なときだけ `{ path: file, content }`。実行の開始時の `file`・`content` を写して送るため、実行中に編集欄を変えても送った内容は変わらない
 - 表示(11.4〜11.6): 実行中は `progress` の最新の文言、`RouteTrailComponent`(`routes`)、`ThoughtListComponent`(`steps`、`follow`)。`trial_result` で `MarkdownComponent` の回答、経路、確認(問いと選択肢を一覧で。選んでも送らない)、「<秒> 秒・<モデル>」、出力ファイルの名前の一覧(ダウンロードはしない)、「<パス> の編集中の内容で実行」/「保存済みの設定で実行」(`trial-used`)。`error` イベントと例外は `errorMessage` で欄の中に(`role="alert"`)。止めたら「止めました」
 - 「止める」は `AbortController.abort()`。コンポーネントの破棄でも止める
+
+### アカウントの検索(要件 24)
+- 画面イメージ案: `mockups/user-search.html`
+- **検索欄**(24.1): `AdminUsersComponent` の、追加フォームと一覧の間に `.user-search`(flex)を置く。検索欄は質問履歴の検索と同じ `.history-search`(アイコン・入力・クリアのボタン)を使い回し、プレースホルダ・`aria-label`「ユーザ名・表示名で検索」「アカウントを検索」、testid `user-search`。右に件数 `.user-count`(`role="status"`、testid `user-count`)
+- **絞り込み**(24.2): `query = signal('')` と、`filtered = computed(...)` を置く。検索語は前後の空白を除き、空白(全角を含む。`/\s+/`)で区切った語のすべてが、ユーザ名または表示名(小文字にそろえて比べる)に含まれるアカウントを残す。語がなければ全件。サーバには送らず、`users` をそのまま絞る
+- **件数・クリア**(24.3): 検索語(空白を除いたもの)があるときは「該当 N 件 / 全 M 件」と、クリアのボタン(testid `user-search-clear`)を出し、なければ「M 件」。クリアのボタンと Esc で `query` を空にする
+- **0 件**(24.4): `@for` の `@empty` で `<tr><td colspan="5" class="muted">該当するアカウントがありません</td></tr>`。全アカウントが 0 件のとき(通常は管理者自身がいる)は同じ文言にならないよう、`users()` が空のときは何も出さない
+- **操作・更新**(24.5): 行の操作は `filtered()` の行にも従来どおり付く。操作や追加の後の `load()` で `users` が差し替わっても `query` は変えず、`filtered` が再計算されて反映する
+- **安全**(24.6): すべて補間(`{{ }}`)で出し、HTML として解釈しない。検索のためのサーバ API・保存はない
+
+### 監査ログの検索(要件 25)
+- 画面イメージ案: `mockups/audit-search.html`
+- **API**(25.2〜25.5、25.9): `GET /api/admin/audit-logs` に、省略できる条件 `q`(キーワード、200 文字まで)・`action`(操作名、100 文字まで)・`from`・`to`(ISO 8601 の日時。`from` 以上 `to` 未満)を加える。`limit` は従来どおり(省略・不正は 200、1〜1000)。zod(`auditQuery`)で検証し、不正な日時は 400。レスポンスは `{ logs, total, actions }`(`total` は条件に一致する全件数、`actions` は記録にある操作名の一覧(重複なし・名前順)。従来の `logs` はそのまま)
+- **リポジトリ**(25.2、25.9): `AuditRepository.search({ q, action, from, to, limit })` が `{ rows, total }` を、`actions()` が操作名の一覧を返す。キーワードは空白(全角を含む)で語に分け、各語を `LIKE ? ESCAPE '\'`(`%`・`_`・`\` をエスケープしたパラメータ)で、ユーザ名・操作・詳細のいずれかに一致させ、語どうしは AND。条件はプレースホルダだけで組み立て、値を SQL に埋め込まない。条件がなければ従来の `list` と同じ結果(`list` は `search` を使う形に置き換える)
+- **画面**(25.1〜25.8): `AdminAuditComponent` に `filter`(`q`・`action`・`from`・`to`)と、検索欄 `.audit-filter`(`app-admin-audit` の「監査ログ」の見出しの下。キーワードは `.history-search` を使い回し、日付は `<input type="date">`)を置く。入力・選択のたびに `load()` を呼び、キーワードは 300ms 待つ(Enter・選択・日付はすぐ)。`seq` で古い応答を捨てる。日付はブラウザの時刻の日の始まり(`from`)と、終了日の翌日の始まり(`to`)を ISO にして送る。開始日が終了日より後のときは送らずメッセージを出す(`role="alert"`)
+- **表示**(25.1、25.5、25.6): 表の上に件数 `.audit-count`(`role="status"`、testid `audit-count`)を「該当 N 件」と出し、`total` が `logs` より多いときは「該当 N 件(新しい順に 200 件を表示。条件を絞ってください)」。0 件は表の中に「該当する記録がありません」(testid `audit-empty`)。「条件をクリア」で `filter` を空にして読み直す
+- **更新・失敗**(25.7、25.8): 「更新」は現在の `filter` で読み直す。失敗は `error` に出し、`logs` はそのまま残す
+- **操作の選択肢**: `actions` を `<select>`(「すべて」+操作名)にする。選んでいる操作が一覧から消えても選択は変えない
+- **スタイル**: `.audit-filter`(flex・折り返し・`align-items: flex-end`)、`.audit-field`、入力・選択・日付・ボタンは高さ 36px にそろえ、余白は 0(`label` の既定の下余白と、日付欄・検索欄の既定の高さの違いを打ち消す)
+- **安全**(25.9): すべて補間で出し、HTML として解釈しない
 
 ## Testing Strategy
 - Unit(`admin-stats.spec.ts`): 期間の選択と読み直し・古い応答の破棄、主な数値(時間・率・「—」)、SKILL の表の並び・棒・削除済み・経路なし・0 回、システム・モデルの表、注記、空と失敗(8.1、8.2、8.5〜8.8)。StatsChartComponent の目盛り・縦棒・折れ線の切れ目・上下の縦棒・凡例・吹き出し(ポインタとキーボード)・表で見る(8.3、8.4)
@@ -435,3 +457,38 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - E2E: `agent-config.spec.ts`(SKILL を zip で書き出し、名前を変えた zip を取り込むと新しい SKILL として未保存の変更に加わり、保存すると 1 つの版になる。既にある SKILL の zip を取り込むと置き換えになり、zip にないファイルが削除になる。SKILL.md のない zip はエラー)
 - Unit(`agent-config-draft.spec.ts`・`agent-config.spec.ts`・`config-draft-bar.spec.ts`): 保存済みの一覧の取り込み(追加・削除・変えたファイル)、作業の元と保存の base、確かめる時機(30 秒・フォーカス・表示・破棄で止める・重ねない)、未保存の変更がないときの読み直し、重ならないときの取り込み、重なるときの警告・差分・保存の無効・上書きを承知で続ける、409 の確かめ、比べられないとき(20.1〜20.7)
 - E2E: `agent-config.spec.ts`(画面で AGENTS.md を編集中に API で同じファイルを保存すると、画面に戻ったときに警告が出て保存できず、「上書きを承知で続ける」で保存できる。別のファイルを API で保存すると取り込まれ、未保存の変更が残る)
+- Unit(`admin.spec.ts`): アカウントの検索(ユーザ名・表示名の部分一致・大文字小文字・複数語の AND・前後と全角の空白・件数の表示・クリア・Esc・0 件の案内・絞り込み中の更新後も検索語が残り反映される・HTML として解釈しない)(24.1〜24.6)
+- E2E(`admin-users.spec.ts`): 複数のアカウントを作って検索すると該当だけが残り、絞った行でロールを変更でき、クリアで全件に戻り、一致しない語で 0 件の案内が出る(24.2〜24.5)
+- Unit(backend `audit.repository.test.ts`・`api-knowledge-admin.test.ts`): 条件なし(従来どおり新しい順・limit)、キーワード(ユーザ名・操作・詳細・大文字小文字・複数語の AND・全角の空白・`%` `_` `\` を文字として・SQL を含む語)、操作、期間(以上・未満)、組み合わせ、`total` と `limit`、`actions`、不正な日時は 400、一般ユーザは 403(25.2〜25.5、25.9)。バックエンドのカバレッジは 100% を保つ
+- Unit(`admin.spec.ts`): 検索欄の表示と件数、キーワードの待ち・Enter、操作・日付の送信(日の始まりと翌日の始まり)、開始日 > 終了日、上限を超える案内、0 件、条件のクリア、更新が条件を保つ、古い応答の破棄、失敗で表を残す、操作の選択肢(25.1〜25.9)
+- E2E(`admin-audit.spec.ts`): 操作を行ったあと、監査ログをキーワード・操作・期間で検索して該当だけが残り、0 件の案内とクリアで元に戻る(25.1〜25.6)
+
+## システムとスキルの紐付け(要件 26)
+- モック: `mockups/system-skills.html`
+- 設定: `app.systemHarness: Record<string, { skills: string[] }>`(システム名 → 使う構成要素。既定 `{}`)を `appSchema` に加える。システム 20 件、1 システムあたりスキル 100 件まで、スキル名は `SKILL_NAME_RE`。将来のサブエージェント・フックは同じオブジェクトに `subagents: string[]`・`hooks: string[]` を足す(`.passthrough` ではなく、足すときにスキーマを広げる。保存済みの設定はキーがなくても読める)
+- 読み込み時の整理: `app.systems` にないシステム、存在しないスキル名は、使う側(`AgentWorkspace.systemSkills(system)`)で除く。保存済みの設定は書き換えない
+- 使うスキルの決め方: `AgentWorkspace.systemSkills(system: string | null): string[] | null`。`null`(対象システムなし)・そのシステムにチェックのあるスキルが 0 件のときは `null`(= すべて)を返す
+- API: 既存の設定の更新(`PUT /api/admin/settings` の `app.systemHarness`)を使い、既存どおり `settings_updated` を監査ログに残す。画面は設定とスキル一覧(`GET /api/admin/skills`)から表を作る
+- 画面: `AdminHarnessComponent` に `systems` のサブタブを「AGENT 設定」の次に加え、`SystemSkillsComponent`(`ng generate`、`.ts` / `.html` / `.css`)で表と保存を扱う。チェックは手元の状態だけに持ち、「保存」で送る。種類ごとの表を縦に足せる構造(今回はスキルだけ)
+- AGENTS.md の自動生成(`buildAgentsMd`): スキルの行の末尾に「(使うシステム: a、b)」(どのシステムにもチェックがなければ「指定なし。対象システムを指定しない質問だけ」)、「スキルの選び方」の節に「対象システムが指定されたときは、そのシステムを使うスキルの中から選んでください。指定がないときは、すべてのスキルから選んでください。」を加える
+- 質問の前の指示(`renderPrompt`): 対象システムに使うスキルの限りがあるとき、`system1 では、次のスキルの中から選んで使ってください: a、b。ほかのスキルは使わないでください。` を加える。`ChatService` が `systemSkills(system)` を渡す。AI への指示であり、実行ディレクトリのスキルを減らす制限はしない(経路の検証も変えない)
+- テスト: バックエンド(設定の検証・除外、`systemSkills`、`buildAgentsMd`、`renderPrompt`)、フロントエンド(表・保存・未保存・システムなし)、E2E(`admin-systems.spec.ts`: 選んで保存すると AGENTS.md の自動生成と質問の指示に出る)
+
+## サブエージェントとフック(要件 27)
+- モック: `mockups/subagents-hooks.html`
+- 方針: 選んだ構成の形式で、そのまま書く(形式の変換はしない)。SKILL と同じく、内部のパスで保存して版管理し、表示と実行のときに構成のパスへ変える。公式の形式は調べた範囲で、実装のときに各 CLI の最新の仕様を確かめ、模擬の CLI と契約テストの範囲で動作を確かめる
+- 内部のパス: 既存の `AGENTS.md`・`skills/<名前>/<相対パス>` に、`agents/<名前>.<拡張子>`(サブエージェント。Codex は `.toml`、Claude Code・Copilot は `.md`)と `hooks/<名前>.json`(フック)を加える。`agent-layout.ts` の `LAYOUTS` に `agentsDir`・`agentExt`・`hooksDir`・`hooksTarget`(実行時にまとめて書く場所)を加え、`toLayoutPath`・`fromLayoutPath` を 4 種類のパスに広げる
+  - Codex: `.codex/agents/<名前>.toml`、`.codex/hooks/<名前>.json` →(まとめて)`.codex/hooks.json`
+  - Claude Code: `.claude/agents/<名前>.md`、`.claude/hooks/<名前>.json` →(まとめて)`.claude/settings.json`
+  - Copilot: `.github/agents/<名前>.md`、`.github/hooks/<名前>.json` →(まとめて)`.github/hooks/shirube.json`(個別のファイルは実行ディレクトリへは置かない)
+- 保存・読み込み: `AgentWorkspace` に `agentsDir`・`hooksDir`(`data/agents`・`data/hooks`)を加え、`listAgents()`・`listHooks()`(名前・説明・ファイル名)、`readConfigFiles`・`planConfigChanges`・`writeConfigFiles` の対象に 2 種類を加える。パスの検証(名前の規則・拡張子・サイズ・件数。1 種類あたり 100 件まで)は SKILL と同じ関数を使う。AGENT 設定の版・差分・戻す・試し実行・同時編集の警告は、パスの種類を増やすだけで同じ流れに乗る(`agent-history.service` の `skillOf` を「種類と名前」に広げる)
+- 実行ディレクトリ(`prepareRun`): サブエージェントを構成のディレクトリへ写す。フックは `mergeHooks(files, system)`(`system-harness.ts`)で、読める JSON のルートの `hooks` をイベントごとの配列として連結し、ルートのほかのキー(`version` など)は最初のファイルのものを使い、構成の `hooksTarget` に書く。Claude Code は `.claude/settings.json` が既にあるときも、`hooks` だけを差し替える(ない場合は新規)
+- Claude Code のランナー: サブエージェントがあるとき、`--allowedTools` に `Agent`・`Task` を加える(版によってツール名が違うため両方。ない版では無視される)。許可の一覧は `ALLOWED_TOOLS` の定数のままにして、加える分は呼び出し側で決める
+- 対象システムの扱い: `system-harness.ts` を一般化して `selectForSystem(app, system, kind, names)`(`kind` は `skills`・`subagents`・`hooks`)にし、`skillsForSystem` は薄い別名にする。質問の前の指示は、サブエージェントのときだけ「<system> では、次のサブエージェントの中から選んで使ってください: a、b。ほかのサブエージェントは使わないでください。」を足す(スキルと同じ位置)。フックは指示ではなく、`prepareRun` に対象システムを渡して実行ごとにまとめる(`AgentRunInput` に `system` を加える)
+- 設定: `appSchema.systemHarness` の各値を `{ skills, subagents, hooks }`(後ろ 2 つは省略時 `[]`)にする。名前の規則と上限は `skills` と同じ
+- 点検(`agent-lint.ts`): サブエージェントは TOML(Codex。`name`・`description`・`developer_instructions`)か YAML フロントマター(Claude Code・Copilot。`name`・`description` と本文)として読め、名前がファイル名と合うこと。フックは JSON として読め、ルートに `hooks` のオブジェクトがあること。実行方式が構成と合わないとき(例: Claude Code 構成なのに実行方式が Gemini CLI)は、「この実行方式では使われません」の指摘を出す。依存の追加を避けるため、TOML・YAML は最小の読み取りか既存の依存の範囲で行う(実装時に決める)
+- AGENTS.md の自動生成(`buildAgentsMd`): サブエージェントがあるときだけ「サブエージェント」の節を加え、行は `- \`名前\`: 説明`。どれかにシステムを紐付けているときだけ、スキルと同じく「(使うシステム: …)」を足す
+- 画面: ファイルツリー(`ConfigTreeComponent`)に 2 種類のフォルダを加え、メニューに「新しいサブエージェント」「新しいフック」を足す(`new-skill` と同じポップアップ。名前と説明)。`config-editor` はファイルの種類に合わせた説明(サブエージェント・フックの短い説明と、フックの注意)を出す。「システムとスキル」タブは `SystemSkillsComponent` を `SystemHarnessComponent` に改め(`ng generate`)、3 つの表を `@for` で出して 1 つの「保存」で `app.systemHarness` を保存する
+- 管理者ガイド・注意: フックの説明に、実行環境で任意のコマンドが動くこと、管理者だけが編集できる前提であることを書く
+- テスト: バックエンド(パスの変換と検証、保存・版・戻す、`mergeHooks`、質問の指示、AGENTS.md、設定の検証、点検、Claude Code の許可)、フロントエンド(ツリー・メニュー・表)、E2E(サブエージェントとフックを作って保存し、システムに紐付けて、実行ディレクトリへの配置を確かめる)
+

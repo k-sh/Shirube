@@ -7,40 +7,8 @@ import type { RouteStep } from '../../core/models';
  */
 @Component({
   selector: 'app-route-trail',
-  template: `
-    <div class="route-trail" data-testid="route-trail">
-      @for (r of routes(); track $index) {
-        <div class="route-line" data-testid="route-line">
-          <span class="route-marker" aria-hidden="true"></span>
-          <ol class="route-steps" aria-label="選んだ経路">
-            <li><span class="route-step">{{ r.system }}</span></li>
-            @if (r.environment) {
-              <li><span class="route-sep" aria-hidden="true">›</span><span class="route-step">{{ r.environment }}</span></li>
-            }
-            <li><span class="route-sep" aria-hidden="true">›</span><span class="route-step agent">{{ r.agent }}</span></li>
-          </ol>
-          @if (r.reason) {
-            <details class="route-reason" data-testid="route-reason">
-              <summary>選んだ理由</summary>
-              <p>{{ r.reason }}</p>
-            </details>
-          }
-        </div>
-      } @empty {
-        @if (pending(); as agents) {
-          <div class="route-line pending" data-testid="route-pending">
-            <span class="route-marker" aria-hidden="true"></span>
-            <ol class="route-steps" aria-label="選んだ経路">
-              <li><span class="route-step pending">見極め中</span></li>
-              @for (a of agents; track a) {
-                <li><span class="route-sep" aria-hidden="true">›</span><span class="route-step agent">{{ a }}</span></li>
-              }
-            </ol>
-          </div>
-        }
-      }
-    </div>
-  `,
+  templateUrl: './route-trail.component.html',
+  styleUrl: './route-trail.component.css',
 })
 export class RouteTrailComponent {
   /** 確定した経路(最大 3 件) */

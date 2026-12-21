@@ -318,12 +318,18 @@
   - _Requirements: 16.1, 16.3, 22.1, 22.8_
 
 - [x] 18.11 レビューの指摘を直す(2 回目)
-  - `{{KNOWLEDGE_ROOT}}`(すべてのナレッジ。`knowledge/`)を使え、参照するナレッジ・`{{KNOWLEDGE_LIST}}` ではすべてのナレッジを参照する。サンプルスキルが `{{KNOWLEDGE_ROOT}}` を使う
+  - `{{KNOWLEDGE_ROOT}}`・`{{KNOWLEDGE_DIR<番号>}}` は廃止し(18.12)、起動時に保存済みの AGENTS.md・スキルを `knowledge/<名前>/` に書き換える。サンプルスキルは登録されたすべての `knowledge/<名前>/` を使う
   - `prepareRun` がスキルのファイルを 1 回だけ読み、AI に渡したスキルの名前を返す。起動時に未設定の番号を含む AGENTS.md・スキルをログで警告する
   - E2E の再ビルドの指定は 1 回の実行で 1 回だけ、どちらのサーバが先でも行われる。100% で通る
   - _Boundary: config/env, AgentWorkspace, ChatService, index.ts, start-server.sh, playwright.config_
   - _Requirements: 22.2, 22.8, 22.10, 22.11_
 
+
+- [x] 18.12 ナレッジのプレースホルダを廃止し、`knowledge/<名前>/` を直接書く
+  - ナレッジはすべて実行ディレクトリの `knowledge/<名前>/` にリンクされることを管理画面の表と説明に書き、AGENTS.md・SKILL には `knowledge/<名前>/` を直接書く。`{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_ROOT}}` は置き換えず、点検で「廃止した」警告にする
+  - スキルの参照するナレッジは、スキルの文字ファイルの `knowledge/<名前>/` から決める。設定されていない番号の検証(`missingVars`・保存の拒否・スキルを渡さない・起動時の警告)は廃止する
+  - `docs/admin-guide.md`・`CHANGELOG.md`・テスト仕様書が追随し、バックエンドは 100%、既存のテストがすべて通る
+  - _Requirements: 22.8, 22.9, 22.10, 22.11, 22.12_
 - [x] 19. AGENTS.md の自動生成
 - [x] 19.1 設定から AGENTS.md を組み立てる API を追加する
   - `buildAgentsMd` が既定と同じ節に「スキルの選び方」を加え、ナレッジ・スキル・システムを当てはめた内容を返す。ナレッジの場所・一覧・システム・出力先はプレースホルダで書き、設定されていない番号を含まない
@@ -696,6 +702,65 @@
   - _Depends: 45.2_
   - _Boundary: contract test, e2e, docs, deploy_
   - _Requirements: 45.2, 45.7_
+- [x] 46. SQLite のライブラリを `node:sqlite` にする
+  - `backend/src/db/database.ts` の `Db` を、`node:sqlite` の `DatabaseSync` を包んだクラス(`prepare`・`exec`・`pragma`・`transaction`・`close`)にする。`transaction` は入れ子を SAVEPOINT にし、例外でもとに戻す。`run` の件数は number で返す。リポジトリの呼び出しは変えない
+  - `better-sqlite3`・`@types/better-sqlite3` を依存から外し、E2E の `openDb` も `node:sqlite` にする。ドキュメント(開発ガイド・steering・設計)と CHANGELOG を直す。DB のファイルの形式は変えない
+  - バックエンド・E2E の全テストと型・lint が通り、カバレッジが 100% のままである
+  - _Boundary: db, e2e helper, docs_
+- [x] 47. vLLM・llama.cpp の接続先
+- [x] 47.1 接続先種別 `vllm`・`llamacpp` を加え、対応表・既定のベース URL・画面につなぐ
+  - バックエンドの `LlmProvider` と `llmSchema.provider` に `vllm`・`llamacpp` を加え、`DEFAULT_BASE_URLS`(vLLM `http://127.0.0.1:8000/v1`、llama.cpp `http://127.0.0.1:8080/v1`)を定める。`runner-info.ts` の `ALL` に 2 つを含め、Claude Code は `anthropic-messages`、GitHub Copilot CLI は `chat-completions` で使えるようにする(Gemini CLI は変えない)。API キーは任意のまま(`openai` だけ必須)
+  - フロントエンドの `LlmProvider`・`PROVIDER_DEFAULTS`・`PROVIDER_LABELS`(並び: Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)に 2 つを加える。既定のベース URL の自動入力・API 形式の表示・使えない組み合わせのエラーが、既存の処理で 2 つにも働く
+  - 単体テスト(`runner-info`・`settings`・`api-knowledge-admin`・`cli-runners`・フロントの `admin.spec`)で、方式ごとの API の形式・既定のベース URL・Gemini CLI で使えないエラー・保存済みの設定を変えないことを確かめる。バックエンドのカバレッジは 100% のまま
+  - _Boundary: runner-info, settings.service, frontend models, admin-settings_
+  - _Requirements: 47.1, 47.2, 47.3, 47.4, 47.6_
+- [x] 47.2 E2E・ドキュメント・テスト仕様書を追随させる
+  - E2E の `agent-runner.spec.ts` で、接続先の選択肢に vLLM・llama.cpp が出て、選ぶと既定のベース URL と API 形式が入り、Gemini CLI では使えないエラーが出ることを確かめる
+  - `docs/admin-guide.md`(組み合わせの表の列、vLLM・llama.cpp の起動の例と注意: `--jinja`、Responses API は新しい版が必要)・README・`CHANGELOG.md`・`deploy/shirube.env.example`・テスト仕様書を直す。バックエンド・フロントエンド・E2E の全テストと、型・lint・build が通る
+  - _Depends: 47.1_
+  - _Boundary: e2e, docs, deploy_
+  - _Requirements: 47.4, 47.5_
+- [x] 48. Shirube エージェント(3 段階。段階ごとにプルリクエストを分ける)
+- [x] 48.1 【第 1 段階】`direct` を `shirube` に置き換える(対応表・設定・移行・画面の型)
+  - `runner-info.ts` の `direct` を `shirube`(`instructions: 'AGENTS.md'`・`skillsDir: '.agents/skills'`・`osSandbox: null`・`pathKey: null`・`configEnv: null`・`ALL('chat-completions')`)に替え、`settings.service.ts` の `agent.runner` の列挙・`env.ts` の `RUNNER_VALUES`(`AGENT_RUNNER=direct` は `shirube` に読み替える)・フロントの `AgentRunnerKind`・`runnerOptionLabel`(「(SKILL 使用・CLI 不要)」)を替える。DB マイグレーション v17 で、保存済みの `agent.runner` の `direct` を `shirube` にする。`container.ts` は、48.4 で `ShirubeRunner` に替えるまでの間、`shirube` の登録先を今の `DirectRunner` にしておく(途中でも動く状態を保つ)
+  - 単体テスト(`runner-info`・`settings`・`env-db`(v17・読み替え)・`api-knowledge-admin`・フロントの `admin.spec`)でカバレッジ 100% を保つ
+  - _Boundary: runner-info, settings.service, env, db migration, frontend models_
+  - _Requirements: 48.1_
+- [x] 48.2 【第 1 段階】`LlmClient.chatWithTools` と接続テストのツール確認を作る
+  - `ChatMessage` に `tool` の役割と assistant の `tool_calls` を加え、`chatWithTools`(`tools` つきの Chat Completions、`tool_calls`・`reasoning_content`/`reasoning` の取り出し、HTTP エラーを `AgentError('このモデルはツール呼び出しに対応していない可能性があります: …')` にする)を作る。`probe` に `tools` の確認(`tool_choice: 'required'`、受け付けなければ `auto` で 1 回やり直し、`tool_calls` が返らなければエラー)を加え、`/settings/test` が `shirube` のときに使う
+  - 模擬の fetch で、ツール呼び出しの取り出し・思考の要約・エラー・確認の各経路をテストする
+  - _Depends: 48.1_
+  - _Boundary: llm-client, admin.routes(`/settings/test`)_
+  - _Requirements: 48.2, 48.7, 48.8_
+- [x] 48.3 【第 1 段階】読み取り専用のツールを作る
+  - `shirube/tools.ts` に `read_skill`・`search_knowledge`・`read_file`・`list_files`・`read_attachment`(JSON Schema と実装、読める範囲の検査、上限、結果の整形)を作る。`SearchService`・`KnowledgeService` を再利用する
+  - 単体テスト: 範囲外(`..`・絶対パス・隠しファイル・ナレッジ外を指すリンク・AI に渡していない SKILL)の拒否、行の範囲と上限、対応しない形式、検索結果の整形と打ち切り
+  - _Depends: 48.1_
+  - _Boundary: shirube/tools_
+  - _Requirements: 48.4_
+- [x] 48.4 【第 1 段階】`ShirubeRunner` を作り、つなぐ
+  - `shirube/shirube-runner.ts`(繰り返し・`MAX_TURNS`・結果の切り詰め・形式の誤りの扱い・上限後の最後の回答・進捗/思考/`onRoute` の通知・中止と時間)を作り、`container.ts` で登録する。`DirectRunner` と `direct-runner.ts`・そのテストを削除する。`AgentRunInput` に `audit?` を加え、`ChatService` が `repos.audit.log` につなぐ。試し実行・評価でも動くことを確かめる。模擬 LLM(`fake-llm.js`)にツール呼び出しの台本の経路を加える
+  - 単体テスト(`shirube-runner.test.ts`: 繰り返し・上限・誤りの 3 連続・思考の要約・中止・API エラー)とバックエンド全体のカバレッジ 100%
+  - _Depends: 48.2, 48.3_
+  - _Boundary: shirube-runner, container, chat.service, agent-runner, fake-llm_
+  - _Requirements: 48.2, 48.3, 48.5, 48.6, 48.7, 48.8_
+- [x] 48.5 【第 1 段階】画面・E2E・ドキュメント・テスト仕様書を追随させる
+  - 設定画面の実行方式の文言と、`shirube` の説明(CLI の導入不要・Chat Completions API)を確かめる(`admin.spec`・E2E `agent-runner.spec.ts`)。E2E に、模擬のツール呼び出し LLM で、質問から回答・根拠・SKILL の通知までを通すテストを加える。`docs/admin-guide.md`(方式の表・Shirube エージェントの説明)・README・`CHANGELOG.md`・`deploy/shirube.env.example`・テスト仕様書を直す。全テストと型・lint・build が通る
+  - _Depends: 48.4_
+  - _Boundary: frontend, e2e, docs, deploy_
+  - _Requirements: 48.1〜48.8_
+- [x] 48.6 【第 2 段階】ファイル出力(設定・ツール・画面)
+  - `agent.fileOutput`(既定 `false`)を設定・フロントの型・画面のチェックボックス(`shirube` のときだけ)に加え、`write_file`・`create_excel` を有効なときだけ `tools` に入れる(名前の検査・拡張子・大きさ・個数・連番)。既存の `collectOutputs`・保持日数で利用者に渡ることを確かめる
+  - 単体テスト・フロントのテスト・E2E(ファイルが回答に付く)・ドキュメントの追随
+  - _Depends: 48.5_
+  - _Boundary: settings.service, shirube/tools, frontend admin-settings, e2e, docs_
+  - _Requirements: 48.9, 48.10, 48.11_
+- [x] 48.7 【第 3 段階】SKILL のスクリプトの実行(設定・ツール・画面)
+  - `agent.scripts`(既定 `false`)を設定・フロントの型・画面のチェックボックスと注意(OS のサンドボックスがない旨。有効にしている間だけ)に加え、`shirube/script-runner.ts` と `run_script` を作る(SKILL の写しの中の通常のファイルだけ・`realpath` の検査・拡張子→インタプリタ・`shell: false`・環境変数の絞り込み・上限・プロセスグループの停止・同時 1 本・回数の上限)。実行を思考の過程と `audit`(`script_run`)に残す
+  - 単体テスト(外を指すリンク・拡張子・環境変数・時間切れとプロセスグループの停止・出力の上限・出力先の変数がファイル出力のときだけ渡ること)・フロントのテスト・E2E(スクリプトの実行が回答に反映される)・ドキュメント(注意・専用の OS ユーザー・コンテナ)の追随
+  - _Depends: 48.6_
+  - _Boundary: settings.service, shirube/script-runner, shirube/tools, frontend admin-settings, e2e, docs_
+  - _Requirements: 48.12, 48.13, 48.14, 48.15, 48.16_
 
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)

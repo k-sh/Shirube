@@ -1,9 +1,10 @@
-import { Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { AppUrlPipe } from '../../core/base-path';
 import { ChatService } from '../../core/chat.service';
+import { createSidebarState, toggleSidebarWithFocus } from '../../core/sidebar-state';
 import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices, RouteStep, ThoughtStep } from '../../core/models';
 import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery, originalKind } from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
@@ -15,6 +16,18 @@ import { ThoughtListComponent } from './thought-list.component';
 import { RouteTrailComponent } from './route-trail.component';
 
 /** サイドバーのセッション一覧の欄 */
+/** 送信待ちに積める件数 */
+const QUEUE_MAX = 5;
+
+/** 送信待ち(回答の生成中に積んだ質問) */
+interface SendQueue {
+  /** 積んだセッション(ID が決まる前は null)。別のセッションを表示している間は送らず、一覧も隠す */
+  sessionId: string | null;
+  items: string[];
+  /** エラー・別のセッションへの移動などで送信を止めているか */
+  stopped: boolean;
+}
+
 interface SessionGroup {
   key: 'pinned' | 'recent';
   /** 見出し(null は見出しなし) */
@@ -38,6 +51,7 @@ interface SessionGroup {
     HistorySearchComponent,
   ],
   templateUrl: './chat.page.html',
+  styleUrl: './chat.page.css',
 })
 export class ChatPage {
   readonly auth = inject(AuthService);
@@ -45,6 +59,11 @@ export class ChatPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  private readonly injector = inject(Injector);
+  private readonly sidebar = createSidebarState('chat');
+  /** サイドバーが開いているか(chat-view 15) */
+  readonly sidebarOpen = this.sidebar.open;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly sessions = signal<ChatSession[]>([]);
   readonly currentId = signal<string | null>(null);
@@ -79,6 +98,22 @@ export class ChatPage {
   focusMs = 2000;
   readonly pendingFiles = signal<FileInfo[]>([]);
   readonly busy = signal(false);
+  /** 送信待ち(回答の生成中に積んだ質問。この画面の中だけで持ち、保存しない) */
+  readonly queue = signal<SendQueue>({ sessionId: null, items: [], stopped: false });
+  /** 送信待ちに積める件数 */
+  readonly queueMax = QUEUE_MAX;
+  /** 送信待ちが満杯か */
+  readonly queueFull = computed(() => this.queue().items.length >= QUEUE_MAX);
+  /** 送信待ちの一覧を出すか(積んだセッションを表示しているときだけ) */
+  readonly queueVisible = computed(() => {
+    const q = this.queue();
+    return q.items.length > 0 && (q.sessionId === null || q.sessionId === this.currentId());
+  });
+  /** ↑↓ で入力欄に出している過去の質問の位置(出していなければ null)と、その本文 */
+  private historyIndex: number | null = null;
+  private historyText = '';
+  /** 直前の送信がエラーの回答で終わったか */
+  private answerFailed = false;
   readonly uploading = signal(false);
   readonly progress = signal('');
   readonly error = signal('');
@@ -147,6 +182,11 @@ export class ChatPage {
   readonly formatDuration = formatDuration;
   readonly knowledgeQuery = knowledgeQuery;
   readonly originalKind = originalKind;
+
+  /** サイドバーを開く・閉じる。描画が終わってから、もう一方のボタンにフォーカスを移す */
+  toggleSidebar(): void {
+    toggleSidebarWithFocus(this.sidebar, this.host.nativeElement, this.injector);
+  }
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -254,6 +294,7 @@ export class ChatPage {
 
   async loadMessages(id: string | null): Promise<void> {
     clearTimeout(this.pollTimer);
+    this.historyIndex = null;
     this.messages.set([]);
     this.pendingFiles.set([]);
     this.error.set('');
@@ -457,13 +498,134 @@ export class ChatPage {
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
       ev.preventDefault();
       void this.send();
+      return;
+    }
+    if ((ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && !ev.isComposing && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+      this.browseHistory(ev);
+    }
+  }
+
+  /**
+   * 入力欄が空(または過去の質問を出したまま書き換えていない)ときに、↑ で前の質問、↓ で次の質問を入力欄に出す。
+   * 対象は表示中のセッションで送った質問。いちばん新しい質問から ↓ を押すと空に戻る。
+   *
+   * @param ev - キーの入力(扱ったときは既定の動き(カーソルの移動)を止める)
+   */
+  private browseHistory(ev: KeyboardEvent): void {
+    const browsing = this.historyIndex !== null && this.input === this.historyText;
+    if (!browsing && this.input !== '') return;
+    const past = this.messages()
+      .filter((m) => m.role === 'user')
+      .map((m) => m.content);
+    let index: number;
+    if (ev.key === 'ArrowUp') {
+      index = browsing ? this.historyIndex! - 1 : past.length - 1;
+      if (index < 0) {
+        // いちばん古い質問を出しているときは、そのままにする(カーソルも動かさない)
+        if (browsing) ev.preventDefault();
+        return;
+      }
+    } else {
+      if (!browsing) return;
+      index = this.historyIndex! + 1;
+    }
+    ev.preventDefault();
+    if (index >= past.length) {
+      this.historyIndex = null;
+      this.input = '';
+      return;
+    }
+    this.historyIndex = index;
+    this.historyText = past[index];
+    this.input = past[index];
+    // 入力欄の値が変わった後に、カーソルを末尾へ置く
+    const target = ev.target;
+    if (target instanceof HTMLTextAreaElement) {
+      setTimeout(() => target.setSelectionRange(target.value.length, target.value.length));
     }
   }
 
   async send(): Promise<void> {
     const content = this.input.trim();
-    if (!content || this.busy() || this.uploading()) return;
+    if (!content || this.uploading()) return;
+    if (this.busy()) {
+      this.enqueue(content);
+      return;
+    }
+    this.input = '';
+    let ok = await this.submit(content);
+    // 回答が終わったら、送信待ちを先頭から順に送る(止まる条件は takeQueued)
+    while (ok) {
+      const next = this.takeQueued();
+      if (next === null) break;
+      ok = await this.submit(next);
+    }
+  }
+
+  /**
+   * 生成中に入力した質問を送信待ちに加え、入力欄を空にする。
+   *
+   * @param content - 質問(前後の空白を除いたもの)
+   */
+  private enqueue(content: string): void {
+    if (this.queueFull()) return;
+    this.queue.update((q) => ({ ...q, sessionId: q.sessionId ?? this.streamingId ?? this.currentId(), items: [...q.items, content] }));
+    this.input = '';
+    this.speak(`送信待ちに加えました(${this.queue().items.length} 件)`);
+  }
+
+  /**
+   * 送信待ちの先頭を取り出す。止めているとき・別のセッションを表示しているときは取り出さない(止めて残す)。
+   *
+   * @returns 次に送る質問。送らないときは null
+   */
+  private takeQueued(): string | null {
+    const q = this.queue();
+    if (!q.items.length || q.stopped) return null;
+    if (q.sessionId !== null && q.sessionId !== this.currentId()) {
+      this.queue.set({ ...q, stopped: true });
+      return null;
+    }
+    this.queue.set({ ...q, items: q.items.slice(1) });
+    return q.items[0];
+  }
+
+  /**
+   * 送信待ちの質問を取り消す。入力欄が空なら、本文を入力欄に戻す(書き直して送れる)。
+   *
+   * @param index - 一覧の位置
+   */
+  cancelQueued(index: number): void {
+    const text = this.queue().items[index];
+    if (text === undefined) return;
+    this.queue.update((q) => ({ ...q, items: q.items.filter((_, i) => i !== index) }));
+    if (!this.input.trim()) this.input = text;
+    this.speak('送信待ちから取り消しました');
+  }
+
+  /** 止めていた送信待ちの送信を再開する */
+  async resumeQueue(): Promise<void> {
+    this.queue.update((q) => ({ ...q, stopped: false }));
+    if (this.busy()) return;
+    const next = this.takeQueued();
+    if (next === null) return;
+    let ok = await this.submit(next);
+    while (ok) {
+      const n = this.takeQueued();
+      if (n === null) break;
+      ok = await this.submit(n);
+    }
+  }
+
+  /**
+   * 質問を 1 件送り、回答が終わるまで待つ。
+   *
+   * @param content - 質問(前後の空白を除いたもの)
+   * @returns エラー・送れなかったことがなく終わったか(送信待ちを続けてよいか)
+   */
+  private async submit(content: string): Promise<boolean> {
     this.busy.set(true);
+    this.answerFailed = false;
     this.clearFocus();
     this.error.set('');
     this.pendingAgents.set([]);
@@ -471,16 +633,17 @@ export class ChatPage {
     this.progress.set('送信しています…');
     clearTimeout(this.pollTimer);
     const files = this.pendingFiles();
+    this.pendingFiles.set([]);
     let id: string | null = null;
     let accepted = false;
+    let failed = false;
     try {
       // 保存中のモデル・対象システムの変更を、この質問に反映させる
       await this.settingSave;
       id = await this.ensureSession();
       this.streamingId = id;
       this.liveSession.set(id);
-      this.input = '';
-      this.pendingFiles.set([]);
+      this.queue.update((q) => (q.sessionId === null && q.items.length ? { ...q, sessionId: id } : q));
       const sid = id;
       await this.chat.ask(
         sid,
@@ -492,10 +655,11 @@ export class ChatPage {
         },
       );
     } catch (e) {
-      // 質問が受け付けられる前に失敗したら(生成中・通信エラーなど)、入力と添付を戻して送り直せるようにする
+      failed = true;
+      // 質問が受け付けられる前に失敗したら(生成中・通信エラーなど)、質問と添付を戻して送り直せるようにする
       if (!accepted && (id === null || this.currentId() === id)) {
-        // 生成中は入力欄・添付が無効なので、戻す前に新しい入力はない
-        this.input = content;
+        // 待っている間に入力した文があれば、送れなかった質問の後ろに残す(添付は生成中に加えられない)
+        this.input = this.input.trim() ? `${content}\n${this.input}` : content;
         this.pendingFiles.set(files);
       }
       this.error.set(errorMessage(e));
@@ -506,6 +670,15 @@ export class ChatPage {
       this.busy.set(false);
       if (id === null || this.currentId() === id) this.progress.set('');
     }
+    if (failed || this.answerFailed) {
+      // エラーのときは送信待ちの送信を止める(残りは一覧に残る)
+      if (this.queue().items.length) {
+        this.queue.update((q) => ({ ...q, stopped: true }));
+        this.speak('エラーのため、送信待ちの送信を止めました');
+      }
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -546,6 +719,7 @@ export class ChatPage {
         this.liveThoughts.update((l) => [...l, e.step]);
         break;
       case 'assistant_message':
+        if (e.message.status === 'error') this.answerFailed = true;
         this.liveThoughts.set([]);
         if (!visible) break;
         append(e.message);

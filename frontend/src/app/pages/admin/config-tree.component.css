@@ -1,0 +1,83 @@
+/* ファイルツリーの変更の印(M 変更・A 追加・R 名前の変更・D 削除) */
+.tree-change {
+  margin-left: auto;
+  font-weight: 700;
+  font-size: var(--text-xs);
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+}
+
+.config-tree-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.config-tree-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+  padding-right: var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.config-tree-item:hover {
+  background: var(--surface-hover);
+}
+
+.config-tree-item.active {
+  background: var(--selected-bg);
+  color: var(--selected-fg);
+  font-weight: 600;
+}
+
+.config-tree-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.config-tree-spacer {
+  display: inline-block;
+  width: 14px;
+}
+
+.config-tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.context-menu,
+.context-popup {
+  position: fixed;
+  z-index: 20;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-3);
+}
+
+.context-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: var(--space-1);
+}
+
+.context-menu button {
+  justify-content: flex-start;
+  min-height: 32px;
+  border: none;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+.context-menu button:hover,
+.context-menu button:focus-visible {
+  background: var(--surface-hover);
+}

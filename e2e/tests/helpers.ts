@@ -75,6 +75,27 @@ async function asAdmin<T>(fn: (request: APIRequestContext, xsrf: string) => Prom
 }
 
 /**
+ * 管理者の API で、スクリプトを 1 つ持つ SKILL を作る(`remove` を true にすると SKILL を消す)。
+ *
+ * @param name - SKILL の名前
+ * @param file - スクリプトの相対パス
+ * @param content - スクリプトの内容
+ * @param remove - true なら SKILL を削除する
+ */
+export async function setScriptSkill(name: string, file: string, content: string, remove = false): Promise<void> {
+  await asAdmin(async (request, xsrf) => {
+    const headers = { 'X-XSRF-TOKEN': xsrf };
+    if (remove) {
+      expect((await request.delete(`/api/admin/skills/${name}`, { headers })).status()).toBe(200);
+      return;
+    }
+    expect((await request.post('/api/admin/skills', { data: { name, description: 'E2E のスクリプトつき SKILL' }, headers })).status()).toBe(201);
+    const res = await request.put(`/api/admin/skills/${name}/files`, { params: { path: file }, data: { content }, headers });
+    expect(res.status(), await res.text()).toBe(200);
+  });
+}
+
+/**
  * 管理者の API でアカウントを作成する。
  *
  * @param opts - ユーザ名・パスワード・ロール。省略するとユーザ名は自動で作り、パスワードは既定の値、ロールは一般の利用者にする
@@ -113,7 +134,7 @@ export async function updateSettings(patch: Record<string, unknown>): Promise<vo
  * @param page - ページ
  * @param sub - 切り替え(AGENT 設定・フィードバック・改善案)
  */
-export async function openHarness(page: Page, sub: 'config' | 'feedback' | 'eval'): Promise<void> {
+export async function openHarness(page: Page, sub: 'config' | 'systems' | 'feedback' | 'eval'): Promise<void> {
   await page.getByTestId('tab-harness').click();
   await page.getByTestId(`tab-${sub}`).click();
 }
@@ -158,7 +179,7 @@ export async function openConfigFile(page: Page, path: string, skillsDir = '.age
 export async function treeMenu(
   page: Page,
   path: string,
-  item: 'new-skill' | 'new-file' | 'rename' | 'delete' | 'import' | 'export-all' | 'export',
+  item: 'new-skill' | 'new-subagent' | 'new-hook' | 'new-file' | 'rename' | 'delete' | 'import' | 'export-all' | 'export',
 ): Promise<void> {
   await treeItem(page, path).click({ button: 'right' });
   await page.getByTestId(`menu-${item}`).click();
@@ -208,7 +229,8 @@ export async function ask(page: Page, question: string): Promise<void> {
   await page.getByTestId('chat-input').fill(question);
   await page.getByTestId('send').click();
   await expect(page.getByTestId('message-assistant')).toHaveCount(before + 1, { timeout: 20_000 });
-  await expect(page.getByTestId('chat-input')).toBeEnabled();
+  // 生成が終わる(送信できる状態に戻る)まで待つ
+  await expect(page.getByTestId('progress')).toHaveCount(0);
 }
 
 /**
@@ -217,9 +239,9 @@ export async function ask(page: Page, question: string): Promise<void> {
  * @returns 開いた DB。使い終わったら close する
  */
 export function openDb(): { prepare(sql: string): { run(...a: unknown[]): unknown; all(...a: unknown[]): unknown[] }; close(): void } {
-  const req = createRequire(path.resolve(__dirname, '../../backend/package.json'));
-  const Database = req('better-sqlite3');
-  return new Database(path.join(WORK_DIR, 'data', 'app.db'));
+  const req = createRequire(__filename);
+  const { DatabaseSync } = req('node:sqlite');
+  return new DatabaseSync(path.join(WORK_DIR, 'data', 'app.db'));
 }
 
 /**

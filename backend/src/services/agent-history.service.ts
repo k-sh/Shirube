@@ -2,7 +2,7 @@ import { nowIso } from '../db/database';
 import { AppError, notFound } from '../errors';
 import { contentHash, type AgentHistoryRepository, type AgentVersionListRow, type AgentVersionRow } from '../repositories/agent-history.repository';
 import { toLayoutPath, type AgentConfigLayout } from './agent/agent-layout';
-import { SKILLS_PREFIX, type AgentWorkspace, type InternalChange } from './agent/agent-workspace';
+import { AGENTS_MD_PATH, SKILLS_PREFIX, type AgentWorkspace, type InternalChange } from './agent/agent-workspace';
 
 /** 残す版の数 */
 export const AGENT_HISTORY_MAX = 100;
@@ -118,7 +118,9 @@ export function commitAction(
     }
     if (allDeletes && !remains(only)) return { action: 'skill_deleted', detail: { name: only } };
   }
-  if (changes.length === 1) {
+  // サブエージェント・フックのファイル(SKILL でも指示ファイルでもない)の 1 件の変更は、まとめての変更として扱う
+  const isExtra = (p: string): boolean => p !== AGENTS_MD_PATH && skillOf(p) === null;
+  if (changes.length === 1 && !isExtra(changes[0].path)) {
     const [ch] = changes;
     if ('content' in ch) {
       return only === null ? { action: 'agents_md_saved', detail: null } : { action: 'skill_file_saved', detail: { name: only, path: relOf(ch.path) } };
@@ -376,13 +378,12 @@ export class AgentHistoryService {
    * @param scope - 戻す範囲(ファイルのパスか SKILL の名前。省略時は全体)
    * @param scope.path - 戻すファイル(内部のパス)
    * @param scope.skill - 戻す SKILL の名前
-   * @param show - エラーの文で内部のパスを表示するパスにする関数
    * @returns 残した版の ID(今と同じ内容で何も変わらなければ null)
    * @throws AppError(NOT_FOUND) 版がないとき
    * @throws AppError(CONFLICT) base が最新の版でないとき
-   * @throws AppError(VALIDATION) その版にないファイル・SKILL を指定したとき、戻す内容に設定されていない番号のプレースホルダがあるとき
+   * @throws AppError(VALIDATION) その版にないファイル・SKILL を指定したとき
    */
-  restore(id: number, base: number, userId: number, scope: { path?: string; skill?: string } = {}, show: (p: string) => string = (p) => p): number | null {
+  restore(id: number, base: number, userId: number, scope: { path?: string; skill?: string }): number | null {
     const row = this.repo.find(id);
     if (!row) throw notFound('版');
     if (this.repo.latest()?.id !== base) throw new AppError('CONFLICT', 'ほかの変更が先に保存されました。一覧を読み直してから、もう一度戻してください');
@@ -398,16 +399,10 @@ export class AgentHistoryService {
       throw new AppError('VALIDATION', 'この版にない SKILL は戻せません', [{ path: 'skill', message: 'この版にない SKILL です' }]);
 
     const writes = new Map<string, string>();
-    const problems: Array<{ path: string; message: string }> = [];
     for (const p of paths) {
       const content = this.content(target[p]);
       if (current.get(p) === content) continue;
-      const missing = this.workspace.missingVars(content);
-      if (missing.length) problems.push({ path: show(p), message: `設定されていない環境変数のプレースホルダがあります: ${missing.join('、')}` });
       writes.set(p, content);
-    }
-    if (problems.length) {
-      throw new AppError('VALIDATION', `設定されていない環境変数のプレースホルダがあるため戻せません: ${problems.map((x) => x.path).join('、')}`, problems);
     }
     const removes = path === undefined ? [...current.keys()].filter((p) => inScope(p) && !(p in target)) : [];
     this.workspace.writeConfigFiles(writes, removes);

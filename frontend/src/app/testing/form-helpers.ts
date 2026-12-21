@@ -1,6 +1,7 @@
 /**
  * テスト用: 描画済みフォームの全コントロールに入力イベントを発生させ、
  * テンプレートの双方向バインディング([(ngModel)])のハンドラを実行する。
+ * 検索欄(type=search)は、入力すると一覧が絞られて操作する対象の行が消えるため、触らない。
  *
  * @param root - フォームを含む要素
  */
@@ -12,7 +13,7 @@ export function exerciseForm(root: HTMLElement): void {
     } else if (el.type === 'number') {
       el.value = '5';
       el.dispatchEvent(new Event('input'));
-    } else if (el.type !== 'file') {
+    } else if (el.type !== 'file' && el.type !== 'search') {
       el.value = el.value || 'x';
       el.dispatchEvent(new Event('input'));
     }

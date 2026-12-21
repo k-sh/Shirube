@@ -194,12 +194,12 @@
 4. When 管理者が SKILL を作成・ファイル編集・削除した, the QA システム shall Copilot 互換構成で保存し同期する
 5. If SKILL 名やファイルパスが規則(英小文字・数字・ハイフン、相対パス)に違反する, then the QA システム shall 保存を拒否する
 6. The QA システム shall API キーなどの秘密値を平文で返さず、未変更で保存した場合は既存の値を保持する
-7. When 管理者が接続テストを要求した, the QA システム shall LLM / Embedding / 要約モデルへの疎通結果を返す
+7. When 管理者が接続テストを要求した, the QA システム shall 画面で編集中の値(保存前。伏せ字の API キーはベース URL が保存済みと同じときだけ保存済みのキー)で、LLM / Embedding / 要約モデルへの疎通結果を返す。要約モデルが未設定なら要約モデルのテストは行えない。デフォルトモデルの初期値は空とし、未設定なら回答・接続テストでその旨を返す。軽量モデルも AI 接続先と同じ接続先種別を選べ、`openai` では API キーを必須とする
 8. The QA システム shall Wire API を接続先種別から決定し(Codex の対応上 `responses`)、同時接続数を 1〜64、タイムアウトを 10〜3600 秒の範囲で受け付ける
 9. When 管理者が接続先のモデル一覧を要求した, the QA システム shall 保存済みの AI 接続先(ベース URL・API キー)の OpenAI 互換 API(`GET <ベース URL>/models`)から取得したモデル ID を、空と重複を除いて名前順に返す
 10. If 接続先からモデル一覧を取得できない(接続できない・時間切れ・HTTP エラー・応答の形式が不正), then the QA システム shall 取得できなかったことと理由を返し、設定は変更しない
 11. When 管理者が AGENTS.md の自動生成を要求した, the QA システム shall 既定の AGENTS.md と同じ構成(守るルール・回答の書き方・ファイルの扱い・経路と確認の書き方)に、登録されたナレッジ、AI に渡せるスキル(名前・説明・参照するナレッジ)、案内できるシステム(`app.systems`)を当てはめた内容を返し、保存はしない(AI は使わない)
-12. The QA システム shall 自動生成した AGENTS.md で、ナレッジの場所を `{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_ROOT}}`、ナレッジの一覧を `{{KNOWLEDGE_LIST}}`、案内できるシステムを `{{SYSTEMS}}`、出力先を `{{OUTPUT_DIR}}` のプレースホルダで書き、設定されていない番号を含めない(そのまま保存でき、後でナレッジやシステムを変えても実行時の置き換えで追随する)。設定されていない番号のあるスキル(要件 22.10)は含めない
+12. The QA システム shall 自動生成した AGENTS.md で、ナレッジの場所を作業ディレクトリ内の場所(`knowledge/<名前>/`)で直接書き、ナレッジの一覧を `{{KNOWLEDGE_LIST}}`、案内できるシステムを `{{SYSTEMS}}`、出力先を `{{OUTPUT_DIR}}` のプレースホルダで書く(後でナレッジやシステムを変えても、一覧・システム・出力先は実行時の置き換えで追随する)
 
 ### Requirement 15: セキュリティ
 **Objective:** As a 運用者, I want サーバ上の不要なファイルがウェブから見えないようにしたい, so that 情報漏えいを防げる
@@ -246,10 +246,10 @@
 ### Requirement 19: テキストファイルの表示形式
 **Objective:** As a 利用者, I want ソースコードや設定ファイル・表形式のテキストを種類に合った形で見たい, so that 資料を読み違えずに確認できる
 
-**表示形式:** コード形式(C・Makefile・TypeScript・YAML・JSON・SQL・XML)、表形式(CSV・TSV)、プレーンテキスト、Markdown、HTML。
+**表示形式:** コード形式(C・Makefile・TypeScript・YAML・JSON・SQL・XML・シェル・PowerShell・Windows バッチ)、表形式(CSV・TSV)、プレーンテキスト、Markdown、HTML。
 
 #### Acceptance Criteria
-1. The QA システム shall テキストファイルの表示形式を次の既定で判定する: C(`.c` / `.h`)、Makefile(ファイル名 `Makefile` / `makefile` / `GNUmakefile`、拡張子 `.mk`)、TypeScript(`.ts` / `.tsx` / `.mts` / `.cts`)、YAML(`.yaml` / `.yml`)、JSON(`.json`)、SQL(`.sql`)、XML(`.xml`)、CSV(`.csv`)、TSV(`.tsv`)、プレーンテキスト(`.txt` / `.log`)、HTML(`.html` / `.htm`)
+1. The QA システム shall テキストファイルの表示形式を次の既定で判定する: C(`.c` / `.h`)、Makefile(ファイル名 `Makefile` / `makefile` / `GNUmakefile`、拡張子 `.mk`)、TypeScript(`.ts` / `.tsx` / `.mts` / `.cts`)、YAML(`.yaml` / `.yml`)、JSON(`.json`)、SQL(`.sql`)、XML(`.xml`)、シェル(`.sh`)、PowerShell(`.ps1`)、Windows バッチ(`.bat` / `.cmd`)、CSV(`.csv`)、TSV(`.tsv`)、プレーンテキスト(`.txt` / `.log`)、HTML(`.html` / `.htm`)
 2. The QA システム shall 管理設定「表示形式の規則」として、拡張子・ファイル名・ナレッジ内のディレクトリ(配下のファイルすべて)のいずれかを条件に表示形式を指定でき、規則を既定の判定より優先して適用する
 3. When 複数の規則がファイルに一致する, the QA システム shall 設定された順に評価し、最初に一致した規則の表示形式を使う
 4. If 既定の判定にも規則にも一致しないファイル(独自の拡張子・拡張子なしを含む)が、テキストとして読める(先頭部分が UTF-8 として正しく NUL 文字を含まない), then the QA システム shall プレーンテキストとして提供し、読めない場合は「その他」とする
@@ -303,11 +303,11 @@
 5. The QA システム shall ナレッジ・原本の提供(要件 13)と検索(要件 21)を、指定されたナレッジの中で行い、登録されていないナレッジの指定は「見つからない」として扱う。検索のナレッジの指定は名前だけを受け付ける
 6. When 回答に `knowledge/<名前>/<ナレッジ内の相対パス>` を指すリンク(要件 12.1・12.7 の表記を含む)がある, the QA システム shall そのナレッジのファイルとしてリンク化し、根拠一覧に保存する。登録されていない名前は要件 12.2 と同じくリンク化しない
 7. The QA システム shall 根拠ファイルに対応する原本(要件 12.3)を、根拠ファイルと同じ名前のナレッジの原本ディレクトリの中から探す
-8. The QA システム shall AGENTS.md と SKILL のファイルの中の `{{KNOWLEDGE_DIR<番号>}}` を、その番号のナレッジの作業ディレクトリ内の場所(例 `knowledge/system1/`)に置き換える。番号のない `{{KNOWLEDGE_DIR}}` は `{{KNOWLEDGE_DIR1}}` と同じに扱う。すべてのナレッジの場所(`knowledge/`)を指す `{{KNOWLEDGE_ROOT}}` も用意する。AGENTS.md とスキルで同じ値に置き換え、サンプルスキルは `{{KNOWLEDGE_ROOT}}` ですべてのナレッジを調べる
-9. If 管理者が保存しようとした AGENTS.md・SKILL のファイルに、設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` がある, then the QA システム shall 保存せず、設定されていない環境変数の名前を示すエラーを返す
-10. If 保存済みの AGENTS.md・SKILL のファイルに、設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` がある(環境変数からナレッジを外した場合など), then the QA システム shall そのスキルを AI に渡さず、AGENTS.md の場合は質問への回答を、設定されていない環境変数の名前を示すエラーにする。管理者には、どのスキル・AGENTS.md が、どの変数のために使えないかを管理画面と起動時のログで示す
-11. The QA システム shall AGENTS.md に、登録されたナレッジの一覧(名前・作業ディレクトリ内の場所・プレースホルダ・それを参照するスキル)を埋め込めるプレースホルダ `{{KNOWLEDGE_LIST}}` を用意し、既定の AGENTS.md で、スキルが参照するナレッジの外を調べないよう AI に指示する。参照するスキルは、スキルのファイルに書かれた `{{KNOWLEDGE_DIR<番号>}}` から決める(`{{KNOWLEDGE_ROOT}}` はすべてのナレッジを参照する)
-12. The QA システム shall 管理者に、登録されたナレッジごとの番号・環境変数の名前と値(`KNOWLEDGE_NAME<番号>`・`KNOWLEDGE_DIR<番号>`・`ORIGINALS_DIR<番号>`)・プレースホルダと置き換え後の値を提供する
+8. The QA システム shall ナレッジをすべて、AI の実行ディレクトリの `knowledge/<名前>/` にリンクし、AGENTS.md と SKILL のファイルには、その場所(例 `knowledge/system1/`)を直接書く。`{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_ROOT}}` のプレースホルダは廃止し、置き換えない。サンプルスキルは登録されたすべてのナレッジの `knowledge/<名前>/` を並べて調べる
+9. (廃止)設定されていない番号のプレースホルダの保存の拒否は、プレースホルダの廃止により行わない
+10. (廃止)設定されていない番号のスキルを AI に渡さない扱いは、プレースホルダの廃止により行わない
+11. The QA システム shall AGENTS.md に、登録されたナレッジの一覧(名前・作業ディレクトリ内の場所・環境変数の名前・それを参照するスキル)を埋め込めるプレースホルダ `{{KNOWLEDGE_LIST}}` を用意し、既定の AGENTS.md で、スキルが参照するナレッジの外を調べないよう AI に指示する。参照するスキルは、スキルのファイルに書かれた `knowledge/<名前>/` から決める
+12. The QA システム shall 管理者に、登録されたナレッジごとの番号・環境変数の名前と値(`KNOWLEDGE_NAME<番号>`・`KNOWLEDGE_DIR<番号>`・`ORIGINALS_DIR<番号>`)・AI から見える場所(`knowledge/<名前>/`)を提供する
 
 ### Requirement 23: 思考の過程
 **Objective:** As a 利用者, I want AI が回答を作るまでに考えたことと調べた手順を見たい, so that 待っている間に進み具合が分かり、回答の根拠の確かさを判断できる
@@ -547,7 +547,7 @@
 ### Requirement 43: Codex 以外のエージェント CLI
 **Objective:** As a 管理者, I want Codex CLI のほかに OpenCode・Claude Code・Gemini CLI でも SKILL を使って回答させたい, so that 閉域の LLM の対応状況や社内の標準に合わせて、同じ AGENT 設定のままエージェントを選べる
 
-**対象外:** 各 CLI の MCP サーバ・プラグイン・拡張機能・フック・サブエージェントの設定、各 CLI のセッションの再開(会話の履歴はこれまでどおりプロンプトに入れる)、各 CLI の追加の設定ファイル(Codex の「追加 config.toml」に当たるもの)、Claude Code・Gemini CLI の公式のクラウド(Anthropic・Google)への接続。
+**対象外:** 各 CLI の MCP サーバ・プラグイン・拡張機能の設定(フック・サブエージェントは admin-view 要件 27 で扱う)、各 CLI のセッションの再開(会話の履歴はこれまでどおりプロンプトに入れる)、各 CLI の追加の設定ファイル(Codex の「追加 config.toml」に当たるもの)、Claude Code・Gemini CLI の公式のクラウド(Anthropic・Google)への接続。
 
 #### Acceptance Criteria
 1. The QA システム shall エージェント方式として、Codex CLI・直接呼び出し(direct)に加えて、OpenCode・Claude Code・Gemini CLI を選べるようにする。環境変数 `AGENT_RUNNER` の初期値にも `opencode`・`claude-code`・`gemini-cli` を受け付ける
@@ -607,7 +607,7 @@
 ### Requirement 45: GitHub Copilot CLI
 **Objective:** As a 管理者, I want Codex CLI・OpenCode・Claude Code・Gemini CLI に加えて GitHub Copilot CLI でも SKILL を使って回答させたい, so that GitHub Copilot 互換の SKILL を使う組織が、同じ CLI を閉域の LLM でも選べる
 
-**対象外:** GitHub のアカウントでのサインイン・GitHub がホストするモデル(Copilot のサブスクリプション)・GitHub への接続を要する機能(GitHub MCP サーバ・クラウドエージェント・セッションの共有)、MCP サーバ・プラグイン・拡張機能・フック・カスタムエージェントの設定、セッションの再開。
+**対象外:** GitHub のアカウントでのサインイン・GitHub がホストするモデル(Copilot のサブスクリプション)・GitHub への接続を要する機能(GitHub MCP サーバ・クラウドエージェント・セッションの共有)、MCP サーバ・プラグイン・拡張機能の設定(フック・カスタムエージェントは admin-view 要件 27 で扱う)、セッションの再開。
 
 #### Acceptance Criteria
 1. The QA システム shall エージェント方式として GitHub Copilot CLI(`copilot-cli`)を選べるようにする。環境変数 `AGENT_RUNNER` の初期値にも `copilot-cli` を受け付ける。CLI の実行ファイルのパスは設定でき、既定は `copilot` とする
@@ -618,3 +618,41 @@
 6. The QA システム shall GitHub Copilot CLI にも、本物の API キーを渡さず、質問ごとの使い捨てトークンを渡して、Shirube 本体の中継(要件 43.11)を経由させる
 7. The QA システム shall GitHub Copilot CLI では、コマンドの書き込み・ネットワークを OS の機能で制限することをしない(CLI 自身のサンドボックス機能は使わない)。その代わりに、管理画面でその旨の注意を出し、ドキュメントで専用の OS ユーザー・コンテナでの実行を求める(要件 43.8 と同じ)
 8. The QA システム shall 試し実行(要件 32)・思考の過程のパスの置き換え(要件 23)・SKILL の同期(要件 7.3)・システム情報の表示・接続テスト(要件 43.10)を、他の方式と同じく、選んだ方式の設定の場所・API の形式で行う
+
+### Requirement 47: vLLM・llama.cpp の接続先
+**Objective:** As a 管理者, I want AI 接続先として vLLM と llama.cpp(`llama-server`)を、汎用の「OpenAI 互換」ではなく専用の種別で選びたい, so that 既定のベース URL や使える API の形式が自動で決まり、各エージェント方式から迷わずにつなげる
+
+**対象外:** vLLM・llama.cpp の起動・モデルの読み込み・設定の管理(サーバは管理者が別に用意する)、各サーバに固有の拡張 API(トークン数の計測・埋め込み・LoRA の切り替えなど)、Gemini API の形式(どちらも提供しないため、Gemini CLI からは使えない)。
+
+#### Acceptance Criteria
+1. The QA システム shall 接続先種別に「vLLM」(`vllm`)と「llama.cpp」(`llamacpp`)を加える。既定のベース URL は、vLLM が `http://127.0.0.1:8000/v1`、llama.cpp が `http://127.0.0.1:8080/v1` とし、API キーは任意とする(サーバを `--api-key` で起動したときだけ入れる)
+2. The QA システム shall エージェント方式ごとに、vLLM・llama.cpp を次の API の形式で使えるようにする。Codex CLI は Responses API、OpenCode・GitHub Copilot CLI・直接呼び出しは Chat Completions API、Claude Code は Anthropic Messages API とする。Gemini CLI では使えない(要件 43.3 の表に加える)
+3. The QA システム shall vLLM・llama.cpp でも、シェルを実行できる CLI には本物の API キーを渡さず、使い捨てトークンで Shirube 本体の中継(要件 43.11)を経由させる。中継で通す API のパスは、他の接続先種別と同じく、選んだ API の形式のものに限る
+4. When 管理者が接続テストを押した, the QA システム shall vLLM・llama.cpp でも、選んだエージェント方式が使う API の形式で、接続先と既定のモデルを確かめる(要件 43.10)。モデルの一覧(`/v1/models`)が取れれば、これまでどおり候補に出す
+5. The QA システム shall 管理ガイドに、vLLM・llama.cpp の起動の例と注意(llama.cpp で Claude Code のツール呼び出しを使うには `--jinja` を付けること、Codex CLI の Responses API は llama.cpp の新しい版が必要なこと)を書く
+6. The QA システム shall 保存済みの設定(他の接続先種別)を変えない。これまで「OpenAI 互換」として vLLM・llama.cpp を使っていた設定も、そのまま「OpenAI 互換」として動き続ける(自動では移さない)
+
+### Requirement 48: Shirube エージェント(組み込みのエージェント)
+**Objective:** As a 管理者, I want 外部のエージェント CLI を入れなくても、Shirube 自身がツールを使ってナレッジを検索し、SKILL に従って回答してほしい, so that CLI の導入・版の追従・API キーの受け渡しなしに、どの接続先でも同じようにナレッジを根拠に答えられる
+
+**段階:** 第 1 段階(48.1〜48.8: 読み取り専用のツール)、第 2 段階(48.9〜48.11: ファイル出力)、第 3 段階(48.12〜48.16: SKILL のスクリプトの実行)の順に実装する。各段階で、それまでの段階の動きを変えない。
+
+**対象外:** 管理者が登録していないスクリプト・任意のシェルコマンドの実行、OS の機能によるスクリプトの隔離(サンドボックス)、ウェブの取得・検索、MCP サーバ、エージェントの入れ子(サブエージェント)、Responses API・Anthropic Messages API・Gemini API の形式での呼び出し(Chat Completions API だけを使う)。
+
+#### Acceptance Criteria
+1. The QA システム shall エージェント方式に「Shirube エージェント」(`shirube`)を加え、これまでの「直接呼び出し」(`direct`)を置き換える。保存済みの設定と環境変数 `AGENT_RUNNER` の `direct` は `shirube` として扱う(`direct` の方式は残さない)。CLI の導入は要らない
+2. The QA システム shall Shirube エージェントを、Shirube 本体が LLM の Chat Completions API をツール呼び出し(function calling)つきで呼ぶ繰り返しとして実行する。使える接続先種別は、Chat Completions API を話すすべて(Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)とする。API キーは Shirube 本体だけが持ち、外のプロセスに渡さない
+3. The QA システム shall LLM への指示に、AGENTS.md(プレースホルダを展開したもの)と、AI に渡す SKILL の一覧(名前と説明)を入れる。SKILL の手順にあるシェルのコマンド(例 `rg`・`sed`)は、対応するツールで行うよう指示する
+4. The QA システム shall 第 1 段階で、次の読み取り専用のツールを渡す: SKILL の SKILL.md と付属のファイルを読む、ナレッジをキーワード・正規表現で検索する(ナレッジ画面の検索と同じ仕組み・上限)、ナレッジのファイルを範囲を指定して読む、ナレッジのフォルダの中身を見る、添付ファイルを読む。読めるのは、そのセッションで使えるナレッジ・添付・AI に渡す SKILL の中だけとし、隠しファイルとナレッジの外を指すリンクは読まない
+5. The QA システム shall 1 回の回答でのツールの呼び出し回数・ツールの結果の大きさ・全体の時間(設定のタイムアウト)に上限を設ける。上限に達したら、それまでに読んだ内容で回答させ、それもできなければ他の方式と同じ形のエラーにする。ツールの呼び出しの形式の誤りは、理由を LLM に返して直させる
+6. The QA システム shall 他の方式と同じく、進捗(考えている・検索している・読んでいる)、思考の過程(要件 23: モデルが返した思考の要約と、呼んだツールとその引数)、選んだエージェントの途中通知(要件 18.6: SKILL を読んだとき)、回答の本文、根拠の一覧(要件 12: 読んだナレッジのファイル)を出す
+7. The QA システム shall 中止・同時実行数の制限・試し実行(要件 32)・接続テスト(要件 43.10: Chat Completions API とツール呼び出し)・評価(要件 35)を、他の方式と同じく Shirube エージェントでも行えるようにする
+8. If LLM がツール呼び出しに対応していない(エラーを返す、またはツールの指定を無視する), then the QA システム shall 理由を示すエラーにする(ツールなしの回答に黙って切り替えない)
+9. The QA システム shall 第 2 段階で、設定「ファイル出力」(既定は無効)を加える。有効なときだけ、テキスト(`.md`・`.csv`・`.json`・`.txt`)を書くツールと、表のデータから Excel(`.xlsx`)を作るツールを渡す
+10. The QA システム shall 出力するファイルを、その実行の作業ディレクトリ(データディレクトリの下)の出力用のディレクトリにだけ書き、これまでの仕組み(要件 10: 回答に付けて保持日数の間だけ保存する)で利用者に渡す。ファイル名は安全な名前に限り、1 ファイルの大きさと 1 回の回答でのファイル数に上限を設ける
+11. While ファイル出力が無効, the QA システム shall ファイルを書くツールを LLM に渡さず、AGENTS.md の指示でファイルの作成を求められても作らない
+12. The QA システム shall 第 3 段階で、設定「SKILL のスクリプトの実行」(既定は無効)を加える。有効なときだけ、スクリプトを実行するツールを渡す
+13. The QA システム shall 実行できるスクリプトを、管理者が登録した SKILL のディレクトリの中にあるファイルだけに限る(リンクをたどった先がその外なら実行しない)。任意のコマンド・SKILL の外のファイル・シェルを通した実行(パイプ・リダイレクト・複数のコマンドの連結)はできないようにし、引数は配列で渡す。インタプリタはファイルの拡張子で決める(`.py` は Python、`.sh` は bash、`.js`・`.mjs` は Node.js)。それ以外の拡張子は実行しない
+14. The QA システム shall スクリプトを、その実行の作業ディレクトリを現在のディレクトリとして、時間・出力の大きさの上限つきで実行する。環境変数は PATH・HOME(作業ディレクトリの中)・LANG とプロキシ・証明書の変数だけを渡し、API キー・JWT の秘密鍵などは渡さない。ファイル出力が有効なときだけ、出力用のディレクトリの場所をスクリプトに知らせる。止めるとき・時間切れのときは、スクリプトが起こした子のプロセスも止める
+15. The QA システム shall スクリプトを OS のサンドボックスで隔離しない。その代わりに、管理画面で有効にするときに注意(スクリプトは Shirube と同じ OS の権限で動き、ファイルの読み書き・ネットワークを制限しないこと、専用の OS ユーザー・コンテナで動かすこと、登録する SKILL のスクリプトを確かめること)を出し、ドキュメントにも書く
+16. The QA システム shall スクリプトの実行を、思考の過程(実行したスクリプトと引数)と監査ログに残す

@@ -31,7 +31,17 @@ const idParam = z.coerce.number().int().positive();
 const contentSchema = z.object({ content: z.string().max(1024 * 1024) });
 const skillCreateSchema = z.object({ name: z.string().max(64), description: z.string().max(1024).default('') });
 const skillFileQuery = z.object({ path: z.string().min(1).max(500) });
-const testSchema = z.object({ target: z.enum(['llm', 'embedding', 'summary']) });
+const testSchema = z.object({
+  target: z.enum(['llm', 'embedding', 'summary']),
+  /** 画面で編集中の設定(保存前)。省略すると保存済みの設定で確かめる */
+  settings: z.record(z.string(), z.unknown()).optional(),
+});
+const auditQuery = z.object({
+  q: z.string().max(200).optional(),
+  action: z.string().max(100).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+});
 const feedbackQuery = z.object({
   rating: z.enum(['good', 'bad']).optional(),
   status: z.enum(['open', 'done']).optional(),
@@ -92,30 +102,36 @@ export function adminRoutes(c: Container): Router {
     res.json({ settings: c.settings.getMasked() });
   });
   r.post('/settings/test', async (req, res) => {
-    const { target } = parse(testSchema, req.body);
-    const s = c.settings.get();
+    const { target, settings } = parse(testSchema, req.body);
     try {
+      // 画面で編集中の値(保存前)で確かめる。伏せ字の API キーは、保存済みと同じベース URL のときだけ保存済みのキーを使う
+      const s = settings ? c.settings.draft(settings) : c.settings.get();
       if (target === 'llm') {
         const { runner } = s.agent;
         const format = apiFormat(runner, s.llm.provider);
         if (!format) throw new Error(`${runnerInfo(runner).label} では ${s.llm.provider} を使えません`);
-        await c.llm.probe(format, { baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey, model: s.llm.model });
-        res.json({ ok: true, message: `接続成功(${API_FORMAT_LABELS[format]}・モデル ${s.llm.model})` });
+        if (!s.llm.model) throw new Error('既定のモデルが設定されていません');
+        await c.llm.probe(format, { baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey, model: s.llm.model }, { tools: runner === 'shirube' });
+        res.json({ ok: true, message: `接続成功(${API_FORMAT_LABELS[format]}・モデル ${s.llm.model}${runner === 'shirube' ? '・ツール呼び出し対応' : ''})` });
       } else if (target === 'embedding') {
         const lm = s.lightModel;
         if (!lm.baseUrl || !lm.embeddingModel) throw new Error('Embedding モデルが設定されていません');
         const [v] = await c.llm.embed({ baseUrl: lm.baseUrl, apiKey: lm.apiKey, model: lm.embeddingModel }, ['接続テスト']);
-        res.json({ ok: true, message: `接続成功(次元数 ${v.length})` });
+        res.json({ ok: true, message: `接続成功(${lm.embeddingModel}・次元数 ${v.length})` });
       } else {
         const lm = s.lightModel;
         if (!lm.baseUrl || !lm.summaryModel) throw new Error('要約モデルが設定されていません(抽出型要約を使用します)');
         const out = await c.llm.chat({ baseUrl: lm.baseUrl, apiKey: lm.apiKey, model: lm.summaryModel }, [
           { role: 'user', content: 'OK とだけ返答してください' },
         ]);
-        res.json({ ok: true, message: `接続成功: ${out.slice(0, 50)}` });
+        res.json({ ok: true, message: `接続成功(${lm.summaryModel}): ${out.slice(0, 50)}` });
       }
     } catch (e) {
-      res.json({ ok: false, message: (e as Error).message });
+      const details = e instanceof AppError && Array.isArray(e.details) ? (e.details as Array<{ path: string; message: string }>) : [];
+      res.json({
+        ok: false,
+        message: details.length ? `${(e as Error).message}: ${details.map((d) => `${d.path} ${d.message}`).join('、')}` : (e as Error).message,
+      });
     }
   });
 
@@ -133,7 +149,7 @@ export function adminRoutes(c: Container): Router {
   // ---- AGENTS.md
   r.get('/agents-md', (_req, res) => {
     const content = c.workspace.getAgentsMd();
-    res.json({ content, missingVars: c.workspace.missingVars(content) });
+    res.json({ content });
   });
   r.get('/agents-md/generated', (_req, res) => {
     res.json({ content: c.workspace.generateAgentsMd() });
@@ -260,7 +276,11 @@ export function adminRoutes(c: Container): Router {
   // ---- audit / system
   r.get('/audit-logs', (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 200, 1), 1000);
-    res.json({ logs: c.repos.audit.list(limit) });
+    const q = parse(auditQuery, req.query);
+    // 保存する時刻(ミリ秒つきの ISO 8601)と文字列で比べるため、同じ形に直す
+    const iso = (v?: string): string | undefined => (v ? new Date(v).toISOString() : undefined);
+    const { rows, total } = c.repos.audit.search({ q: q.q, action: q.action, from: iso(q.from), to: iso(q.to), limit });
+    res.json({ logs: rows, total, actions: c.repos.audit.actions() });
   });
   // 選んだ方式の設定の場所(環境変数の名前と、サーバ上の共通の場所)。direct・mock は null
   const configHome = (): { name: string; path: string } | null => {

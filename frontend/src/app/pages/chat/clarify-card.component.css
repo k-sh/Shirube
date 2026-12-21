@@ -1,0 +1,39 @@
+.clarify-question {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.clarify-reason {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-ui);
+  color: var(--fg-secondary);
+}
+
+.clarify-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+button.clarify-option {
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-full);
+  border-color: var(--border-strong);
+  font-weight: 400;
+}
+
+button.clarify-option:hover:not(:disabled) {
+  background: var(--wine-50);
+  border-color: var(--wine-300);
+}
+
+button.clarify-option.chosen:disabled {
+  opacity: 1;
+  background: var(--wine-50);
+  border-color: var(--wine-300);
+  color: var(--wine-800);
+  font-weight: 600;
+}

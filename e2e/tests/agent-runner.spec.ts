@@ -28,9 +28,19 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
         'Claude Code(SKILL 使用)',
         'Gemini CLI(SKILL 使用)',
         'GitHub Copilot CLI(SKILL 使用)',
-        '直接呼び出し(SKILL なし)',
+        'Shirube エージェント(SKILL 使用・CLI 不要)',
       ]),
     );
+    // 並びは、Shirube エージェントが先頭、続けてアルファベット順(モックは開発用なので最後)
+    expect(options.map((o) => o.replace(/\(.*$/, ''))).toEqual([
+      'Shirube エージェント',
+      'Claude Code',
+      'Codex CLI',
+      'Gemini CLI',
+      'GitHub Copilot CLI',
+      'OpenCode',
+      'モック',
+    ]);
   });
 
   test('22.2・22.3 方式ごとに実行ファイルの欄と説明が変わり、OS のサンドボックスがない方式には注意が出る', async ({ page }) => {
@@ -60,8 +70,9 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
     await page.getByTestId('llm-provider').selectOption('openai');
     await expect(page.getByTestId('llm-provider-error')).toHaveCount(0);
 
-    await runner.selectOption('direct');
-    await expect(page.getByTestId('agent-runner-info')).toHaveCount(0);
+    // Shirube エージェント: 指示ファイルと SKILL の場所は出すが、実行ファイルの欄も注意もない(CLI を使わない)
+    await runner.selectOption('shirube');
+    await expect(page.getByTestId('agent-runner-info')).toContainText('AGENTS.md');
     await expect(page.getByTestId('agent-runner-warning')).toHaveCount(0);
     await expect(page.getByTestId('agent-runner-path')).toHaveCount(0);
   });
@@ -70,7 +81,7 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
     await openSettings(page);
     await page.getByTestId('agent-runner').selectOption('claude-code');
     await page.getByTestId('llm-provider').selectOption('openai-compatible');
-    await expect(page.getByTestId('llm-provider-error')).toContainText('Claude Code で使える接続先種別は Ollama・LiteLLM です');
+    await expect(page.getByTestId('llm-provider-error')).toContainText('Claude Code で使える接続先種別は Ollama・LiteLLM・vLLM・llama.cpp です');
     await expect(page.getByTestId('save-settings')).toBeDisabled();
     await expect(page.getByTestId('llm-provider').locator('option[value=openai]')).toHaveText('OpenAI(Claude Code では使えません)');
 
@@ -93,6 +104,29 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
     await page.getByTestId('llm-provider').selectOption('litellm');
     await expect(page.getByTestId('llm-wireapi')).toHaveValue('Gemini API(/v1beta/models/…)');
     await expect(page.getByTestId('save-settings')).toBeEnabled();
+  });
+
+  test('22.10 vLLM・llama.cpp は、選ぶと既定のベース URL と API 形式が入り、Claude Code でも保存できる。Gemini CLI では使えない', async ({ page }) => {
+    await openSettings(page);
+    await page.getByTestId('agent-runner').selectOption('codex');
+    await expect(page.getByTestId('llm-provider').locator('option')).toHaveText(['Ollama', 'LiteLLM', 'vLLM', 'llama.cpp', 'OpenAI 互換', 'OpenAI']);
+    await page.getByTestId('llm-provider').selectOption('vllm');
+    await expect(page.getByTestId('llm-baseurl')).toHaveValue('http://127.0.0.1:8000/v1');
+    await expect(page.getByTestId('llm-wireapi')).toHaveValue('Responses API(/v1/responses)');
+    await page.getByTestId('llm-provider').selectOption('llamacpp');
+    await expect(page.getByTestId('llm-baseurl')).toHaveValue('http://127.0.0.1:8080/v1');
+    // Claude Code では Anthropic Messages API で使え、保存できる
+    await page.getByTestId('agent-runner').selectOption('claude-code');
+    await expect(page.getByTestId('llm-provider-error')).toHaveCount(0);
+    await expect(page.getByTestId('llm-wireapi')).toHaveValue('Anthropic Messages API(/v1/messages)');
+    await page.getByTestId('save-settings').click();
+    await expect(page.getByTestId('settings-saved')).toBeVisible();
+    const s = (await (await page.request.get('/api/admin/settings')).json()).settings;
+    expect(s.llm).toMatchObject({ provider: 'llamacpp', baseUrl: 'http://127.0.0.1:8080/v1', wireApi: 'anthropic-messages' });
+    // Gemini CLI では使えない
+    await page.getByTestId('agent-runner').selectOption('gemini-cli');
+    await expect(page.getByTestId('llm-provider-error')).toContainText('Gemini CLI で使える接続先種別は LiteLLM です');
+    await expect(page.getByTestId('save-settings')).toBeDisabled();
   });
 
   test('22.7 OpenAI は API キーが必須で、入れると保存できる', async ({ page }) => {

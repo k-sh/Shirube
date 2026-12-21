@@ -1,0 +1,38 @@
+.text-view .line-numbers {
+  position: sticky;
+  left: 0;
+  flex: none;
+  padding: var(--space-4) var(--space-3);
+  text-align: right;
+  color: var(--code-comment);
+  background: var(--code-bg);
+  border-right: 1px solid #4a403c;
+  user-select: none;
+}
+
+.text-view .code-lines {
+  flex: 1;
+  padding-left: var(--space-4);
+  padding-right: var(--space-4);
+}
+
+.text-view-note {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.text-view .code-lines {
+  position: relative;
+}
+
+.line-hit {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1lh;
+  background: rgb(255 214 102 / 0.18);
+  border-left: 3px solid var(--warning);
+  pointer-events: none;
+  z-index: 2;
+}

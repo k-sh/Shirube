@@ -1,4 +1,4 @@
-import { afterRenderEffect, Component, computed, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { afterRenderEffect, Component, computed, effect, ElementRef, inject, input, signal, viewChild, ViewEncapsulation } from '@angular/core';
 import type { TextFormat } from '../../core/models';
 import { HighlightService, MAX_HIGHLIGHT_CHARS } from '../../shared/highlight.service';
 
@@ -12,6 +12,9 @@ export const FORMAT_LABELS: Record<TextFormat, string> = {
   json: 'JSON',
   sql: 'SQL',
   xml: 'XML',
+  shell: 'シェル',
+  powershell: 'PowerShell',
+  batch: 'Windows バッチ',
   csv: 'CSV',
   tsv: 'TSV',
 };
@@ -34,16 +37,9 @@ export function lineCount(text: string): number {
  */
 @Component({
   selector: 'app-text-view',
-  template: `
-    @if (tooLarge()) {
-      <p class="muted text-view-note" data-testid="text-view-note">大きいファイルのため色分けしていません</p>
-    }
-    <div class="text-view" [attr.data-format]="format()">
-      <pre class="line-numbers" aria-hidden="true">{{ numbers() }}</pre>
-      <!-- 帯は本文の pre(最も長い行の幅まで広がる)の中に置き、横にスクロールしても行に付いて動く -->
-      <pre class="code-lines">@if (hitLine(); as n) {<span #hit class="line-hit" [style.top]="'calc(var(--space-4) + ' + (n - 1) + ' * 1lh)'" aria-hidden="true" data-testid="line-hit" [attr.data-line]="n"></span>}@if (html(); as h) {<code class="hljs" data-testid="text-view" [innerHTML]="h"></code>} @else {<code data-testid="text-view">{{ content() }}</code>}</pre>
-    </div>
-  `,
+  templateUrl: './text-view.component.html',
+  styleUrl: './text-view.component.css',
+  encapsulation: ViewEncapsulation.None,
 })
 export class TextViewComponent {
   readonly content = input('');

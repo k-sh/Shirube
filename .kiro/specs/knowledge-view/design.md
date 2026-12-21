@@ -166,7 +166,7 @@ sequenceDiagram
   「テキスト」は `TextViewComponent`(plain)
 - `parseDelimited(text, delimiter)`: RFC 4180 に沿う状態機械。引用符内の区切り文字・改行(CRLF / LF)・`""`、先頭の BOM、末尾の空行を扱う。
   行ごとの列数がそろわない場合は最大の列数に空セルで合わせる。例外は投げず、解析できない場合はテキスト表示に切り替える(5.7)
-- 見出し情報に表示形式名(`FORMAT_LABELS`: プレーンテキスト / C / Makefile / TypeScript / YAML / JSON / SQL / XML / CSV / TSV)を出す(5.6)
+- 見出し情報に表示形式名(`FORMAT_LABELS`: プレーンテキスト / C / Makefile / TypeScript / YAML / JSON / SQL / XML / シェル / PowerShell / Windows バッチ / CSV / TSV)を出す(5.6)
 
 ### HTML の表示(要件 6)
 - `HtmlViewComponent`(入力 `file`): 「表示」「ソース」の下線タブ(初期は表示)。
@@ -295,6 +295,27 @@ sequenceDiagram
   画像・`knowledge://` 以外のリンクの解決も同じ
 - 原本(`root=originals`)のパスもナレッジパスで、`path` の先頭がナレッジの名前になる。選択中のナレッジは同じ規則で決まる
 
+### ツリーの読み直し(要件 11)
+- 画面イメージ案: `mockups/tree-reload.html`
+- **ボタン**(11.1): `.tree-title` を flex にし、見出し「ナレッジ」の右に `<button class="icon tree-reload">`(アイコン `refresh`、`title`・`aria-label`「一覧を読み直す」、testid `tree-reload`)を置く
+- **読み直し**(11.2): `reloadTree()` は、いま開いているディレクトリのパス(`nodes` の `expanded`)を浅い順に覚え、ルートの一覧を `tree(root)` で取り直す。
+  覚えたディレクトリのうち、取り直した一覧にあるものだけを親から順に `tree(path)` で展開して、新しい `nodes` を組み立ててから一度に置き換える(途中の状態を見せない)。
+  選択中のファイルの強調は `isSelected`(URL の `path` と比べる)のため、そのまま保たれる。消えた項目は新しい一覧に入らない
+- **重なり**(11.3): 読み直し中は `reloading` を true にし、ボタンを `disabled`・`aria-busy` にして、アイコンを回す(`prefers-reduced-motion` では回さない)。
+  読み直しの間に選択中のナレッジが変わった(`treeSeq` が進んだ)ら、結果を捨てる。展開の読み込み(`expanding`)とは独立で、読み直しの結果で置き換える
+- **変えないもの**(11.4): ファイルの表示・検索・URL には触れない(`treeLoadedRoot` も変えない)
+- **失敗**(11.5): ルート・展開のどれかの取得に失敗したら `nodes` を置き換えず、`treeError` にメッセージを出す。成功したら `treeError` を消す
+- **読み上げ**(11.6): サイドバーに `aria-live="polite"` の `.sr-only` の領域を置き、終わったら「一覧を読み直しました」(失敗はエラーの `role="alert"`)
+
+### サイドバーの開閉(要件 12)
+- 画面イメージ案: `mockups/sidebar-toggle.html`(chat-view の `mockups/` に置く。チャット・ナレッジの両方を 1 つにまとめた画面)
+- **共通の部品**: `core/sidebar-state.ts` に `createSidebarState(key)` を置く。`localStorage` の `shirube.sidebar.<key>`(`open` / `closed`)を読んで `open = signal(true)` を作り、`toggle()` で反転して保存する。`localStorage` が使えない(例外)・値が不正なときは開いた状態にし、保存の失敗は無視する(開閉はその画面の中では動く)。チャット画面は `chat`、ナレッジ画面は `knowledge` のキーで、状態は別々に保つ(12.6)
+- **開閉のボタン**(12.1・12.2): 検索の種類のタブの行は `KnowledgeSearchComponent` の中にあるため、モックと同じ位置に置くには、タブの行を `.search-head`(flex)で包み、その右に `<ng-content />` を置いて、親(`KnowledgePage`)が閉じるボタンを差し込めるようにする。未登録のナレッジ(検索欄なし)のときは、サイドバーの先頭に右寄せの `.sidebar-head` を置いて同じボタンを出す
+- **状態を保つ**(12.4): `aside` の中身を `<div class="sidebar-body" [hidden]="!open()">` に入れ、閉じても DOM から外さず `hidden` にする。検索の条件・結果・ツリーの展開・選択中の強調は残る。`aside` に `.collapsed` を付け、幅 48px・`overflow: hidden` にする
+- **幅の変化**(12.3): PDF・Word・PowerPoint の表示は、既に自分の枠の幅の変化を `ResizeObserver` で見て描き直している(`PdfViewComponent`・`OfficeViewComponent`)。HTML は iframe を枠の幅(100%)にして高さを合わせている。このためサイドバーの開閉に特別な通知は要らず、E2E で広がった幅への追従を確かめる
+- **変えないもの**(12.7): 開閉はファイルの表示・URL に触れない。アニメーションは付けない
+- **フォーカス**(12.5): チャット画面と同じ(`afterNextRender` でもう一方のボタンへ)
+
 ## Requirements Traceability
 | Req | Summary | Components |
 |---|---|---|
@@ -348,6 +369,8 @@ sequenceDiagram
 | 10.5 | リンク | PdfViewComponent(getAnnotations, isWebLink) |
 | 10.6, 10.7 | 読み込み中・表示できない場合 | PdfViewComponent |
 | 10.8 | 種類名・アイコン | KnowledgePage(KIND_LABELS), KIND_ICON |
+| 11.1〜11.6 | ツリーの読み直し | KnowledgePage(`reloadTree`・`reloading`・`treeAnnounce`)、knowledge.page.html(`tree-reload`)、styles.css(`.tree-reload`) |
+| 12.1〜12.7 | サイドバーの開閉 | KnowledgePage(`sidebarOpen`・`toggleSidebar`)、KnowledgeSearchComponent(`<ng-content />`)、`core/sidebar-state.ts`、knowledge.page.html(`sidebar-close`・`sidebar-open`・`.sidebar-body`)、styles.css(`.search-head`・`.sidebar.collapsed`) |
 | 4.8 | パーセントエンコード | MarkdownComponent.findAnchor(デコード後に比較)※依存, KnowledgePage(fragment をデコード) |
 
 ## Components and Interfaces
@@ -451,3 +474,5 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
   横にはみ出さない、種類名、壊れた PDF の案内、ファイル名の検索に出る(10.1〜10.8、knowledge-qa-system 42)
 - E2E(複数構成、プロジェクト `multi`): 選択欄で切り替えるとツリーが変わる、検索が選択中のナレッジに限られる、根拠リンク(チャット)から別のナレッジのファイルを開くと選択欄もそのナレッジになる、
   URL の再読込、ナレッジの名前の表示、原本 Excel への移動、相対リンクが別のナレッジへ出ない、未登録の名前(9.1、9.3〜9.9)
+- Unit(`knowledge.page.spec.ts`): 閉じる・開く(ボタンの位置・`aria-expanded`・フォーカス)、閉じても検索の条件・ツリーの展開が残る、未登録のナレッジでもボタンが出る、保存した状態の復元、チャット画面とは別のキー(12.1〜12.7)
+- E2E(`knowledge-view.spec.ts`): 閉じるとファイルの表示が広がり、PDF が広がった幅に合わせて描き直される、開くと検索とツリーが閉じる前のまま、URL が変わらない、再読み込みしても閉じたまま(12.2〜12.4、12.6、12.7)

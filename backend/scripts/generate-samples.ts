@@ -316,6 +316,10 @@ async function main(): Promise<void> {
   w('code/config/app.json', '{\n  "server": { "port": 8080, "host": "0.0.0.0" },\n  "retry": 3,\n  "enabled": true\n}\n');
   w('code/sql/集計.sql', "-- 日次の売上集計\nSELECT shop_id, SUM(amount) AS total\nFROM sales\nWHERE sold_at >= DATE '2026-01-01'\nGROUP BY shop_id;\n");
   w('code/sql/テーブル定義.ddl', 'CREATE TABLE sales (\n  id INTEGER PRIMARY KEY,\n  shop_id INTEGER NOT NULL,\n  amount NUMERIC(10, 2)\n);\n');
+  w('code/scripts/deploy.sh', '#!/bin/bash\n# 本番へ配置する\nset -e\nif [ -d dist ]; then\n  echo "deploying"\nfi\n');
+  w('code/scripts/backup.ps1', '# 設定のバックアップ\nfunction Backup-Config {\n  param([string]$Path)\n  Copy-Item -Path $Path -Destination "$Path.bak"\n}\n');
+  w('code/scripts/run.bat', '@echo off\nREM サービスを起動する\nset PORT=8080\necho starting on %PORT%\n');
+  w('code/scripts/setup.cmd', 'REM 初期設定\nif not exist data mkdir data\necho done\n');
   w('code/settings/server.conf', '{"timeout": 30, "retry": 3}\n');
   w('code/README', 'このディレクトリはサンプルのソースコードです。\n');
   w('code/作業メモ.memo', '1. ビルドする\n2. テストする\n');

@@ -17,78 +17,8 @@ export interface HistoryHit {
 @Component({
   selector: 'app-history-search',
   imports: [IconComponent],
-  template: `
-    <form class="history-search" role="search" aria-label="質問履歴の検索" (submit)="$event.preventDefault(); runNow()">
-      <span class="history-search-icon" aria-hidden="true"><app-icon name="search" [size]="14" /></span>
-      <input
-        #field
-        type="search"
-        [value]="q()"
-        (input)="setQuery(value($event))"
-        (keydown.escape)="clear()"
-        placeholder="質問履歴を検索"
-        aria-label="質問履歴を検索"
-        maxlength="200"
-        data-testid="history-search-input"
-      />
-      @if (q()) {
-        <button type="button" class="icon history-search-clear" title="検索をクリア" aria-label="検索をクリア" (click)="clear()" data-testid="history-search-clear">
-          <app-icon name="x" [size]="14" />
-        </button>
-      }
-    </form>
-
-    @if (active()) {
-      <div class="history-results" data-testid="history-results">
-        @if (error()) {
-          <p class="history-error" role="alert" data-testid="history-error">{{ error() }}</p>
-        } @else if (result(); as r) {
-          <h2 class="session-group-label" id="history-label" data-testid="history-count">検索結果({{ r.results.length }} 件)</h2>
-          @if (r.results.length) {
-            <ul class="history-list" aria-labelledby="history-label">
-              @for (h of r.results; track h.session.id) {
-                <li class="history-item" [class.active]="h.session.id === currentId()" data-testid="history-item">
-                  <button type="button" class="history-title" [disabled]="disabled()" [title]="h.session.title" (click)="openSession.emit(h.session.id)" data-testid="history-title"
-                    >@for (part of split(h.session.title, h.titleRanges); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {{{ part.text }}}}</button
-                  >
-                  @if (h.matches.length) {
-                    <ul class="history-matches">
-                      @for (m of h.matches; track m.messageId) {
-                        <li>
-                          <button
-                            type="button"
-                            class="history-match"
-                            [disabled]="disabled()"
-                            (click)="openMessage.emit({ sessionId: h.session.id, messageId: m.messageId })"
-                            data-testid="history-match"
-                          >
-                            <span class="history-match-text"
-                              >@if (m.before) {…}@for (part of split(m.text, m.ranges); track $index) {@if (part.hit) {<mark>{{ part.text }}</mark>} @else {{{ part.text }}}}@if (m.after) {…}</span
-                            >
-                            <time class="history-match-time" [attr.datetime]="m.createdAt">{{ formatDateTime(m.createdAt) }}</time>
-                          </button>
-                        </li>
-                      }
-                    </ul>
-                    @if (h.matchCount > h.matches.length) {
-                      <p class="history-more" data-testid="history-more">ほか {{ h.matchCount - h.matches.length }} 件</p>
-                    }
-                  }
-                </li>
-              }
-            </ul>
-            @if (r.truncated) {
-              <p class="history-note" data-testid="history-truncated">新しい 30 件を表示しています</p>
-            }
-          } @else {
-            <p class="history-note" data-testid="history-empty">一致する質問はありません</p>
-          }
-        } @else {
-          <p class="history-note" data-testid="history-loading">検索しています…</p>
-        }
-      </div>
-    }
-  `,
+  templateUrl: './history-search.component.html',
+  styleUrl: './history-search.component.css',
 })
 export class HistorySearchComponent {
   private readonly chat = inject(ChatService);

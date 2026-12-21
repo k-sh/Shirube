@@ -236,6 +236,11 @@ describe('HighlightService', () => {
       ['html', 'xml'],
       ['json', 'json'],
       ['sql', 'sql'],
+      ['powershell', 'powershell'],
+      ['ps1', 'powershell'],
+      ['batch', 'dos'],
+      ['bat', 'dos'],
+      ['cmd', 'dos'],
     ]) {
       expect(resolveLanguage(a)).toBe(b);
     }
@@ -255,6 +260,8 @@ describe('HighlightService', () => {
       ['let x = 1;', 'javascript'],
       ['def f(): pass', 'python'],
       ['<a href="x">t</a>', 'xml'],
+      ['# memo\nfunction F { param($a) Write-Host $a }', 'powershell'],
+      ['REM memo\n@echo off\nset A=1', 'dos'],
     ];
     for (const [code, lang] of samples) {
       const html = (await svc.highlight(code, lang)) as string;

@@ -20,7 +20,8 @@ import type {
   AgentVersionSummary,
   AgentsMd,
   AppSettings,
-  AuditLog,
+  AuditFilter,
+  AuditSearchResult,
   AutoProposal,
   AutoProposalSummary,
   FeedbackDetail,
@@ -41,6 +42,16 @@ import type {
   EvalRun,
   EvalRunSummary,
 } from './models';
+
+/** 接続テストで送る、編集中の設定(関係するセクションだけ) */
+export interface ConnectionDraft {
+  agent?: Partial<AppSettings['agent']>;
+  llm?: Partial<AppSettings['llm']>;
+  lightModel?: Partial<AppSettings['lightModel']>;
+}
+
+/** 設定の更新。セクションごとに、変えるキーだけを送れる */
+export type SettingsPatch = { [K in keyof AppSettings]?: Partial<AppSettings[K]> };
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
@@ -67,11 +78,18 @@ export class AdminService {
   async settings(): Promise<{ settings: AppSettings; allowMockAgent: boolean; runners: RunnerInfo[] }> {
     return firstValueFrom(this.http.get<{ settings: AppSettings; allowMockAgent: boolean; runners: RunnerInfo[] }>('/api/admin/settings'));
   }
-  async saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+  async saveSettings(patch: SettingsPatch): Promise<AppSettings> {
     return (await firstValueFrom(this.http.put<{ settings: AppSettings }>('/api/admin/settings', patch))).settings;
   }
-  async testConnection(target: 'llm' | 'embedding' | 'summary'): Promise<{ ok: boolean; message: string }> {
-    return firstValueFrom(this.http.post<{ ok: boolean; message: string }>('/api/admin/settings/test', { target }));
+  /**
+   * 接続テストをする。settings を渡すと、保存していない編集中の値で確かめる。
+   *
+   * @param target - 確かめる対象
+   * @param settings - 編集中の設定(省略すると保存済みの設定)
+   * @returns 結果
+   */
+  async testConnection(target: 'llm' | 'embedding' | 'summary', settings?: ConnectionDraft): Promise<{ ok: boolean; message: string }> {
+    return firstValueFrom(this.http.post<{ ok: boolean; message: string }>('/api/admin/settings/test', settings ? { target, settings } : { target }));
   }
 
   /**
@@ -302,9 +320,9 @@ export class AdminService {
    * @param path - 構成のパス
    * @returns 内容と、指示ファイルなら設定されていない番号のプレースホルダの環境変数の名前
    */
-  async agentConfigFile(path: string): Promise<{ content: string; missingVars?: string[] }> {
+  async agentConfigFile(path: string): Promise<{ content: string }> {
     const params = new HttpParams({ encoder: STRICT_CODEC }).set('path', path);
-    return firstValueFrom(this.http.get<{ content: string; missingVars?: string[] }>('/api/admin/agent-config/file', { params }));
+    return firstValueFrom(this.http.get<{ content: string }>('/api/admin/agent-config/file', { params }));
   }
   /**
    * AGENT 設定のファイルを保存する。
@@ -425,9 +443,10 @@ export class AdminService {
     return (await firstValueFrom(this.http.get<{ item: AutoProposal }>(`/api/admin/feedback/auto-proposals/${id}`))).item;
   }
 
-  async auditLogs(limit = 200): Promise<AuditLog[]> {
-    const params = new HttpParams().set('limit', limit);
-    return (await firstValueFrom(this.http.get<{ logs: AuditLog[] }>('/api/admin/audit-logs', { params }))).logs;
+  async auditLogs(filter: AuditFilter = {}, limit = 200): Promise<AuditSearchResult> {
+    let params = new HttpParams().set('limit', limit);
+    for (const [k, v] of Object.entries(filter)) if (v) params = params.set(k, v);
+    return firstValueFrom(this.http.get<AuditSearchResult>('/api/admin/audit-logs', { params }));
   }
   async system(): Promise<SystemInfo> {
     return firstValueFrom(this.http.get<SystemInfo>('/api/admin/system'));

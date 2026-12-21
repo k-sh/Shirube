@@ -61,7 +61,9 @@ describe('loadEnv', () => {
 
   it.each([
     ['codex', undefined, 'codex'],
-    ['direct', undefined, 'direct'],
+    ['shirube', undefined, 'shirube'],
+    // 廃止した direct は不明な値として扱う
+    ['direct', undefined, undefined],
     ['opencode', undefined, 'opencode'],
     ['claude-code', undefined, 'claude-code'],
     ['gemini-cli', undefined, 'gemini-cli'],
@@ -82,9 +84,75 @@ describe('database', () => {
     const file = path.join(tmpDir(), 'sub', 'a.db');
     const db = openDatabase(file);
     expect(fs.existsSync(file)).toBe(true);
-    expect(db.pragma('user_version', { simple: true })).toBe(16);
+    expect(db.pragma('user_version')).toBe(17);
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(16);
+    expect(db.pragma('user_version')).toBe(17);
+    db.close();
+  });
+  it('トランザクション: 結果を返し、例外ならもとに戻し、入れ子は内側だけをもとに戻せる', () => {
+    const db = openDatabase(':memory:');
+    db.exec('CREATE TABLE t (a INTEGER)');
+    const count = (): number => (db.prepare('SELECT COUNT(*) AS c FROM t').get() as { c: number }).c;
+    const add = (n: number): void => void db.prepare('INSERT INTO t (a) VALUES (?)').run(n);
+    // 正常: 戻り値が返り、変更が残る
+    expect(db.transaction(() => (add(1), 'ok'))()).toBe('ok');
+    expect(count()).toBe(1);
+    // 例外: 例外がそのまま出て、変更はもとに戻る
+    expect(() =>
+      db.transaction(() => {
+        add(2);
+        throw new Error('boom');
+      })(),
+    ).toThrow('boom');
+    expect(count()).toBe(1);
+    // 入れ子: 内側の例外を外側で受ければ、内側の変更だけがもとに戻り、外側の変更は残る
+    db.transaction(() => {
+      add(3);
+      expect(() =>
+        db.transaction(() => {
+          add(4);
+          throw new Error('inner');
+        })(),
+      ).toThrow('inner');
+      db.transaction(() => add(5))();
+    })();
+    expect(db.prepare('SELECT a FROM t ORDER BY a').all()).toEqual([{ a: 1 }, { a: 3 }, { a: 5 }]);
+    // 例外のあとも、新しいトランザクションが始められる
+    db.transaction(() => add(6))();
+    expect(count()).toBe(4);
+    db.close();
+  });
+  it('トランザクション: 確定に失敗してももとに戻って使い続けられ、もとに戻せなくてももとの例外が出る', () => {
+    const db = openDatabase(':memory:');
+    db.exec('CREATE TABLE p (id INTEGER PRIMARY KEY); CREATE TABLE c (pid INTEGER REFERENCES p(id)); PRAGMA defer_foreign_keys = ON;');
+    // 確定(COMMIT)で外部キーの違反が見つかる: 例外が出て、変更はもとに戻る
+    expect(() => db.transaction(() => void db.prepare('INSERT INTO c (pid) VALUES (?)').run(99))()).toThrow(/FOREIGN KEY/);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM c').get()).toEqual({ n: 0 });
+    // そのあとも、普通にトランザクションが使える(深さが狂っていない)
+    db.transaction(() => void db.prepare('INSERT INTO p (id) VALUES (1)').run())();
+    expect(db.prepare('SELECT COUNT(*) AS n FROM p').get()).toEqual({ n: 1 });
+    // 関数の中で SQLite 側がトランザクションを終えていても、もとの例外が出る(もとに戻す処理の失敗で隠れない)
+    expect(() =>
+      db.transaction(() => {
+        db.exec('ROLLBACK');
+        throw new Error('original');
+      })(),
+    ).toThrow('original');
+    db.transaction(() => void db.prepare('INSERT INTO p (id) VALUES (2)').run())();
+    expect(db.prepare('SELECT COUNT(*) AS n FROM p').get()).toEqual({ n: 2 });
+    db.close();
+  });
+  it('PRAGMA: 読み出しは値を返し、設定は何も返さない。run の件数と行の ID は数値', () => {
+    const db = openDatabase(':memory:');
+    expect(db.pragma('foreign_keys')).toBe(1);
+    expect(db.pragma('foreign_keys = OFF')).toBeUndefined();
+    expect(db.pragma('foreign_keys')).toBe(0);
+    db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT)');
+    expect(db.prepare('INSERT INTO t (a) VALUES (?)').run('x')).toEqual({ changes: 1, lastInsertRowid: 1 });
+    expect(db.prepare('SELECT * FROM t WHERE id = ?').get(99)).toBeUndefined();
+    // 名前つきの引数
+    db.prepare('INSERT INTO t (a) VALUES (@a)').run({ a: 'y' });
+    expect(db.prepare('SELECT a FROM t WHERE id = 2').get()).toEqual({ a: 'y' });
     db.close();
   });
   it('v16: 保存済みの接続先種別 openai(OpenAI 互換)を openai-compatible に移し、移行の後の openai は変えない', () => {
@@ -114,6 +182,22 @@ describe('database', () => {
     expect(() => migrate(db)).not.toThrow();
     expect(db.prepare('SELECT COUNT(*) AS n FROM settings').get()).toEqual({ n: 0 });
   });
+  it('v17: 保存済みの実行方式 direct を shirube に移し、ほかの値は変えない', () => {
+    const db = openDatabase(':memory:');
+    const set = (v: unknown): void => void db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('app', ?)").run(JSON.stringify(v));
+    const read = (): unknown => JSON.parse((db.prepare("SELECT value FROM settings WHERE key = 'app'").get() as { value: string }).value);
+    const restore = (): void => void db.pragma('user_version = 16');
+    set({ agent: { runner: 'direct', timeoutSec: 5 }, app: { title: 'T' } });
+    restore();
+    migrate(db);
+    expect(read()).toEqual({ agent: { runner: 'shirube', timeoutSec: 5 }, app: { title: 'T' } });
+    for (const v of [{ agent: { runner: 'codex' } }, { app: { title: 'T' } }]) {
+      set(v);
+      restore();
+      migrate(db);
+      expect(read()).toEqual(v);
+    }
+  });
   it('v5〜v8: 既存の行の回答にかかった時間・思考の過程・対象システム・ピン留めは null になる', () => {
     const db = openDatabase(':memory:');
     db.exec("INSERT INTO users (username, display_name, password_hash, role, is_active, created_at) VALUES ('u', 'u', 'x', 'user', 1, 't')");
@@ -136,7 +220,7 @@ describe('database', () => {
     db.pragma('user_version = 4');
     db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(16);
+    expect(db.pragma('user_version')).toBe(17);
     expect(db.prepare('SELECT duration_ms, thoughts, system FROM messages').get()).toEqual({ duration_ms: null, thoughts: null, system: null });
     expect(db.prepare('SELECT system, pinned_at FROM chat_sessions').get()).toEqual({ system: null, pinned_at: null });
   });
@@ -162,7 +246,7 @@ describe('database', () => {
     add.run('s', 'assistant', 'a2', 'ok', 'm', null, '{"question":"どれ","options":["a","b"]}', null, null, '2026-01-01T00:00:03.000Z');
     add.run('s', 'assistant', 'a3', 'error', null, null, null, 5, null, '2026-01-01T00:00:04.000Z');
     migrate(db);
-    expect(db.pragma('user_version', { simple: true })).toBe(16);
+    expect(db.pragma('user_version')).toBe(17);
     expect(
       db
         .prepare('SELECT message_id, user_id, status, clarify, model, system, routes, duration_ms, agent_version, created_at FROM answer_stats ORDER BY id')

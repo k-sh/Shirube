@@ -282,10 +282,25 @@ describe('質問応答(SSE)', () => {
     r = await ask(a, sid, 'q3');
     expect(t.runner.inputs[2].prompt).not.toContain('対象システムの指定');
     expect(r.events[0].data.message).not.toHaveProperty('system');
+    // システムにスキルを紐付けると、そのスキルから選ぶ指示を足す(紐付けのないシステム・指定なしでは足さない)
+    const skill = t.c.workspace.listSkills()[0].name;
+    t.c.settings.update({ app: { systems: ['system1', 'system2'], systemHarness: { system1: { skills: [skill] } } } });
+    await patch({ system: 'system1' });
+    await ask(a, sid, 'q4');
+    expect(t.runner.inputs[3].prompt).toContain(`system1 では、次のスキルの中から選んで使ってください: ${skill}。`);
+    await patch({ system: 'system2' });
+    await ask(a, sid, 'q5');
+    expect(t.runner.inputs[4].prompt).not.toContain('次のスキルの中から');
     // 指定なしに戻す
     expect((await patch({ system: null })).body.session).toMatchObject({ system: null });
     const msgs = (await a.agent.get(`/api/sessions/${sid}/messages`)).body.messages;
-    expect(msgs.filter((m: { role: string }) => m.role === 'user').map((m: { system?: string }) => m.system)).toEqual(['system1', 'system2', undefined]);
+    expect(msgs.filter((m: { role: string }) => m.role === 'user').map((m: { system?: string }) => m.system)).toEqual([
+      'system1',
+      'system2',
+      undefined,
+      'system1',
+      'system2',
+    ]);
     expect(msgs.filter((m: { role: string }) => m.role === 'assistant').every((m: object) => !('system' in m))).toBe(true);
   });
 
@@ -311,9 +326,21 @@ describe('質問応答(SSE)', () => {
     spy.mockRestore();
   });
 
+  it('ランナーに渡す audit は、セッションの ID つきで監査ログに残す', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    t.runner.impl = async (input) => {
+      input.audit?.('script_run', { skill: 's' });
+      return { text: '回答' };
+    };
+    await ask(a, sid, 'q');
+    const log = t.c.repos.audit.list(10).find((l) => l.action === 'script_run');
+    expect(JSON.parse(log?.detail as string)).toEqual({ sessionId: sid, skill: 's' });
+  });
+
   it('ランナー未登録はエラー', async () => {
-    t.c.settings.update({ agent: { runner: 'direct' } });
-    (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners.direct = undefined;
+    t.c.settings.update({ agent: { runner: 'shirube' } });
+    (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners.shirube = undefined;
     const a = await login(t.app);
     const sid = await newSession(a);
     const r = await ask(a, sid, 'q');

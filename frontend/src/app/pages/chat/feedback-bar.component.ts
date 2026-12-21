@@ -16,54 +16,8 @@ export const FEEDBACK_MEMO_MAX = 2000;
   selector: 'app-feedback-bar',
   imports: [IconComponent],
   host: { style: 'display: contents' },
-  template: `
-    @if (message().status === 'ok') {
-      <span class="feedback-buttons" role="group" aria-label="この回答の評価" data-testid="feedback-bar">
-        @for (b of buttons; track b.rating) {
-          <button
-            type="button"
-            class="icon feedback-button"
-            [class.selected]="current()?.rating === b.rating"
-            [attr.aria-pressed]="current()?.rating === b.rating"
-            [attr.aria-label]="b.label"
-            [title]="b.label"
-            [disabled]="busy()"
-            (click)="rate(b.rating)"
-            [attr.data-testid]="'feedback-' + b.rating"
-          >
-            <app-icon [name]="b.icon" [size]="16" />
-          </button>
-        }
-      </span>
-      @if (error()) {
-        <div class="feedback-row error small" role="alert" data-testid="feedback-error">{{ error() }}</div>
-      }
-      @if (editing() && current(); as f) {
-        <form class="feedback-row feedback-form" (submit)="$event.preventDefault(); saveMemo()" data-testid="feedback-form">
-          <label [for]="'feedback-memo-' + message().id">{{ f.rating === 'bad' ? 'どう調べるとよかったか(任意)' : 'メモ(任意)' }}</label>
-          <textarea
-            [id]="'feedback-memo-' + message().id"
-            rows="3"
-            [attr.maxlength]="memoMax"
-            [placeholder]="f.rating === 'bad' ? badPlaceholder : ''"
-            [value]="draft()"
-            (input)="draft.set($any($event.target).value)"
-            data-testid="feedback-memo"
-          ></textarea>
-          <p class="feedback-notice">フィードバックは改善のため、質問・思考の過程・回答とともに管理者に共有されます(会話を削除しても残ります)</p>
-          <div class="feedback-form-actions">
-            <button type="button" class="subtle" (click)="editing.set(false)" [disabled]="busy()" data-testid="feedback-close">閉じる</button>
-            <button type="submit" class="primary" [disabled]="busy()" data-testid="feedback-save">保存</button>
-          </div>
-        </form>
-      } @else if (current()?.memo) {
-        <div class="feedback-row feedback-memo-view" data-testid="feedback-memo-view">
-          <span class="feedback-memo-text">メモ: {{ current()?.memo }}</span>
-          <button type="button" class="link" (click)="openEditor()" data-testid="feedback-edit">編集</button>
-        </div>
-      }
-    }
-  `,
+  templateUrl: './feedback-bar.component.html',
+  styleUrl: './feedback-bar.component.css',
 })
 export class FeedbackBarComponent {
   private readonly chat = inject(ChatService);

@@ -14,6 +14,8 @@ type ListField = 'blockedPatterns' | 'blockedExamples' | 'allowedExtensions' | '
 export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string }> = {
   ollama: { baseUrl: 'http://127.0.0.1:11434/v1' },
   litellm: { baseUrl: 'http://127.0.0.1:4000/v1' },
+  vllm: { baseUrl: 'http://127.0.0.1:8000/v1' },
+  llamacpp: { baseUrl: 'http://127.0.0.1:8080/v1' },
   'openai-compatible': { baseUrl: 'http://127.0.0.1:8000/v1' },
   openai: { baseUrl: 'https://api.openai.com/v1' },
 };
@@ -22,6 +24,8 @@ export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string }> = {
 export const PROVIDER_LABELS: Record<LlmProvider, string> = {
   ollama: 'Ollama',
   litellm: 'LiteLLM',
+  vllm: 'vLLM',
+  llamacpp: 'llama.cpp',
   'openai-compatible': 'OpenAI 互換',
   openai: 'OpenAI',
 };
@@ -38,6 +42,8 @@ export const API_FORMAT_LABELS: Record<ApiFormat, string> = {
 export interface FormErrors {
   provider?: string;
   apiKey?: string;
+  /** 軽量モデル(ガードレール・要約)の API キー */
+  lightApiKey?: string;
 }
 
 export { fromLines, toLines } from '../../core/util';
@@ -46,6 +52,7 @@ export { fromLines, toLines } from '../../core/util';
   selector: 'app-admin-settings',
   imports: [FormsModule, FormatRulesComponent, ProviderModelsComponent],
   templateUrl: './admin-settings.component.html',
+  styleUrl: './admin-settings.component.css',
 })
 export class AdminSettingsComponent {
   private readonly admin = inject(AdminService);
@@ -95,14 +102,8 @@ export class AdminSettingsComponent {
     this.error.set('');
     this.message.set('');
     this.ruleErrors.set({});
-    const patch: AppSettings = {
-      ...f,
-      guardrail: { ...f.guardrail, blockedPatterns: fromLines(this.lists.blockedPatterns), blockedExamples: fromLines(this.lists.blockedExamples) },
-      files: { ...f.files, allowedExtensions: fromLines(this.lists.allowedExtensions) },
-      app: { ...f.app, systems: fromLines(this.lists.systems), formatRules: this.formatRules().map((r) => ({ ...r, value: r.value.trim() })) },
-    };
     try {
-      const saved = await this.admin.saveSettings(patch);
+      const saved = await this.admin.saveSettings(this.payload(f));
       this.form.set(saved);
       this.formatRules.set(structuredClone(saved.app.formatRules));
       this.message.set('設定を保存しました');
@@ -110,6 +111,21 @@ export class AdminSettingsComponent {
       this.error.set(errorMessage(e));
       if (e instanceof HttpErrorResponse) this.ruleErrors.set(ruleErrors((e.error as { error?: { details?: [] } } | null)?.error?.details));
     }
+  }
+
+  /**
+   * 送る形の設定(行ごとの欄を配列に戻したもの)を作る。保存と接続テストで使う。
+   *
+   * @param f - 編集中の設定
+   * @returns 送る設定
+   */
+  private payload(f: AppSettings): AppSettings {
+    return {
+      ...f,
+      guardrail: { ...f.guardrail, blockedPatterns: fromLines(this.lists.blockedPatterns), blockedExamples: fromLines(this.lists.blockedExamples) },
+      files: { ...f.files, allowedExtensions: fromLines(this.lists.allowedExtensions) },
+      app: { ...f.app, systems: fromLines(this.lists.systems), formatRules: this.formatRules().map((r) => ({ ...r, value: r.value.trim() })) },
+    };
   }
 
   defaultBaseUrl(provider: LlmProvider): string {
@@ -134,7 +150,8 @@ export class AdminSettingsComponent {
    */
   runnerOptionLabel(r: RunnerInfo): string {
     if (r.id === 'mock') return 'モック(テスト用)';
-    return r.skillsDir ? `${r.label}(SKILL 使用)` : `${r.label}(SKILL なし)`;
+    if (!r.skillsDir) return `${r.label}(SKILL なし)`;
+    return r.pathKey ? `${r.label}(SKILL 使用)` : `${r.label}(SKILL 使用・CLI 不要)`;
   }
 
   /**
@@ -175,6 +192,7 @@ export class AdminSettingsComponent {
     }
     // 保存済みのキーは伏せ字のまま入っているため、空でなければ通る
     if (f.llm.provider === 'openai' && !f.llm.apiKey.trim()) errors.apiKey = 'OpenAI では API キーが必要です';
+    if (f.lightModel.provider === 'openai' && !f.lightModel.apiKey.trim()) errors.lightApiKey = 'OpenAI では API キーが必要です';
     return errors;
   }
 
@@ -200,10 +218,29 @@ export class AdminSettingsComponent {
     if (!f.llm.baseUrl.trim() || known.includes(f.llm.baseUrl.trim())) f.llm.baseUrl = PROVIDER_DEFAULTS[provider].baseUrl;
   }
 
+  /**
+   * 軽量モデルの接続先種別を変えたら、ベース URL が空か他の種別の既定値なら置き換える。
+   *
+   * @param f - 編集中の設定(この関数が書き換える)
+   * @param provider - 選んだ接続先種別
+   */
+  onLightProviderChange(f: AppSettings, provider: LlmProvider): void {
+    const known = Object.values(PROVIDER_DEFAULTS).map((d) => d.baseUrl);
+    f.lightModel.provider = provider;
+    if (!f.lightModel.baseUrl.trim() || known.includes(f.lightModel.baseUrl.trim())) f.lightModel.baseUrl = PROVIDER_DEFAULTS[provider].baseUrl;
+  }
+
+  /**
+   * 接続テストをする。保存していない編集中の値(接続先・モデル・API キー)で確かめる。
+   *
+   * @param target - 確かめる対象
+   */
   async test(target: 'llm' | 'embedding' | 'summary'): Promise<void> {
+    const f = this.form() as AppSettings;
     this.testResult.update((r) => ({ ...r, [target]: '確認中…' }));
     try {
-      const res = await this.admin.testConnection(target);
+      const { agent, llm, lightModel } = this.payload(f);
+      const res = await this.admin.testConnection(target, { agent: { runner: agent.runner }, llm, lightModel });
       this.testResult.update((r) => ({ ...r, [target]: `${res.ok ? '✅' : '❌'} ${res.message}` }));
     } catch (e) {
       this.testResult.update((r) => ({ ...r, [target]: `❌ ${errorMessage(e)}` }));

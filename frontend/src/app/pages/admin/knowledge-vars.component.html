@@ -1,0 +1,24 @@
+<p class="muted small" data-testid="knowledge-vars-note">
+  ナレッジはすべて、AI の実行ディレクトリの <code>knowledge/&lt;名前&gt;/</code> にリンクされます。AGENTS.md・SKILL には、右端の「AI から見える場所」を直接書いてください。
+  環境変数の値(実際のディレクトリ)は AI には見えません。
+</p>
+<table class="grid small knowledge-vars" data-testid="knowledge-vars">
+  <thead>
+    <tr>
+      <th>環境変数</th>
+      <th>ナレッジの名前</th>
+      <th>実際のディレクトリ(AI には見えない)</th>
+      <th>AI から見える場所</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (b of bases(); track b.index) {
+      <tr>
+        <td><code>{{ b.dirVar }}</code></td>
+        <td>{{ b.name }}</td>
+        <td><code>{{ b.dir }}</code></td>
+        <td><code>{{ b.workspacePath }}</code></td>
+      </tr>
+    }
+  </tbody>
+</table>

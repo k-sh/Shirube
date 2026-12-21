@@ -4,6 +4,7 @@ import {
   availableModels,
   DEFAULT_BASE_URLS,
   defaultSettings,
+  NO_MODEL_MESSAGE,
   resolveModel,
   resolveSystem,
   SECRET_MASK,
@@ -18,9 +19,39 @@ function svc(allowMockAgent = false, defaultRunner?: 'codex' | 'mock') {
 }
 
 describe('SettingsService', () => {
-  it('未保存時は既定値(既定ランナーを反映)', () => {
+  it('未保存時は既定値(既定ランナーを反映)。既定のモデルは空で、軽量モデルの接続先種別は Ollama', () => {
     expect(svc().s.get()).toEqual(defaultSettings());
     expect(svc(true, 'mock').s.get().agent.runner).toBe('mock');
+    expect(defaultSettings().llm.model).toBe('');
+    expect(defaultSettings().lightModel.provider).toBe('ollama');
+  });
+
+  it('既定のモデルが空なら、選べるモデルに入れず、使うときはエラー', () => {
+    const s = defaultSettings();
+    expect(availableModels(s)).toEqual([]);
+    expect(() => resolveModel(s, null)).toThrow(NO_MODEL_MESSAGE);
+    s.llm.models = ['a'];
+    expect(resolveModel(s, 'a')).toBe('a');
+    expect(() => resolveModel(s, 'zzz')).toThrow(NO_MODEL_MESSAGE);
+  });
+
+  it('軽量モデルの接続先種別が OpenAI なら API キーが必要', () => {
+    const { s } = svc();
+    expect(() => s.update({ lightModel: { provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: '' } })).toThrow(
+      expect.objectContaining({ details: [{ path: 'lightModel.apiKey', message: 'OpenAI では API キーが必要です' }] }),
+    );
+    expect(s.update({ lightModel: { provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: 'k' } }).lightModel.provider).toBe('openai');
+    expect(() => s.update({ lightModel: { provider: 'bogus' } })).toThrow('設定値が不正です');
+  });
+
+  it('draft: 保存せずに重ね、伏せ字のキーは保存済みと同じ URL のときだけ使う。形式の誤りは拒む', () => {
+    const { s } = svc();
+    s.update({ lightModel: { baseUrl: 'http://lm/v1', apiKey: 'k' } });
+    expect(s.draft({ lightModel: { apiKey: '********' } }).lightModel.apiKey).toBe('k');
+    expect(s.draft({ lightModel: { baseUrl: 'http://x/v1', apiKey: '********' } }).lightModel.apiKey).toBe('');
+    expect(s.get().lightModel.baseUrl).toBe('http://lm/v1');
+    expect(() => s.draft(null)).toThrow('設定の形式が不正です');
+    expect(() => s.draft({ llm: 1 })).toThrow('llm の形式が不正です');
   });
 
   it('部分更新を保存・キャッシュし、リスナーへ通知する', () => {
@@ -43,6 +74,7 @@ describe('SettingsService', () => {
       title: 'X',
       welcomeMessage: defaultSettings().app.welcomeMessage,
       systems: [],
+      systemHarness: {},
       formatRules: [],
     });
     repo.set('app', { history: { compressThreshold: -1 } });
@@ -58,6 +90,27 @@ describe('SettingsService', () => {
     expect(resolveSystem(next, 'system1')).toBe('system1');
     expect(resolveSystem(next, 'removed')).toBeNull();
     expect(resolveSystem(next, null)).toBeNull();
+  });
+
+  it('システムとスキルの紐付け: 保存した値を丸ごと置き換え、不正な形・多すぎる指定は拒否', () => {
+    const { s } = svc();
+    expect(s.update({ app: { systemHarness: { a: { skills: ['x'] }, b: { skills: [] } } } }).app.systemHarness).toEqual({
+      a: { skills: ['x'], subagents: [], hooks: [] },
+      b: { skills: [], subagents: [], hooks: [] },
+    });
+    expect(s.update({ app: { systemHarness: { c: { skills: ['y'] } } } }).app.systemHarness).toEqual({ c: { skills: ['y'], subagents: [], hooks: [] } });
+    expect(() => s.update({ app: { systemHarness: { a: { skills: [''] } } } })).toThrow();
+    expect(() => s.update({ app: { systemHarness: { a: { skills: ['../x'] } } } })).toThrow();
+    expect(s.update({ app: { systemHarness: { d: { skills: [], subagents: ['sub-1'], hooks: ['h1'] } } } }).app.systemHarness.d).toEqual({
+      skills: [],
+      subagents: ['sub-1'],
+      hooks: ['h1'],
+    });
+    expect(() => s.update({ app: { systemHarness: { a: { skills: [], subagents: ['Bad Name'] } } } })).toThrow();
+    expect(() => s.update({ app: { systemHarness: { a: { skills: [], hooks: ['../h'] } } } })).toThrow();
+    expect(() => s.update({ app: { systemHarness: { a: { skills: Array.from({ length: 101 }, (_, i) => `s${i}`) } } } })).toThrow();
+    const many = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`sys${i}`, { skills: [] }]));
+    expect(() => s.update({ app: { systemHarness: many } })).toThrow();
   });
 
   it('選択可能なモデル: 既定のモデルを先頭に重複なし、空白除去、許可外は拒否・既定へ解決', () => {
@@ -78,23 +131,52 @@ describe('SettingsService', () => {
   });
 
   it('Wire API は実行方式と接続先種別から決まり、指定値や旧保存値(chat)は無視する', () => {
-    const { repo, s } = svc();
-    for (const provider of ['ollama', 'litellm', 'openai-compatible', 'openai'] as const) {
+    const { repo, s } = svc(false, 'codex');
+    for (const provider of ['ollama', 'litellm', 'vllm', 'llamacpp', 'openai-compatible', 'openai'] as const) {
       expect(s.update({ llm: { provider, apiKey: 'k', wireApi: 'chat' } }).llm.wireApi).toBe('responses');
     }
     repo.set('app', { llm: { provider: 'litellm', wireApi: 'chat' } });
-    expect(new SettingsService(repo, { allowMockAgent: false }).get().llm).toMatchObject({ provider: 'litellm', wireApi: 'responses' });
+    expect(new SettingsService(repo, { allowMockAgent: false, defaultRunner: 'codex' }).get().llm).toMatchObject({ provider: 'litellm', wireApi: 'responses' });
   });
 
   it('実行方式と接続先種別の全組み合わせ: 使えるものは API 形式を導出し、使えないものは llm.provider の 400', () => {
-    const providers = ['ollama', 'litellm', 'openai-compatible', 'openai'] as const;
+    const providers = ['ollama', 'litellm', 'vllm', 'llamacpp', 'openai-compatible', 'openai'] as const;
     const expected: Record<string, Record<string, string | null>> = {
-      codex: { ollama: 'responses', litellm: 'responses', 'openai-compatible': 'responses', openai: 'responses' },
-      opencode: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'chat-completions' },
-      'claude-code': { ollama: 'anthropic-messages', litellm: 'anthropic-messages', 'openai-compatible': null, openai: null },
-      'gemini-cli': { ollama: null, litellm: 'gemini', 'openai-compatible': null, openai: null },
-      direct: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'chat-completions' },
-      mock: { ollama: 'responses', litellm: 'responses', 'openai-compatible': 'responses', openai: 'responses' },
+      codex: { ollama: 'responses', litellm: 'responses', vllm: 'responses', llamacpp: 'responses', 'openai-compatible': 'responses', openai: 'responses' },
+      opencode: {
+        ollama: 'chat-completions',
+        litellm: 'chat-completions',
+        vllm: 'chat-completions',
+        llamacpp: 'chat-completions',
+        'openai-compatible': 'chat-completions',
+        openai: 'chat-completions',
+      },
+      'copilot-cli': {
+        ollama: 'chat-completions',
+        litellm: 'chat-completions',
+        vllm: 'chat-completions',
+        llamacpp: 'chat-completions',
+        'openai-compatible': 'chat-completions',
+        openai: 'responses',
+      },
+      'claude-code': {
+        ollama: 'anthropic-messages',
+        litellm: 'anthropic-messages',
+        vllm: 'anthropic-messages',
+        llamacpp: 'anthropic-messages',
+        'openai-compatible': null,
+        openai: null,
+      },
+      'gemini-cli': { ollama: null, litellm: 'gemini', vllm: null, llamacpp: null, 'openai-compatible': null, openai: null },
+      shirube: {
+        ollama: 'chat-completions',
+        litellm: 'chat-completions',
+        vllm: 'chat-completions',
+        llamacpp: 'chat-completions',
+        'openai-compatible': 'chat-completions',
+        openai: 'chat-completions',
+      },
+      mock: { ollama: 'responses', litellm: 'responses', vllm: 'responses', llamacpp: 'responses', 'openai-compatible': 'responses', openai: 'responses' },
     };
     for (const [runner, byProvider] of Object.entries(expected)) {
       for (const provider of providers) {
@@ -146,6 +228,8 @@ describe('SettingsService', () => {
     expect(defaultSettings('claude-code').llm).toMatchObject({ provider: 'ollama', wireApi: 'anthropic-messages' });
     expect(defaultSettings('gemini-cli').llm).toMatchObject({ provider: 'litellm', baseUrl: 'http://127.0.0.1:4000/v1', wireApi: 'gemini' });
     expect(DEFAULT_BASE_URLS.openai).toBe('https://api.openai.com/v1');
+    expect(DEFAULT_BASE_URLS.vllm).toBe('http://127.0.0.1:8000/v1');
+    expect(DEFAULT_BASE_URLS.llamacpp).toBe('http://127.0.0.1:8080/v1');
   });
 
   it('同時接続数・タイムアウトは llm セクション。旧形式(agent セクション)の保存値を引き継ぐ', () => {

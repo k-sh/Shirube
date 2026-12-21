@@ -7,25 +7,8 @@ import { IconComponent } from '../../shared/icon.component';
 @Component({
   selector: 'app-account-page',
   imports: [FormsModule, IconComponent],
-  template: `
-    <div class="page narrow">
-      <h2 class="page-title">アカウント</h2>
-      <p>ユーザ名: <strong>{{ auth.user()?.username }}</strong>({{ auth.user()?.displayName }})</p>
-      <form class="card" (ngSubmit)="submit()">
-        <h3>パスワード変更</h3>
-        <label>現在のパスワード <input type="password" name="current" [(ngModel)]="current" data-testid="pw-current" /></label>
-        <label>新しいパスワード(8 文字以上) <input type="password" name="next" [(ngModel)]="next" data-testid="pw-new" /></label>
-        <label>新しいパスワード(確認) <input type="password" name="confirm" [(ngModel)]="confirm" data-testid="pw-confirm" /></label>
-        @if (error()) {
-          <p class="error banner" role="alert"><app-icon name="warning" />{{ error() }}</p>
-        }
-        @if (done()) {
-          <p class="success banner" role="status"><app-icon name="check" />パスワードを変更しました</p>
-        }
-        <button class="primary" type="submit" [disabled]="busy() || !current || !next" data-testid="pw-submit">変更</button>
-      </form>
-    </div>
-  `,
+  templateUrl: './account.page.html',
+  styleUrl: './account.page.css',
 })
 export class AccountPage {
   readonly auth = inject(AuthService);

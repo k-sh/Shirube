@@ -16,7 +16,7 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 | `BASE_PATH` | なし(ルートで公開) | サブパスで公開するときのパス(例 `/knowledge`)。[サブパスで公開する](#サブパスで公開する)を参照 |
 | `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS のみで運用するとき。付けると http ではログインできません) |
 | `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | `admin` / 自動生成 | 初期管理者 |
-| `AGENT_RUNNER` | `codex` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `copilot-cli` / `direct`)。以降は管理画面で変更 |
+| `AGENT_RUNNER` | `shirube` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `copilot-cli` / `shirube`)。以降は管理画面で変更 |
 | `LOGIN_RATE_LIMIT` | `10` | 15 分あたりのログイン失敗の上限(IP ごと)。パスワード変更の失敗にも同じ上限を利用者ごとに適用 |
 | `ALLOW_MOCK_AGENT` | なし | `1` でテスト用モックランナーを許可(**本番では設定しない**) |
 
@@ -45,8 +45,9 @@ KNOWLEDGE_NAME3=manual
 
 ナレッジのパス(根拠リンク・ナレッジ画面の URL)は `<名前>/<ナレッジ内の相対パス>`(例 `system1/手順.md`)で、作業ディレクトリでは `knowledge/<名前>/` に置かれます。ナレッジが 1 つのときは、ナレッジ画面の選択欄を出しません。
 
-- スキルが参照するナレッジは、そのスキルのファイルに書いた `{{KNOWLEDGE_DIR<番号>}}` で決まります(管理画面 → ハーネス設計 → AGENT 設定でスキルのファイルを開くと表示されます)。`{{KNOWLEDGE_ROOT}}`(`knowledge/`)を書いたスキルは、すべてのナレッジを参照します。既定のサンプルスキル `knowledge-search` はこれを使い、すべてのナレッジを調べます。
-- 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}` を含む AGENTS.md・SKILL のファイルは保存できません。環境変数からナレッジを外したなどで、保存済みのファイルに設定されていない番号が残った場合は、次のようになります。管理画面 → ハーネス設計 → AGENT 設定のファイルツリーのその SKILL・指示ファイルに警告の印が付き、開くと警告が出るので、プレースホルダを直してください。
+- ナレッジはすべて、AI の実行ディレクトリの `knowledge/<名前>/` にリンクされます(名前は `KNOWLEDGE_NAME<番号>`)。環境変数の値(実際のディレクトリ)は AI には見えません。AGENTS.md・SKILL には、`knowledge/<名前>/`(例 `knowledge/system1/`)を直接書いてください。管理画面 → ハーネス設計 → AGENT 設定の説明の下の表で、環境変数・ナレッジの名前・実際のディレクトリ・AI から見える場所を確かめられます。
+- スキルが参照するナレッジは、そのスキルのファイルに書いた `knowledge/<名前>/` で決まります(スキルのファイルを開くと表示されます)。既定のサンプルスキル `knowledge-search` は、登録されたすべてのナレッジの `knowledge/<名前>/` を並べて調べます。あとからナレッジを足したときは、スキルに `knowledge/<名前>/` を書き足してください。
+- 以前の `{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_DIR}}`・`{{KNOWLEDGE_ROOT}}` は廃止しました。置き換えられないので、点検で警告します。
   - SKILL: そのスキルは AI に渡されません
   - AGENTS.md: 質問への回答がエラーになります
   - 起動時にも、それぞれをサーバのログに `[warn]` で出します
@@ -61,7 +62,7 @@ KNOWLEDGE_NAME3=manual
 1. 直下のディレクトリごとに番号を決め、同じ名前で `KNOWLEDGE_DIR<番号>` と `KNOWLEDGE_NAME<番号>` を書く(例 `KNOWLEDGE_DIR1=/srv/shirube/knowledge/system1`、`KNOWLEDGE_NAME1=system1`)
 2. 原本は `ORIGINALS_DIR<番号>` に書く。根拠ファイル(Markdown)のフロントマター `original:` は、そのナレッジの原本ディレクトリからのパスとして探します
 3. `KNOWLEDGE_DIR` / `ORIGINALS_DIR`(番号なし)を消して再起動する
-4. 管理画面 → ハーネス設計 → AGENT 設定で、システム別の SKILL の `{{KNOWLEDGE_DIR}}` を、そのシステムの `{{KNOWLEDGE_DIR<番号>}}` に書き換える。AGENTS.md に `{{KNOWLEDGE_LIST}}` を加える(次の節)
+4. 管理画面 → ハーネス設計 → AGENT 設定で、システム別の SKILL に、そのシステムの `knowledge/<名前>/` を書く。AGENTS.md に `{{KNOWLEDGE_LIST}}` を加える(次の節)
 
 初回起動時、管理者が存在しなければ `INITIAL_ADMIN_USERNAME`(既定 `admin`)を作成します。`INITIAL_ADMIN_PASSWORD` を省略するとランダムなパスワードを生成し、コンソールに 1 度だけ表示します。
 
@@ -237,7 +238,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 |---|---|---|
 | 接続先種別 | `ollama` | `litellm` |
 | ベース URL | `http://127.0.0.1:11434/v1` | `http://litellm:4000/v1` |
-| デフォルトモデル | `gpt-oss:20b` | LiteLLM の `model_name` |
+| デフォルトモデル | `gpt-oss:20b` など(初期値は空) | LiteLLM の `model_name` |
 | 選択可能なモデル(モデルの表で選ぶ) | `qwen3:8b` など | LiteLLM の `model_name` |
 | API キー | 空欄 | LiteLLM の仮想キー |
 | Wire API | `responses`(自動入力) | `responses`(自動入力) |
@@ -245,12 +246,13 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 | タイムアウト(秒) | `300` | `300` |
 
 - **モデル選択**: ユーザはチャット画面ヘッダのプルダウンで、会話(セッション)ごとにモデルを選べます。選択肢は「デフォルトモデル + 選択可能なモデル」です。未選択の会話や、管理者が一覧から外したモデルを選んでいた会話はデフォルトモデルで回答します。回答ごとに使用したモデルが表示されます(API: `GET /api/models`)。
-- **接続先種別**: `ollama`・`litellm`・`openai-compatible`(OpenAI 互換。社内の vLLM など、OpenAI 互換の API を話すサーバ)・`openai`(OpenAI の公式 API)から選びます。選べる種類はエージェント方式で変わります(次の表)。ベース URL が空欄か既定値のままなら、接続先種別の既定 URL も自動入力されます。
+- **接続先種別**: `ollama`・`litellm`・`vllm`・`llamacpp`(llama.cpp の `llama-server`)・`openai-compatible`(OpenAI 互換。上のどれでもない、OpenAI 互換の API を話すサーバ)・`openai`(OpenAI の公式 API)から選びます。選べる種類はエージェント方式で変わります(次の表)。ベース URL が空欄か既定値のままなら、接続先種別の既定 URL も自動入力されます。
 - **Wire API**: エージェント方式と接続先種別から自動で決まります(編集不可。Codex は `responses`、OpenCode は `chat-completions`、Claude Code は `anthropic-messages`、Gemini CLI は `gemini`、GitHub Copilot CLI は `chat-completions`(接続先種別 `openai` のときだけ `responses`))。
 - **同時接続数**: このソフト全体(全アカウント合計)で同時に実行する LLM 推論の上限です(1〜64)。超えた質問は順番待ちになり、画面に「順番待ち」と表示されます。
 - **タイムアウト**: 1 回の推論の上限時間です(10〜3600 秒)。超えるとプロセスを停止してエラーを返します。
 - 保存すると `DATA_DIR/agent/codex-home/config.toml` を再生成します(`approval_policy = "never"`、`web_search = "disabled"`、`[sandbox_workspace_write] network_access = false`)。API キーは設定ファイルに書かず、Codex プロセスの環境変数(`openai` では `CODEX_API_KEY`、それ以外は `QA_LLM_API_KEY`)だけで渡します。
-- 「接続テスト」で LLM / Embedding / 要約モデルへの疎通を確認できます。LLM は、選んだエージェント方式が使う API の形式で 1 回だけ短い要求を送り、`接続成功(Responses API・モデル <モデル>)` のように表示します。
+- **デフォルトモデルの初期値は空**です。新しい環境では、モデルの表でデフォルトを選んで保存するまで質問に回答できません(「既定のモデルが設定されていません」と表示します)。保存済みのモデルは変わりません。
+- 「接続テスト」で LLM / Embedding / 要約モデルへの疎通を確認できます。**保存していない画面の値(接続先種別・ベース URL・API キー・モデル)で確かめます**(API キーの欄が伏せ字のままなら、ベース URL が保存済みと同じときだけ保存済みのキーを使います。ベース URL を変えたときは API キーを入れ直してください)。要約用 chat モデルが空欄のときは「要約モデルテスト」は押せません。LLM は、選んだエージェント方式が使う API の形式で 1 回だけ短い要求を送り、`接続成功(Responses API・モデル <モデル>)` のように表示します。
 - **モデルの表**: デフォルトモデルと選択可能なモデルは、AI 接続先の「モデル」の表で設定します。表には保存済みのデフォルト・選択可能なモデルが最初から出ており、各行のラジオボタンでデフォルト(1 つ)を、チェックボックスで選択可能(複数)を選びます。デフォルトモデルは常に選択可能です。選択可能にできるのは(デフォルトを除いて)50 件までで、表の上に件数を表示します。保存ボタンで保存します。
   - 「接続先からモデルを取得」で、保存済みの接続先(ベース URL・API キー)の `GET <ベース URL>/models`(OpenAI 互換)から一覧を取得し、表に行を加えます。ベース URL や API キーを変えたときは、先に保存してから取得してください。
   - 表の下の欄にモデル名を入れて「追加」(または Enter)で行を追加できます。追加した行は選択可能になります。一覧を取得できない接続先(LiteLLM の設定によってはモデル一覧を返さない場合など)では、こちらで設定します。
@@ -258,7 +260,8 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
   - 接続先にない行・未確認の行は削除(ごみ箱のボタン)できます。デフォルトモデルの行と、接続先にある行は削除できません(選択可能を外してください)。デフォルトを変えても、接続先にない(未確認の)前のデフォルトの行は削除するまで表に残ります。
   - 表はモデル名の一部で絞り込めます(大文字・小文字は区別しません)。取得する一覧は最大 1,000 件で、200 文字を超える名前は表示しません。一部を表示していないときはその旨を示し、一覧にない行は未確認として扱います。
   - 取得できないとき(接続できない・HTTP エラー・応答の形式が不正)は理由を表示します。行の追加で設定を続けられます。
-- エージェント方式 `direct` は CLI を使わず、OpenAI 互換の chat API を直接呼び出します(SKILL は使えません)。
+- **軽量モデル(ガードレール・要約)**: AI 接続先と同じく「接続先種別」(`ollama`・`litellm`・`vllm`・`llamacpp`・`openai-compatible`・`openai`)を選べます。ベース URL が空欄か既定値のままなら種別の既定 URL を自動入力し、`openai` では API キーが必須です。どの種別も OpenAI 互換の Embeddings API(`/v1/embeddings`)と Chat Completions API を使います。
+- エージェント方式 `shirube`(Shirube エージェント)は CLI を使わず、Shirube 本体が OpenAI 互換の Chat Completions API を、ツール呼び出し(function calling)つきで繰り返し呼びます。AGENTS.md と SKILL は使えますが、シェルのコマンドは使えず、ナレッジの検索・読み取りなどのツールで行います(詳しくは「[Shirube エージェント](#shirube-エージェント)」)。
 
 ### エージェント方式と接続先の組み合わせ
 
@@ -266,14 +269,17 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 
 | エージェント方式 | 導入 | 使える接続先種別 | API の形式 | OS のサンドボックス |
 |---|---|---|---|---|
-| `codex`(Codex CLI) | `npm install -g @openai/codex` | `ollama` / `litellm` / `openai-compatible` / `openai` | Responses API | あり |
-| `opencode`(OpenCode) | [OpenCode](https://opencode.ai/) の導入手順に従う(MIT) | 4 つすべて | Chat Completions API | **なし** |
-| `claude-code`(Claude Code) | `npm install -g @anthropic-ai/claude-code`(Anthropic の利用条件に従う) | `ollama` / `litellm` | Anthropic Messages API | **なし** |
+| `codex`(Codex CLI) | `npm install -g @openai/codex` | `ollama` / `litellm` / `vllm` / `llamacpp` / `openai-compatible` / `openai` | Responses API | あり |
+| `opencode`(OpenCode) | [OpenCode](https://opencode.ai/) の導入手順に従う(MIT) | 6 つすべて | Chat Completions API | **なし** |
+| `claude-code`(Claude Code) | `npm install -g @anthropic-ai/claude-code`(Anthropic の利用条件に従う) | `ollama` / `litellm` / `vllm` / `llamacpp` | Anthropic Messages API | **なし** |
 | `gemini-cli`(Gemini CLI) | `npm install -g @google/gemini-cli`(Apache-2.0) | `litellm` | Gemini API | **なし** |
-| `copilot-cli`(GitHub Copilot CLI) | `npm install -g @github/copilot`([GitHub Copilot CLI のライセンス](https://github.com/github/copilot-cli/blob/main/LICENSE.md)に従う) | 4 つすべて | Chat Completions API(`openai` は Responses API) | **なし** |
-| `direct` | 不要 | 4 つすべて | Chat Completions API | 対象外(SKILL・コマンドは使わない) |
+| `copilot-cli`(GitHub Copilot CLI) | `npm install -g @github/copilot`([GitHub Copilot CLI のライセンス](https://github.com/github/copilot-cli/blob/main/LICENSE.md)に従う) | 6 つすべて | Chat Completions API(`openai` は Responses API) | **なし** |
+| `shirube`(Shirube エージェント) | 不要(Shirube 本体が動く) | 6 つすべて | Chat Completions API | 対象外(シェルのコマンドを実行しない) |
 
 - 実行ファイルのパスは、設定の「エージェント」で `codexPath`・`opencodePath`・`claudePath`・`geminiPath`・`copilotPath` に指定できます(既定は `codex`・`opencode`・`claude`・`gemini`・`copilot`)。サービスの専用ユーザーから見つかる場所に入れてください。
+- **vLLM・llama.cpp**: どちらも、サーバを自分で起動しておきます(Shirube は起動・モデルの読み込みをしません)。ベース URL の既定は vLLM が `http://127.0.0.1:8000/v1`、llama.cpp が `http://127.0.0.1:8080/v1` で、API キーは、サーバを `--api-key` 付きで起動したときだけ入れます。Gemini CLI からは使えません(Gemini API を提供しないため)。接続テスト(設定画面)で、選んだ方式が使う API の形式を確かめられます。
+  - vLLM の起動の例: `vllm serve <モデル> --api-key <キー>`(Chat Completions・Responses・Anthropic Messages のどれも提供します)
+  - llama.cpp の起動の例: `llama-server -m <モデル>.gguf --jinja --port 8080`。**`--jinja` を付けないとツール呼び出しが動きません**(SKILL の実行に必要)。Anthropic Messages API(Claude Code)は `/v1/messages` で使えます。Codex が使う Responses API(`/v1/responses`)は、新しい版でないと使えない場合があるため、接続テストで確かめ、使えなければ OpenCode など Chat Completions API の方式を選んでください
 - **OpenCode**: OpenAI の API でも Chat Completions API を使います。Responses API でしか使えないモデルは、Codex で使ってください。
 - **Claude Code**: 接続先は Anthropic Messages API を話すものに限ります。LiteLLM は `/v1/messages` を、Ollama は Anthropic 互換の API を提供している必要があります。
 - **Gemini CLI**: LiteLLM の Gemini 互換の API(`/v1beta/models/<モデル>:streamGenerateContent`)が必要です。LiteLLM 側でそのエンドポイントを有効にしてください。
@@ -283,6 +289,22 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 - **API キーの扱い**: OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI はシェルを実行できるため、本物の API キーを渡すと、利用者の指示(プロンプトインジェクション)で環境変数から読み出されるおそれがあります。そこでこれらには、質問ごとの**使い捨てトークン**だけを渡し、LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、同じプロセス内で追加のサービスは不要)が受けて、本物のキーを付けて接続先へ転送します。トークンは質問の終了(または時間切れ)で失効し、その質問の接続先・API の形式にしか使えません。中継はループバックからの要求だけを受け、`X-Forwarded-For` などのリバースプロキシ経由の要求は拒否します。リバースプロキシでは `/internal/` を外部へ公開しないでください。ただし中継が守るのは「CLI の環境変数」からの読み出しです。CLI のシェルは同じ OS ユーザーで動くため、そのユーザーが読める DB(`DATA_DIR/app.db` に API キーがあります)などは読めます。**専用の OS ユーザー・コンテナでの実行と、`DATA_DIR` の権限の制限は引き続き必要です**。Codex は、コマンドへ環境変数を渡さない設定(`shell_environment_policy`)でキーを守るため、中継を使いません
 - 中継から接続先への通信は Shirube 本体の Node.js が行います。社内のプロキシ経由で届く場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1`(Node.js 22.21 以降または 24 以降)と `HTTPS_PROXY`・`NO_PROXY` を指定してください。CLI から中継(ループバック)への通信はプロキシを通しません
 - CLI には、サーバの環境変数のうち `PATH`・`HOME`・`LANG` と、設定されているプロキシ・証明書の変数(`HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`https_proxy`・`http_proxy`・`no_proxy`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS`)だけを渡します。社内のプロキシ経由で接続先へ届くときは、サービスの環境変数ファイルにこれらを書き、`NO_PROXY` に社内の接続先(LLM・LiteLLM など)を含めてください。
+
+### Shirube エージェント
+
+方式 `shirube` は、外部の CLI を使わずに、Shirube 本体が LLM を繰り返し呼んで回答を作ります。CLI の導入や、OS のサンドボックスの代わりの専用ユーザーは要らず、閉域の環境でも Node.js だけで動きます。
+
+- **使うもの**: AGENTS.md(システムプロンプト)と、AI に渡した SKILL(`read_skill` で SKILL.md や SKILL 内のファイルを読みます)。SKILL の手順にある `rg`・`sed`・`cat` などのコマンドは、同じことを下のツールで行うよう、システムプロンプトで案内します
+- **ツール(読み取り専用)**: `read_skill`(SKILL の読み取り)、`search_knowledge`(ナレッジの検索。ナレッジ画面の検索と同じ上限)、`read_file`(Markdown・テキストを行番号つきで最大 400 行)、`list_files`(一覧)、`read_attachment`(添付のテキスト)。読めるのは、登録したナレッジ・添付・AI に渡した SKILL の中だけです(`..`・絶対パス・隠しファイル・外を指すリンクは読めません)。ファイルの作成やコマンドの実行はできません
+- **モデルの条件**: ツール呼び出し(OpenAI 互換の `tools`)に対応したモデルが必要です。「接続テスト」は、`shirube` のときに、実際にツールを呼べるかまで確かめます(返さなければ「ツール呼び出し(tool_calls)を返しませんでした」)。Ollama・vLLM・llama.cpp などは、モデルとサーバの設定(llama.cpp は `--jinja`)でツール呼び出しに対応させてください
+- **ファイル出力(設定「ファイル出力」。既定は無効)**: 管理画面 → 設定 → エージェントで有効にすると、`write_file`(`.md`・`.csv`・`.json`・`.txt`)と `create_excel`(`.xlsx`。シート最大 10・行最大 10,000・セル 5,000 文字)が使え、作ったファイルは回答に添付されます。ファイルはデータディレクトリの下に一時的に置かれ、「一時ファイルの保持日数」が過ぎると消えます。1 ファイル 5MB・1 回の回答で 10 ファイルまでで、同じ名前は上書きせず連番にします。無効のときはツールを渡さず、AGENTS.md や SKILL にファイルを作る指示があっても作らないよう案内します
+- **SKILL のスクリプトの実行(設定「SKILL のスクリプトの実行」。既定は無効)**: 有効にすると、`run_script`(`skill`・SKILL 内の相対パス `script`・引数の配列 `args`)で、AI に渡した SKILL のディレクトリの中のスクリプトを実行できます。拡張子でインタプリタを決めます(`.py` は `python3`、`.sh` は `bash`、`.js`・`.mjs` は Shirube を動かしている Node.js)。それ以外の拡張子・隠しファイル・SKILL の外を指すリンク・任意のコマンドは実行できません。シェルは通さず(パイプ・リダイレクトは使えません)、引数は配列で渡します(最大 20 個・各 1,000 文字)。実行するのは、その質問専用の SKILL の写しで、登録した内容は書き換えられません
+  - 実行の条件: 作業ディレクトリが現在のディレクトリ、時間は 60 秒(LLM のタイムアウトが短ければそれ)、標準出力と標準エラーの合計は 100KB まで、1 回の回答で 20 回まで、同時に 1 本です。時間切れ・中止・出力の超過では、子のプロセスも含めて止めます。環境変数は `PATH`・`LANG`・`HOME`(作業ディレクトリの中)・`TMPDIR` とプロキシ・証明書の変数だけで、API キー・JWT の秘密鍵などは渡しません。「ファイル出力」が有効なときだけ、出力先を環境変数 `SHIRUBE_OUTPUT_DIR` で知らせます
+  - 記録: 実行したスクリプトと引数は、回答の思考の過程と、監査ログ(`script_run`。SKILL・スクリプト・引数・終了コード・時間)に残ります
+  - **注意**: スクリプトは OS のサンドボックスで隔離されず、Shirube と同じ OS の権限で動きます(ファイルの読み書き・ネットワークは制限されません。「ファイル出力」を無効にしても、スクリプトが書ける場所は制限されません)。**専用の OS ユーザー(ナレッジとデータ以外を読めない権限)かコンテナで動かし、登録する SKILL のスクリプトの内容を確かめてください**。有効にしている間は、管理画面に注意を表示します
+- **回数と時間**: LLM を呼ぶ手番は最大 24 回で、超えるとツールなしで「ここまでの内容での回答」を求めます。全体の時間は設定の LLM のタイムアウトです。ツールの結果は 1 件 20,000 文字までに切ります。形の誤ったツール呼び出しが 3 回続くと、エラーにします
+- **思考の過程**: モデルが `reasoning_content`(または `reasoning`)を返せばその要約と、ツールの呼び出し(`search_knowledge({…})` の形)が残ります
+- 以前の `direct` は廃止しました。保存済みの設定は自動で `shirube` に移しますが、環境変数 `AGENT_RUNNER=direct` は不明な値として無視されます(`shirube` に書き換えてください)
 
 ### OpenAI の API を使う
 
@@ -341,23 +363,20 @@ SKILL と AGENTS.md の中のプレースホルダは、同期・実行のとき
 
 | プレースホルダ | SKILL のファイル | AGENTS.md |
 |---|---|---|
-| `{{KNOWLEDGE_DIR<番号>}}` | その番号のナレッジの作業ディレクトリ内の場所(例 `{{KNOWLEDGE_DIR1}}` → `knowledge/system1/`) | SKILL と同じ |
-| `{{KNOWLEDGE_DIR}}` | `{{KNOWLEDGE_DIR1}}` と同じ | SKILL と同じ |
-| `{{KNOWLEDGE_ROOT}}` | すべてのナレッジを含む作業ディレクトリ内の場所 `knowledge/`(書いたスキルは、すべてのナレッジを参照する。各ナレッジはシンボリックリンクなので、検索ではリンクをたどる `rg -L` / `grep -R` を使う) | SKILL と同じ |
 | `{{KNOWLEDGE_LIST}}` | (置換しない) | ナレッジごとの場所と参照するスキルの箇条書き(例 `` - `knowledge/system1/`(system1、KNOWLEDGE_DIR1): スキル system1-search が参照する ``) |
 | `{{SYSTEMS}}` | 案内できるシステム | 案内できるシステム |
 | `{{OUTPUT_DIR}}` | 生成ファイルの出力先 | 生成ファイルの出力先 |
 
 - SKILL は `SKILL.md` だけでなく、付属ファイル(1MB 以下のテキスト)も置換します。
 - 使えるプレースホルダと置き換え後の値は、管理画面 → ハーネス設計 → AGENT 設定で指示ファイル・SKILL のファイルを開いたときの「プレースホルダの説明」の表で確認できます。設定されていない番号のプレースホルダは保存できません([複数のナレッジ](#複数のナレッジ))。
-- 参照するスキルは、スキルのファイルに書かれた `{{KNOWLEDGE_DIR<番号>}}`(`{{KNOWLEDGE_ROOT}}` ならすべてのナレッジ)から決まります。
+- 参照するスキルは、スキルのファイルに書かれた `knowledge/<名前>/` から決まります。
 - 既定の AGENTS.md は「ナレッジは作業ディレクトリの `knowledge/` にあります。各スキルは、次のナレッジだけを調べてください。」の後に `{{KNOWLEDGE_LIST}}` を置いています。すでに AGENTS.md を保存している環境では書き換わらないので、必要なら同じ行を追記してください。
 
 ### AGENTS.md の自動生成
 
 管理画面 → ハーネス設計 → AGENT 設定で指示ファイルを開いたときの「設定から自動生成」で、今の設定から AGENTS.md を組み立てて編集欄に入れられます。AI は使いません。
 
-- 既定の AGENTS.md と同じ節(守るルール・回答の書き方・ファイルの扱い・経路と確認の書き方)に、「スキルの選び方」の節を加えます。AI に渡せるスキルごとに、名前・説明(SKILL.md の `description`)・調べるナレッジ(`{{KNOWLEDGE_DIR<番号>}}` とナレッジの名前。`{{KNOWLEDGE_ROOT}}` を使うスキルは「すべてのナレッジ」、ナレッジのプレースホルダのないスキルは「指定なし」)を 1 行で書きます
+- 既定の AGENTS.md と同じ節(守るルール・回答の書き方・ファイルの扱い・経路と確認の書き方)に、「スキルの選び方」の節を加えます。AI に渡せるスキルごとに、名前・説明(SKILL.md の `description`)・調べるナレッジ(`knowledge/<名前>/`。ナレッジの場所のないスキルは「指定なし」)を 1 行で書きます
 - ナレッジの一覧・案内できるシステム・出力先は `{{KNOWLEDGE_LIST}}`・`{{SYSTEMS}}`・`{{OUTPUT_DIR}}` のまま書くので、後でナレッジやシステムを変えても実行時に最新の値に置き換わります。経路と確認の例には、最初のスキルと、登録した最初の(2 件以上なら 2 件の)システムの名前を使います(1 件なら環境を確かめる例になります)
 - 設定されていない番号を使うスキルは含めません。説明の中の `{` `}` は全角にして、プレースホルダとして置き換わらないようにします
 - 編集欄に内容があるときは、置き換えてよいか確認します。生成しただけでは保存されません。内容を確かめ、必要なら書き換えてから「保存」を押してください
@@ -405,6 +424,36 @@ Shirube の狙いどおりに、質問ごとにふさわしいナレッジを選
 - これは AI への指示です。指示に反して別のシステムを経路に書いた場合も、経路はそのまま表示されます。システムごとに調べるナレッジを確実に分けたいときは、スキルごとの「参照するナレッジ」も合わせて設定してください。
 - 会話の途中で対象システムを変えたときに取り違えないよう、AI に渡す会話履歴と要約の入力では、各質問に「[対象システム: <名前>]」を添えます。
 - 管理者が「案内できるシステム」から外したシステムは、その会話では「自動」として扱います。
+
+### システムごとの構成(スキル・サブエージェント・フックの紐付け)
+
+管理画面 → ハーネス設計 → 「システムごとの構成」(AGENT 設定の次。旧「システムとスキル」)で、スキルごとに、どの案内できるシステムで使うかを選びます。行は保存済みのスキル、列は「設定」タブの「案内できるシステム」です。スキルがシステムより多くなることを想定して、スキルごとにチェックを入れます。「保存」を押すまで反映せず、保存は監査ログ(設定の更新)に残ります。
+
+- **対象システムを選んだ質問**: そのシステムにチェックのあるスキルの中から選んで使うよう、AI に渡す質問の前の指示に「<システム> では、次のスキルの中から選んで使ってください: …。ほかのスキルは使わないでください。」と書きます。これは指示だけで、実行ディレクトリからスキルを外すことも、経路の検証を変えることもしません。
+- **対象システムを指定しない質問**: 何も足さず、チェックの有無にかかわらず、すべてのスキルから選べます。どのシステムにもチェックのないスキルは、この場合だけ使われます。
+- **チェックのあるスキルが 1 つもないシステム**は、すべてのスキルから選びます(従来どおり)。
+- スキルを削除・名前変更したときや、システムを案内できるシステムから外したときは、存在しないものを除いて読みます(読むだけでは保存済みの設定を書き換えません。このタブで保存し直すと、外したシステムの分は消えます)。
+- 案内できるシステムが 0 件のときは、表の代わりに追加の案内が出ます。
+- **AGENTS.md の自動生成**: どれかのスキルにシステムを紐付けているときだけ、「スキルの選び方」の各スキルの行に「(使うシステム: …)」(紐付けのないスキルは「指定なし。対象システムを指定しない質問だけ」)と、対象システムがあるときの選び方の一文を加えます。
+- サブエージェント・フックがあるときは、スキルの表の下に同じ形の表が出ます。サブエージェントは、スキルと同じく AI への指示だけです(「次のサブエージェントの中から選んで使ってください」)。フックは、実行時にそのシステムで選んだものだけを置きます(どれも選ばなければ全部)。
+- 設定は `app.systemHarness`(システム名ごとの `skills`・`subagents`・`hooks`)に保存します。試し実行(確認用の質問集・AGENT 設定の試し実行)にも同じ指示を加えます。
+
+### サブエージェントとフック
+
+AGENT 設定のファイルツリーには、「AGENTS.md」「SKILL」のほかに「サブエージェント」「フック」のフォルダが並びます(場所は選んだ構成による)。右クリックで新規作成・名前の変更・削除ができ、保存・履歴・差分・試し実行は SKILL と同じです。
+
+| 構成 | サブエージェント | フック |
+|---|---|---|
+| Codex | `.codex/agents/<名前>.toml` | `.codex/hooks/<名前>.json` → 実行時に `.codex/hooks.json` へまとめて置く |
+| Claude Code | `.claude/agents/<名前>.md` | `.claude/hooks/<名前>.json` → `.claude/settings.json` の `hooks` へ |
+| Copilot CLI | `.github/agents/<名前>.md` | `.github/hooks/<名前>.json` → `.github/hooks/shirube.json` |
+
+- **形式の変換はしません**。各 CLI の形式のまま書いてください(新規作成の雛形は、選んだ構成の形式です)。構成を切り替えると、形式の違いは点検で警告します。
+- **使われるのは、その構成に合う実行方式だけ**です(Codex・Claude Code・Copilot CLI。OpenCode・Gemini CLI・Shirube のエージェントでは置かれず、点検が案内します)。
+- Claude Code の実行では、サブエージェントがあるときだけ `Agent` / `Task` ツールを許可します。
+- **フックは任意のコマンドを実行できます**。編集できるのは管理者だけです。内容(コマンド)の検査はしないため、取り込みや編集の前によく確かめてください。
+- フックは、実行時にイベントごとにまとめて 1 つの設定にして置きます(ルートのキーで引き継ぐのは `version` だけで、権限・環境変数などの設定は持ち込みません)。構成の CLI と今の実行方式が違うときは、サブエージェント・フックは置かず、AI への案内にも加えません。システムごとに選ぶ方法は、上の「システムごとの構成」を参照してください。
+- 名前は小文字の英数字とハイフン(64 文字まで)、それぞれ 100 ファイルまでです。zip の取り込み・書き出しの対象は SKILL だけです。
 
 ### 思考の過程の表示
 
@@ -455,7 +504,7 @@ AGENTS.md と SKILL(SKILL.md・`references/` などスキルのすべてのフ�
 
 - 変更の対象は `AGENTS.md`、既存のスキルの `SKILL.md`、既存のスキルの `references/` の下の Markdown(新規を含む)だけです。それ以外のファイル・空の内容・同じファイルの重複・今と同じ内容は除き、「除外した変更: N 件」と表示します。スキルの新規作成・削除は提案しません。
 - AI には、長い手順・事例・用語集・システムごとの細目は `skills/<スキル名>/references/<名前>.md` に分け、SKILL.md には参照先と読む条件(「〜のときは references/<名前>.md を読む」)だけを書くよう指示しています。references はスキルのディレクトリの下にあるため、AGENTS.md の「ナレッジ以外のファイルは読まない」ルールを変える必要はありません。
-- `{{KNOWLEDGE_ROOT}}` などのプレースホルダ、AGENTS.md の「絶対に守るルール」「経路と確認の書き方」の節、SKILL.md のフロントマターは残すよう指示しています。
+- `{{KNOWLEDGE_LIST}}` などのプレースホルダ、AGENTS.md の「絶対に守るルール」「経路と確認の書き方」の節、SKILL.md のフロントマターは残すよう指示しています。
 - AI に渡す長さには上限があります(質問・メモは 2,000 文字、回答・思考の過程は 6,000 文字、ファイルは 1 つ 20,000 文字・合計 120,000 文字。超えた部分は省きます)。途中までしか渡せなかったファイル・省いたファイルは、見ていない部分を消さないよう、変更の提案を受け付けません(除外した変更に数えます)。大きくなったファイルは、手で references に分けてください。
 - 確認(問い返し)に選択肢で答えた後の回答へのフィードバックでは、質問の写しに元の質問と、確認の問いと選んだ答えを残します。
 - 改善案は保存されません。画面を離れると消えます。

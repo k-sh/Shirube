@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { AdminService } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
 import { ChatService } from '../../core/chat.service';
-import type { ApiFormat, AppConfig, AppSettings, KnowledgeBaseInfo, RunnerInfo, Skill, User } from '../../core/models';
+import type { ApiFormat, AppConfig, AuditFilter, AppSettings, KnowledgeBaseInfo, RunnerInfo, Skill, User } from '../../core/models';
 import { AdminAuditComponent } from './admin-audit.component';
 import { AdminSettingsComponent, fromLines, PROVIDER_DEFAULTS, toLines } from './admin-settings.component';
 import { AdminUsersComponent } from './admin-users.component';
@@ -26,7 +26,7 @@ const user = (id: number, username: string, extra: Partial<User> = {}): User => 
 
 const settings = (): AppSettings => ({
   llm: { provider: 'ollama', baseUrl: 'http://x/v1', apiKey: '', model: 'm', models: ['m2'], wireApi: 'responses', maxConcurrent: 2, timeoutSec: 300 },
-  lightModel: { baseUrl: 'http://x/v1', apiKey: '', embeddingModel: 'e', summaryModel: '' },
+  lightModel: { provider: 'ollama', baseUrl: 'http://x/v1', apiKey: '', embeddingModel: 'e', summaryModel: '' },
   agent: {
     runner: 'codex',
     configLayout: 'codex',
@@ -37,6 +37,8 @@ const settings = (): AppSettings => ({
     copilotPath: 'copilot',
     sandbox: 'workspace-write',
     extraConfigToml: '',
+    fileOutput: false,
+    scripts: false,
   },
   history: { compressThreshold: 10, keepRecent: 4, maxSummaryChars: 1500, maxCharsPerMessage: 4000 },
   guardrail: {
@@ -50,7 +52,7 @@ const settings = (): AppSettings => ({
     blockMessage: 'no',
   },
   files: { retentionDays: 7, maxUploadMb: 20, allowedExtensions: ['.txt'], cleanupIntervalMin: 60 },
-  app: { title: 'T', welcomeMessage: 'W', systems: ['sys1', 'sys2'], formatRules: [{ type: 'ext', value: '.ddl', format: 'sql' }] },
+  app: { title: 'T', welcomeMessage: 'W', systems: ['sys1', 'sys2'], systemHarness: {}, formatRules: [{ type: 'ext', value: '.ddl', format: 'sql' }] },
   improvement: { autoEnabled: false, autoTime: '03:00', autoModel: null },
 });
 
@@ -59,7 +61,6 @@ const skill = (name: string, extra: Partial<Skill> = {}): Skill => ({
   description: 'd',
   files: ['SKILL.md', 'ref.md'],
   knowledge: [],
-  missingVars: [],
   ...extra,
 });
 
@@ -71,7 +72,6 @@ const kbInfo = (index: number, name: string, originalsDir: string | null): Knowl
   dirVar: `KNOWLEDGE_DIR${index}`,
   originalsDir,
   originalsVar: `ORIGINALS_DIR${index}`,
-  placeholder: `{{KNOWLEDGE_DIR${index}}}`,
   workspacePath: `knowledge/${name}/`,
 });
 
@@ -83,7 +83,14 @@ const systemInfo = (knowledgeBases: KnowledgeBaseInfo[]) => ({
   nodeVersion: 'v22',
 });
 
-const allProviders = (format: ApiFormat): RunnerInfo['providers'] => ({ ollama: format, litellm: format, 'openai-compatible': format, openai: format });
+const allProviders = (format: ApiFormat): RunnerInfo['providers'] => ({
+  ollama: format,
+  litellm: format,
+  vllm: format,
+  llamacpp: format,
+  'openai-compatible': format,
+  openai: format,
+});
 /** バックエンドの対応表(`GET /api/admin/settings` の `runners`)の写し */
 const RUNNERS: RunnerInfo[] = [
   {
@@ -114,7 +121,7 @@ const RUNNERS: RunnerInfo[] = [
     osSandbox: false,
     pathKey: 'claudePath',
     configEnv: 'CLAUDE_CONFIG_DIR',
-    providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages' },
+    providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages', vllm: 'anthropic-messages', llamacpp: 'anthropic-messages' },
   },
   {
     id: 'gemini-cli',
@@ -134,13 +141,20 @@ const RUNNERS: RunnerInfo[] = [
     osSandbox: false,
     pathKey: 'copilotPath',
     configEnv: 'COPILOT_HOME',
-    providers: { ollama: 'chat-completions', litellm: 'chat-completions', 'openai-compatible': 'chat-completions', openai: 'responses' },
+    providers: {
+      ollama: 'chat-completions',
+      litellm: 'chat-completions',
+      vllm: 'chat-completions',
+      llamacpp: 'chat-completions',
+      'openai-compatible': 'chat-completions',
+      openai: 'responses',
+    },
   },
   {
-    id: 'direct',
-    label: '直接呼び出し',
-    instructions: null,
-    skillsDir: null,
+    id: 'shirube',
+    label: 'Shirube エージェント',
+    instructions: 'AGENTS.md',
+    skillsDir: '.agents/skills',
     osSandbox: null,
     pathKey: null,
     configEnv: null,
@@ -165,7 +179,7 @@ describe('管理画面', () => {
       autoProposals: vi.fn().mockResolvedValue([]),
       testConnection: vi.fn().mockResolvedValue({ ok: true, message: '接続成功' }),
       providerModels: vi.fn().mockResolvedValue({ ok: true, models: ['m', 'm2', 'llama3', 'Qwen2'], truncated: false }),
-      agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS', missingVars: [] }),
+      agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS' }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
       generatedAgentsMd: vi.fn().mockResolvedValue('# 生成'),
       skills: vi.fn().mockResolvedValue([skill('ks')]),
@@ -175,10 +189,14 @@ describe('管理画面', () => {
       saveSkillFile: vi.fn().mockResolvedValue(undefined),
       createSkillFile: vi.fn().mockResolvedValue(undefined),
       deleteSkillFile: vi.fn().mockResolvedValue(undefined),
-      auditLogs: vi.fn().mockResolvedValue([
-        { id: 1, user_id: 1, username: 'admin', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' },
-        { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' },
-      ]),
+      auditLogs: vi.fn().mockResolvedValue({
+        logs: [
+          { id: 1, user_id: 1, username: 'admin', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' },
+          { id: 2, user_id: null, username: null, action: 'cleanup', detail: '{}', created_at: '2026-01-01T00:00:00Z' },
+        ],
+        total: 2,
+        actions: ['cleanup', 'login'],
+      }),
       system: vi.fn().mockResolvedValue(systemInfo([kbInfo(1, 'sys1', '/o1'), kbInfo(3, 'sys2', null)])),
       cleanup: vi.fn().mockResolvedValue({ files: 2, runs: 1 }),
       feedback: vi.fn().mockResolvedValue({ items: [], total: 0 }),
@@ -192,7 +210,6 @@ describe('管理画面', () => {
         skillsDir: '.agents/skills',
         files: [],
         skills: [],
-        instructionsMissingVars: [],
       }),
     };
     TestBed.configureTestingModule({
@@ -236,10 +253,16 @@ describe('管理画面', () => {
     const { c, f, el } = await create(AdminHarnessComponent);
     expect([...el.querySelectorAll('.subtabs [role=tab]')].map((b) => b.textContent?.trim())).toEqual([
       'AGENT 設定',
+      'システムごとの構成',
       'フィードバック・改善案',
       '確認用の質問集',
     ]);
     expect(el.querySelector('app-agent-config')).not.toBeNull();
+    (el.querySelector('[data-testid=tab-systems]') as HTMLButtonElement).click();
+    await f.whenStable();
+    expect(el.querySelector('app-system-harness')).not.toBeNull();
+    (el.querySelector('[data-testid=tab-config]') as HTMLButtonElement).click();
+    await f.whenStable();
     expect(el.querySelector('[data-testid=auto-count]')).toBeNull();
     admin['autoProposals'].mockResolvedValue([{ status: 'open' }, { status: 'done' }, { status: 'open' }]);
     await c.refreshAuto();
@@ -315,6 +338,83 @@ describe('管理画面', () => {
       await c.remove(c.users()[1]);
       expect(admin['deleteUser']).toHaveBeenCalledWith(2);
       confirmSpy.mockRestore();
+    });
+
+    describe('アカウントの検索(admin-view 24)', () => {
+      const names = (el: HTMLElement): string[] => [...el.querySelectorAll('tbody tr[data-username]')].map((r) => r.getAttribute('data-username') as string);
+      const type = async (f: { whenStable(): Promise<unknown> }, el: HTMLElement, q: string): Promise<void> => {
+        const input = el.querySelector('[data-testid=user-search]') as HTMLInputElement;
+        input.value = q;
+        input.dispatchEvent(new Event('input'));
+        await f.whenStable();
+      };
+      const count = (el: HTMLElement): string => el.querySelector('[data-testid=user-count]')?.textContent?.trim() ?? '';
+
+      beforeEach(() => {
+        admin['users'].mockResolvedValue([
+          user(1, 'admin', { role: 'admin', displayName: '管理者' }),
+          user(2, 'Bob', { displayName: '田中 太郎' }),
+          user(3, 'carol', { displayName: '田中 花子' }),
+        ]);
+      });
+
+      it('検索語がなければ全件と件数を出し、ユーザ名・表示名の部分一致(大文字・小文字を区別しない)で絞り、「該当 N 件 / 全 M 件」を出す', async () => {
+        const { f, el } = await create(AdminUsersComponent);
+        expect(names(el)).toEqual(['admin', 'Bob', 'carol']);
+        expect(count(el)).toBe('3 件');
+        expect(el.querySelector('[data-testid=user-search-clear]')).toBeNull();
+        await type(f, el, 'BOB');
+        expect(names(el)).toEqual(['Bob']);
+        expect(count(el)).toBe('該当 1 件 / 全 3 件');
+        await type(f, el, '田中');
+        expect(names(el)).toEqual(['Bob', 'carol']);
+        await type(f, el, '管理');
+        expect(names(el)).toEqual(['admin']);
+      });
+
+      it('空白(全角を含む)で区切った複数の語はすべてを含むものに絞り、前後の空白は無視する', async () => {
+        const { f, el } = await create(AdminUsersComponent);
+        await type(f, el, '  田中　花子 ');
+        expect(names(el)).toEqual(['carol']);
+        await type(f, el, '田中 carol bob');
+        expect(names(el)).toEqual([]);
+        // 空白だけは検索語なしと同じ
+        await type(f, el, '   ');
+        expect(names(el)).toEqual(['admin', 'Bob', 'carol']);
+        expect(count(el)).toBe('3 件');
+      });
+
+      it('一致がなければ案内を出し、クリアのボタン・Esc で全件に戻る', async () => {
+        const { c, f, el } = await create(AdminUsersComponent);
+        await type(f, el, 'zzz');
+        expect(el.querySelector('[data-testid=user-empty]')?.textContent).toBe('該当するアカウントがありません');
+        expect(count(el)).toBe('該当 0 件 / 全 3 件');
+        (el.querySelector('[data-testid=user-search-clear]') as HTMLButtonElement).click();
+        await f.whenStable();
+        expect(c.query()).toBe('');
+        expect(names(el)).toEqual(['admin', 'Bob', 'carol']);
+        expect(el.querySelector('[data-testid=user-empty]')).toBeNull();
+        await type(f, el, 'bob');
+        (el.querySelector('[data-testid=user-search]') as HTMLInputElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        await f.whenStable();
+        expect(c.query()).toBe('');
+      });
+
+      it('絞り込んだ行でも操作でき、操作・追加の後も検索語が残って結果が反映される。HTML として解釈しない', async () => {
+        const { c, f, el } = await create(AdminUsersComponent);
+        await type(f, el, '田中');
+        await c.update(c.filtered()[0], { role: 'admin' });
+        expect(admin['updateUser']).toHaveBeenCalledWith(2, { role: 'admin' });
+        expect(c.query()).toBe('田中');
+        // 一覧が差し替わると、検索語に合わせて絞り直す
+        admin['users'].mockResolvedValue([user(1, 'admin', { role: 'admin' }), user(4, 'dave', { displayName: '<b>田中</b>' })]);
+        await c.load();
+        await f.whenStable();
+        expect(names(el)).toEqual(['dave']);
+        expect(count(el)).toBe('該当 1 件 / 全 2 件');
+        expect(el.querySelector('tr[data-username=dave] b')).toBeNull();
+        expect(el.querySelector('tr[data-username=dave]')?.textContent).toContain('<b>田中</b>');
+      });
     });
 
     it('一覧取得失敗', async () => {
@@ -837,6 +937,12 @@ describe('管理画面', () => {
       await f.whenStable();
       expect(form.llm).toMatchObject({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1' });
       expect(c.defaultBaseUrl('litellm')).toBe('http://127.0.0.1:4000/v1');
+      // vLLM・llama.cpp の既定のベース URL(既定値のときだけ置き換わる)
+      form.llm.baseUrl = PROVIDER_DEFAULTS.ollama.baseUrl;
+      c.onProviderChange(form, 'llamacpp');
+      expect(form.llm).toMatchObject({ provider: 'llamacpp', baseUrl: 'http://127.0.0.1:8080/v1' });
+      c.onProviderChange(form, 'vllm');
+      expect(form.llm).toMatchObject({ provider: 'vllm', baseUrl: 'http://127.0.0.1:8000/v1' });
     });
 
     it('エージェントが AI 接続先より上に並び、実行方式の選択肢は対応表から作る(モックは許可時だけ)', async () => {
@@ -850,11 +956,11 @@ describe('管理画面', () => {
         'Claude Code(SKILL 使用)',
         'Gemini CLI(SKILL 使用)',
         'GitHub Copilot CLI(SKILL 使用)',
-        '直接呼び出し(SKILL なし)',
+        'Shirube エージェント(SKILL 使用・CLI 不要)',
         'モック(テスト用)',
       ]);
       const providers = Array.from(el.querySelectorAll('[data-testid=llm-provider] option')).map((o) => o.textContent?.trim());
-      expect(providers).toEqual(['Ollama', 'LiteLLM', 'OpenAI 互換', 'OpenAI']);
+      expect(providers).toEqual(['Ollama', 'LiteLLM', 'vLLM', 'llama.cpp', 'OpenAI 互換', 'OpenAI']);
     });
 
     it('実行方式ごとに、実行ファイルの欄・指示ファイルと SKILL の説明・サンドボックスの注意が変わる', async () => {
@@ -888,13 +994,38 @@ describe('管理画面', () => {
         expect(el.querySelector('textarea[name=extraConfigToml]')).toBeNull();
         expect(el.querySelector('select[name=sandbox]')).toBeNull();
       }
-      // direct・mock: 欄も説明も注意も出さない
-      for (const runner of ['direct', 'mock']) {
-        await pick(runner);
-        expect(q('agent-runner-info')).toBeNull();
-        expect(q('agent-runner-warning')).toBeNull();
-        expect(q('agent-runner-path')).toBeNull();
-      }
+      // shirube: 指示ファイルと SKILL の場所は出すが、実行ファイルの欄も注意も出さない(CLI を使わない)
+      await pick('shirube');
+      expect(q('agent-runner-info')?.textContent).toContain('AGENTS.md');
+      expect(q('agent-runner-warning')).toBeNull();
+      expect(q('agent-runner-path')).toBeNull();
+      // ファイル出力のチェックボックスは shirube のときだけ。既定は無効で、説明に保持日数を示す
+      const box = q('agent-file-output') as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      expect(q('agent-file-output-note')?.textContent).toContain('保持日数');
+      box.click();
+      await f.whenStable();
+      expect((q('agent-file-output') as HTMLInputElement).checked).toBe(true);
+      // スクリプトの実行: 既定は無効で、有効にしている間だけ OS のサンドボックスがない旨の注意が出る
+      const scripts = q('agent-scripts') as HTMLInputElement;
+      expect(scripts.checked).toBe(false);
+      expect(q('agent-scripts-warning')).toBeNull();
+      scripts.click();
+      await f.whenStable();
+      expect(q('agent-scripts-warning')?.textContent).toContain('OS のサンドボックスで隔離されず');
+      expect(q('agent-scripts-warning')?.textContent).toContain('専用の OS');
+      (q('agent-scripts') as HTMLInputElement).click();
+      await f.whenStable();
+      expect(q('agent-scripts-warning')).toBeNull();
+      await pick('codex');
+      expect(q('agent-file-output')).toBeNull();
+      expect(q('agent-scripts')).toBeNull();
+      await pick('shirube');
+      // mock: 欄も説明も注意も出さない
+      await pick('mock');
+      expect(q('agent-runner-info')).toBeNull();
+      expect(q('agent-runner-warning')).toBeNull();
+      expect(q('agent-runner-path')).toBeNull();
     });
 
     it('API 形式は実行方式と接続先種別から決まり、使えない組み合わせは欄のエラーと保存の無効化・選択肢の注記になる', async () => {
@@ -913,9 +1044,9 @@ describe('管理画面', () => {
       expect((q('llm-wireapi') as HTMLInputElement).value).toBe('Anthropic Messages API(/v1/messages)');
       expect(q('llm-provider-error')).toBeNull();
       const options = Array.from(el.querySelectorAll('[data-testid=llm-provider] option')).map((o) => o.textContent?.trim());
-      expect(options).toEqual(['Ollama', 'LiteLLM', 'OpenAI 互換(Claude Code では使えません)', 'OpenAI(Claude Code では使えません)']);
+      expect(options).toEqual(['Ollama', 'LiteLLM', 'vLLM', 'llama.cpp', 'OpenAI 互換(Claude Code では使えません)', 'OpenAI(Claude Code では使えません)']);
       await choose('llm-provider', 'openai-compatible');
-      expect(q('llm-provider-error')?.textContent).toContain('Claude Code で使える接続先種別は Ollama・LiteLLM です');
+      expect(q('llm-provider-error')?.textContent).toContain('Claude Code で使える接続先種別は Ollama・LiteLLM・vLLM・llama.cpp です');
       expect((q('llm-provider') as HTMLSelectElement).getAttribute('aria-invalid')).toBe('true');
       expect((q('llm-wireapi') as HTMLInputElement).value).toBe('');
       expect(save().disabled).toBe(true);
@@ -930,6 +1061,9 @@ describe('管理画面', () => {
       await choose('agent-runner', 'gemini-cli');
       expect((q('llm-wireapi') as HTMLInputElement).value).toBe('Gemini API(/v1beta/models/…)');
       await choose('llm-provider', 'ollama');
+      expect(q('llm-provider-error')?.textContent).toContain('Gemini CLI で使える接続先種別は LiteLLM です');
+      // vLLM・llama.cpp は Gemini API を提供しないので、Gemini CLI では使えない
+      await choose('llm-provider', 'vllm');
       expect(q('llm-provider-error')?.textContent).toContain('Gemini CLI で使える接続先種別は LiteLLM です');
       // OpenCode は Chat Completions API
       await choose('agent-runner', 'opencode');
@@ -959,6 +1093,8 @@ describe('管理画面', () => {
 
     it('対応表を受け取る前は検証しない', () => {
       const f = TestBed.createComponent(AdminSettingsComponent).componentInstance;
+      // SKILL を使わない方式(今はないが、対応表の形として受け付ける)の選択肢の文言
+      expect(f.runnerOptionLabel({ id: 'codex', label: 'X', skillsDir: null, pathKey: null } as unknown as RunnerInfo)).toBe('X(SKILL なし)');
       const form = settings();
       form.llm.provider = 'openai-compatible';
       form.agent.runner = 'gemini-cli';
@@ -979,6 +1115,64 @@ describe('管理画面', () => {
       await c.test('summary');
       expect(c.testResult()['summary']).toBe('❌ 500');
     });
+
+    it('接続テストは保存前の編集中の値(接続先・モデル・API キー)を送る', async () => {
+      const { c } = await create(AdminSettingsComponent);
+      const form = c.form()!;
+      form.llm.model = 'edited';
+      form.lightModel.summaryModel = 'sum';
+      await c.test('llm');
+      const [target, draft] = admin['testConnection'].mock.calls.at(-1)!;
+      expect(target).toBe('llm');
+      expect(draft).toMatchObject({ agent: { runner: form.agent.runner }, llm: { model: 'edited' }, lightModel: { summaryModel: 'sum' } });
+      expect(Object.keys(draft)).toEqual(['agent', 'llm', 'lightModel']);
+    });
+
+    it('要約モデルが空なら要約モデルテストは押せない', async () => {
+      const { c, f, el } = await create(AdminSettingsComponent);
+      const btn = () => el.querySelector('[data-testid=test-summary]') as HTMLButtonElement;
+      expect(btn().disabled).toBe(true);
+      const input = el.querySelector('input[name=summaryModel]') as HTMLInputElement;
+      input.value = 'tiny';
+      input.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect(btn().disabled).toBe(false);
+      c.form()!.lightModel.summaryModel = '  ';
+      c.form.set({ ...c.form()! });
+      await f.whenStable();
+      expect(btn().disabled).toBe(true);
+    });
+
+    it('軽量モデルも接続先種別を選べ、ベース URL(空・既定値のとき)を自動入力し、OpenAI は API キー必須', async () => {
+      const { c, f, el } = await create(AdminSettingsComponent);
+      const q = (id: string) => el.querySelector(`[data-testid=${id}]`);
+      const form = c.form()!;
+      expect((q('lm-baseurl') as HTMLInputElement).placeholder).toBe('http://127.0.0.1:11434/v1');
+      // 独自の URL は維持
+      c.onLightProviderChange(form, 'vllm');
+      expect(form.lightModel).toMatchObject({ provider: 'vllm', baseUrl: 'http://x/v1' });
+      // 空なら設定
+      form.lightModel.baseUrl = '';
+      const sel = q('lm-provider') as HTMLSelectElement;
+      sel.value = 'openai';
+      sel.dispatchEvent(new Event('change'));
+      await f.whenStable();
+      expect(form.lightModel).toMatchObject({ provider: 'openai', baseUrl: 'https://api.openai.com/v1' });
+      expect(q('lm-apikey-error')?.textContent).toContain('OpenAI では API キーが必要です');
+      expect((q('lm-apikey') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true');
+      expect((q('save-settings') as HTMLButtonElement).disabled).toBe(true);
+      // 既定値なら置き換え
+      c.onLightProviderChange(form, 'litellm');
+      expect(form.lightModel.baseUrl).toBe('http://127.0.0.1:4000/v1');
+      const key = q('lm-apikey') as HTMLInputElement;
+      sel.value = 'openai';
+      sel.dispatchEvent(new Event('change'));
+      key.value = 'sk-1';
+      key.dispatchEvent(new Event('input'));
+      await f.whenStable();
+      expect(q('lm-apikey-error')).toBeNull();
+      expect((q('save-settings') as HTMLButtonElement).disabled).toBe(false);
+    });
   });
 
   describe('AdminAuditComponent', () => {
@@ -996,6 +1190,175 @@ describe('管理画面', () => {
       ({ el } = await create(AdminAuditComponent));
       expect(dts(el).filter((d) => d?.endsWith('_HOME') || d?.endsWith('_DIR'))).toEqual([]);
       expect(dts(el)).toContain('Node.js');
+    });
+
+    describe('監査ログの検索(admin-view 25)', () => {
+      const q = (el: HTMLElement, id: string): HTMLInputElement => el.querySelector(`[data-testid=${id}]`) as HTMLInputElement;
+      const set = (el: HTMLElement, id: string, v: string, ev = 'input'): void => {
+        const e = q(el, id);
+        e.value = v;
+        e.dispatchEvent(new Event(ev));
+      };
+      const lastFilter = (): AuditFilter => admin['auditLogs'].mock.calls.at(-1)?.[0] ?? {};
+      const text = (el: HTMLElement, id: string): string => el.querySelector(`[data-testid=${id}]`)?.textContent?.trim() ?? '';
+
+      it('条件がなければ最新の記録と「該当 N 件」を出し、操作の選択肢に記録にある操作を並べる', async () => {
+        const { el } = await create(AdminAuditComponent);
+        expect(admin['auditLogs']).toHaveBeenCalledWith({ q: undefined, action: undefined, from: undefined, to: undefined });
+        expect(text(el, 'audit-count')).toBe('該当 2 件');
+        expect(el.querySelector('[data-testid=audit-count]')?.getAttribute('role')).toBe('status');
+        expect([...q(el, 'audit-action').querySelectorAll('option')].map((o) => o.textContent?.trim())).toEqual(['すべて', 'cleanup', 'login']);
+        expect(el.querySelector('[data-testid=audit-empty]')).toBeNull();
+      });
+
+      it('キーワードは入力が止まって 300ms 後に検索し(前後の空白は除く)、Enter では直ちに検索する', async () => {
+        const { f, el } = await create(AdminAuditComponent);
+        vi.useFakeTimers();
+        try {
+          admin['auditLogs'].mockClear();
+          set(el, 'audit-q', '  login  admin ');
+          vi.advanceTimersByTime(299);
+          expect(admin['auditLogs']).not.toHaveBeenCalled();
+          vi.advanceTimersByTime(1);
+          expect(lastFilter().q).toBe('login  admin');
+          admin['auditLogs'].mockClear();
+          set(el, 'audit-q', 'x');
+          (el.querySelector('form.audit-filter') as HTMLFormElement).dispatchEvent(new Event('submit'));
+          expect(admin['auditLogs']).toHaveBeenCalledTimes(1);
+          vi.advanceTimersByTime(500);
+          expect(admin['auditLogs']).toHaveBeenCalledTimes(1);
+          // 画面を閉じたら、待っている検索は行わない
+          set(el, 'audit-q', 'y');
+          admin['auditLogs'].mockClear();
+          f.destroy();
+          vi.advanceTimersByTime(500);
+          expect(admin['auditLogs']).not.toHaveBeenCalled();
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('操作・開始日・終了日を選ぶと、ブラウザの時刻での日の始まり〜終了日の翌日の始まりで検索する', async () => {
+        const { el } = await create(AdminAuditComponent);
+        set(el, 'audit-action', 'login', 'change');
+        expect(lastFilter().action).toBe('login');
+        set(el, 'audit-from', '2026-03-02', 'change');
+        expect(lastFilter().from).toBe(new Date('2026-03-02T00:00:00').toISOString());
+        set(el, 'audit-to', '2026-03-31', 'change');
+        expect(lastFilter().to).toBe(new Date('2026-04-01T00:00:00').toISOString());
+        // 片方だけでもよい
+        set(el, 'audit-from', '', 'change');
+        expect(lastFilter().from).toBeUndefined();
+        expect(lastFilter().to).toBeDefined();
+      });
+
+      it('開始日が終了日より後なら検索せずメッセージを出し、直せば消える', async () => {
+        const { el, f } = await create(AdminAuditComponent);
+        set(el, 'audit-from', '2026-03-10', 'change');
+        admin['auditLogs'].mockClear();
+        set(el, 'audit-to', '2026-03-01', 'change');
+        await f.whenStable();
+        expect(admin['auditLogs']).not.toHaveBeenCalled();
+        expect(el.querySelector('[data-testid=audit-date-error]')?.getAttribute('role')).toBe('alert');
+        // 「更新」でも、誤った条件では記録を読み直さない
+        (el.querySelector('[data-testid=audit-reload]') as HTMLButtonElement).click();
+        await f.whenStable();
+        expect(admin['auditLogs']).not.toHaveBeenCalled();
+        set(el, 'audit-to', '2026-03-20', 'change');
+        await f.whenStable();
+        expect(admin['auditLogs']).toHaveBeenCalledTimes(1);
+        expect(el.querySelector('[data-testid=audit-date-error]')).toBeNull();
+      });
+
+      it('該当が表示件数を超えるときは、件数とともに「条件を絞ってください」を出す', async () => {
+        admin['auditLogs'].mockResolvedValue({
+          logs: [{ id: 1, user_id: 1, username: 'a', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' }],
+          total: 350,
+          actions: ['login'],
+        });
+        const { el } = await create(AdminAuditComponent);
+        expect(text(el, 'audit-count')).toContain('該当 350 件');
+        expect(text(el, 'audit-count')).toContain('条件を絞ってください');
+      });
+
+      it('該当がなければ「該当する記録がありません」を出し、「条件をクリア」で全条件を戻して検索し直す', async () => {
+        const { c, el, f } = await create(AdminAuditComponent);
+        admin['auditLogs'].mockResolvedValueOnce({ logs: [], total: 0, actions: ['login'] });
+        set(el, 'audit-action', 'login', 'change');
+        await f.whenStable();
+        expect(text(el, 'audit-empty')).toBe('該当する記録がありません');
+        expect(text(el, 'audit-count')).toBe('該当 0 件');
+        set(el, 'audit-from', '2026-01-01', 'change');
+        set(el, 'audit-q', 'zzz');
+        await f.whenStable();
+        (el.querySelector('[data-testid=audit-clear]') as HTMLButtonElement).click();
+        await f.whenStable();
+        expect([c.q(), c.action(), c.from(), c.to()]).toEqual(['', '', '', '']);
+        expect(lastFilter()).toEqual({ q: undefined, action: undefined, from: undefined, to: undefined });
+        expect(el.querySelector('[data-testid=audit-empty]')).toBeNull();
+      });
+
+      it('キーワード欄のクリアボタンと Esc で検索語を消す', async () => {
+        const { c, el, f } = await create(AdminAuditComponent);
+        set(el, 'audit-q', 'abc');
+        await f.whenStable();
+        (el.querySelector('[data-testid=audit-q-clear]') as HTMLButtonElement).click();
+        await f.whenStable();
+        expect(c.q()).toBe('');
+        expect(el.querySelector('[data-testid=audit-q-clear]')).toBeNull();
+        set(el, 'audit-q', 'abc');
+        q(el, 'audit-q').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        expect(c.q()).toBe('');
+      });
+
+      it('「更新」は、いまの条件のまま読み直す', async () => {
+        const { el, f } = await create(AdminAuditComponent);
+        set(el, 'audit-action', 'login', 'change');
+        await f.whenStable();
+        admin['auditLogs'].mockClear();
+        (el.querySelector('[data-testid=audit-reload]') as HTMLButtonElement).click();
+        await f.whenStable();
+        expect(lastFilter().action).toBe('login');
+      });
+
+      it('失敗したらエラーを出して、それまでの表を残す。古い応答は捨てる', async () => {
+        const { c, el, f } = await create(AdminAuditComponent);
+        admin['auditLogs'].mockRejectedValueOnce(new Error('boom'));
+        set(el, 'audit-action', 'login', 'change');
+        await f.whenStable();
+        expect(c.error()).toBe('boom');
+        expect(el.querySelectorAll('[data-testid=audit-table] tbody tr').length).toBe(2);
+        // 先に出した検索の応答が後から届いても、表を上書きしない
+        let slow!: (v: unknown) => void;
+        admin['auditLogs'].mockImplementationOnce(() => new Promise((r) => (slow = r)));
+        const first = c.searchNow();
+        admin['auditLogs'].mockResolvedValueOnce({ logs: [], total: 0, actions: [] });
+        await c.searchNow();
+        slow({ logs: [{ id: 9, user_id: 1, username: 'old', action: 'login', detail: null, created_at: '2026-01-01T00:00:00Z' }], total: 1, actions: [] });
+        await first;
+        expect(c.logs()).toEqual([]);
+        // 古い応答の失敗も、エラーにしない
+        c.error.set('');
+        let fail!: (e: unknown) => void;
+        admin['auditLogs'].mockImplementationOnce(() => new Promise((_r, j) => (fail = j)));
+        const stale = c.searchNow();
+        admin['auditLogs'].mockResolvedValueOnce({ logs: [], total: 0, actions: [] });
+        await c.searchNow();
+        fail(new Error('late'));
+        await stale;
+        expect(c.error()).toBe('');
+      });
+
+      it('記録は文字として表示する(HTML として解釈しない)', async () => {
+        admin['auditLogs'].mockResolvedValue({
+          logs: [{ id: 1, user_id: 1, username: '<b>x</b>', action: 'login', detail: '<img src=x onerror=alert(1)>', created_at: '2026-01-01T00:00:00Z' }],
+          total: 1,
+          actions: [],
+        });
+        const { el } = await create(AdminAuditComponent);
+        expect(el.querySelector('[data-testid=audit-table] b, [data-testid=audit-table] img')).toBeNull();
+        expect(el.textContent).toContain('<img src=x onerror=alert(1)>');
+      });
     });
 
     it('監査ログ・システム情報・クリーンアップ', async () => {

@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { AppUrlPipe, appUrl } from '../../core/base-path';
 import { KnowledgeService } from '../../core/knowledge.service';
+import { createSidebarState, toggleSidebarWithFocus } from '../../core/sidebar-state';
 import { IconComponent, type IconName } from '../../shared/icon.component';
 import type { KnowledgeFile, KnowledgeRoot, TreeEntry } from '../../core/models';
 import { errorMessage, formatBytes, knowledgeQuery, originalKind, splitKnowledgePath } from '../../core/util';
@@ -39,6 +40,7 @@ interface TreeNode extends TreeEntry {
     KnowledgeSearchComponent,
   ],
   templateUrl: './knowledge.page.html',
+  styleUrl: './knowledge.page.css',
 })
 export class KnowledgePage {
   private readonly svc = inject(KnowledgeService);
@@ -50,11 +52,21 @@ export class KnowledgePage {
   /** 最後に開いたファイルの指定(章の指定だけが変わったときは開き直さない) */
   private openedKey: string | null = null;
 
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly sidebar = createSidebarState('knowledge');
+  /** サイドバーが開いているか(knowledge-view 12) */
+  readonly sidebarOpen = this.sidebar.open;
+
   readonly nodes = signal<TreeNode[]>([]);
   readonly file = signal<KnowledgeFile | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
   readonly treeError = signal('');
+  /** ツリーを読み直し中か(読み直すボタンを押せなくし、アイコンを回す) */
+  readonly reloading = signal(false);
+  /** ツリーの読み直しの読み上げ(終わったら「一覧を読み直しました」) */
+  readonly treeAnnounce = signal('');
   readonly selected = signal<{ root: KnowledgeRoot; path: string } | null>(null);
   /** URL の sheet(原本 Excel で最初に表示するシート) */
   readonly sheet = signal<string | null>(null);
@@ -151,6 +163,53 @@ export class KnowledgePage {
     return this.treeLoad;
   }
 
+  /** サイドバーを開く・閉じる。描画が終わってから、もう一方のボタンにフォーカスを移す */
+  toggleSidebar(): void {
+    toggleSidebarWithFocus(this.sidebar, this.host.nativeElement, this.injector);
+  }
+
+  /**
+   * 選択中のナレッジのツリーをサーバから読み直す。
+   * 開いていたディレクトリ(まだあるもの)は開いたままにし、消えた項目は外す。
+   * 失敗したらそれまでのツリーを残してエラーを出す。読み直しの間にナレッジが変わったら結果を捨てる。
+   *
+   * @returns 読み直しの完了
+   */
+  async reloadTree(): Promise<void> {
+    const root = this.treeLoadedRoot;
+    if (this.reloading() || !root) return;
+    const seq = this.treeSeq;
+    this.reloading.set(true);
+    this.treeAnnounce.set('');
+    // 浅い順に並んでいるので、親を読み直してから子を読み直せる
+    const open = new Set(
+      this.nodes()
+        .filter((n) => n.type === 'dir' && n.expanded)
+        .map((n) => n.path),
+    );
+    const build = async (path: string, depth: number): Promise<TreeNode[]> => {
+      const out: TreeNode[] = [];
+      for (const e of await this.svc.tree(path)) {
+        if (e.type === 'dir' && open.has(e.path)) {
+          const children = await build(e.path, depth + 1);
+          out.push({ ...e, depth, expanded: true, loaded: true }, ...children);
+        } else out.push({ ...e, depth, expanded: false, loaded: false });
+      }
+      return out;
+    };
+    try {
+      const list = await build(root, 0);
+      if (seq !== this.treeSeq) return;
+      this.nodes.set(list);
+      this.treeError.set('');
+      this.treeAnnounce.set('一覧を読み直しました');
+    } catch (e) {
+      if (seq === this.treeSeq) this.treeError.set(errorMessage(e));
+    } finally {
+      this.reloading.set(false);
+    }
+  }
+
   /**
    * 表示するナレッジを切り替える(開いていたファイル・章・行・シートは URL から外す)。
    *
@@ -231,8 +290,8 @@ export class KnowledgePage {
       const children = await this.svc.tree(node.path);
       this.nodes.update((list) => {
         const idx = list.findIndex((n) => n.path === node.path);
-        // 読み込みの間に親が畳まれて一覧から消えていたら入れない
-        if (idx < 0) return list;
+        // 読み込みの間に親が畳まれて一覧から消えていたら入れない(読み直しで既に開いていても二重に入れない)
+        if (idx < 0 || list[idx].expanded) return list;
         const copy = [...list];
         copy.splice(
           idx,

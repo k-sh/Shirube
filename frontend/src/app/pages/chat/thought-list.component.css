@@ -1,0 +1,31 @@
+.thought-list.live {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.thought-step {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.thought-kind {
+  flex: none;
+  display: inline-flex;
+  align-self: flex-start;
+  /* 1 行目の文字の高さにそろえる */
+  margin-top: 0.2em;
+  color: var(--muted);
+}
+
+.thought-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-width: 0;
+}
+
+code.thought-text {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}

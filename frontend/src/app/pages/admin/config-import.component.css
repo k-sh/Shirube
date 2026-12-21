@@ -1,0 +1,22 @@
+.archive-popup {
+  width: 380px;
+}
+
+.archive-skills,
+.archive-skipped {
+  list-style: none;
+  margin: var(--space-2) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.archive-skill {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.archive-skipped li {
+  overflow-wrap: anywhere;
+}

@@ -102,7 +102,7 @@ export class FakeLlm {
   embedImpl: (inputs: string[]) => number[][] = (inputs) => inputs.map((t) => vec(t));
   chatImpl: (messages: ChatMessage[]) => string = () => 'chat-response';
   listModelsImpl: () => string[] = () => ['m1'];
-  probeCalls: Array<{ format: string; ep: Endpoint }> = [];
+  probeCalls: Array<{ format: string; ep: Endpoint; opts?: { tools?: boolean } }> = [];
   probeImpl: () => void = () => undefined;
 
   async embed(_ep: Endpoint, inputs: string[]): Promise<number[][]> {
@@ -116,8 +116,8 @@ export class FakeLlm {
   async listModels(): Promise<{ models: string[]; truncated: boolean }> {
     return { models: this.listModelsImpl(), truncated: false };
   }
-  async probe(format: string, ep: Endpoint): Promise<void> {
-    this.probeCalls.push({ format, ep });
+  async probe(format: string, ep: Endpoint, opts?: { tools?: boolean }): Promise<void> {
+    this.probeCalls.push({ format, ep, opts });
     this.probeImpl();
   }
   asClient(): LlmClient {
@@ -158,8 +158,8 @@ export async function setup(envExtra: TestEnvExtra = {}, overrides: ContainerOve
   c.workspace.seedDefaults();
   c.agentHistory.recordStartup();
   c.auth.ensureInitialAdmin('admin', 'adminpass1');
-  // テストでは Embedding ガードレールを既定で無効化(個別テストで有効化)
-  c.settings.update({ guardrail: { useEmbedding: false } });
+  // テストでは Embedding ガードレールを既定で無効化(個別テストで有効化)し、既定のモデルを入れておく(初期値は空)
+  c.settings.update({ guardrail: { useEmbedding: false }, llm: { model: 'gpt-oss:20b' } });
   return { base, c, app: createApp(c), llm, runner };
 }
 

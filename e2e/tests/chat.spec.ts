@@ -76,6 +76,26 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await newChat(page);
   });
 
+  test('chat-view 2.10 入力欄が空のとき ↑ で前の質問、↓ で次の質問を入力欄に出す', async ({ page }) => {
+    await ask(page, '一つ目の質問');
+    await ask(page, '二つ目の質問');
+    const input = page.getByTestId('chat-input');
+    await input.focus();
+    await input.press('ArrowUp');
+    await expect(input).toHaveValue('二つ目の質問');
+    await input.press('ArrowUp');
+    await expect(input).toHaveValue('一つ目の質問');
+    await input.press('ArrowDown');
+    await expect(input).toHaveValue('二つ目の質問');
+    await input.press('ArrowDown');
+    await expect(input).toHaveValue('');
+    // 出した質問をそのまま送れる
+    await input.press('ArrowUp');
+    await input.press('Enter');
+    await expect(page.getByTestId('message-user')).toHaveCount(3);
+    await expect(page.getByTestId('message-user').last()).toContainText('二つ目の質問');
+  });
+
   test('4.1 / 4.3 / 4.5 同一セッションの履歴のみを渡して回答し、保存・表示する', async ({ page }) => {
     await ask(page, '最初の質問');
     await expect(lastAnswer(page)).toContainText('履歴メッセージ数: 0');
@@ -90,20 +110,57 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(lastAnswer(page)).toContainText('履歴メッセージ数: 0');
   });
 
-  test('4.2 生成中は進捗を表示し、重複送信できない', async ({ page }) => {
+  test('4.2 生成中は進捗を表示し、入力はできるが質問は同時に送られない(送信待ちに積まれる)', async ({ page }) => {
     await page.getByTestId('chat-input').fill('遅延 する質問');
     await page.getByTestId('send').click();
     await expect(page.getByTestId('progress')).toBeVisible();
-    await expect(page.getByTestId('chat-input')).toBeDisabled();
+    const input = page.getByTestId('chat-input');
+    await expect(input).toBeEnabled();
+    await expect(input).toHaveAttribute('placeholder', '回答の生成中も入力できます(Enter で送信待ちに追加)');
+    // 送信ボタンは入力が空のあいだ押せない。入力して送っても、その場では送られず送信待ちになる
     await expect(page.getByTestId('send')).toBeDisabled();
+    await input.fill('次の質問');
+    await input.press('Enter');
+    await expect(page.getByTestId('message-user')).toHaveCount(1);
+    await expect(page.getByTestId('send-queue-item')).toHaveCount(1);
     await expect(page.getByTestId('new-chat')).toBeDisabled();
     // API で並行送信すると 409
     const id = await currentSessionId(page);
     const xsrf = (await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')!.value;
     const dup = await page.request.post(`/api/sessions/${id}/messages`, { data: { content: '重複' }, headers: { 'X-XSRF-TOKEN': xsrf } });
     expect(dup.status()).toBe(409);
-    await expect(page.getByTestId('message-assistant')).toHaveCount(1, { timeout: 15_000 });
+    // 回答の後に、送信待ちの質問が送られる
+    await expect(page.getByTestId('message-assistant')).toHaveCount(2, { timeout: 30_000 });
     await expect(page.getByTestId('progress')).toHaveCount(0);
+    await expect(page.getByTestId('send-queue')).toHaveCount(0);
+  });
+
+  test('14.1〜14.3・14.5 生成中の入力を送信待ちに積み、取り消せ、回答の後に順に送られる', async ({ page }) => {
+    const input = page.getByTestId('chat-input');
+    await input.fill('遅延 する質問');
+    await page.getByTestId('send').click();
+    await expect(page.getByTestId('progress')).toBeVisible();
+    // 送信ボタンは「送信待ちに追加」になり、Enter でも積める
+    await expect(page.getByTestId('send')).toHaveAttribute('aria-label', '送信待ちに追加');
+    await input.fill('待ち 1');
+    await page.getByTestId('send').click();
+    await expect(input).toHaveValue('');
+    await input.fill('待ち 2');
+    await input.press('Enter');
+    await input.fill('待ち 3');
+    await input.press('Enter');
+    const items = page.getByTestId('send-queue-item');
+    await expect(page.getByTestId('send-queue-count')).toHaveText('送信待ち 3 件');
+    await expect(items).toHaveText([/待ち 1/, /待ち 2/, /待ち 3/]);
+    // 取り消す(入力欄が空なので本文が戻る)
+    await items.nth(1).getByTestId('send-queue-cancel').click();
+    await expect(items).toHaveText([/待ち 1/, /待ち 3/]);
+    await expect(input).toHaveValue('待ち 2');
+    await input.fill('');
+    // 回答の後に、残りが順に送られる
+    await expect(page.getByTestId('message-assistant')).toHaveCount(3, { timeout: 30_000 });
+    await expect(page.getByTestId('send-queue')).toHaveCount(0);
+    await expect(page.getByTestId('message-user')).toHaveText([/遅延 する質問/, /待ち 1/, /待ち 3/]);
   });
 
   test('4.2 生成中に上部の「チャット」で移っても、その回答は移った先に出ず、元のセッションに戻ると表示される', async ({ page }) => {
@@ -115,7 +172,7 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(page).toHaveURL(/\/chat$/);
     await expect(page.getByTestId('message-user')).toHaveCount(0);
     // 生成が終わっても新しいチャットの画面には何も入らない
-    await expect(page.getByTestId('chat-input')).toBeEnabled({ timeout: 15_000 });
+    await expect(page.getByTestId('new-chat')).toBeEnabled({ timeout: 15_000 });
     await expect(page.getByTestId('message-assistant')).toHaveCount(0);
     await expect(page.getByTestId('progress')).toHaveCount(0);
     await page.getByTestId('session-list').locator('[data-testid=session-item]', { hasText: '遅延 する質問' }).locator('.session-title').click();
@@ -313,5 +370,32 @@ test.describe('chat-view Requirement 13: 質問履歴の検索', () => {
     await page.getByTestId('history-search-clear').click();
     await expect(page.getByTestId('history-results')).toHaveCount(0);
     await expect(page.getByTestId('session-item')).toHaveCount(2);
+  });
+});
+
+test.describe('chat-view Requirement 15: サイドバーの開閉', () => {
+  test('15.2 / 15.3 / 15.5 閉じると帯になって会話の欄が広がり、開くと検索の入力が残る。再読み込みしても閉じたまま', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    const sidebar = page.locator('aside.sidebar');
+    const main = page.locator('.chat-main');
+    await expect(page.getByTestId('sidebar-open')).toBeHidden();
+    const openWidth = (await sidebar.boundingBox())!.width;
+    const mainWidth = (await main.boundingBox())!.width;
+    await page.getByTestId('history-search-input').fill('残る語');
+    await page.getByTestId('sidebar-close').click();
+    await expect(page.getByTestId('sidebar-open')).toBeFocused();
+    await expect(page.getByTestId('new-chat')).toBeHidden();
+    expect((await sidebar.boundingBox())!.width).toBeLessThan(openWidth / 2);
+    expect((await main.boundingBox())!.width).toBeGreaterThan(mainWidth);
+    // 再読み込みしても閉じたまま
+    await page.reload();
+    await expect(page.getByTestId('sidebar-open')).toBeVisible();
+    await expect(page.getByTestId('new-chat')).toBeHidden();
+    await page.getByTestId('sidebar-open').click();
+    await expect(page.getByTestId('sidebar-close')).toBeFocused();
+    await expect(page.getByTestId('new-chat')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('new-chat')).toBeVisible();
   });
 });

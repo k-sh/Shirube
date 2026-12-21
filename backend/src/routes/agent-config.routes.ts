@@ -7,6 +7,8 @@ import { parse } from '../middleware/validate';
 import { shownDetail, type AgentVersionSummary } from '../services/agent-history.service';
 import type { AgentTrialEvent } from '../services/agent-trial.service';
 import { fromLayoutPath, LAYOUTS, toLayoutPath, type AgentConfigLayout } from '../services/agent/agent-layout';
+import { AGENTS_PREFIX, HOOKS_PREFIX } from '../services/agent/agent-layout';
+import { extraOf, type ExtraKind } from '../services/agent/agent-extras';
 import { AGENTS_MD_PATH, SKILLS_PREFIX, type InternalChange } from '../services/agent/agent-workspace';
 import { ARCHIVE_MAX_BYTES, exportSkills, readSkillArchive } from '../services/agent/skill-archive';
 
@@ -60,7 +62,7 @@ const restoreSchema = z
   .refine((b) => b.path === undefined || b.skill === undefined, { message: 'path と skill は同時に指定できません' });
 
 /** 内部のパスを分けたもの */
-type ConfigTarget = { kind: 'instructions' } | { kind: 'skill'; name: string; rel: string };
+type ConfigTarget = { kind: 'instructions' } | { kind: 'skill'; name: string; rel: string } | { kind: ExtraKind; file: string };
 
 /**
  * 内部のパスを、指示ファイルか SKILL のフォルダ・その中のパスに分ける。
@@ -70,6 +72,8 @@ type ConfigTarget = { kind: 'instructions' } | { kind: 'skill'; name: string; re
  */
 function split(internal: string): ConfigTarget {
   if (internal === AGENTS_MD_PATH) return { kind: 'instructions' };
+  const extra = extraOf(internal);
+  if (extra) return extra;
   const rest = internal.slice(SKILLS_PREFIX.length);
   const i = rest.indexOf('/');
   return i < 0 ? { kind: 'skill', name: rest, rel: '' } : { kind: 'skill', name: rest.slice(0, i), rel: rest.slice(i + 1) };
@@ -105,15 +109,25 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
   r.get('/agent-config/tree', (_req, res) => {
     const l = layout();
     const skills = c.workspace.listSkills();
+    const agents = c.workspace.listAgents();
+    const hooks = c.workspace.listHooks();
     const files = [{ path: LAYOUTS[l].instructions, skill: null as string | null }];
     for (const s of skills) for (const f of s.files) files.push({ path: toLayoutPath(l, `${SKILLS_PREFIX}${s.name}/${f}`), skill: s.name });
+    for (const a of agents) files.push({ path: toLayoutPath(l, `${AGENTS_PREFIX}${a.file}`), skill: null });
+    for (const h of hooks) files.push({ path: toLayoutPath(l, `${HOOKS_PREFIX}${h.file}`), skill: null });
     res.json({
       layout: l,
       instructions: LAYOUTS[l].instructions,
       skillsDir: LAYOUTS[l].skillsDir,
+      agentsDir: LAYOUTS[l].agentsDir,
+      hooksDir: LAYOUTS[l].hooksDir,
+      agentExt: LAYOUTS[l].agentExt,
+      hooksTarget: LAYOUTS[l].hooksTarget,
+      runner: LAYOUTS[l].runner,
       files,
       skills,
-      instructionsMissingVars: c.workspace.missingVars(c.workspace.getAgentsMd()),
+      agents,
+      hooks,
     });
   });
   r.get('/agent-config/file', (req, res) => {
@@ -121,7 +135,11 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     const t = split(fromLayoutPath(layout(), path));
     if (t.kind === 'instructions') {
       const content = c.workspace.getAgentsMd();
-      res.json({ path, content, missingVars: c.workspace.missingVars(content) });
+      res.json({ path, content });
+      return;
+    }
+    if (t.kind === 'agent' || t.kind === 'hook') {
+      res.json({ path, content: c.workspace.readExtra(t.kind, t.file) });
       return;
     }
     const { name, rel } = skillFile(path);
@@ -170,7 +188,8 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
   // AGENT 設定の点検。読み取りだけなので版・監査ログには残さない
   r.post('/agent-config/lint', (req, res) => {
     const body = parse(previewSchema, req.body);
-    res.json(c.workspace.lint(fromLayoutPath(layout(), body.path), body.content));
+    const { configLayout, runner } = c.settings.get().agent;
+    res.json(c.workspace.lint(fromLayoutPath(layout(), body.path), body.content, { layout: configLayout, runner }));
   });
   // 試し実行。応答は SSE(text/event-stream)。保存済みの設定・会話・統計には何も残さない
   r.post('/agent-config/trial', async (req, res) => {
@@ -276,7 +295,7 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     const id = parse(idParam, req.params.id);
     const body = parse(restoreSchema, req.body);
     const path = body.path === undefined ? undefined : fromLayoutPath(layout(), body.path);
-    const version = c.agentHistory.restore(id, body.base, actor(req), { path, skill: body.skill }, (p) => toLayoutPath(layout(), p));
+    const version = c.agentHistory.restore(id, body.base, actor(req), { path, skill: body.skill });
     resync();
     c.repos.audit.log(actor(req), 'agent_config_restored', { from: id, ...(path ? { path } : {}), ...(body.skill ? { skill: body.skill } : {}), version });
     res.json({ version });

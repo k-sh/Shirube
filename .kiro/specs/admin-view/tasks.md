@@ -58,7 +58,7 @@
   > 前提: `knowledge-qa-system` のタスク 18.4(スキルの参照ナレッジ API)・18.5(`/api/config` の `knowledge`、`knowledgeBases`、`setSkillKnowledge`)。
 - [x] 5.1 SKILL タブにスキルごとの参照するナレッジを加える
   - 各スキルに「すべてのナレッジ」と登録順の名前の選択欄が出て、選ぶとその場で保存されて完了メッセージが出る。失敗するとエラーが出て選択が元に戻る
-  - 見つからないナレッジのスキルに警告が出る。単一構成では選択欄が無効になる。`{{KNOWLEDGE_DIR}}` の置き換えの説明が出る。単体テストが通る
+  - (参照するナレッジは、のちにファイルの `knowledge/<名前>/` から決める方式に変わった)単体テストが通る
   - _Boundary: AdminSkillsComponent_
   - _Requirements: 4.8, 4.9, 4.10_
 - [x] 5.2 (P) AGENTS.md タブとシステム情報をナレッジに対応させる
@@ -83,7 +83,7 @@
   - _Boundary: AdminAuditComponent_
   - _Requirements: 5.1_
 - [x] 6.3 複数構成の E2E を番号付きの指定に合わせる
-  - `multi` プロジェクトで、`{{KNOWLEDGE_DIR2}}` を書いたスキルの参照するナレッジの表示、未設定の番号の保存のエラー、プレースホルダの表、システム情報の変数名を確認できる。既存の E2E がすべて通る
+  - `multi` プロジェクトで、`knowledge/system2/` を書いたスキルの参照するナレッジの表示、ナレッジの場所の表、システム情報の変数名を確認できる。既存の E2E がすべて通る
   - _Depends: 6.1, 6.2_
   - _Requirements: 3.4, 4.8, 4.11, 5.1_
 
@@ -346,3 +346,58 @@
   - _Depends: 24.2, 24.3_
   - _Boundary: e2e, docs_
   - _Requirements: 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 22.7, 22.9_
+
+- [x] 25. アカウントの検索
+- [x] 25.1 アカウントタブに検索欄を加える
+  - 検索欄に入力するたびに、ユーザ名・表示名に語をすべて含む(大文字・小文字を区別せず、空白で区切った複数の語は AND、前後・全角の空白は無視)アカウントだけが一覧に残る。件数は検索語がなければ「M 件」、あれば「該当 N 件 / 全 M 件」で、クリアのボタン・Esc で全件に戻る。一致がなければ一覧に「該当するアカウントがありません」と出る。絞り込んだ行でもロール・有効状態の変更・パスワード再設定・削除ができ、操作の後も検索語が残る。サーバには送らず、HTML として解釈しない。単体テストが通り、管理画面のカバレッジが維持される
+  - _Boundary: AdminUsersComponent, styles.css_
+  - _Requirements: 24.1, 24.2, 24.3, 24.4, 24.5, 24.6_
+- [x] 25.2 E2E を追加する
+  - 複数のアカウントを作って検索すると該当だけが残り、絞った行でロールを変更でき、クリアで全件に戻り、一致しない語で 0 件の案内が出ることを確認できる。既存の E2E がすべて通る
+  - _Depends: 25.1_
+  - _Requirements: 24.2, 24.3, 24.4, 24.5_
+
+- [x] 26. 監査ログの検索
+- [x] 26.1 監査ログの検索 API を加える
+  - `GET /api/admin/audit-logs` が `q`(ユーザ名・操作・詳細に、空白で区切った語をすべて含む。特殊文字は文字として扱う)・`action`・`from`/`to`(`from` 以上 `to` 未満)で絞り込み、`{ logs, total, actions }` を返す。条件がなければ従来と同じ。不正な日時は 400、一般ユーザは 403。値は SQL に埋め込まない。バックエンドの単体テストが通り、カバレッジが 100% のまま
+  - _Boundary: admin.routes.ts, AuditRepository_
+  - _Requirements: 25.2, 25.3, 25.4, 25.5, 25.9_
+- [x] 26.2 監査ログに検索欄を加える
+  - 「監査ログ」の見出しの下に、キーワード・操作・開始日・終了日・「条件をクリア」と件数が出る(高さ 36px にそろう)。入力が止まってから(選択・日付・Enter はすぐ)サーバで検索し、古い応答は捨てる。上限を超えるときの案内・0 件の案内・開始日が後のときのメッセージが出る。「更新」は条件を保って読み直し、失敗では表を残してエラーを出す。単体テストが通り、管理画面のカバレッジが維持される
+  - _Depends: 26.1_
+  - _Boundary: AdminAuditComponent, AdminService, models, styles.css_
+  - _Requirements: 25.1, 25.2, 25.3, 25.4, 25.5, 25.6, 25.7, 25.8, 25.9_
+- [x] 26.3 E2E を追加する
+  - 操作(アカウントの追加など)のあと、監査ログをキーワード・操作・期間で検索して該当だけが残り、一致しない語で 0 件の案内が出て、クリアで戻ることを確認できる。既存の E2E がすべて通る
+  - _Depends: 26.2_
+  - _Requirements: 25.2, 25.3, 25.4, 25.6_
+
+- [x] 27. システムとスキルの紐付け
+- [x] 27.1 設定と AI への反映を加える
+  - `app.systemHarness`(システムごとの `skills`)を保存でき(システム 20 件・スキル 100 件・名前の長さを検証)、対象システムを選んだ質問と試し実行の指示に、チェックのあるスキルから選ぶ一文を加える。指定なし・紐付けなし・存在しないものだけのときは足さない。AGENTS.md の自動生成は、紐付けがあるときだけ各スキルの「(使うシステム: …)」と選び方の一文を加える。バックエンドの単体テストが通り、カバレッジが 100% のまま
+  - _Boundary: SettingsService, system-harness.ts, context-builder, ChatService, AgentTrialService, agents-md-template, AgentWorkspace_
+  - _Requirements: 26.2, 26.3, 26.4, 26.5, 26.6, 26.7, 26.8, 26.9_
+- [x] 27.2 「システムとスキル」タブを加える
+  - ハーネス設計の AGENT 設定の次に、スキルを行・システムを列にした表が出て、チェックを入れて「保存」できる(未保存の表示・システム 0 件の案内・失敗のエラー)。単体テストが通る
+  - _Depends: 27.1_
+  - _Boundary: SystemSkillsComponent, AdminHarnessComponent, AdminService_
+  - _Requirements: 26.1, 26.2, 26.3_
+- [x] 27.3 E2E を加える
+  - システムを足してチェックを入れて保存すると、設定と AGENTS.md の自動生成に反映され、再読み込みしてもチェックが残る。既存の E2E がすべて通る
+  - _Depends: 27.2_
+  - _Requirements: 26.1, 26.2, 26.3_
+
+- [x] 28. サブエージェントとフック
+- [x] 28.1 バックエンドを加える
+  - サブエージェント(`agents/<名前>.<md|toml>`)・フック(`hooks/<名前>.json`)を AGENT 設定として保存・履歴・点検でき、実行時に選んだ構成の場所へ置く(フックは実行時にまとめる)。`app.systemHarness` に `subagents`・`hooks` を加え、指示・AGENTS.md の自動生成・Claude Code の許可ツールに反映する。バックエンドの単体テストが通り、カバレッジが 100% のまま
+  - _Boundary: agent-layout, agent-extras, agent-workspace, system-harness, SettingsService, context-builder, agents-md-template, adapters/claude-code, agent-config.routes, agent-history_
+  - _Requirements: 27.1〜27.12_
+- [x] 28.2 画面を加える
+  - ツリーにサブエージェント・フックのフォルダと、右クリックの新規作成・名前の変更・削除、フックの注意書き、「システムごとの構成」タブ。単体テストが通る
+  - _Depends: 28.1_
+  - _Boundary: ConfigTree, AgentConfig, ConfigEditor, SystemHarnessComponent, config-extras, config-draft-rules_
+  - _Requirements: 27.1〜27.12_
+- [x] 28.3 E2E・ドキュメントを加える
+  - ツリーで作成して保存し、システムごとに選ぶと設定と AGENTS.md に反映される。管理者ガイド・変更履歴を更新する。既存の E2E がすべて通る
+  - _Depends: 28.2_
+  - _Requirements: 27.1〜27.12_

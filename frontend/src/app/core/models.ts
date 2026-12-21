@@ -144,7 +144,7 @@ export type KnowledgeKind = 'markdown' | 'text' | 'html' | 'image' | 'excel' | '
 export type KnowledgeRoot = 'knowledge' | 'originals';
 
 /** テキストファイルの表示形式 */
-export type TextFormat = 'plain' | 'c' | 'makefile' | 'typescript' | 'yaml' | 'json' | 'sql' | 'xml' | 'csv' | 'tsv';
+export type TextFormat = 'plain' | 'c' | 'makefile' | 'typescript' | 'yaml' | 'json' | 'sql' | 'xml' | 'shell' | 'powershell' | 'batch' | 'csv' | 'tsv';
 export type RuleFormat = TextFormat | 'markdown' | 'html';
 
 /** 表示形式の規則(上から評価し、最初の一致を使う) */
@@ -291,9 +291,9 @@ export interface ModelChoices {
 }
 
 /** 接続先種別。`openai-compatible` が OpenAI 互換、`openai` が OpenAI の API */
-export type LlmProvider = 'ollama' | 'litellm' | 'openai-compatible' | 'openai';
+export type LlmProvider = 'ollama' | 'litellm' | 'vllm' | 'llamacpp' | 'openai-compatible' | 'openai';
 
-export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'direct' | 'mock';
+export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'shirube' | 'mock';
 
 /** 接続先に対する API の形式 */
 export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';
@@ -330,7 +330,7 @@ export interface AppSettings {
     maxConcurrent: number;
     timeoutSec: number;
   };
-  lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
+  lightModel: { provider: LlmProvider; baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
   agent: {
     runner: AgentRunnerKind;
     configLayout: AgentConfigLayout;
@@ -341,6 +341,8 @@ export interface AppSettings {
     copilotPath: string;
     sandbox: 'read-only' | 'workspace-write';
     extraConfigToml: string;
+    fileOutput: boolean;
+    scripts: boolean;
   };
   history: { compressThreshold: number; keepRecent: number; maxSummaryChars: number; maxCharsPerMessage: number };
   guardrail: {
@@ -354,7 +356,7 @@ export interface AppSettings {
     blockMessage: string;
   };
   files: { retentionDays: number; maxUploadMb: number; allowedExtensions: string[]; cleanupIntervalMin: number };
-  app: { title: string; welcomeMessage: string; systems: string[]; formatRules: FormatRule[] };
+  app: { title: string; welcomeMessage: string; systems: string[]; systemHarness: Record<string, SystemHarnessEntry>; formatRules: FormatRule[] };
   /** 改善案の自動作成(毎日 1 回、サーバの時刻 HH:MM) */
   improvement: { autoEnabled: boolean; autoTime: string; autoModel: string | null };
 }
@@ -363,23 +365,20 @@ export interface Skill {
   name: string;
   description: string;
   files: string[];
-  /** 参照するナレッジ(ファイルに書かれた設定済みの `{{KNOWLEDGE_DIR<番号>}}`。番号順) */
+  /** 参照するナレッジ(ファイルに書かれた `knowledge/<名前>/`。番号順) */
   knowledge: { variable: string; name: string | null }[];
-  /** 設定されていない番号のプレースホルダの環境変数の名前。あればこのスキルは AI に渡されない */
-  missingVars: string[];
 }
 
-/** AGENTS.md の内容と、設定されていない番号のプレースホルダの環境変数の名前 */
+/** AGENTS.md の内容 */
 export interface AgentsMd {
   content: string;
-  missingVars: string[];
 }
 
 /** 接続先のモデル一覧(`GET /api/admin/llm/models`)。失敗も 200 で `ok: false` と理由を返す */
 export type ProviderModels =
   { ok: true; models: string[]; /** 長すぎる ID・上限を超えた分を除いたなら true */ truncated: boolean } | { ok: false; message: string };
 
-/** 管理画面に出すナレッジの情報(環境変数の名前と値、プレースホルダと置き換え後の値) */
+/** 管理画面に出すナレッジの情報(環境変数の名前と値、AI から見える場所) */
 export interface KnowledgeBaseInfo {
   index: number;
   /** ナレッジの名前 */
@@ -392,10 +391,27 @@ export interface KnowledgeBaseInfo {
   originalsDir: string | null;
   /** 原本ディレクトリの環境変数 */
   originalsVar: string;
-  /** プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`) */
-  placeholder: string;
-  /** 置き換え後の値(作業ディレクトリの中の場所) */
+  /** AI から見える場所(作業ディレクトリの中の、ナレッジへのリンク) */
   workspacePath: string;
+}
+
+/** 監査ログの検索条件(省略した条件では絞らない) */
+export interface AuditFilter {
+  q?: string;
+  action?: string;
+  /** この日時以上(ISO 8601) */
+  from?: string;
+  /** この日時より前(ISO 8601) */
+  to?: string;
+}
+
+/** 監査ログの検索結果 */
+export interface AuditSearchResult {
+  logs: AuditLog[];
+  /** 条件に一致した全件数(logs は新しい順に上限まで) */
+  total: number;
+  /** 記録にある操作名 */
+  actions: string[];
 }
 
 export interface AuditLog {
@@ -659,10 +675,27 @@ export interface AgentConfigTree {
   instructions: string;
   /** SKILL のディレクトリ(例 `.agents/skills`) */
   skillsDir: string;
+  /** サブエージェントのディレクトリ(例 `.codex/agents`) */
+  agentsDir: string;
+  /** フックのファイルのディレクトリ(例 `.codex/hooks`) */
+  hooksDir: string;
+  /** サブエージェントの形式(新しく作るときの拡張子) */
+  agentExt: '.toml' | '.md';
+  /** 実行のたびに、選んだフックをまとめて書くファイル */
+  hooksTarget: string;
+  /** この構成の CLI を使う実行方式 */
+  runner: string;
   files: Array<{ path: string; skill: string | null }>;
   skills: Skill[];
-  /** 保存済みの指示ファイルの、設定されていない番号のプレースホルダの環境変数の名前 */
-  instructionsMissingVars: string[];
+  agents: ExtraSummary[];
+  hooks: ExtraSummary[];
+}
+
+/** サブエージェント・フックの 1 つ分 */
+export interface ExtraSummary {
+  name: string;
+  file: string;
+  description: string;
 }
 
 /** AGENT 設定の試し実行の要求(`POST /api/admin/agent-config/trial`) */
@@ -701,10 +734,6 @@ export type AgentTrialEvent =
 export interface AgentPreview {
   /** プレースホルダを置き換えた内容 */
   content: string;
-  /** 設定されていない番号の環境変数の名前(置き換えずに残した部分) */
-  missingVars: string[];
-  /** 指示ファイルのときだけ。AI に渡す SKILL と、設定されていない番号のため渡さない SKILL */
-  skills?: { passed: string[]; skipped: string[] };
 }
 
 /** AGENT 設定の点検の指摘の重さ */
@@ -807,4 +836,11 @@ export interface AgentVersionFileComparison {
   to: number;
   before: string | null;
   after: string | null;
+}
+
+/** システムごとに使うスキル・サブエージェント・フックの名前(`app.systemHarness` の値) */
+export interface SystemHarnessEntry {
+  skills: string[];
+  subagents: string[];
+  hooks: string[];
 }

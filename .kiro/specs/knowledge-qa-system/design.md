@@ -73,7 +73,7 @@ flowchart LR
     CB --> SM[Summarizer]
     CS --> AR{AgentRunner}
     AR --> CX[CodexRunner]
-    AR --> DR[DirectRunner]
+    AR --> DR[ShirubeRunner]
     AR --> MR[MockRunner<br/>テスト専用]
     CS --> CT[CitationService]
     CS --> RT[RouteService]
@@ -101,7 +101,7 @@ flowchart LR
 |---|---|---|
 | Frontend | Angular 22 / marked / DOMPurify / mermaid / github-slugger / lucide / highlight.js / docx-preview / @aiden0z/pptx-renderer | SPA、Markdown・図のレンダリング、見出しの章の名前、アイコン、コードの色分け、Word・PowerPoint の表示 |
 | Backend | Express 5 / zod / multer / exceljs | API、検証、アップロード、Excel 解析 |
-| Data | SQLite (better-sqlite3, WAL) | 永続化 |
+| Data | SQLite (`node:sqlite`, WAL) | 永続化 |
 | AI | Codex CLI / OpenCode / Claude Code / Gemini CLI + Ollama / LiteLLM / OpenAI | SKILL 実行・推論 |
 | Test | jest + supertest / Angular unit-test(vitest)/ Playwright | 各層テスト |
 
@@ -117,7 +117,7 @@ backend/src/
 ├── repositories/                      # user / session / message / file / settings / audit
 ├── routes/                            # auth / sessions / files / knowledge / admin
 └── services/
-    ├── agent/                         # agent-runner(契約)/ codex-runner / direct-runner / mock-runner / agent-workspace
+    ├── agent/                         # agent-runner(契約)/ codex-runner / shirube/(ShirubeRunner・ツール) / mock-runner / agent-workspace
     ├── auth / chat / context-builder / summarizer / guardrail / llm-client
     ├── citation.service.ts            # 根拠のリンク化
     ├── route.service.ts               # 経路・確認の取り出しと検証(要件 18)
@@ -184,12 +184,12 @@ frontend/public/favicon.svg            # ブランドの印
   - `backend/src/services/knowledge-bases.ts`(新規)— `KnowledgeBases`
   - `backend/src/services/knowledge.service.ts`・`routes/knowledge.routes.ts`・`services/search/search.service.ts` — ナレッジパスの解決、`kb` による検索
   - `backend/src/services/citation.service.ts` — ナレッジパスの解決、絶対パス表記の読み替え
-  - `backend/src/services/agent/agent-workspace.ts`・`mock-runner.ts` — `knowledge/<名前>` の配置、プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}`・`missingVars`)、既定 AGENTS.md
-  - `routes/admin.routes.ts`・`app.ts` — `/api/config` と `/api/admin/system`(`KnowledgeBaseInfo`)、`/api/admin/agents-md` の `missingVars`
+  - `backend/src/services/agent/agent-workspace.ts`・`mock-runner.ts` — `knowledge/<名前>` の配置、既定 AGENTS.md
+  - `routes/admin.routes.ts`・`app.ts` — `/api/config` と `/api/admin/system`(`KnowledgeBaseInfo`)、`/api/admin/agents-md`
   - `frontend/src/app/core/models.ts`・`knowledge.service.ts`・`admin.service.ts`・`util.ts` — 型、`kb`、ナレッジパスの分割(`splitKnowledgePath`)
   - `frontend/src/app/shared/markdown.component.ts` — 入力 `rootDir`(相対リンクの `..` をその中に収める。`knowledge-view` 9.7)
   - `e2e/scripts/start-server.sh`・`playwright.config.ts` — 複数構成のサーバとプロジェクト
-  - `docs/admin-guide.md`・`CHANGELOG.md` — 環境変数、移行の手順、`{{KNOWLEDGE_DIR}}` の変更
+  - `docs/admin-guide.md`・`CHANGELOG.md` — 環境変数、移行の手順、`{{KNOWLEDGE_DIR}}`・`{{KNOWLEDGE_ROOT}}` の廃止
 
 - AGENTS.md の自動生成(14.11、14.12):
   - `backend/src/services/agent/agents-md-template.ts`(新規)— `buildAgentsMd(input)`(純粋関数)
@@ -279,7 +279,7 @@ sequenceDiagram
 - 同一ファイル内の `#章` リンク(ナレッジ表示時)は `data-anchor-link` を付け、クリック時に出力 `anchorClick` を発行する(移動しない)
 
 ### テキストファイルの表示形式(要件 19)
-- 表示形式 `TextFormat` = `plain` | `c` | `makefile` | `typescript` | `yaml` | `json` | `sql` | `xml` | `csv` | `tsv`。規則では `markdown`・`html` も選べる(`html` は `kind: 'html'`)
+- 表示形式 `TextFormat` = `plain` | `c` | `makefile` | `typescript` | `yaml` | `json` | `sql` | `xml` | `shell` | `powershell` | `batch` | `csv` | `tsv`。規則では `markdown`・`html` も選べる(`html` は `kind: 'html'`)
 - 判定の順序(`formatOf(root, rel, full)`):
   1. 画像・Excel・Word(`.docx` `.doc`)・PowerPoint(`.pptx` `.ppt`)は拡張子で判定し、規則の対象外とする(`image` / `excel` / `word` / `powerpoint`)
   2. 管理設定 `app.formatRules` を上から評価し、最初に一致した規則を使う。
@@ -405,27 +405,21 @@ sequenceDiagram
 - **根拠**(22.6、22.7): CitationService は、`knowledge/` 配下に解決したパスをナレッジパスとして `KnowledgeBases.resolve` し、実在するファイルだけをリンク化する。
   互換の絶対パス表記は、各ナレッジディレクトリ(とその実パス)を `knowledge/<名前>/` に読み替える。
   原本の探索(フロントマター・同一相対パス・同名)は、根拠ファイルのナレッジの原本ディレクトリの中で行い、`original` もナレッジパスで返す
-- **プレースホルダ**(22.8〜22.10): `AgentWorkspace` が `/\{\{KNOWLEDGE_DIR(\d*)\}\}/g` で扱う。番号なしは 1 とする。
-  置き換え後の値は `knowledge/<名前>/`。`{{KNOWLEDGE_ROOT}}` は常に `knowledge/`(すべてのナレッジ)。AGENTS.md とスキルで同じ値にする
+- **ナレッジの場所**(22.8〜22.10): ナレッジはすべて、実行ディレクトリの `knowledge/<名前>/` にシンボリックリンクで置く。AGENTS.md・SKILL には、この場所を直接書く。環境変数の値(実ディレクトリ)は AI には渡らない。
+  `{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_ROOT}}` は廃止し、置き換えない(書き換えの移行処理もない。まだ使っている人がいないため)。
   (以前は単一構成の AGENTS.md だけナレッジディレクトリの絶対パスだった。根拠リンクの書き方とそろえるために変える。`CHANGELOG.md` の「更新時の作業」に記載)。
-  - **設定されていない番号**: 登録されたナレッジの番号にない `{{KNOWLEDGE_DIR<番号>}}`(先頭が 0 の番号を含む)を「未設定」とし、変数名(`KNOWLEDGE_DIR3`。番号なしは `KNOWLEDGE_DIR1`)の一覧を返す `missingVars(text)` を設ける。
-    - 保存(22.9): `setAgentsMd`・`writeSkillFile` は、未設定があれば `AppError('VALIDATION', '設定されていない環境変数のプレースホルダがあります: KNOWLEDGE_DIR3', details [{ path: 'content' }])` を投げ、書き込まない
-    - 保存済み(22.10): スキル(1MB 以下で NUL を含まないファイルを調べる)に未設定があれば、同期(`copySkills`)で渡さず、`listSkills` の `missingVars` に変数名を返す。
-      チャットの `skills`(経路の検証用)も、AI に渡したスキルだけにする。
-      AGENTS.md に未設定があれば `prepareRun` が `AppError('VALIDATION', 'AGENTS.md に設定されていない環境変数(KNOWLEDGE_DIR3)のプレースホルダがあります。管理者に連絡してください')` を投げ、チャットはこれまでのエラーと同じく回答をエラーにする。
-      `GET /api/admin/agents-md` は `missingVars` を返す
-  - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(ファイルに書かれた設定済みのプレースホルダ。`{{KNOWLEDGE_ROOT}}` ならすべてのナレッジ。番号順、重複なし)を返す
-  - サンプルスキル(`SAMPLE_SKILL_MD`)は `{{KNOWLEDGE_ROOT}}` で、すべてのナレッジを調べる
+  - **保存・保存済みの検証**(22.9、22.10): 設定されていない番号のプレースホルダの検証(保存の拒否・スキルを渡さない・起動時の警告)は、プレースホルダの廃止により行わない。`missingVars`・`placeholderWarnings` は廃止。点検(`lintConfigFile`)は `{{KNOWLEDGE_DIR…}}`・`{{KNOWLEDGE_ROOT}}` を「廃止した」警告にする。
+  - **参照するナレッジ**: `listSkills` の各スキルに `knowledge: { variable, name }[]`(スキルの文字ファイルに書かれた `knowledge/<名前>/`。名前の途中までの一致・ほかのパスの一部は数えない。番号順、重複なし)を返す
+  - サンプルスキル(`sampleSkillMd(dirs)`)は、登録されたすべてのナレッジの `knowledge/<名前>/` を並べて調べる(新しく足したナレッジは自動では含まれない)
   - **ファイルの読み込みは 1 回**: `prepareRun` はスキルの一覧を 1 回だけ作り、`{{KNOWLEDGE_LIST}}`・2 か所への同期に使い、AI に渡したスキルの名前を返す(チャットの経路の検証はこれを使う)
-  - **起動時の警告**: `placeholderWarnings()` が、未設定の番号を含む AGENTS.md・スキルを文で返し、`index.ts` が起動時にログへ出す
   - スキルごとの参照ナレッジの設定(`agent.skillKnowledge`、`PUT /api/admin/skills/:name/knowledge`)は廃止する。保存済みの設定の `skillKnowledge` は読み込み時に捨てる
 - **AGENTS.md**(22.11): プレースホルダ `{{KNOWLEDGE_LIST}}` を、ナレッジごとに 1 行の Markdown の箇条書きにする。
   例 `` - `knowledge/system1/`(system1、KNOWLEDGE_DIR1): スキル system1-search が参照する ``。参照するスキルがなければ「参照するスキルなし」とする(変数名は波括弧なしで書き、置き換えの対象にしない)。
   既定 AGENTS.md の「絶対に守るルール」のナレッジの行は「ナレッジは作業ディレクトリの `knowledge/` にあります。各スキルは、次のナレッジだけを調べてください。」+ `{{KNOWLEDGE_LIST}}`。保存済みの AGENTS.md は書き換えない
 - **画面への提供**(22.12): `GET /api/config`(ログイン時)に `knowledge: { names: string[] }` を加える。
   `GET /api/admin/system` は `knowledgeBases: KnowledgeBaseInfo[]` を返す。
-  `KnowledgeBaseInfo = { index; name; nameVar; dir; dirVar; originalsDir: string | null; originalsVar; placeholder; workspacePath }`
-  (例 `{ index: 1, name: 'system1', nameVar: 'KNOWLEDGE_NAME1', dirVar: 'KNOWLEDGE_DIR1', originalsVar: 'ORIGINALS_DIR1', placeholder: '{{KNOWLEDGE_DIR1}}', workspacePath: 'knowledge/system1/' }`)
+  `KnowledgeBaseInfo = { index; name; nameVar; dir; dirVar; originalsDir: string | null; originalsVar; workspacePath }`
+  (例 `{ index: 1, name: 'system1', nameVar: 'KNOWLEDGE_NAME1', dirVar: 'KNOWLEDGE_DIR1', originalsVar: 'ORIGINALS_DIR1', workspacePath: 'knowledge/system1/' }`)
 - **モック**: MockRunner は `KnowledgeBases` を受け取り、最初のナレッジの最初の Markdown をナレッジパスで `knowledge/<ナレッジパス>` として示す
 
 ### 経路と確認の取り出し(要件 18)
@@ -647,7 +641,6 @@ interface AgentConfigTree {
   layout: AgentConfigLayout; instructions: string; skillsDir: string;
   files: Array<{ path: string; skill: string | null }>;      // 構成のパス。指示ファイルと各 SKILL のファイル(名前の順)
   skills: SkillSummary[];                                     // 参照するナレッジ・未設定の番号(既存)
-  instructionsMissingVars: string[];
 }
 ```
 - 保存(31.1、31.4): ディスク上の保存先は今のまま(`<作業>/AGENTS.md` と `<作業>/skills/<名前>/`)。版の `files` のパスも内部のパス(`AGENTS.md`・`skills/…`)のままにし、API の境界で構成のパスに変える。構成を変えてもファイルと版は動かさない
@@ -682,7 +675,7 @@ class AgentTrialService {
 ```
 - API(32.1〜32.3): `POST /api/admin/agent-config/trial`(管理者のみ。CSRF は既存のミドルウェア)。本文を zod で検証(質問の長さ・`file.content` は 1MB まで)し、検証の誤り・`fromLayoutPath` の `BAD_PATH`・未設定の番号(`details` に構成のパスと番号)は SSE を始める前に 400 で返す。受け付けたら `text/event-stream` で `AgentTrialEvent` を送る。チャットの SSE と同じく、接続が切れたら `AbortController` で止める(32.6)
 - 実行ディレクトリ(32.1): `fileStore.runsDir` の下に `trial-<uuid>`。`AgentWorkspace.prepareTrialRun(runDir, layout, override)` は `readConfigFiles()` の写し(内部のパス → 内容)に、`fromLayoutPath` で内部のパスにした `override` を重ね、その写しから `prepareRun` と同じ配置(`AGENTS.md`・`.agents/skills`・`.github/skills`・構成の指示ファイルと `skillsDir`・`knowledge` のリンク)を作る。`prepareRun` と書き出しの処理を共有し、保存済みの設定はディスクから読むだけにする。SKILL の中の新しいファイルのパス(保存済みにないもの)も重ねられるが、SKILL 自体を作ることはしない(SKILL の外は `BAD_PATH`)
-  - 置換と検証(32.5): 重ねた後の写しで `missingVars` を確かめ、`override` のファイルに未設定の番号があれば 400。ほかの保存済みの SKILL の扱いはチャットと同じ(未設定の番号のある SKILL は渡さない)
+  - 置換(32.5): 重ねた後の写しを `prepareRun` と同じ規則で置き換える。未設定の番号の検証はない
 - Codex の共通の SKILL(32.1): Codex は `CODEX_HOME/skills` の SKILL も読むため、試し実行では `runsDir` の下に `trial-<uuid>-home` を作り、`config.toml`(`buildConfigToml`)と重ねた写しの SKILL を置く。`AgentRunInput.codexHome?` で `CodexRunner.buildEnv` の `CODEX_HOME` を差し替える(省略時は今の `workspace.codexHome`)。`HOME` は共通のまま。終わったら実行ディレクトリと一緒に消す。`pathMasks` には試し実行の `CODEX_HOME` も `$CODEX_HOME` として加える
 - 流れ(32.2〜32.4): `ChatService.execute` の 4〜9(プロンプト・モデル・枠・実行・出力の回収・経路の取り出し・リンク)と同じ部品を使う。プロンプトは `renderPrompt({ summary: null, recent: [], compressed: false }, question, [], system)`。ガードレール・`contextBuilder`・メッセージ・`answerStats` は使わない。`collectOutputs` は名前だけを返し、ファイルは登録しない。`citation.linkify` で根拠のリンクを付ける。エラー(`AgentError`・時間切れ・中止)は `error` イベント(中止は送らない)
 - 枠と重複(32.6): `Semaphore` はチャットと共有(順番待ちの進捗も同じ文言)。管理者ごとの実行中の印(`Set<userId>`)があれば `CONFLICT`(409。SSE の前)。終わり・エラー・中止で印を外す
@@ -694,12 +687,11 @@ class AgentTrialService {
 interface AgentPreviewRequest { path: string; content: string }   // 構成のパス。content は 1MB まで
 interface AgentPreview {
   content: string;            // 置き換え後の内容
-  missingVars: string[];      // 設定されていない番号の環境変数の名前(置き換えずに残した部分)
   skills?: { passed: string[]; skipped: string[] };   // 指示ファイルのときだけ。保存済みの SKILL のうち AI に渡すもの・渡さないもの(名前の順)
 }
 ```
 - API(33.1〜33.4): `POST /api/admin/agent-config/preview`(管理者のみ。読み取りだけなので版・監査ログには残さない)。`fromLayoutPath` で内部のパスにし、`AGENTS.md` か `skills/<名前>/<相対パス>` でなければ `BAD_PATH`(SKILL のフォルダ自身も)。SKILL がなくてもよい(作る前の名前でも置き換えの結果は同じため)
-- 置き換え(33.1〜33.3): `AgentWorkspace.preview(internalPath, content)`。SKILL のファイルは `renderPlaceholders(content, 'outputs/')`(`copySkills` と同じ)。指示ファイルは `renderPlaceholders(content, 'outputs/')` の後に `{{KNOWLEDGE_LIST}}` を `knowledgeList(listSkills())` で置き換える(`renderAgentsMd` と同じ。保存済みの AGENTS.md を読む部分と未設定の番号のエラーを除いた処理を共有する)。設定されていない番号は `renderPlaceholders` がそのまま残すので、`missingVars(content)` を添える
+- 置き換え(33.1〜33.3): `AgentWorkspace.preview(internalPath, content)`。SKILL のファイルは `renderPlaceholders(content, 'outputs/')`(`copySkills` と同じ)。指示ファイルは `renderPlaceholders(content, 'outputs/')` の後に `{{KNOWLEDGE_LIST}}` を `knowledgeList(listSkills())` で置き換える(`renderAgentsMd` と同じ)。返すのは `content` だけ
 - 試し実行(要件 32)とは独立で、AI は呼ばない
 
 ### AGENT 設定の点検(要件 34)
@@ -731,12 +723,11 @@ interface AgentLint { findings: LintFinding[] }                 // エラー →
 | `body-template` | info | SKILL.md | 本文に「手順を記述してください。」がある | その行 |
 | `too-long` | info | SKILL.md | 500 行を超える | null |
 | `unreferenced-file` | info | SKILL.md | SKILL の中の SKILL.md 以外の保存済みのファイルの相対パスが本文に現れない(ファイルごとに 1 件) | null |
-| `missing-var` | error | すべて | 設定されていない番号の `{{KNOWLEDGE_DIR<番号>}}`(出現ごと) | その行 |
-| `unknown-placeholder` | warning | すべて | `{{` 英大文字・数字・`_` `}}` の形で、知られていないもの(出現ごと)。知られているもの: `KNOWLEDGE_DIR<番号>`(番号なし含む)・`KNOWLEDGE_ROOT`・`OUTPUT_DIR`・`SYSTEMS`、指示ファイルでは加えて `KNOWLEDGE_LIST` | その行 |
+| `unknown-placeholder` | warning | すべて | `{{` 英大文字・数字・`_` `}}` の形で、知られていないもの(出現ごと)。知られているもの: `OUTPUT_DIR`・`SYSTEMS`、指示ファイルでは加えて `KNOWLEDGE_LIST`。廃止した `KNOWLEDGE_DIR<番号>`・`KNOWLEDGE_ROOT` は「廃止しました。ナレッジの場所(knowledge/<名前>/)を直接書いてください」とする | その行 |
 | `broken-link` | warning | SKILL の `.md` | `[文字](先)` の先が相対パスで(スキームのある URL(`https:`・`mailto:`・`knowledge:` など)でない、`#`・`/` で始まらない、`{{` を含まない。`knowledge/`・`outputs/` で始まらない(作業ディレクトリの場所。回答の根拠の書き方の例など)。`<先>` と後ろの題は除く。コードブロック・インラインコードの中は対象外)、`#` 以降を除いてファイルの場所から解決した SKILL の中のパスが保存済みのファイルにない(SKILL の外に出るものも含む) | その行 |
 
 - フロントマターの読み取りは今の `frontMatterField` と同じ規則(1 行の `key: value`、前後の引用符を除く)。行番号は `\n` で数える(`\r\n` も可)
-- 設定されていない番号は今の `missingVars` と同じ判定。preview・試し実行・保存の検証は変えない(点検は保存を止めない)
+- preview・試し実行・保存の検証は変えない(点検は保存を止めない)
 
 ### 確認用の質問集(要件 36)
 ```typescript
@@ -814,7 +805,7 @@ function commitAction(changes: InternalChange[]): { action: AgentChangeAction; d
 - まとめての保存(38.1): `POST /api/admin/agent-config/commit`、本文 `{ base: number, note?: string, changes: ConfigChange[] }`(1〜2,000 件) → `{ version: number | null }`。`base` は画面が基準にした最新の版。サーバは (1) 競合と検証(`planConfigChanges`)、(2) 今の内容を `readConfigFiles` で控える、(3) `writeConfigFiles(writes, removes)` で反映(中身のなくなった SKILL のディレクトリは消える)、(4) `resync`、(5) `record(…, note)` の順に行う。(3) の途中で失敗したら控えを書き戻してからエラーにする。反映の結果が同じで `record` が `null` を返したら `{ version: null }`
 - 写し(38.1): `{ path, from }` は、反映の前の保存済みの `from` の内容を `path` に書く(画面が中身を読み込んでいない名前の変更を、内容を送らずに表す)。名前の変更は「写し + 元の削除」の 2 つで送る
 - 版の操作(38.2): `commitAction` が変更の中身から決める。(a) 書き込み 1 件 → `agents_md_saved` / `skill_file_saved`(書き先の SKILL が保存前になく、その SKILL の SKILL.md だけなら `skill_created`)、(b) 削除 1 件 → `skill_file_deleted`、(c) すべてが 1 つの SKILL の下の書き込みで、その SKILL が保存前にない → `skill_created`、(d) すべてが 1 つの SKILL の下のファイルの削除で、保存後にその SKILL が残らない → `skill_deleted`、(e) すべてが写しと削除で、写し元の集合 = 削除の集合、かつ 1 つの元のパス(写し元の共通のフォルダ、1 件ならそのファイル)を 1 つの新しいパスに置き換えた対応になっている → `renamed`(`{ from, to }`)、(f) それ以外 → `files_changed`(`{ count }`。変わったパスの数。画面の表示は「<N> 個のファイルを変更」)。版の `detail` の SKILL の名前・パスは既存の操作と同じ形(内部のパス)
-- 検証(38.3): すべての変更を書く前に確かめる。パスは `pathSchema` と `fromLayoutPath`(不正は `BAD_PATH`)、同じ `path` の重複・指示ファイルの削除と写し先・写し元にすること・フォルダの指定は `VALIDATION`、ない写し元・ないファイルの削除は `NOT_FOUND`。保存後の状態で、SKILL のディレクトリにファイルがあれば SKILL.md があり、新しい SKILL の名前は規則(`SKILL_NAME_RE`)に合うこと(違反は `VALIDATION`、`details` に該当の `changes.<i>.path`)。書き込みの内容は既存の `contentSchema` の上限と、設定されていない番号のプレースホルダ(`missingVars`。`VALIDATION`、`details` に `changes.<i>.content`)。写しの内容は保存済みのため確かめない。SKILL のファイルの形(フロントマターなど)は保存を止めず、点検(要件 34)で示す
+- 検証(38.3): すべての変更を書く前に確かめる。パスは `pathSchema` と `fromLayoutPath`(不正は `BAD_PATH`)、同じ `path` の重複・指示ファイルの削除と写し先・写し元にすること・フォルダの指定は `VALIDATION`、ない写し元・ないファイルの削除は `NOT_FOUND`。保存後の状態で、SKILL のディレクトリにファイルがあれば SKILL.md があり、新しい SKILL の名前は規則(`SKILL_NAME_RE`)に合うこと(違反は `VALIDATION`、`details` に該当の `changes.<i>.path`)。書き込みの内容は既存の `contentSchema` の上限と。写しの内容は保存済みのため確かめない。SKILL のファイルの形(フロントマターなど)は保存を止めず、点検(要件 34)で示す
 - 競合(38.4): `base` が最新の版の ID と違えば、何も書かずに `CONFLICT`(「ほかの管理者の変更が先に保存されています。履歴を読み直してから保存してください」)
 - あとからのメモ(38.5): `PUT /api/admin/agent-history/:id/note`、本文 `{ note: string }` → `{ note: string | null }`。版・AGENT 設定のファイルは変えない(`agent_versions.note` だけを更新)。`:id` は既存の `idParam`。版がなければ `NOT_FOUND`(「版が見つかりません」)
 - メモの形(38.6): 共通の zod スキーマ `noteSchema` で、前後の空白を除いた後に 200 文字以下・`\r` / `\n` を含まないとする(`VALIDATION`)。空は `null` として保存する。`GET /api/admin/agent-history` の各版と `GET /api/admin/stats` の `versions` の各行(`versionInfo` が `note` も返す)に `note` を含める。まとめての保存以外(既存のファイルごとの API・SKILL の作成と削除・名前の変更の API・改善案の適用・戻す・起動時の記録)が作る版の `note` は NULL
@@ -884,7 +875,7 @@ class ImprovementService {
 - API(27.1): `POST /api/admin/feedback/proposals`(`{ids: number[] (1〜20), model?: string | null}`)。モデルは `validateModel` で選択可能モデルに限り、省略は既定のモデル。同時実行数の上限(`llm.maxConcurrent`)の枠を回答と共有し、`llm.timeoutSec` で打ち切る。監査ログ `feedback_proposal`(`{count}`。27.8)
 - 生成(27.1、27.7): 実行方式が `mock` なら `MockProposalGenerator`(決まった JSON。AGENTS.md の末尾に 1 行加える更新と、先頭のスキルの `references/feedback-notes.md` の新規)、それ以外は `LlmClient.chat`(`llm.baseUrl`・`llm.apiKey`・選んだモデル)
 - プロンプト(27.4、27.6):
-  - システム: ナレッジ検索エージェントの指示書を改善する役割。出力は JSON(`{"summary": string, "changes": [{"path", "reason", "content"}]}`)だけ。変更するファイルだけを全文で返す。プレースホルダ(`{{KNOWLEDGE_ROOT}}` など)と、AGENTS.md の「絶対に守るルール」「経路と確認の書き方」の節を保つ。スキルのフロントマター(`name`・`description`)を保つ。長い手順・事例・用語集・システムごとの細目は `skills/<名前>/references/<内容を表す名前>.md` に分け、SKILL.md には参照先と読む条件(「〜のときは references/x.md を読む」)だけを書く。フィードバックにない推測の事実(ナレッジの内容)を書かない
+  - システム: ナレッジ検索エージェントの指示書を改善する役割。出力は JSON(`{"summary": string, "changes": [{"path", "reason", "content"}]}`)だけ。変更するファイルだけを全文で返す。プレースホルダ(`{{KNOWLEDGE_DIR<番号>}}` など)と、AGENTS.md の「絶対に守るルール」「経路と確認の書き方」の節を保つ。スキルのフロントマター(`name`・`description`)を保つ。長い手順・事例・用語集・システムごとの細目は `skills/<名前>/references/<内容を表す名前>.md` に分け、SKILL.md には参照先と読む条件(「〜のときは references/x.md を読む」)だけを書く。フィードバックにない推測の事実(ナレッジの内容)を書かない
   - 利用者: 現在の AGENTS.md(プレースホルダを置き換える前の原文)、各スキルのファイル一覧と Markdown の内容(1 ファイル 20,000 文字、全体 120,000 文字まで)、選んだフィードバック(評価・質問・対象システム・経路・思考の過程・回答・メモ。質問とメモは 2,000 文字、回答と思考の過程は 6,000 文字まで)。長さを超えたら切り詰めて「…(以下略)」を付け、そのファイルには「変更しないでください」と添える。途中までにしたファイル・上限で省いたファイルへの(既存のファイルの)変更は、見ていない部分を消すおそれがあるため除いて `ignored` に数える(新規のファイルは対象)
 - 読み取り(27.2、27.3、27.5): 出力の ```json``` ブロック、なければ最初の `{` から最後の `}` を JSON として読み、zod で `summary`(2,000 文字まで)・`changes`(20 件まで)を検証する。読めなければ `AppError('UPSTREAM', '改善案を読み取れませんでした…')`(502。LLM のエラーも同じコード)。各変更のパスは `AGENTS.md`、または `skills/<既存のスキル名>/SKILL.md`・`skills/<既存のスキル名>/references/` の下の `.md`(`..`・ドットで始まる名前を含まない)に限り、1 MiB を超えるもの・、それ以外・内容が空・同じパスの重複(後のもの)は除いて `ignored` に数える。内容が今と同じものも除く
 - 適用は既存の管理 API(`PUT /api/admin/agents-md`、`POST`・`PUT /api/admin/skills/:name/files`)で行う(プレースホルダの検証・監査ログは既存のまま)。改善案の API は保存しない
@@ -937,8 +928,8 @@ class AutoProposalService {
 #### 型と対応表
 ```typescript
 type CliRunnerId = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli';   // CLI を使う方式(copilot-cli は要件 45)
-type AgentRunnerKind = CliRunnerId | 'direct' | 'mock';                         // settings.agent.runner(要件 43.1)
-type LlmProvider = 'ollama' | 'litellm' | 'openai-compatible' | 'openai';      // 'openai-compatible' が「OpenAI 互換」(従来の 'openai' から DB マイグレーション v16 で移す。44.5)、'openai' が OpenAI の API(44.1)
+type AgentRunnerKind = CliRunnerId | 'shirube' | 'mock';                         // settings.agent.runner(要件 43.1)
+type LlmProvider = 'ollama' | 'litellm' | 'vllm' | 'llamacpp' | 'openai-compatible' | 'openai';   // 'vllm'・'llamacpp' は要件 47。 'openai-compatible' が「OpenAI 互換」(従来の 'openai' から DB マイグレーション v16 で移す。44.5)、'openai' が OpenAI の API(44.1)
 type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';   // settings.llm.wireApi(導出値)
 interface RunnerInfo {                                                           // services/agent/runner-info.ts(バックエンドの唯一の正本)
   id: AgentRunnerKind; label: string;
@@ -949,15 +940,15 @@ interface RunnerInfo {                                                          
   providers: Partial<Record<LlmProvider, ApiFormat>>;                            // 使える接続先種別と、そのときの API の形式(43.3)
 }
 ```
-| 方式 | 指示ファイル | SKILL | OS サンドボックス | ollama | litellm | openai-compatible | openai |
-|---|---|---|---|---|---|---|---|
-| codex | `AGENTS.md` | `.agents/skills` | あり(Codex) | responses | responses | responses | responses |
-| opencode | `AGENTS.md` | `.opencode/skills` | なし | chat-completions | chat-completions | chat-completions | chat-completions |
-| claude-code | `CLAUDE.md` | `.claude/skills` | なし | anthropic-messages | anthropic-messages | — | — |
-| gemini-cli | `GEMINI.md` | `.gemini/skills` | なし | — | gemini | — | — |
-| copilot-cli | `AGENTS.md` | `.github/skills` | なし | chat-completions | chat-completions | chat-completions | responses |
-| direct | — | — | — | chat-completions | chat-completions | chat-completions | chat-completions |
-| mock | — | — | — | responses | responses | responses | responses |
+| 方式 | 指示ファイル | SKILL | OS サンドボックス | ollama | litellm | vllm | llamacpp | openai-compatible | openai |
+|---|---|---|---|---|---|---|---|---|---|
+| codex | `AGENTS.md` | `.agents/skills` | あり(Codex) | responses | responses | responses | responses | responses | responses |
+| opencode | `AGENTS.md` | `.opencode/skills` | なし | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions |
+| claude-code | `CLAUDE.md` | `.claude/skills` | なし | anthropic-messages | anthropic-messages | anthropic-messages | anthropic-messages | — | — |
+| gemini-cli | `GEMINI.md` | `.gemini/skills` | なし | — | gemini | — | — | — | — |
+| copilot-cli | `AGENTS.md` | `.github/skills` | なし | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions | responses |
+| shirube | `AGENTS.md` | `.agents/skills` | 対象外(CLI を使わない) | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions |
+| mock | — | — | — | responses | responses | responses | responses | responses | responses |
 - OpenCode は OpenAI の API でも Chat Completions API を使う(確認済みの経路。Responses API でしか使えないモデルは Codex で使う。管理者ガイドに書く)
 - 関数: `apiFormat(runner, provider): ApiFormat | null`(null は使えない組み合わせ)、`compatibleProviders(runner): LlmProvider[]`、`runnerInfos(): RunnerInfo[]`
 
@@ -966,7 +957,7 @@ interface RunnerInfo {                                                          
 - `llm.wireApi` は保存値を使わず、`get()` で合成した後に `apiFormat(agent.runner, llm.provider) ?? 'responses'` で導出し直す(`normalize` の `WIRE_API_BY_PROVIDER` を置き換える)。`llmSchema.wireApi` は 4 つの値の列挙にする
 - `update()` の検証(zod の検証の後。`get()` では行わない: 保存済みの設定が検証で落ちて既定値に戻ることを避けるため): `apiFormat` が null なら `AppError('VALIDATION')` の `details` に `{ path: 'llm.provider', message: '<方式> で使える接続先種別は <一覧> です' }`(43.3)。`provider === 'openai'` で `apiKey` が空なら `{ path: 'llm.apiKey', message: 'OpenAI では API キーが必要です' }`(44.6)。伏せ字のままの API キーは検証の前に保存済みの値に戻る(今の処理)
 - `defaultSettings(runner)`: 初期の接続先種別は、方式で使える最初の接続先(codex・opencode・claude-code・direct は Ollama、gemini-cli は LiteLLM)と、その既定のベース URL にする。`AGENT_RUNNER` は `codex|opencode|claude-code|gemini-cli|direct|mock`(`mock` は `ALLOW_MOCK_AGENT=1` のときだけ。43.1)
-- 実行時の確認: `CliRunner.run` と `DirectRunner.run` も `apiFormat` を確かめ、null なら `AgentError('この実行方式では使えない接続先です: …')`(DB を直接書き換えた場合の保険)
+- 実行時の確認: `CliRunner.run` も `apiFormat` を確かめ、null なら `AgentError('この実行方式では使えない接続先です: …')`(DB を直接書き換えた場合の保険)
 - ベース URL: 画面の入力は従来どおり OpenAI 互換の `/v1` を含む形(例 `http://127.0.0.1:4000/v1`)。Claude Code・Gemini CLI には `serverRoot(baseUrl)`(末尾の `/` と `/v1` を除く)を渡す(両 CLI が `/v1/messages`・`/v1beta/...` を足すため。確認済み)。`openai` の既定は `https://api.openai.com/v1`、変更できる(44.3)
 
 #### CliRunner とアダプタ(43.2、43.6、43.7)
@@ -1040,6 +1031,80 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 - **契約テスト**: `copilot` が入っている環境では、模擬 LLM(`fake-llm.js`)に BYOK でつなぎ、2 往復でアダプタが事象と本文を取り出せることを確かめる(他の方式と同じ。入っていなければ飛ばす)。実機の出力を `fixtures/agent-cli/copilot-cli.jsonl` に記録する
 - **変更するファイル**: `runner-info.ts`・`settings.service.ts`・`env.ts`・`container.ts`・`adapters/copilot-cli.ts`(新規)・`models.ts`(frontend)・`deploy/shirube.env.example`・`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・テスト・テスト仕様書
 
+#### Shirube エージェント(要件 48)
+外部の CLI の代わりに、Shirube 本体が LLM をツール呼び出し(function calling)つきで繰り返し呼ぶ方式。3 段階で実装し、各段階で前の段階の動きを変えない。
+
+**構成(新規ファイル)**
+- `backend/src/services/agent/shirube/shirube-runner.ts` — `ShirubeRunner implements AgentRunner`。LLM の繰り返し・上限・進捗と思考の通知
+- `backend/src/services/agent/shirube/tools.ts` — ツールの定義(JSON Schema)と実装。`ToolContext`(`runDir`・`outputDir`・`skills`・`settings`・`signal`)を受ける
+- `backend/src/services/agent/shirube/script-runner.ts` — 第 3 段階。スクリプトの実行(`spawn`・上限・プロセスグループの停止)
+- `direct-runner.ts` は削除する(`ShirubeRunner` が置き換える)。`LlmClient.chat` はそのまま(要約・ガードレールが使う)
+
+**LlmClient の拡張(48.2、48.8)**
+- `chatWithTools(ep, messages, tools, { signal, timeoutMs }): Promise<{ content: string; toolCalls: Array<{ id; name; arguments: string }>; reasoning?: string; finish: string }>` を加える。`POST <base>/chat/completions` に `{ model, messages, tools, stream: false }`。`ChatMessage` に `role: 'tool'`(`tool_call_id`)と、assistant の `tool_calls` を加える
+- 思考の要約は、応答の `message.reasoning_content` または `message.reasoning`(vLLM・Ollama・DeepSeek 系)があれば取り出す
+- HTTP エラー(ツールの指定を受け付けないサーバの 400 など)は、サーバのメッセージつきの `AgentError('このモデルはツール呼び出しに対応していない可能性があります: …')` にする。ツールを呼ばずに答えた場合は、普通の回答として受け入れる(モデルが不要と判断した場合。**48.8 の「指定を無視する」は、接続テストで確かめる**: 下の接続テスト)
+- 接続テスト(48.7): `probe('chat-completions', ep, { tools: true })` を `shirube` のときに使い、`tool_choice: 'required'` の指定で簡単なツール(`ping`)を呼ばせ、`tool_calls` が返らなければ「ツール呼び出しに対応していないようです」のエラーにする(`required` を受け付けないサーバでは、`auto` で 1 回やり直す)
+
+**繰り返し(48.2、48.3、48.5、48.6)**
+- 入力: `AgentRunInput`(今のまま。`audit?: (action: string, detail: object) => void` を加える。`ChatService` が監査ログへ書く関数を渡す)
+- メッセージ: system = `AGENTS.md`(実行ディレクトリに置いた展開済みのもの)+ SKILL の一覧(`prepareRun` の `skills` の名前と説明)+ ツールの使い方の注記(「SKILL の手順にある `rg`・`sed`・`cat` などのコマンドは、検索・読み取りのツールで行う」)。user = `input.prompt`
+- 繰り返し: `chatWithTools` → `toolCalls` があれば順に実行して `role: 'tool'` で結果を返す → なくなるまで。回数の上限 `MAX_TURNS = 24`、1 回のツールの結果は `MAX_TOOL_RESULT_CHARS = 20_000` で切り詰めて「(以降を省略)」を付ける。引数が JSON でない・ツール名が違う・必須の引数がない場合は、理由を `tool` の結果として返す(連続 3 回の誤りでエラー)
+- 上限・時間: `MAX_TURNS` に達したら `tools` なしで「ここまでの内容で回答してください」と最後に 1 回呼ぶ。全体の時間は `llm.timeoutSec`(1 回の LLM の呼び出しの上限も同じ値)で、`signal`(中止)は呼び出し・ツールの実行に伝える
+- 通知: ツールを呼ぶ前に `onProgress`(`search_knowledge` は「ナレッジを検索しています…」、`read_*` は「ファイルを読んでいます…」)、`onThought`(`reasoning` は応答の思考の要約、`command` は `search_knowledge("…")` のようなツールの呼び出しの 1 行)、登録済みの SKILL を `read_skill` したとき `onRoute(name)`
+- 根拠の一覧: 他の方式と同じく、回答本文の Markdown リンクを `CitationService.linkify` が実在確認して作る(ランナーは本文をそのまま返す)
+
+**ツール(第 1 段階、48.4)** — 引数は `additionalProperties: false`
+| ツール | 引数 | 内容 |
+|---|---|---|
+| `read_skill` | `name`、`path?`(既定 `SKILL.md`) | 実行ディレクトリの `.agents/skills/<name>/<path>` を読む(`{{KNOWLEDGE_DIR<番号>}}` などは展開済み)。AI に渡した SKILL だけ。テキストのみ |
+| `search_knowledge` | `q`、`kb`、`mode?`(`content`|`name`)、`regex?`、`dir?`、`caseSensitive?` | `SearchService.search`(ナレッジ画面と同じ Worker・上限)。結果は「パス:行番号: 行」の形で、ヒット数の上限(例 40 件)まで。打ち切ったら理由を添える |
+| `read_file` | `kb`、`path`、`startLine?`、`endLine?` | `KnowledgeService.read('knowledge', '<kb>/<path>')`(隠しファイル・ナレッジ外を指すリンクは読めない)。`markdown`・`text` だけ(それ以外は「この形式は読めません」)。1 回に最大 400 行・20,000 文字。行番号を付けて返す |
+| `list_files` | `kb`、`path?` | `KnowledgeService.list`。名前・種類・サイズ |
+| `read_attachment` | `name` | `attachments/` の添付。テキスト系(`.txt`・`.md`・`.csv`・`.json`・`.log`・`.yaml`・`.xml`)だけ、先頭 20,000 文字まで |
+- 読む範囲は、実行ディレクトリの `knowledge/<名前>`(登録されたナレッジ)・`attachments/`・`.agents/skills/` の中だけ。パスは `safe-path` の `isVisibleInside`・`realRoot` で確かめる(`..`・絶対パスは拒否)
+
+**設定・方式の置き換え(48.1)**
+- `runner-info.ts`: `'direct'` を `'shirube'` に替え、`{ id: 'shirube', label: 'Shirube エージェント', instructions: 'AGENTS.md', skillsDir: '.agents/skills', osSandbox: null, pathKey: null, configEnv: null, providers: ALL('chat-completions') }`(`prepareRun` の `.agents/skills` は既存の共通の置き場所)
+- `settings.service.ts`: `agentSchema.runner` の列挙・`env.ts` の `RUNNER_VALUES` を `shirube` に替える。`AGENT_RUNNER=direct` は `shirube` に読み替える(警告なし)
+- DB マイグレーション v17: `settings` の `agent.runner` が `direct` なら `shirube` にする(`json_set`。他の値は変えない)
+- フロントエンド: `AgentRunnerKind` を同様に替える。選択肢の文言は `runnerOptionLabel` に「CLI を使わない(`pathKey` が null で `skillsDir` がある)方式は `<label>(SKILL 使用・CLI 不要)`」を加える。`DirectRunner` を使う `container.ts` の登録を `ShirubeRunner` に替える
+
+**第 2 段階: ファイル出力(48.9〜48.11)**
+- 設定 `agent.fileOutput: boolean`(既定 `false`)。`shirube` のときだけ意味を持つ。保存済みの設定にはない項目で、`get()` の既定値との合成で `false` になる(データの移行はしない)
+- ツール(`fileOutput` が `true` のときだけ `tools` に入れる): `write_file { name, content }`(拡張子 `.md`・`.csv`・`.json`・`.txt`)、`create_excel { name, sheets: [{ name, rows: string[][] }] }`(`exceljs`。シートは最大 10、行は最大 10,000、セルは 5,000 文字)
+- 書き先は `outputDir`(`<runsDir>/<uuid>/outputs`)だけ。名前は `sanitizeFileName`(既存)を通し、サブディレクトリ・`..`・隠しファイルは拒否する。1 ファイル 5 MB、1 回の回答で 10 ファイルまで。同じ名前は上書きではなく連番にする。回答への添付・保持日数は、これまでの `ChatService.collectOutputs`・`FileStore`(要件 10)がそのまま行う
+- 無効のとき: ツールを渡さない。呼ばれた(未知のツール名)ときは、誤りとして返す
+
+**第 3 段階: SKILL のスクリプトの実行(48.12〜48.16)**
+- 設定 `agent.scripts: boolean`(既定 `false`)。ツール `run_script { skill, script, args?: string[] }`(`scripts` が `true` のときだけ渡す)
+- 実行できるファイル: `<runDir>/.agents/skills/<skill>/` の下(`prepareRun` が管理者の登録内容から写した、その実行専用の写し)の通常のファイルで、`fs.realpath` が、その SKILL のディレクトリの中にあるもの(リンクで外を指していれば拒否)。登録済みの SKILL の原本は書き換えられない。拡張子→インタプリタ: `.py`→`python3`、`.sh`→`bash`、`.js`・`.mjs`→`process.execPath`(Node.js)。それ以外は拒否。`skill` は AI に渡した SKILL だけ
+- 起動: `spawn(interpreter, [realpath, ...args], { cwd: runDir, shell: false, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env })`。`args` は文字列の配列で、最大 20 個・各 1,000 文字・NUL を含まない。`env` は `PATH`・`LANG`・`HOME=<runDir>/.agent-home`・`TMPDIR=<runDir>/.agent-home/tmp` と `PROXY_ENV_KEYS`(プロキシ・証明書)だけ。`fileOutput` が `true` のときだけ `SHIRUBE_OUTPUT_DIR=<outputDir>` を加える。API キー・JWT の秘密鍵・サーバの環境変数は渡さない
+- 上限: 実行時間 60 秒(`llm.timeoutSec` を超えない)、標準出力・標準エラーの合計 100 KB(超えたら止めて「(以降を省略)」)、1 回の回答で 20 回、同時 1 本。時間切れ・中止・上限のときは、プロセスグループ(`process.kill(-pid, 'SIGKILL')`)を止めて、その旨を結果として返す。結果は `exit code`・標準出力・標準エラー
+- 隔離しない(48.15): OS のサンドボックスは使わない。`fileOutput` が `false` でも、スクリプトが Shirube と同じ権限で書ける場所は制限されない(ドキュメントに明記し、管理画面で有効にするときに注意を出す)。`SHIRUBE_OUTPUT_DIR` は、出力先を知らせるだけ
+- 記録(48.16): `onThought({ kind: 'command', text: 'run_script <skill>/<script> <args>' })` と `input.audit?.('script_run', { skill, script, args, exitCode, durationMs })`。`ChatService` は `audit` に `repos.audit.log(user.id, action, { sessionId, … })` を渡す(試し実行・評価は省略できる)
+
+**画面(admin-view 23)**: `admin-settings.component.html` の「エージェント」の区分に、`f.agent.runner === 'shirube'` のときだけ、「ファイル出力」(第 2 段階)と「SKILL のスクリプトの実行」(第 3 段階)のチェックボックスと説明・注意を出す(モック `admin-view/mockups/builtin-agent.html`)。`osSandbox === false` の注意(CLI 用)は出さない
+
+**テスト**: `shirube-runner.test.ts`(模擬の LLM で、ツールの繰り返し・上限・形式の誤り・思考・中止・API エラー)、`shirube-tools.test.ts`(各ツールの読み取り範囲・パスの検査・上限)、第 2・3 段階で `shirube-output.test.ts`・`shirube-script.test.ts`(外を指すリンク・拡張子・環境変数・時間切れとプロセスグループの停止)、`env-db.test.ts`(v17)、`settings.test.ts`(`direct` の読み替え・既定値)、フロントの `admin.spec.ts`、E2E(模擬のツール呼び出し LLM で、質問から回答・根拠・ファイル出力・スクリプトの実行まで)。バックエンドのカバレッジは 100% を保つ
+- 模擬 LLM: `fake-llm.js` に `tools` つきの要求へ `tool_calls` を返す経路を加える(質問ごとの台本)
+
+**変更するファイル**: 上の新規ファイル、`runner-info.ts`・`settings.service.ts`・`env.ts`・`container.ts`・`llm-client.ts`・`agent-runner.ts`(`audit`)・`chat.service.ts`・`db/database.ts`、`frontend/src/app/core/models.ts`・`admin-settings.component.{ts,html}`、テスト一式、`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・`deploy/shirube.env.example`・テスト仕様書
+
+#### vLLM・llama.cpp の接続先(要件 47)
+接続先種別を 2 つ加えるだけで、アダプタ・中継・ワークスペースは変えない(接続先種別を名前以外で見ている箇所は `openai` の確認だけで、`ollama`・`litellm` と同じ扱いになる)。
+
+- **型**(47.1): `LlmProvider` に `'vllm'`・`'llamacpp'` を加える(バックエンドの `settings.service.ts`・`runner-info.ts`、フロントエンドの `models.ts`)。`llmSchema.provider` の `z.enum` にも加える。保存済みの設定には新しい値がないので、データの移行はしない(47.6)
+- **既定のベース URL**(47.1): `DEFAULT_BASE_URLS` に `vllm: 'http://127.0.0.1:8000/v1'`、`llamacpp: 'http://127.0.0.1:8080/v1'`。API キーは `ollama` と同じく任意(空でも保存できる。`openai` だけ必須のまま)
+- **対応表**(47.2): `ALL(format)` を新しい 2 つにも付ける。Codex・OpenCode・direct・mock は今の形式のまま、Claude Code は `{ ollama, litellm, vllm, llamacpp }` を `anthropic-messages`、Copilot CLI は `{ ollama, litellm, vllm, llamacpp, 'openai-compatible' }` を `chat-completions`(`openai` だけ `responses`)、Gemini CLI は変えない(`litellm` のみ)。表は上の「型と対応表」
+- **中継・環境変数**(47.3): `viaProxy` の CLI には、これまでどおり `LlmProxy.issue(format, { baseUrl, apiKey })` で、選んだ形式の中継 URL と使い捨てトークンを渡す。使い捨てトークンは、本物のキーが空でも常に発行して渡す(`QA_LLM_API_KEY` などが空にならない。Ollama と同じ)。サーバの `--api-key` を使うときだけ、中継が本物のキーを `Authorization` に差し替える。パスの許可リスト・ループバックだけの待ち受けは、接続先種別によらない
+- **接続テスト**(47.4): `apiFormat(runner, provider)` の形式の `LlmClient.probe` をそのまま使う。モデル一覧は `GET <ベース URL>/models`(vLLM・llama.cpp とも OpenAI 互換の応答を返す)
+- **確認の範囲**: vLLM の `/v1/responses`・`/v1/messages`、llama.cpp の `/v1/messages` は公式のドキュメントにある。llama.cpp の `/v1/responses` は、ドキュメントと issue の記述が食い違うので、版による(管理ガイドに「新しい版が必要」と書く。47.5)。実サーバは今回の環境に入れない(閉域・大きなモデルが要る)ため、模擬サーバ(`fake-llm.js`)と、`probe` の単体テストで、形式ごとの経路を確かめる。実サーバでの確認は、管理者の環境で接続テストを押して行う
+- **画面**(admin-view 22.10): `PROVIDER_DEFAULTS`・`PROVIDER_LABELS`(選択肢の並び: Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)に 2 つを加える。API 形式の表示・使えない組み合わせのエラー・ベース URL の自動入力は、既存の処理(`RunnerInfo.providers` を見る)で動く
+- **ドキュメント**(47.5): `docs/admin-guide.md` の組み合わせの表に列を加え、vLLM(`vllm serve <model> --api-key …`)・llama.cpp(`llama-server -m <model> --jinja --port 8080`)の起動の例と注意を書く。README の接続先の一覧・`CHANGELOG.md`・`deploy/shirube.env.example` を直す
+- **テスト**: `runner-info.test.ts`(新しい 2 つの組み合わせ)、`settings.test.ts`・`api-knowledge-admin.test.ts`(既定のベース URL・検証・使えない組み合わせのエラー)、`cli-runners.test.ts`(Claude Code・Codex・OpenCode で `vllm`・`llamacpp` の経路)、`admin.spec.ts`(選択肢と自動入力)、E2E `agent-runner.spec.ts`(選択肢・API 形式の表示・Gemini CLI で使えないエラー)
+- **変更するファイル**: `runner-info.ts`・`settings.service.ts`、`frontend/src/app/core/models.ts`・`admin-settings.component.ts`、テスト一式、`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・`deploy/shirube.env.example`・テスト仕様書
+
 #### 接続テスト(43.10)
 - `LlmClient.probe(format, ep)` を加える。形式ごとの要求: `responses` は `POST <base>/responses`(`{model, input:'OK', max_output_tokens:16}`)、`chat-completions` は今の `chat`、`anthropic-messages` は `POST <root>/v1/messages`(`x-api-key` と `Authorization: Bearer`、`anthropic-version: 2023-06-01`、`{model, max_tokens:16, messages}`)、`gemini` は `POST <root>/v1beta/models/<model>:generateContent`(`x-goog-api-key`、`{contents, generationConfig:{maxOutputTokens:16}}`)。応答の形が違えば「応答形式が不正です」。`/settings/test` の `llm` は、保存済みの設定の `apiFormat(runner, provider)` と既定のモデルで `probe` し、`接続成功(<形式の名前>・モデル <モデル>)` を返す。使えない組み合わせは `ok:false` とその理由
 - モデル一覧の取得(`GET /api/admin/llm/models`、`GET <ベース URL>/models`)は今のまま(LiteLLM・Ollama・OpenAI は OpenAI 互換の一覧を返す)
@@ -1089,7 +1154,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 | 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
 | 5.1〜5.6 | 会話履歴の圧縮 | ContextBuilder, Summarizer |
 | 6.1〜6.7 | ガードレール | GuardrailService, AuditRepository, CodexRunner(sandbox) |
-| 7.1〜7.7 | AI エージェント実行基盤 | AgentWorkspace, CodexRunner, DirectRunner, Semaphore(全体共通、`llm.maxConcurrent`) |
+| 7.1〜7.7 | AI エージェント実行基盤 | AgentWorkspace, CodexRunner, ShirubeRunner, Semaphore(全体共通、`llm.maxConcurrent`) |
 | 8.1〜8.6 | 画面共通の枠とアクセス制御 | App(app.ts / app.html), authGuard, adminGuard, authInterceptor, AuthService(frontend) |
 | 8.7 | DESIGN.md のトークンと規則 | `styles.css`, MermaidService(`MERMAID_THEME`) |
 | 8.8 | 線のアイコン | IconComponent(lucide) |
@@ -1132,7 +1197,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 | 22.4 | 作業ディレクトリへの配置 | AgentWorkspace.prepareRun |
 | 22.5 | ナレッジごとの提供と検索 | KnowledgeBases.resolve / get, KnowledgeService, knowledge.routes, SearchService(`kb`), search-core(dirMatches) |
 | 22.6, 22.7 | 根拠と原本の対応付け | CitationService, KnowledgeService.findOriginal |
-| 22.8〜22.10 | プレースホルダと未設定の番号 | AgentWorkspace(renderPlaceholders, missingVars, setAgentsMd, writeSkillFile, copySkills, prepareRun, listSkills), ChatService(skills) |
+| 22.8〜22.10 | ナレッジの場所(knowledge/<名前>/) | AgentWorkspace(renderPlaceholders, skillKnowledge, prepareRun, listSkills) |
 | 22.11 | ナレッジの一覧 | AgentWorkspace(knowledgeList, 既定 AGENTS.md) |
 | 22.12 | 画面への提供 | admin.routes(system, agents-md), app.ts(/api/config) |
 | 33.1〜33.4 | AI に渡る内容のプレビュー | AgentWorkspace.preview, admin.routes(agent-config/preview) |
@@ -1146,6 +1211,8 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 | 43.4、43.9 | 指示ファイル・SKILL の配置、実行ごとの設定の場所、試し実行 | AgentWorkspace(`prepareRun`・`prepareTrialRun`・`sync`・`pathMasks`), AgentTrialService |
 | 43.8 | OS のサンドボックスを使わない方式の扱い | RunnerInfo.osSandbox(画面の注意の元), docs/admin-guide.md |
 | 43.10 | 接続テスト | LlmClient.probe, admin.routes(`/settings/test`) |
+| 48.1〜48.16 | Shirube エージェント | ShirubeRunner(ツールの繰り返し), ShirubeTools(各ツール), LlmClient.chatWithTools, SearchService・KnowledgeService(再利用), AgentWorkspace.prepareRun, SettingsService(`agent.fileOutput`・`agent.scripts`), DB マイグレーション v17, ChatService(`audit`) |
+| 47.1〜47.6 | vLLM・llama.cpp の接続先 | runner-info(`ALL` と各方式の `providers`), SettingsService(`DEFAULT_BASE_URLS`・`llm.provider`), LlmProxy(既存のまま), docs/admin-guide |
 | 45.1〜45.8 | GitHub Copilot CLI | copilot-cli アダプタ, runner-info, SettingsService(`copilotPath`), env(`AGENT_RUNNER`), CliRunner・LlmProxy(中継), AgentWorkspace(ひな形・`prepareRun`) |
 | 44.1〜44.3、44.6 | OpenAI の API の接続先種別 | SettingsService(`openai`・API キーの検証), AgentWorkspace.buildConfigToml(組み込みの `openai`), codex アダプタ(`CODEX_API_KEY`) |
 | 44.4 | プロキシ・証明書の環境変数 | PROXY_ENV_KEYS(cli-runner) |
@@ -1174,9 +1241,9 @@ function resolveWithin(root: string, relPath: string, opts?: { mustExist?: boole
 #### SettingsService
 ```typescript
 interface AppSettings {
-  llm: { provider: 'ollama' | 'litellm' | 'openai-compatible' /* OpenAI 互換 */ | 'openai' /* OpenAI の API(要件 44) */; baseUrl: string; apiKey: string; model: string /* デフォルト */; models: string[] /* 追加の選択可能モデル */;
+  llm: { provider: 'ollama' | 'litellm' | 'vllm' | 'llamacpp' | 'openai-compatible' /* OpenAI 互換 */ | 'openai' /* OpenAI の API(要件 44) */; baseUrl: string; apiKey: string; model: string /* デフォルト */; models: string[] /* 追加の選択可能モデル */;
          wireApi: 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini' /* 実行方式と接続先種別から導出 */; maxConcurrent: number /* 全体 1-64 */; timeoutSec: number /* 10-3600 */ };
-  lightModel: { baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
+  lightModel: { provider: /* llm.provider と同じ種別 */ AppSettings['llm']['provider']; baseUrl: string; apiKey: string; embeddingModel: string; summaryModel: string };
   agent: { runner: 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'direct' | 'mock'; configLayout: AgentConfigLayout;
            codexPath: string; opencodePath: string; claudePath: string; geminiPath: string;     // 要件 43
            sandbox: 'read-only' | 'workspace-write' /* Codex のみ */; extraConfigToml: string /* Codex のみ */ };
@@ -1208,16 +1275,16 @@ interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
 - **CliRunner / CodexRunner**: `codex exec --json --ephemeral --skip-git-repo-check -s <sandbox> -C <runDir> -o <last.txt> -`
   にプロンプトを stdin で渡す。環境変数は `PATH, HOME, CODEX_HOME, LANG, QA_LLM_API_KEY`(OpenAI の API のときは `CODEX_API_KEY`)と、サーバに指定があるプロキシ・証明書の変数のみ。OpenCode・Claude Code・Gemini CLI は同じ `CliRunner` にアダプタを差し替えて動かす(「Codex 以外のエージェント CLI と OpenAI」の節)。
   `runDir` には AGENTS.md・`.agents/skills`・`.github/skills` を複製し、`attachments/`・`outputs/` を用意
-- **DirectRunner**: OpenAI 互換 `/chat/completions` に AGENTS.md + プロンプトを送る(SKILL なし)
+- **ShirubeRunner**: OpenAI 互換 `/chat/completions` をツールつきで繰り返し呼ぶ(要件 48。SKILL・ナレッジの検索と読み取りをツールで使う)
 - **MockRunner**: 決定的応答(E2E 用)。根拠パス・mermaid・出力ファイル生成を模擬。質問に「どちら」を含むと確認、それ以外は経路付きの回答を返し、`onRoute` も呼ぶ
 
 #### AgentWorkspace
 - 保持: `DATA_DIR/agent/AGENTS.md`, `DATA_DIR/agent/skills/<name>/**`(Copilot 互換 `.github/skills/<name>/SKILL.md` と同構成)
 - 生成: `DATA_DIR/agent/codex-home/config.toml`(model_provider, approval_policy="never", sandbox, web_search 無効, extra TOML)、
   `codex-home/skills/` へ同期
-- AGENTS.md 中の `{{KNOWLEDGE_DIR}}`, `{{OUTPUT_DIR}}`, `{{SYSTEMS}}`(案内できるシステムを読点区切り。未設定は「(未設定)」)を実行時に置換
+- AGENTS.md 中の `{{OUTPUT_DIR}}`, `{{SYSTEMS}}`(案内できるシステムを読点区切り。未設定は「(未設定)」)を実行時に置換
 - 既定 AGENTS.md に「経路と確認の書き方」の節を加える(上記の JSON 形式、決めきれないときは確認を返すこと)。保存済みの AGENTS.md は書き換えない
-- **自動生成**(14.11、14.12): `generateAgentsMd(systems: string[]): string` が、`listSkills()` のうち `missingVars` のないスキルと、登録されたナレッジ・システムから
+- **自動生成**(14.11、14.12): `generateAgentsMd(systems: string[]): string` が、`listSkills()` のスキルと、登録されたナレッジ・システムから
   `buildAgentsMd`(`agents-md-template.ts`、純粋関数)で組み立てる。保存はしない(保存は既存の `setAgentsMd` と同じ検証を通る)
   ```typescript
   interface AgentsMdInput {
@@ -1228,9 +1295,9 @@ interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
   buildAgentsMd(input: AgentsMdInput): string;
   ```
   - 節は既定の AGENTS.md と同じ(守るルール・回答の書き方・ファイルの扱い・経路と確認の書き方)。守るルールの後に「スキルの選び方」の節を加え、
-    スキルごとに `` - `名前`: 説明(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(system2)) `` を 1 行で書く(`{{KNOWLEDGE_ROOT}}` を使うスキルは「すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`)」。プレースホルダのないスキルは、`{{KNOWLEDGE_LIST}}` でどのナレッジの参照するスキルにも数えないため「指定なし」)。スキルがなければ「使えるスキルがありません。SKILL タブで作成してください」
+    スキルごとに `` - `名前`: 説明(調べるナレッジ: `{{KNOWLEDGE_DIR2}}`(system2)) `` を 1 行で書く(プレースホルダのないスキルは、`{{KNOWLEDGE_LIST}}` でどのナレッジの参照するスキルにも数えないため「指定なし」)。スキルがなければ「使えるスキルがありません。SKILL タブで作成してください」
   - ナレッジの一覧は `{{KNOWLEDGE_LIST}}`、システムは `{{SYSTEMS}}` のまま書き、実行時に最新の値へ置き換わるようにする
-  - 根拠のリンクの例は最初のナレッジの `{{KNOWLEDGE_DIR<番号>}}` で書く(例 `[運用手順.md]({{KNOWLEDGE_DIR1}}運用手順.md)`)。設定済みの番号しか使わないため、保存で拒否されない
+  - 根拠のリンクの例は最初のナレッジの `knowledge/<名前>/` で書く(例 `[運用手順.md](knowledge/system1/運用手順.md)`)
   - 経路の例の `system` は最初のシステム(なければ `system1`)、`agent` は最初のスキル(なければ `knowledge-search`)。確認の例は、システムが 2 件以上なら最初の 2 件と「どちらも調べる」、1 件ならそのシステムの環境(本番・開発)を確かめる例、0 件なら既定と同じ
   - スキルの説明の改行は空白にし、波括弧を全角にする。経路と確認の例の JSON の中のシステム名・スキル名は、経路の検証が完全一致のため名前を変えず、波括弧だけを JSON のエスケープ(`\u007b` / `\u007d`)で書く。どちらも意図しない置き換えや保存の拒否を防ぐ
 
@@ -1522,7 +1589,7 @@ erDiagram
   - CitationService: `[x](knowledge/a.md)`・`./knowledge/`・`x/../knowledge/`・`<…>`・`%20` の解決、`../`・`AGENTS.md`・`attachments/` などナレッジ外と存在しないファイルの解除、
     画像記法、`#章` の保持(存在確認は `#` より前)、`knowledge://`・絶対パス・裸のパスの互換、コードブロック除外(9.6、12.1、12.2、12.6、12.7)
   - AgentWorkspace: 既定 AGENTS.md・サンプル SKILL が相対パスの Markdown リンクを指示する(12.5)
-  - buildAgentsMd: ナレッジ 1 つ・複数、スキルなし・`{{KNOWLEDGE_ROOT}}` のスキル・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
+  - buildAgentsMd: ナレッジ 1 つ・複数、スキルなし・番号のスキル、システム 0・1・2 件、説明の改行と `{{` の置き換え、結果に未設定の番号がないこと(14.11、14.12)
   - ChatService / MessageRepository: 回答(正常・遮断・エラー・確認)に `durationMs` が保存され、質問は null。マイグレーション v5 で既存行が null になる(3.7)
   - フィードバック: 保存・更新(状態が未対応に戻る)・取り消し、写しの内容(直前の質問・対象システム・確認の問いと選択肢・思考の過程)、会話の削除後も写しが残る、遮断・エラー・質問・他人への指定の拒否、メッセージの `feedback`、管理 API の絞り込み・ページ・状態・削除と権限、履歴と要約に入らない(26.1〜26.9)
   - 改善案: モックの改善案、プロンプトの内容と切り詰め、JSON の読み取り(コードブロック・前後の文)、対象外のパス・重複・空・変化なしの除外、読めない出力・LLM のエラーのエラー、モデルの検証、監査ログ(27.1〜27.8)
@@ -1559,9 +1626,9 @@ erDiagram
   - KnowledgeBases / KnowledgeService / knowledge API(複数構成): ナレッジの一覧のツリー、ナレッジパスの解決、未登録の名前・ナレッジをまたぐ `..` の 404 / 400、
     原本のないナレッジの原本 404、検索の `kb`(必須・未登録・`/` を含む値)と結果のナレッジパス、ナレッジパスでのディレクトリの絞り込み、単一構成で従来と同じ応答(22.5)
   - CitationService(複数構成): `knowledge/<名前>/…`・絶対パス表記のリンク化、未登録の名前の解除、原本をナレッジの原本ディレクトリから探す(22.6、22.7)
-  - AgentWorkspace: `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}`・`{{KNOWLEDGE_DIR}}` の置換(AGENTS.md とスキルで同じ値)、
-    未設定の番号での保存の拒否(AGENTS.md・スキルのファイル)、保存済みの未設定のスキルを渡さない・AGENTS.md でエラー、`knowledge` / `missingVars`、サンプルの番号の書き換え、`{{KNOWLEDGE_LIST}}`(22.4、22.8〜22.11)
-  - 管理 API: `/api/admin/system` の `knowledgeBases`、`/api/admin/agents-md` の `missingVars`、未設定の番号の保存で 400(22.9、22.12)
+  - AgentWorkspace: `knowledge/<名前>` リンク、`{{KNOWLEDGE_DIR<番号>}}` を置き換えないこと、スキルのファイルの `knowledge/<名前>/` から決まる `knowledge`、
+    サンプルスキル、`{{KNOWLEDGE_LIST}}`(22.4、22.8〜22.11)
+  - 管理 API: `/api/admin/system` の `knowledgeBases`、`/api/admin/agents-md`(`content` のみ)(22.12)
   - LlmClient.listModels / `GET /api/admin/llm/models`: 空・重複の除去と並べ替え、件数・長さの上限、`data` がない・`id` が文字列でない応答、HTTP エラー・接続失敗の `ok: false`、管理者以外は 403(14.9、14.10)
   - ChatService / CodexRunner: SKILL.md の読み取りで `route` イベントを 1 回だけ送る、`routes` / `clarify` の保存と再取得、`/api/config` の `systems` はログイン時のみ(18.6、18.8)
   - エージェント CLI(要件 43・44): アダプタごとに `fixtures/agent-cli/*.jsonl`(模擬 LLM に実際の CLI をつないで記録した出力)から、進捗・思考の過程・`skill`・本文・エラーが取れること(OpenCode の `tool_use`・`reasoning`・`text`、Claude Code の `assistant`・`result`・`init.sandbox_enabled`、Gemini の `message`・`tool_use`・`result`)と、知らない型・JSON でない行・空の本文の扱い。`CliRunner` は Codex と同じ時間切れ・中止・終了コード・標準エラーのテスト(`spawn` の模擬)。方式ごとの引数・環境変数(許可リスト・プロキシの通過・API キーが引数・設定の文字列に出ないこと・OpenAI の `CODEX_API_KEY`)、`serverRoot`、`apiFormat` の全組み合わせ(使える・使えない)と `update()` の検証(`llm.provider`・`llm.apiKey`)、保存済みの `openai` が互換のままであること、`buildConfigToml` の OpenAI、`prepareRun` の方式別の配置、実行ごとの設定の場所の写しと試し実行で共通の場所が変わらないこと、DB マイグレーション v16(`llm.provider` が `openai` の保存済みの設定が `openai-compatible` になる。ほかの値・ほかの項目・設定のない DB は変わらない。2 回目は何もしない。移行の後に保存した `openai`(OpenAI の API)が読み込みで変わらない)、`LlmClient.probe` の 4 形式、`/settings/test`・`/system` の `configHome`・`/settings` の `runners`(43.1〜43.10、44.1〜44.6)

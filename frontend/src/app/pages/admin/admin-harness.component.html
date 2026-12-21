@@ -1,0 +1,24 @@
+<nav class="subtabs" role="tablist" aria-label="ハーネス設計">
+  @for (t of tabs; track t.id) {
+    <button type="button" role="tab" [class.active]="tab() === t.id" [attr.aria-selected]="tab() === t.id" (click)="tab.set(t.id)" [attr.data-testid]="'tab-' + t.id">
+      {{ t.label }}
+      @if (t.id === 'feedback' && autoOpenCount() > 0) {
+        <span class="chip brand subtab-count" title="確かめていない自動の改善案" data-testid="auto-count">{{ autoOpenCount() }}</span>
+      }
+    </button>
+  }
+</nav>
+@switch (tab()) {
+  @case ('config') {
+    <app-agent-config (feedbackDone)="refreshAuto()" />
+  }
+  @case ('systems') {
+    <app-system-harness />
+  }
+  @case ('feedback') {
+    <app-admin-feedback (openInConfig)="tab.set('config')" (autoChanged)="refreshAuto()" />
+  }
+  @case ('eval') {
+    <app-admin-eval />
+  }
+}

@@ -1,0 +1,74 @@
+<h3 class="config-pane-title" id="config-tree-title">ファイル</h3>
+<ul class="config-tree-list" role="tree" aria-labelledby="config-tree-title" data-testid="config-tree">
+  @for (n of visible(); track n.path) {
+    <li
+      role="treeitem"
+      class="config-tree-item"
+      [class.active]="n.path === open()"
+      [class.deleted]="isDeleted(n)"
+      [attr.aria-level]="n.depth + 1"
+      [attr.aria-expanded]="folder(n) ? expanded().has(n.path) : null"
+      [attr.aria-selected]="n.path === open()"
+      [attr.tabindex]="n.path === tabPath() ? 0 : -1"
+      [attr.title]="hint(n)"
+      [attr.data-path]="n.path"
+      [style.padding-left.px]="8 + n.depth * 14"
+      (click)="activate(n)"
+      (contextmenu)="onContextMenu($event, n)"
+      (keydown)="onKey($event, n)"
+      (focus)="focusPath.set(n.path)"
+      data-testid="tree-item"
+    >
+      @if (folder(n)) {
+        <app-icon [name]="expanded().has(n.path) ? 'chevron-down' : 'chevron-right'" [size]="14" />
+        <app-icon [name]="expanded().has(n.path) ? 'folder-open' : 'folder'" [size]="14" />
+      } @else {
+        <span class="config-tree-spacer"></span>
+        <app-icon [name]="n.kind === 'instructions' ? 'file-text' : 'file'" [size]="14" />
+      }
+      <span class="config-tree-name">{{ n.name }}</span>
+      @if (mark(n); as m) {
+        <span class="tree-change tree-change-{{ m.kind }}" [attr.title]="m.label" role="img" [attr.aria-label]="m.label" data-testid="tree-change">{{ m.letter }}</span>
+      }
+    </li>
+  }
+</ul>
+
+@if (menu(); as m) {
+  <div class="context-menu" role="menu" tabindex="-1" [attr.aria-label]="m.node.name + ' の操作'" [style.left.px]="m.x" [style.top.px]="m.y" (keydown)="onMenuKey($event)" data-testid="context-menu">
+    @for (item of m.items; track item) {
+      <button type="button" role="menuitem" tabindex="-1" (click)="choose(item)" [attr.data-testid]="'menu-' + item">{{ label[item] }}</button>
+    }
+  </div>
+}
+
+@if (popup(); as p) {
+  <form class="context-popup" [style.left.px]="p.x" [style.top.px]="p.y" (ngSubmit)="submit()" (keydown.escape)="cancel()" data-testid="tree-popup">
+    @switch (p.type) {
+      @case ('new-skill') {
+        <label>SKILL の名前(英小文字・数字・-) <input name="name" [(ngModel)]="nameInput" autocomplete="off" data-testid="popup-name" /></label>
+        <label>説明(いつ使うか) <input name="desc" [(ngModel)]="descInput" autocomplete="off" data-testid="popup-desc" /></label>
+      }
+      @case ('new-subagent') {
+        <label>サブエージェントの名前(英小文字・数字・-) <input name="name" [(ngModel)]="nameInput" autocomplete="off" data-testid="popup-name" /></label>
+        <label>説明(いつ使うか) <input name="desc" [(ngModel)]="descInput" autocomplete="off" data-testid="popup-desc" /></label>
+      }
+      @case ('new-hook') {
+        <label>フックの名前(英小文字・数字・-) <input name="name" [(ngModel)]="nameInput" autocomplete="off" data-testid="popup-name" /></label>
+      }
+      @case ('new-file') {
+        <label>{{ p.node.path }}/ に作るファイル(例: references/guide.md) <input name="name" [(ngModel)]="nameInput" autocomplete="off" data-testid="popup-name" /></label>
+      }
+      @case ('rename') {
+        <label>新しい名前 <input name="name" [(ngModel)]="nameInput" autocomplete="off" data-testid="popup-name" /></label>
+      }
+    }
+    @if (popupError()) {
+      <p class="error small" role="alert" data-testid="popup-error">{{ popupError() }}</p>
+    }
+    <div class="row">
+      <button type="submit" class="primary" data-testid="popup-ok">OK</button>
+      <button type="button" (click)="cancel()">取り消し</button>
+    </div>
+  </form>
+}

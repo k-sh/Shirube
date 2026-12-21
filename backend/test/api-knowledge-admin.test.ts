@@ -118,10 +118,10 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     const llmOk = await test('llm');
     expect(llmOk.body).toEqual({ ok: true, message: `接続成功(Responses API・モデル ${t.c.settings.get().llm.model})` });
     expect(t.llm.probeCalls.at(-1)).toMatchObject({ format: 'responses', ep: { model: t.c.settings.get().llm.model } });
-    expect((await test('embedding')).body).toEqual({ ok: true, message: '接続成功(次元数 4)' });
+    expect((await test('embedding')).body).toEqual({ ok: true, message: '接続成功(nomic-embed-text・次元数 4)' });
     expect((await test('summary')).body.ok).toBe(false);
     t.c.settings.update({ lightModel: { summaryModel: 'tiny' } });
-    expect((await test('summary')).body).toEqual({ ok: true, message: '接続成功: chat-response' });
+    expect((await test('summary')).body).toEqual({ ok: true, message: '接続成功(tiny): chat-response' });
     t.c.settings.update({ lightModel: { embeddingModel: '' } });
     expect((await test('embedding')).body).toEqual({ ok: false, message: 'Embedding モデルが設定されていません' });
     t.llm.probeImpl = () => {
@@ -133,11 +133,47 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     t.c.settings.update({ agent: { runner: 'claude-code' }, llm: { provider: 'ollama' } });
     expect((await test('llm')).body.message).toMatch(/^接続成功\(Anthropic Messages API・/);
     expect(t.llm.probeCalls.at(-1)?.format).toBe('anthropic-messages');
+    // Shirube エージェントは、ツール呼び出しに対応しているかまで確かめる
+    t.c.settings.update({ agent: { runner: 'shirube' }, llm: { provider: 'ollama' } });
+    expect((await test('llm')).body.message).toMatch(/^接続成功\(Chat Completions API・.*ツール呼び出し対応\)$/);
+    expect(t.llm.probeCalls.at(-1)).toMatchObject({ format: 'chat-completions', opts: { tools: true } });
+    t.c.settings.update({ agent: { runner: 'claude-code' }, llm: { provider: 'ollama' } });
+    expect(t.llm.probeCalls.length).toBeGreaterThan(0);
     const cur = t.c.settings.get();
     const spy = jest.spyOn(t.c.settings, 'get').mockReturnValue({ ...cur, llm: { ...cur.llm, provider: 'openai' } });
     expect((await test('llm')).body).toEqual({ ok: false, message: 'Claude Code では openai を使えません' });
     spy.mockRestore();
     expect((await test('bogus')).status).toBe(400);
+  });
+
+  it('接続テスト: 画面で編集中の値(保存前)で確かめる。伏せ字の API キーは、保存済みと同じベース URL のときだけ使う', async () => {
+    t.c.settings.update({ agent: { runner: 'shirube' }, llm: { provider: 'ollama', baseUrl: 'http://saved/v1', apiKey: 'saved-key', model: 'old' } });
+    const test = (target: string, settings: unknown) => a.agent.post('/api/admin/settings/test').set('x-xsrf-token', a.xsrf).send({ target, settings });
+    // 保存していないモデル・URL で確かめ、保存済みの設定は変えない
+    const r = await test('llm', { llm: { model: 'new', apiKey: '********' } });
+    expect(r.body.message).toContain('モデル new');
+    expect(t.llm.probeCalls.at(-1)?.ep).toEqual({ baseUrl: 'http://saved/v1', apiKey: 'saved-key', model: 'new' });
+    expect(t.c.settings.get().llm.model).toBe('old');
+    // 保存していない URL へは、保存済みのキーを送らない
+    await test('llm', { llm: { baseUrl: 'http://other/v1', apiKey: '********' } });
+    expect(t.llm.probeCalls.at(-1)?.ep).toEqual({ baseUrl: 'http://other/v1', apiKey: '', model: 'old' });
+    // 入力したキーはそのまま使う
+    await test('llm', { llm: { baseUrl: 'http://other/v1', apiKey: 'typed' } });
+    expect(t.llm.probeCalls.at(-1)?.ep.apiKey).toBe('typed');
+    // 既定のモデルが空ならエラー
+    expect((await test('llm', { llm: { model: '' } })).body).toEqual({ ok: false, message: '既定のモデルが設定されていません' });
+    // 値が不正なら、項目と理由を返す
+    const bad = await test('llm', { llm: { baseUrl: 'not a url' } });
+    expect(bad.body.ok).toBe(false);
+    expect(bad.body.message).toMatch(/^設定値が不正です: llm\.baseUrl /);
+    expect((await test('llm', { nope: {} })).body).toEqual({ ok: false, message: '不明な設定セクション: nope' });
+    // 軽量モデルも編集中の値で確かめる
+    t.c.settings.update({ lightModel: { baseUrl: 'http://lm/v1', apiKey: 'lm-key', summaryModel: '' } });
+    expect((await test('summary', { lightModel: { summaryModel: 'draft-sum', apiKey: '********' } })).body).toEqual({
+      ok: true,
+      message: '接続成功(draft-sum): chat-response',
+    });
+    expect(t.c.settings.get().lightModel.summaryModel).toBe('');
   });
 
   it('接続先のモデル一覧: 保存済みの接続先から取得し、失敗は ok: false', async () => {
@@ -163,12 +199,12 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     t.c.settings.update({ app: { systems: ['販売'] } });
     const { content } = (await a.agent.get('/api/admin/agents-md/generated').expect(200)).body;
     expect(content).toContain('- `knowledge-search`: ');
-    expect(content).toContain('(調べるナレッジ: すべてのナレッジ(`{{KNOWLEDGE_ROOT}}`))');
-    expect(content).toContain('[運用手順.md]({{KNOWLEDGE_DIR1}}運用手順.md)');
+    expect(content).toContain('(調べるナレッジ: `knowledge/default/`)');
+    expect(content).toContain('[運用手順.md](knowledge/default/運用手順.md)');
     expect(content).toContain('"system":"販売","environment":"本番","agent":"knowledge-search"');
     expect((await a.agent.get('/api/admin/agents-md')).body.content).toBe(before);
     await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content }).expect(200);
-    expect((await a.agent.get('/api/admin/agents-md')).body).toEqual({ content, missingVars: [] });
+    expect((await a.agent.get('/api/admin/agents-md')).body).toEqual({ content });
   });
 
   it('SKILL の作成・ファイル編集・削除と同期', async () => {
@@ -206,11 +242,11 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
 
   it('実行方式の情報: /settings に runners、/system に選んだ方式の configHome', async () => {
     const s = await a.agent.get('/api/admin/settings');
-    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'direct', 'mock']);
-    expect(s.body.runners[2]).toMatchObject({
+    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['shirube', 'claude-code', 'codex', 'gemini-cli', 'copilot-cli', 'opencode', 'mock']);
+    expect(s.body.runners[1]).toMatchObject({
       id: 'claude-code',
       osSandbox: false,
-      providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages' },
+      providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages', vllm: 'anthropic-messages', llamacpp: 'anthropic-messages' },
     });
     const home = async () => (await a.agent.get('/api/admin/system')).body;
     t.c.settings.update({ agent: { runner: 'codex' } });
@@ -218,13 +254,13 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect(await home()).not.toHaveProperty('codexHome');
     t.c.settings.update({ agent: { runner: 'opencode' } });
     expect((await home()).configHome).toEqual({ name: 'OPENCODE_CONFIG_DIR', path: t.c.workspace.runnerHome('opencode') });
-    t.c.settings.update({ agent: { runner: 'direct' } });
+    t.c.settings.update({ agent: { runner: 'shirube' } });
     expect((await home()).configHome).toBeNull();
   });
 
-  it('4 つの CLI と direct のランナーが登録され、設定を保存すると設定のひな形が書かれる', async () => {
+  it('5 つの CLI と shirube のランナーが登録され、設定を保存すると設定のひな形が書かれる', async () => {
     const runners = (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners;
-    expect(Object.keys(runners).sort()).toEqual(['claude-code', 'codex', 'copilot-cli', 'direct', 'gemini-cli', 'mock', 'opencode']);
+    expect(Object.keys(runners).sort()).toEqual(['claude-code', 'codex', 'copilot-cli', 'gemini-cli', 'mock', 'opencode', 'shirube']);
     await a.agent
       .put('/api/admin/settings')
       .set('x-xsrf-token', a.xsrf)
@@ -257,7 +293,6 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
         dirVar: 'KNOWLEDGE_DIR1',
         originalsDir: t.c.env.knowledgeBases[0].originalsDir,
         originalsVar: 'ORIGINALS_DIR1',
-        placeholder: '{{KNOWLEDGE_DIR1}}',
         workspacePath: 'knowledge/default/',
       },
     ]);

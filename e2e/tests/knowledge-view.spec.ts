@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { ask, createUser, loginUi, newChat, updateSettings } from './helpers';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ask, createUser, loginUi, newChat, uniqueName, updateSettings, WORK_DIR } from './helpers';
 
 const EXCEL = '/knowledge?path=' + encodeURIComponent('default/manual/図入り手順書.xlsx');
 const OPERATION = '/knowledge?path=' + encodeURIComponent('default/system2/画面操作.md');
@@ -171,6 +173,10 @@ test.describe('knowledge-view Requirement 5 / knowledge-qa-system Requirement 19
       ['code/config/app.yaml', 'YAML', '.hljs-attr'],
       ['code/config/app.json', 'JSON', '.hljs-attr'],
       ['code/sql/集計.sql', 'SQL', '.hljs-keyword'],
+      ['code/scripts/deploy.sh', 'シェル', '.hljs-comment'],
+      ['code/scripts/backup.ps1', 'PowerShell', '.hljs-comment'],
+      ['code/scripts/run.bat', 'Windows バッチ', '.hljs-comment'],
+      ['code/scripts/setup.cmd', 'Windows バッチ', '.hljs-comment'],
     ];
     for (const [p, label, token] of cases) {
       await open(page, p);
@@ -681,5 +687,72 @@ test.describe('knowledge-view Requirement 8 / knowledge-qa-system Requirement 21
     await search(page, 'a', { dir: '[', dirRegex: true });
     await expect(page.getByTestId('search-q-error')).toHaveCount(0);
     await expect(page.getByTestId('search-dir-error')).toContainText('正規表現が正しくありません');
+  });
+});
+
+test.describe('knowledge-view Requirement 11: ツリーの読み直し', () => {
+  test('11.1〜11.6 裏で増えたファイルは読み直すと開いたディレクトリに出て、消えたファイルは外れる。開いているファイルと URL は変わらない', async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await page.goto(OPERATION);
+    await expect(page.getByTestId('viewer-title')).toHaveText('画面操作.md');
+    const name = `${uniqueName('reload-')}.md`;
+    const file = path.join(WORK_DIR, 'samples', 'knowledge', 'system2', name);
+    const added = page.getByTestId('tree-file').filter({ hasText: name });
+    const reload = page.getByTestId('tree-reload');
+    await expect(reload).toHaveAccessibleName('一覧を読み直す');
+    const url = page.url();
+    try {
+      fs.writeFileSync(file, '# 読み直しの確認\n');
+      await expect(added).toHaveCount(0);
+      await reload.click();
+      await expect(added).toBeVisible();
+      await expect(page.getByTestId('tree-announce')).toHaveText('一覧を読み直しました');
+      // 開いていたファイル・強調・URL はそのまま
+      await expect(page.getByTestId('viewer-title')).toHaveText('画面操作.md');
+      await expect(page.locator('[data-testid=tree-file].active')).toHaveText(/画面操作\.md/);
+      expect(page.url()).toBe(url);
+      await expect(reload).toBeEnabled();
+    } finally {
+      fs.rmSync(file, { force: true });
+    }
+    await reload.click();
+    await expect(added).toHaveCount(0);
+    await expect(page.getByTestId('tree-file').filter({ hasText: 'FAQ.md' })).toBeVisible();
+  });
+});
+
+test.describe('knowledge-view Requirement 12: サイドバーの開閉', () => {
+  test('12.2〜12.4 / 12.6 / 12.7 閉じるとファイルの表示が広がり PDF も広がった幅に合わせる。開くと検索とツリーは閉じる前のまま、URL は変わらない', async ({
+    page,
+  }) => {
+    // PDF は枠の幅に合わせて縮むが原寸より大きくはしないので、狭い画面で、サイドバーの分だけ縮んでいる状態から始める
+    await page.setViewportSize({ width: 1000, height: 800 });
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await page.goto('/knowledge?path=' + encodeURIComponent('default/office/運用マニュアル.pdf'));
+    await expect(page.getByTestId('viewer-title')).toHaveText('運用マニュアル.pdf');
+    const url = page.url();
+    const viewer = page.getByTestId('knowledge-viewer');
+    const pdfPage = page.locator('.pdf-page').first();
+    await expect(pdfPage).toBeVisible();
+    await page.getByTestId('search-q').fill('残る語');
+    const viewerWidth = (await box(viewer)).width;
+    const pageWidth = (await box(pdfPage)).width;
+    await page.getByTestId('sidebar-close').click();
+    await expect(page.getByTestId('sidebar-open')).toBeFocused();
+    await expect(page.getByTestId('search-q')).toBeHidden();
+    expect((await box(viewer)).width).toBeGreaterThan(viewerWidth);
+    await expect.poll(async () => (await box(pdfPage)).width).toBeGreaterThan(pageWidth);
+    expect(page.url()).toBe(url);
+    // 再読み込みしても閉じたまま
+    await page.reload();
+    await expect(page.getByTestId('sidebar-open')).toBeVisible();
+    await expect(page.getByTestId('search-q')).toBeHidden();
+    await page.getByTestId('sidebar-open').click();
+    await expect(page.getByTestId('sidebar-close')).toBeFocused();
+    await expect(page.getByTestId('search-q')).toBeVisible();
+    await expect(page.locator('[data-testid=tree-file].active')).toHaveText(/運用マニュアル\.pdf/);
+    expect(page.url()).toBe(url);
   });
 });

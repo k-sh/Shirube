@@ -100,4 +100,29 @@ test.describe('Requirement 2: アカウント管理(管理者)', () => {
     const del = await page.request.delete(`/api/admin/users/${me.user.id}`, { headers: { 'X-XSRF-TOKEN': xsrf } });
     expect(del.status()).toBe(403);
   });
+
+  test('admin-view 24 アカウントを検索すると該当だけが残り、絞った行でロールを変更できる。クリアで全件に戻り、一致しない語では案内が出る', async ({ page }) => {
+    const key = uniqueName('find');
+    const a = await createUser({ username: `${key}a` });
+    const b = await createUser({ username: `${key}b` });
+    await page.reload();
+    await expect(page.getByTestId('user-table')).toBeVisible();
+    const total = await page.locator('tbody tr[data-username]').count();
+    await expect(page.getByTestId('user-count')).toHaveText(`${total} 件`);
+    await page.getByTestId('user-search').fill(key.toUpperCase());
+    await expect(page.locator('tbody tr[data-username]')).toHaveCount(2);
+    await expect(page.getByTestId('user-count')).toHaveText(`該当 2 件 / 全 ${total} 件`);
+    await page.getByTestId('user-search').fill(` ${key}B `);
+    await expect(page.locator('tbody tr[data-username]')).toHaveCount(1);
+    // 絞った行でもロールを変更でき、検索語は残る
+    await page.locator(`tr[data-username="${b.username}"]`).getByTestId('user-role').selectOption('admin');
+    await expect(page.getByTestId('user-search')).toHaveValue(` ${key}B `);
+    await expect(page.locator(`tr[data-username="${b.username}"]`).getByTestId('user-role')).toHaveValue('admin');
+    await expect(page.locator(`tr[data-username="${a.username}"]`)).toHaveCount(0);
+    await page.getByTestId('user-search').fill('存在しない語-zzz');
+    await expect(page.getByTestId('user-empty')).toHaveText('該当するアカウントがありません');
+    await page.getByTestId('user-search-clear').click();
+    await expect(page.locator('tbody tr[data-username]')).toHaveCount(total);
+    await expect(page.getByTestId('user-empty')).toHaveCount(0);
+  });
 });

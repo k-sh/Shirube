@@ -10,7 +10,7 @@ import { geminiCliAdapter } from './services/agent/adapters/gemini-cli';
 import { opencodeAdapter } from './services/agent/adapters/opencode';
 import { CliRunner } from './services/agent/cli-runner';
 import { CodexRunner } from './services/agent/codex-runner';
-import { DirectRunner } from './services/agent/direct-runner';
+import { ShirubeRunner } from './services/agent/shirube/shirube-runner';
 import { LlmProxy, proxyOrigin } from './services/agent/llm-proxy';
 import { MockRunner } from './services/agent/mock-runner';
 import { AuthService, UserAdminService } from './services/auth.service';
@@ -82,7 +82,12 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const bases = new KnowledgeBases(env.knowledgeBases);
   const knowledge = new KnowledgeService(bases, undefined, () => getSettings().app.formatRules);
   const search = new SearchService(bases, () => getSettings().app.formatRules);
-  const workspace = new AgentWorkspace(env.dataDir, bases, () => getSettings().app.systems);
+  const workspace = new AgentWorkspace(
+    env.dataDir,
+    bases,
+    () => getSettings().app.systems,
+    () => getSettings().app.systemHarness,
+  );
   const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);
   // 設定のひな形(Claude Code・Gemini CLI)は、アダプタを登録すると sync が書く
@@ -94,7 +99,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     'claude-code': new CliRunner(claudeCodeAdapter, getSettings, workspace, llmProxy),
     'gemini-cli': new CliRunner(geminiCliAdapter, getSettings, workspace, llmProxy),
     'copilot-cli': new CliRunner(copilotCliAdapter, getSettings, workspace, llmProxy),
-    direct: new DirectRunner(getSettings, workspace, llm),
+    shirube: new ShirubeRunner(getSettings, llm, knowledge, search),
     ...(env.allowMockAgent ? { mock: new MockRunner(bases) } : {}),
     ...overrides.runners,
   };

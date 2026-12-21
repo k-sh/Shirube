@@ -1,6 +1,17 @@
 <div class="chat-layout">
-  <aside class="sidebar" aria-label="セッション一覧">
-    <button class="primary new-chat" type="button" (click)="newChat()" [disabled]="busy()" data-testid="new-chat"><app-icon name="plus" />新しいチャット</button>
+  <aside class="sidebar" [class.collapsed]="!sidebarOpen()" aria-label="セッション一覧">
+    <div class="sidebar-rail" [hidden]="sidebarOpen()">
+      <button type="button" class="icon sidebar-toggle sidebar-open" (click)="toggleSidebar()" [attr.aria-expanded]="sidebarOpen()" title="サイドバーを開く" aria-label="サイドバーを開く" data-testid="sidebar-open">
+        <app-icon name="panel-left-open" />
+      </button>
+    </div>
+    <div class="sidebar-body" [hidden]="!sidebarOpen()">
+    <div class="sidebar-head">
+      <button class="primary new-chat" type="button" (click)="newChat()" [disabled]="busy()" data-testid="new-chat"><app-icon name="plus" />新しいチャット</button>
+      <button type="button" class="icon sidebar-toggle sidebar-close" (click)="toggleSidebar()" [attr.aria-expanded]="sidebarOpen()" title="サイドバーを閉じる" aria-label="サイドバーを閉じる" data-testid="sidebar-close">
+        <app-icon name="panel-left-close" />
+      </button>
+    </div>
     <app-history-search
       [disabled]="busy()"
       [currentId]="currentId()"
@@ -51,6 +62,7 @@
         }
       </ul>
     }
+    </div>
   </aside>
 
   <section class="chat-main">
@@ -60,7 +72,7 @@
         <label class="model-select">
           <span class="model-select-label">モデル</span>
           <select [ngModel]="selectedModel()" (ngModelChange)="changeModel($event)" [disabled]="busy()" aria-label="使用するモデル" data-testid="model-select">
-            <option value="">{{ mc.defaultModel }}(既定)</option>
+            <option value="">{{ mc.defaultModel || '未設定' }}(既定)</option>
             @for (m of otherModels(); track m) {
               <option [value]="m">{{ m }}</option>
             }
@@ -232,6 +244,31 @@
     }
 
     <form class="composer" (ngSubmit)="send()">
+      @if (queueVisible()) {
+        <div class="send-queue" [class.stopped]="queue().stopped" role="region" aria-label="送信待ち" data-testid="send-queue">
+          <div class="send-queue-head">
+            <strong data-testid="send-queue-count">送信待ち {{ queue().items.length }} 件</strong>
+            <span class="muted small">{{ queue().stopped ? '送信を止めています' : '回答が終わると、上から順に送ります' }}</span>
+            @if (queue().stopped) {
+              <button type="button" class="subtle send-queue-resume" [disabled]="busy()" (click)="resumeQueue()" data-testid="send-queue-resume">続きを送る</button>
+            }
+          </div>
+          <ol>
+            @for (q of queue().items; track $index) {
+              <li class="send-queue-item" data-testid="send-queue-item">
+                <span class="send-queue-no">{{ $index + 1 }}</span>
+                <span class="send-queue-text" [title]="q">{{ q }}</span>
+                <button type="button" class="icon" title="取り消す" aria-label="送信待ちから取り消す" (click)="cancelQueued($index)" data-testid="send-queue-cancel">
+                  <app-icon name="x" [size]="14" />
+                </button>
+              </li>
+            }
+          </ol>
+          @if (queueFull()) {
+            <p class="muted small send-queue-full" data-testid="send-queue-full">送信待ちは {{ queueMax }} 件までです。送られるか取り消すと加えられます</p>
+          }
+        </div>
+      }
       @if (pendingFiles().length) {
         <ul class="pending-files" data-testid="pending-files">
           @for (f of pendingFiles(); track f.id) {
@@ -253,11 +290,19 @@
           (keydown)="onKeydown($event)"
           rows="1"
           aria-label="質問"
-          placeholder="質問を入力(Enter で送信 / Shift+Enter で改行)"
-          [disabled]="busy()"
+          [placeholder]="busy() ? '回答の生成中も入力できます(Enter で送信待ちに追加)' : '質問を入力(Enter で送信 / Shift+Enter で改行)'"
           data-testid="chat-input"
         ></textarea>
-        <button class="primary send" type="submit" [disabled]="busy() || uploading() || !input.trim()" title="送信" aria-label="送信" data-testid="send"><app-icon name="arrow-up" [size]="18" /></button>
+        <button
+          class="primary send"
+          type="submit"
+          [disabled]="uploading() || !input.trim() || (busy() && queueFull())"
+          [title]="busy() ? '送信待ちに追加' : '送信'"
+          [attr.aria-label]="busy() ? '送信待ちに追加' : '送信'"
+          data-testid="send"
+        >
+          <app-icon [name]="busy() ? 'list-plus' : 'arrow-up'" [size]="18" />
+        </button>
       </div>
       @if (uploading()) {
         <p class="uploading">アップロード中…</p>
