@@ -473,3 +473,22 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - AGENTS.md の自動生成(`buildAgentsMd`): スキルの行の末尾に「(使うシステム: a、b)」(どのシステムにもチェックがなければ「指定なし。対象システムを指定しない質問だけ」)、「スキルの選び方」の節に「対象システムが指定されたときは、そのシステムを使うスキルの中から選んでください。指定がないときは、すべてのスキルから選んでください。」を加える
 - 質問の前の指示(`renderPrompt`): 対象システムに使うスキルの限りがあるとき、`system1 では、次のスキルの中から選んで使ってください: a、b。ほかのスキルは使わないでください。` を加える。`ChatService` が `systemSkills(system)` を渡す。AI への指示であり、実行ディレクトリのスキルを減らす制限はしない(経路の検証も変えない)
 - テスト: バックエンド(設定の検証・除外、`systemSkills`、`buildAgentsMd`、`renderPrompt`)、フロントエンド(表・保存・未保存・システムなし)、E2E(`admin-systems.spec.ts`: 選んで保存すると AGENTS.md の自動生成と質問の指示に出る)
+
+## サブエージェントとフック(要件 27)
+- モック: `mockups/subagents-hooks.html`
+- 方針: 選んだ構成の形式で、そのまま書く(形式の変換はしない)。SKILL と同じく、内部のパスで保存して版管理し、表示と実行のときに構成のパスへ変える。公式の形式は調べた範囲で、実装のときに各 CLI の最新の仕様を確かめ、模擬の CLI と契約テストの範囲で動作を確かめる
+- 内部のパス: 既存の `AGENTS.md`・`skills/<名前>/<相対パス>` に、`agents/<名前>.<拡張子>`(サブエージェント。Codex は `.toml`、Claude Code・Copilot は `.md`)と `hooks/<名前>.json`(フック)を加える。`agent-layout.ts` の `LAYOUTS` に `agentsDir`・`agentExt`・`hooksDir`・`hooksTarget`(実行時にまとめて書く場所)を加え、`toLayoutPath`・`fromLayoutPath` を 4 種類のパスに広げる
+  - Codex: `.codex/agents/<名前>.toml`、`.codex/hooks/<名前>.json` →(まとめて)`.codex/hooks.json`
+  - Claude Code: `.claude/agents/<名前>.md`、`.claude/hooks/<名前>.json` →(まとめて)`.claude/settings.json`
+  - Copilot: `.github/agents/<名前>.md`、`.github/hooks/<名前>.json` →(まとめて)`.github/hooks/shirube.json`(個別のファイルは実行ディレクトリへは置かない)
+- 保存・読み込み: `AgentWorkspace` に `agentsDir`・`hooksDir`(`data/agents`・`data/hooks`)を加え、`listAgents()`・`listHooks()`(名前・説明・ファイル名)、`readConfigFiles`・`planConfigChanges`・`writeConfigFiles` の対象に 2 種類を加える。パスの検証(名前の規則・拡張子・サイズ・件数。1 種類あたり 100 件まで)は SKILL と同じ関数を使う。AGENT 設定の版・差分・戻す・試し実行・同時編集の警告は、パスの種類を増やすだけで同じ流れに乗る(`agent-history.service` の `skillOf` を「種類と名前」に広げる)
+- 実行ディレクトリ(`prepareRun`): サブエージェントを構成のディレクトリへ写す。フックは `mergeHooks(files, system)`(`system-harness.ts`)で、読める JSON のルートの `hooks` をイベントごとの配列として連結し、ルートのほかのキー(`version` など)は最初のファイルのものを使い、構成の `hooksTarget` に書く。Claude Code は `.claude/settings.json` が既にあるときも、`hooks` だけを差し替える(ない場合は新規)
+- Claude Code のランナー: サブエージェントがあるとき、`--allowedTools` に `Agent`・`Task` を加える(版によってツール名が違うため両方。ない版では無視される)。許可の一覧は `ALLOWED_TOOLS` の定数のままにして、加える分は呼び出し側で決める
+- 対象システムの扱い: `system-harness.ts` を一般化して `selectForSystem(app, system, kind, names)`(`kind` は `skills`・`subagents`・`hooks`)にし、`skillsForSystem` は薄い別名にする。質問の前の指示は、サブエージェントのときだけ「<system> では、次のサブエージェントの中から選んで使ってください: a、b。ほかのサブエージェントは使わないでください。」を足す(スキルと同じ位置)。フックは指示ではなく、`prepareRun` に対象システムを渡して実行ごとにまとめる(`AgentRunInput` に `system` を加える)
+- 設定: `appSchema.systemHarness` の各値を `{ skills, subagents, hooks }`(後ろ 2 つは省略時 `[]`)にする。名前の規則と上限は `skills` と同じ
+- 点検(`agent-lint.ts`): サブエージェントは TOML(Codex。`name`・`description`・`developer_instructions`)か YAML フロントマター(Claude Code・Copilot。`name`・`description` と本文)として読め、名前がファイル名と合うこと。フックは JSON として読め、ルートに `hooks` のオブジェクトがあること。実行方式が構成と合わないとき(例: Claude Code 構成なのに実行方式が Gemini CLI)は、「この実行方式では使われません」の指摘を出す。依存の追加を避けるため、TOML・YAML は最小の読み取りか既存の依存の範囲で行う(実装時に決める)
+- AGENTS.md の自動生成(`buildAgentsMd`): サブエージェントがあるときだけ「サブエージェント」の節を加え、行は `- \`名前\`: 説明`。どれかにシステムを紐付けているときだけ、スキルと同じく「(使うシステム: …)」を足す
+- 画面: ファイルツリー(`ConfigTreeComponent`)に 2 種類のフォルダを加え、メニューに「新しいサブエージェント」「新しいフック」を足す(`new-skill` と同じポップアップ。名前と説明)。`config-editor` はファイルの種類に合わせた説明(サブエージェント・フックの短い説明と、フックの注意)を出す。「システムとスキル」タブは `SystemSkillsComponent` を `SystemHarnessComponent` に改め(`ng generate`)、3 つの表を `@for` で出して 1 つの「保存」で `app.systemHarness` を保存する
+- 管理者ガイド・注意: フックの説明に、実行環境で任意のコマンドが動くこと、管理者だけが編集できる前提であることを書く
+- テスト: バックエンド(パスの変換と検証、保存・版・戻す、`mergeHooks`、質問の指示、AGENTS.md、設定の検証、点検、Claude Code の許可)、フロントエンド(ツリー・メニュー・表)、E2E(サブエージェントとフックを作って保存し、システムに紐付けて、実行ディレクトリへの配置を確かめる)
+
