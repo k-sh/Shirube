@@ -12,6 +12,9 @@ export const CLAUDE_SETTINGS = JSON.stringify({ permissions: { deny: ['WebFetch'
 /** 許可する組み込みのツール(これ以外と、登録外の SKILL は確認せず拒否する) */
 const ALLOWED_TOOLS = ['Bash', 'Read', 'Glob', 'Grep', 'Write', 'Edit'];
 
+/** サブエージェントを呼ぶツール(Claude Code の版によって Agent か Task) */
+const SUBAGENT_TOOLS = ['Agent', 'Task'];
+
 interface ClaudeBlock {
   type?: string;
   thinking?: string;
@@ -53,6 +56,8 @@ export const claudeCodeAdapter: CliAdapter = {
         '--allowedTools',
         ...ALLOWED_TOOLS,
         ...(input.skills ?? []).map((name) => `Skill(${name})`),
+        // サブエージェントを置いたときだけ、呼び出すツールも許可する(版によってツール名が違うため両方)
+        ...(input.subagents?.length ? SUBAGENT_TOOLS : []),
         '--disallowedTools',
         'WebFetch',
         'WebSearch',

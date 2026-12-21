@@ -121,6 +121,43 @@ describe('AGENT 設定のファイルの API', () => {
     expect(copilot).toMatchObject({ instructions: '.github/copilot-instructions.md', skillsDir: '.github/skills' });
   });
 
+  it('サブエージェント・フック: 構成のパスでツリーに出て、読み込み・点検・保存(版は「ファイルの変更」)ができ、構成を変えると場所が変わる', async () => {
+    const agent = 'name = "r"\ndescription = "調べる"\ndeveloper_instructions = "指示"\n';
+    const hook = JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo' }] }] } });
+    t.c.settings.update({ agent: { runner: 'codex' } });
+    const baseId = (): number => latest().id;
+    await a.agent
+      .post('/api/admin/agent-config/commit')
+      .set('x-xsrf-token', x())
+      .send({ base: baseId(), changes: [{ path: '.codex/agents/r.toml', content: agent }] })
+      .expect(200);
+    expect(latest()).toMatchObject({ action: 'files_changed', detail: { count: 1 } });
+    await a.agent
+      .post('/api/admin/agent-config/commit')
+      .set('x-xsrf-token', x())
+      .send({ base: baseId(), changes: [{ path: '.codex/hooks/audit.json', content: hook }] })
+      .expect(200);
+    const tree = (await a.agent.get('/api/admin/agent-config/tree').expect(200)).body;
+    expect(tree).toMatchObject({ agentsDir: '.codex/agents', hooksDir: '.codex/hooks', agentExt: '.toml', hooksTarget: '.codex/hooks.json', runner: 'codex' });
+    expect(tree.files.map((f: { path: string }) => f.path)).toEqual(expect.arrayContaining(['.codex/agents/r.toml', '.codex/hooks/audit.json']));
+    expect(tree.agents).toEqual([{ name: 'r', file: 'r.toml', description: '調べる' }]);
+    expect(tree.hooks).toEqual([{ name: 'audit', file: 'audit.json', description: '' }]);
+    expect((await a.agent.get(file('.codex/agents/r.toml')).expect(200)).body).toEqual({ path: '.codex/agents/r.toml', content: agent });
+    expect((await a.agent.get(file('.codex/hooks/none.json'))).status).toBe(404);
+    // 個別の保存・作成・削除の API は SKILL のファイルだけ
+    expect((await a.agent.put(file('.codex/agents/r.toml')).set('x-xsrf-token', x()).send({ content: 'x' })).status).toBe(400);
+    const lint = (path: string, content: string) => a.agent.post('/api/admin/agent-config/lint').set('x-xsrf-token', x()).send({ path, content });
+    expect((await lint('.codex/agents/r.toml', agent).expect(200)).body.findings).toEqual([]);
+    expect((await lint('.codex/hooks/audit.json', '{').expect(200)).body.findings[0].rule).toBe('hook-format');
+    // 実行方式が構成と合わないときは情報の指摘
+    t.c.settings.update({ agent: { runner: 'opencode' } });
+    expect((await lint('.codex/hooks/audit.json', hook).expect(200)).body.findings[0]).toMatchObject({ rule: 'runner-mismatch', level: 'info' });
+    // 構成を変えると、同じファイルが新しい構成の場所に出る
+    t.c.settings.update({ agent: { configLayout: 'claude-code' } });
+    const claude = (await a.agent.get('/api/admin/agent-config/tree').expect(200)).body;
+    expect(claude.files.map((f: { path: string }) => f.path)).toEqual(expect.arrayContaining(['.claude/agents/r.toml', '.claude/hooks/audit.json']));
+  });
+
   it('ファイルの読み込み・保存・作成・削除が版と監査ログに残り', async () => {
     const got = (await a.agent.get(file('AGENTS.md')).expect(200)).body;
     expect(got).toMatchObject({ path: 'AGENTS.md', content: expect.any(String) });

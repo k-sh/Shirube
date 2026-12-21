@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AppError } from '../../errors';
 import type { KnowledgeBases } from '../knowledge-bases';
-import { LAYOUTS, type AgentConfigLayout } from './agent-layout';
+import { AGENTS_PREFIX, HOOKS_PREFIX, LAYOUTS, type AgentConfigLayout } from './agent-layout';
+import { MAX_EXTRA_FILES, agentDescription, extraName, extraOf, lintExtra, mergeHooks, validExtraFile, type ExtraKind } from './agent-extras';
 import type { CliAdapter } from './cli-runner';
 import { runnerInfo, type AgentRunnerKind } from './runner-info';
 import type { AppSettings } from '../settings.service';
 import { resolveWithin } from '../safe-path';
 import { buildAgentsMd } from './agents-md-template';
-import { systemsForSkill } from '../system-harness';
+import { selectForSystem, systemsFor, type HarnessEntry } from '../system-harness';
 import type { PathMask } from './thoughts';
 import { lintConfigFile, type LintFinding } from './agent-lint';
 
@@ -22,6 +23,13 @@ const MAX_SKILL_FILES = 100;
 export const AGENTS_MD_PATH = 'AGENTS.md';
 /** 版のパスでのスキルのファイルの接頭辞 */
 export const SKILLS_PREFIX = 'skills/';
+
+/** サブエージェント・フックの 1 つ分 */
+export interface ExtraSummary {
+  name: string;
+  file: string;
+  description: string;
+}
 
 /** 保存後の状態に向けた変更(内部のパス) */
 export type InternalChange = { path: string; content: string } | { path: string; from: string } | { path: string; deleted: true };
@@ -119,6 +127,10 @@ function tomlString(s: string): string {
 export class AgentWorkspace {
   readonly baseDir: string;
   readonly skillsDir: string;
+  /** サブエージェントのファイル(`<名前>.md` / `<名前>.toml`)の置き場所 */
+  readonly agentsDir: string;
+  /** フックのファイル(`<名前>.json`)の置き場所 */
+  readonly hooksDir: string;
   readonly agentsMdPath: string;
   readonly codexHome: string;
   readonly homeDir: string;
@@ -130,15 +142,17 @@ export class AgentWorkspace {
     private readonly bases: KnowledgeBases,
     /** 案内できるシステム(AGENTS.md の {{SYSTEMS}} に埋め込む) */
     private readonly getSystems: () => string[] = () => [],
-    /** システムごとに使うスキル(AGENTS.md の自動生成に使う) */
-    private readonly getSystemHarness: () => Record<string, { skills: string[] }> = () => ({}),
+    /** システムごとに使うスキル・サブエージェント・フック(AGENTS.md の自動生成とフックの選択に使う) */
+    private readonly getSystemHarness: () => Record<string, HarnessEntry> = () => ({}),
   ) {
     this.baseDir = path.join(dataDir, 'agent');
     this.skillsDir = path.join(this.baseDir, 'skills');
+    this.agentsDir = path.join(this.baseDir, 'agents');
+    this.hooksDir = path.join(this.baseDir, 'hooks');
     this.agentsMdPath = path.join(this.baseDir, 'AGENTS.md');
     this.codexHome = path.join(this.baseDir, 'codex-home');
     this.homeDir = path.join(this.baseDir, 'home');
-    for (const d of [this.skillsDir, this.codexHome, this.homeDir]) fs.mkdirSync(d, { recursive: true });
+    for (const d of [this.skillsDir, this.agentsDir, this.hooksDir, this.codexHome, this.homeDir]) fs.mkdirSync(d, { recursive: true });
   }
 
   /** 初回起動時に既定の AGENTS.md とサンプルスキルを配置する */
@@ -178,6 +192,66 @@ export class AgentWorkspace {
   }
 
   /**
+   * システムごとの構成(案内できるシステムと対応づけ)。
+   *
+   * @returns 設定の `app` のうち対応づけに使う部分
+   */
+  private harnessApp(): { systems: string[]; systemHarness: Record<string, HarnessEntry> } {
+    return { systems: this.getSystems(), systemHarness: this.getSystemHarness() };
+  }
+
+  /**
+   * サブエージェントの一覧(名前順)。
+   *
+   * @returns 名前・ファイル名・説明
+   */
+  listAgents(): ExtraSummary[] {
+    return this.listExtras('agent');
+  }
+
+  /**
+   * フックの一覧(名前順)。
+   *
+   * @returns 名前・ファイル名(説明は空)
+   */
+  listHooks(): ExtraSummary[] {
+    return this.listExtras('hook');
+  }
+
+  /**
+   * サブエージェント・フックのファイルを一覧にする。
+   *
+   * @param kind - 種類
+   * @returns 規則に合うファイル名のものだけ(名前順)
+   */
+  private listExtras(kind: ExtraKind): ExtraSummary[] {
+    const dir = kind === 'agent' ? this.agentsDir : this.hooksDir;
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isFile() && validExtraFile(kind, d.name))
+      .map((d) => {
+        const content = fs.readFileSync(path.join(dir, d.name), 'utf8');
+        return { name: extraName(d.name), file: d.name, description: kind === 'agent' ? agentDescription(d.name, content) : '' };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /**
+   * サブエージェント・フックのファイルを読む。
+   *
+   * @param kind - 種類
+   * @param file - ファイル名
+   * @returns 内容
+   * @throws AppError(NOT_FOUND) ないとき
+   */
+  readExtra(kind: ExtraKind, file: string): string {
+    if (!validExtraFile(kind, file)) throw new AppError('BAD_PATH', `不正なパスです: ${file}`);
+    const full = path.join(kind === 'agent' ? this.agentsDir : this.hooksDir, file);
+    if (!fs.existsSync(full)) throw new AppError('NOT_FOUND', 'ファイルが見つかりません');
+    return fs.readFileSync(full, 'utf8');
+  }
+
+  /**
    * 登録されたナレッジ・AI に渡せるスキル・案内できるシステムから AGENTS.md を組み立てる。保存はしない。
    *
    * @returns 自動生成した AGENTS.md の内容
@@ -189,9 +263,11 @@ export class AgentWorkspace {
       name: s.name,
       description: s.description,
       knowledge: s.knowledge.map((k) => ({ index: Number(k.variable.slice('KNOWLEDGE_DIR'.length)), name: k.name })),
-      systems: systemsForSkill({ systems: this.getSystems(), systemHarness: this.getSystemHarness() }, s.name),
+      systems: systemsFor(this.harnessApp(), 'skills', s.name),
     }));
-    return buildAgentsMd({ knowledge, skills, systems: this.getSystems() });
+    const app = this.harnessApp();
+    const subagents = this.listAgents().map((a) => ({ name: a.name, description: a.description, systems: systemsFor(app, 'subagents', a.name) }));
+    return buildAgentsMd({ knowledge, skills, subagents, systems: this.getSystems() });
   }
 
   /**
@@ -228,6 +304,8 @@ export class AgentWorkspace {
    */
   preview(internal: string, content: string): { content: string } {
     if (internal === AGENTS_MD_PATH) return { content: this.renderInstructions(content, 'outputs/', this.listSkills()) };
+    // サブエージェント・フックは、置き換えずにそのまま実行ディレクトリへ置く(フックは実行のときにまとめる)
+    if (extraOf(internal)) return { content };
     const rest = internal.startsWith(SKILLS_PREFIX) ? internal.slice(SKILLS_PREFIX.length) : '';
     const slash = rest.indexOf('/');
     if (slash < 1 || !SKILL_NAME_RE.test(rest.slice(0, slash)) || !rest.slice(slash + 1)) throw new AppError('BAD_PATH', `不正なパスです: ${internal}`);
@@ -239,10 +317,20 @@ export class AgentWorkspace {
    *
    * @param internal - 内部のパス(`AGENTS.md` か `skills/<名前>/<相対パス>`)
    * @param content - 編集中の内容
+   * @param ctx - 今のディレクトリ構成と実行方式(サブエージェント・フックの点検に使う)
    * @returns 指摘(エラー → 警告 → 情報、同じ重さは行の順)
    * @throws AppError(BAD_PATH) 指示ファイルでも SKILL の中のファイルでもないとき
    */
-  lint(internal: string, content: string): { findings: LintFinding[] } {
+  lint(
+    internal: string,
+    content: string,
+    ctx: { layout: AgentConfigLayout; runner: string } = { layout: 'codex', runner: 'codex' },
+  ): { findings: LintFinding[] } {
+    const ex = extraOf(internal);
+    if (ex) {
+      if (!validExtraFile(ex.kind, ex.file)) throw new AppError('BAD_PATH', `不正なパスです: ${internal}`);
+      return { findings: lintExtra(ex.kind, ex.file, content, ctx.layout, ctx.runner) };
+    }
     if (internal === AGENTS_MD_PATH) {
       return { findings: lintConfigFile({ kind: 'instructions', content, skillFiles: [], otherDescriptions: [] }) };
     }
@@ -334,6 +422,13 @@ export class AgentWorkspace {
         out.set(`${SKILLS_PREFIX}${skill.name}/${rel}`, buf.toString('utf8'));
       }
     }
+    for (const kind of ['agent', 'hook'] as const) {
+      for (const f of this.listExtras(kind)) {
+        const buf = fs.readFileSync(path.join(kind === 'agent' ? this.agentsDir : this.hooksDir, f.file));
+        if (buf.length <= MAX_SKILL_FILE_BYTES && !buf.includes(0))
+          out.set(`${kind === 'agent' ? AGENTS_PREFIX : HOOKS_PREFIX}${f.file}`, buf.toString('utf8'));
+      }
+    }
     return out;
   }
 
@@ -353,6 +448,12 @@ export class AgentWorkspace {
     // 形だけを見る(SKILL の名前の規則は後で VALIDATION として示す)
     const shape = (p: string): void => {
       if (p === AGENTS_MD_PATH) return;
+      const ex = extraOf(p);
+      if (ex) {
+        if (ex.file === '' || ex.file.includes('/') || ex.file.startsWith('.') || /[\\\0]/.test(ex.file))
+          throw new AppError('BAD_PATH', `不正なパスです: ${p}`);
+        return;
+      }
       const rest = p.startsWith(SKILLS_PREFIX) ? p.slice(SKILLS_PREFIX.length) : '';
       const segs = rest.split('/');
       if (segs.some((s, k) => s === '' || s === '.' || s === '..' || (k > 0 && s.startsWith('.')) || /[\\\0]/.test(s)))
@@ -387,6 +488,16 @@ export class AgentWorkspace {
       const name = skillOf(ch.path);
       if (name !== null && !SKILL_NAME_RE.test(name) && !('deleted' in ch))
         throw problem(i, 'path', 'SKILL の名前は小文字の英数字とハイフンで、64 文字までです');
+      const ex = extraOf(ch.path);
+      if (ex && !('deleted' in ch) && !validExtraFile(ex.kind, ex.file)) {
+        throw problem(
+          i,
+          'path',
+          ex.kind === 'agent'
+            ? 'サブエージェントのファイル名は、小文字の英数字とハイフンの名前に .md か .toml を付けたものです(64 文字まで)'
+            : 'フックのファイル名は、小文字の英数字とハイフンの名前に .json を付けたものです(64 文字まで)',
+        );
+      }
     });
     // 保存後の状態で、SKILL にはファイルと SKILL.md がそろい、ファイルが 1 つのファイルの下にないこと
     const after = new Set([...current.keys()].filter((p) => !removes.includes(p)));
@@ -395,6 +506,13 @@ export class AgentWorkspace {
     for (const p of after) {
       const name = skillOf(p);
       if (name !== null) files.set(name, (files.get(name) ?? 0) + 1);
+    }
+    for (const kind of ['agent', 'hook'] as const) {
+      const n = [...after].filter((p) => extraOf(p)?.kind === kind).length;
+      if (n > MAX_EXTRA_FILES) {
+        const at = changes.findIndex((ch) => extraOf(ch.path)?.kind === kind);
+        throw problem(Math.max(at, 0), 'path', `${kind === 'agent' ? 'サブエージェント' : 'フック'}のファイル数が上限(${MAX_EXTRA_FILES})に達しています`);
+      }
     }
     for (const [name, n] of files) {
       const own = changes.findIndex((ch) => ch.path === `${SKILLS_PREFIX}${name}/SKILL.md`);
@@ -424,6 +542,8 @@ export class AgentWorkspace {
   writeConfigFiles(writes: Map<string, string>, removes: string[]): void {
     const target = (p: string): { full: string; skill: string | null } => {
       if (p === AGENTS_MD_PATH) return { full: this.agentsMdPath, skill: null };
+      const ex = extraOf(p);
+      if (ex) return { full: resolveWithin(ex.kind === 'agent' ? this.agentsDir : this.hooksDir, ex.file, { mustExist: false }), skill: null };
       const rest = p.startsWith(SKILLS_PREFIX) ? p.slice(SKILLS_PREFIX.length) : '';
       const slash = rest.indexOf('/');
       const name = rest.slice(0, slash);
@@ -741,13 +861,15 @@ export class AgentWorkspace {
    * @param runDir - 作る実行ディレクトリ
    * @param layout - AGENT 設定のディレクトリ構成(その配置でも指示ファイルと SKILL を置く)
    * @param runner - 実行方式(その方式の指示ファイル・SKILL のディレクトリも置き、Codex 以外は設定の場所を実行ディレクトリへ写す)
-   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、実行ごとの設定の場所(Codex・direct・mock は undefined)
+   * @param system - 対象システム(フックのうち、そのシステムにチェックのあるものだけをまとめる。null は指定なしで、すべて)
+   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、置いたサブエージェントの名前、実行ごとの設定の場所(Codex・direct・mock は undefined)
    */
   prepareRun(
     runDir: string,
     layout: AgentConfigLayout = 'codex',
     runner: AgentRunnerKind = 'codex',
-  ): { outputDir: string; attachmentsDir: string; skills: string[]; configHome: string | undefined } {
+    system: string | null = null,
+  ): { outputDir: string; attachmentsDir: string; skills: string[]; subagents: string[]; configHome: string | undefined } {
     const info = runnerInfo(runner);
     const outputDir = path.join(runDir, 'outputs');
     const attachmentsDir = path.join(runDir, 'attachments');
@@ -764,6 +886,7 @@ export class AgentWorkspace {
       fs.mkdirSync(path.dirname(path.join(runDir, extra)), { recursive: true });
       fs.writeFileSync(path.join(runDir, extra), instructions);
     }
+    const subagents = this.placeExtras(runDir, layout, system);
     // Codex 以外の CLI は、設定のひな形を実行ごとの場所へ写す(同時に動く実行が状態を共有しない)
     let configHome: string | undefined;
     if (runner !== 'codex' && info.configEnv) {
@@ -775,7 +898,41 @@ export class AgentWorkspace {
     const link = path.join(runDir, 'knowledge');
     fs.mkdirSync(link);
     for (const b of this.bases.list()) if (fs.existsSync(b.dir)) fs.symlinkSync(b.dir, path.join(link, b.name), 'dir');
-    return { outputDir, attachmentsDir, skills: all.map((s) => s.name), configHome };
+    return { outputDir, attachmentsDir, skills: all.map((s) => s.name), subagents, configHome };
+  }
+
+  /**
+   * サブエージェントを構成のディレクトリへ置き、フック(対象システムにチェックのあるものだけ)を 1 つにまとめて構成のフックの設定の場所へ書く。
+   *
+   * @param runDir - 実行ディレクトリ
+   * @param layout - AGENT 設定のディレクトリ構成
+   * @param system - 対象システム(null は指定なし)
+   * @returns 置いたサブエージェントの名前
+   */
+  private placeExtras(runDir: string, layout: AgentConfigLayout, system: string | null): string[] {
+    const l = LAYOUTS[layout];
+    const agents = this.listAgents();
+    if (agents.length > 0) {
+      const dir = path.join(runDir, ...l.agentsDir.split('/'));
+      fs.mkdirSync(dir, { recursive: true });
+      for (const a of agents) fs.copyFileSync(path.join(this.agentsDir, a.file), path.join(dir, a.file));
+    }
+    const hooks = this.listHooks();
+    const picked = selectForSystem(
+      this.harnessApp(),
+      system,
+      'hooks',
+      hooks.map((h) => h.name),
+    );
+    const merged = mergeHooks(
+      hooks.filter((h) => picked === null || picked.includes(h.name)).map((h) => fs.readFileSync(path.join(this.hooksDir, h.file), 'utf8')),
+    );
+    if (merged !== null) {
+      const target = path.join(runDir, ...l.hooksTarget.split('/'));
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, merged);
+    }
+    return agents.map((a) => a.name);
   }
 
   /**
@@ -788,6 +945,7 @@ export class AgentWorkspace {
    * @param layout - AGENT 設定のディレクトリ構成
    * @param settings - 現在の設定(config.toml に使う)
    * @param plan - 重ねる編集中の変更(書くファイルと消すファイル。内部のパス。`planConfigChanges` の結果)。null なら保存済みのまま
+   * @param system - 対象システム(フックの選択に使う。null は指定なし)
    * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、試し実行用の設定の場所、思考の過程から取り除くパス
    */
   prepareTrialRun(
@@ -796,15 +954,18 @@ export class AgentWorkspace {
     layout: AgentConfigLayout,
     settings: AppSettings,
     plan: { writes: Map<string, string>; removes: string[] } | null,
-  ): { outputDir: string; attachmentsDir: string; skills: string[]; configHome: string; masks: PathMask[] } {
-    const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems);
+    system: string | null = null,
+  ): { outputDir: string; attachmentsDir: string; skills: string[]; subagents: string[]; configHome: string; masks: PathMask[] } {
+    const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems, this.getSystemHarness);
     shadow.configFiles = new Map(this.configFiles);
     const { runner } = settings.agent;
     if (fs.existsSync(this.agentsMdPath)) fs.copyFileSync(this.agentsMdPath, shadow.agentsMdPath);
     fs.cpSync(this.skillsDir, shadow.skillsDir, { recursive: true });
+    fs.cpSync(this.agentsDir, shadow.agentsDir, { recursive: true });
+    fs.cpSync(this.hooksDir, shadow.hooksDir, { recursive: true });
     if (plan) shadow.writeConfigFiles(plan.writes, plan.removes);
     shadow.sync(settings);
-    const run = shadow.prepareRun(runDir, layout, runner);
+    const run = shadow.prepareRun(runDir, layout, runner, system);
     const masks = shadow.pathMasks(runDir, runner);
     masks.push({ from: this.homeDir, to: '~' });
     return { ...run, configHome: run.configHome ?? shadow.codexHome, masks };

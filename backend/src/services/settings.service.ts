@@ -153,6 +153,9 @@ const formatRuleSchema = z
     return { ...r, value: dir };
   });
 
+/** システムごとの対応づけの名前の一覧(SKILL・サブエージェント・フックの名前の規則) */
+const harnessNames = z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)).max(100);
+
 const appSchema = z.object({
   title: z.string().min(1).max(100),
   welcomeMessage: z.string().max(2000),
@@ -161,9 +164,9 @@ const appSchema = z.object({
     .array(z.string().trim().min(1).max(40))
     .max(20)
     .refine((a) => new Set(a).size === a.length, { message: '同じシステム名が重複しています' }),
-  /** システムごとに使う構成要素(システム名 → スキル名。今後サブエージェント・フックを加える)。キーを `systems` と照合するのは使う側 */
+  /** システムごとに使う構成要素(システム名 → スキル・サブエージェント・フックの名前)。キーを `systems` と照合するのは使う側 */
   systemHarness: z
-    .record(z.string().min(1).max(40), z.object({ skills: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)).max(100) }))
+    .record(z.string().min(1).max(40), z.object({ skills: harnessNames, subagents: harnessNames.default([]), hooks: harnessNames.default([]) }))
     .refine((r) => Object.keys(r).length <= 20, { message: 'システムが多すぎます' }),
   /** 表示形式の規則(上から評価し、最初の一致を使う) */
   formatRules: z.array(formatRuleSchema).max(100),

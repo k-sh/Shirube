@@ -2,7 +2,7 @@ import { buildAgentsMd } from '../src/services/agent/agents-md-template';
 
 describe('buildAgentsMd', () => {
   it('ナレッジもスキルもシステムもないときは既定の例を使う', () => {
-    const md = buildAgentsMd({ knowledge: [], skills: [], systems: [] });
+    const md = buildAgentsMd({ subagents: [], knowledge: [], skills: [], systems: [] });
     expect(md).toContain('- 使えるスキルがありません。SKILL タブで作成してください。');
     expect(md).toContain('[運用手順.md](knowledge/運用手順.md)');
     expect(md).toContain('{"system":"system1","environment":"本番","agent":"knowledge-search"');
@@ -21,7 +21,7 @@ describe('buildAgentsMd', () => {
       { name: 'none', description: 'x', knowledge: [], systems: [] },
       { name: 'single', description: 'y', knowledge: [{ index: 1, name: 'sys1' }], systems: [] },
     ];
-    const md = buildAgentsMd({ knowledge, skills, systems: ['販売"系'] });
+    const md = buildAgentsMd({ subagents: [], knowledge, skills, systems: ['販売"系'] });
     expect(md).toContain('- `all`: (説明なし)(調べるナレッジ: `knowledge/sys2/`、`knowledge/sys5/`)');
     expect(md).toContain('- `two`: 二つ目を 調べる \uFF5B\uFF5BKNOWLEDGE_DIR9\uFF5D\uFF5D(調べるナレッジ: `knowledge/sys2/`、`knowledge/sys5/`)');
     expect(md).toContain('- `none`: x(調べるナレッジ: 指定なし(スキルのファイルにナレッジの場所 knowledge/<名前>/ がありません))');
@@ -35,12 +35,13 @@ describe('buildAgentsMd', () => {
       '{"clarify":{"question":"どの環境についての質問ですか?","reason":"『夜間バッチ』は 販売\\"系 の本番と開発の両方にあります","options":["本番","開発","どちらも調べる"]}}',
     );
     expect(md).not.toContain('system3');
-    const two = buildAgentsMd({ knowledge, skills, systems: ['a', 'b', 'c'] });
+    const two = buildAgentsMd({ subagents: [], knowledge, skills, systems: ['a', 'b', 'c'] });
     expect(two).toContain(
       '{"clarify":{"question":"どのシステムについての質問ですか?","reason":"『夜間バッチ』は a と b の両方にあります","options":["a","b","どちらも調べる"]}}',
     );
     // システムごとの対応づけがあるときは、スキルの行に使うシステムと、選び方の一文を加える
     const linked = buildAgentsMd({
+      subagents: [],
       knowledge,
       skills: [
         { ...skills[0], systems: ['a', 'b{{X}}'] },
@@ -57,7 +58,7 @@ describe('buildAgentsMd', () => {
     const block = /```shirube\n {2}(.*)\n/.exec(md) as RegExpExecArray;
     expect(JSON.parse(block[1]).routes[0].system).toBe('販売"系');
     // 波括弧はプレースホルダにならないよう JSON のエスケープで書き、読み込むと元の名前に戻る
-    const brace = buildAgentsMd({ knowledge, skills, systems: ['a{{X}}', 'b'] });
+    const brace = buildAgentsMd({ subagents: [], knowledge, skills, systems: ['a{{X}}', 'b'] });
     expect(brace).not.toContain('{{X}}');
     const routes = /```shirube\n {2}(.*)\n/.exec(brace) as RegExpExecArray;
     expect(JSON.parse(routes[1]).routes[0].system).toBe('a{{X}}');

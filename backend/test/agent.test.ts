@@ -175,7 +175,13 @@ describe('AgentWorkspace', () => {
     ws.seedDefaults();
     const run = path.join(base, 'run');
     const r = ws.prepareRun(run);
-    expect(r).toEqual({ outputDir: path.join(run, 'outputs'), attachmentsDir: path.join(run, 'attachments'), skills: ['knowledge-search'] });
+    expect(r).toEqual({
+      outputDir: path.join(run, 'outputs'),
+      attachmentsDir: path.join(run, 'attachments'),
+      skills: ['knowledge-search'],
+      subagents: [],
+      configHome: undefined,
+    });
     expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toContain('- `knowledge/default/`(default、KNOWLEDGE_DIR1): ');
     expect(fs.existsSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'))).toBe(true);
     expect(fs.existsSync(path.join(run, '.github/skills/knowledge-search/SKILL.md'))).toBe(true);
@@ -714,6 +720,9 @@ describe('MockRunner', () => {
     expect(designated.text).toContain('- 対象システムの指定: sysX');
     // 対象システムで使うスキルがあるときだけ、選んで使うスキルを指示に加える
     expect(prompt).not.toContain('次のスキルの中から選んで使ってください');
+    const subs = renderPrompt({ summary: null, recent: [], compressed: false }, 'q', [], 'sysX', null, ['helper']);
+    expect(subs).toContain('sysX では、次のサブエージェントの中から選んで使ってください: helper。ほかのサブエージェントは使わないでください。');
+    expect(subs).not.toContain('次のスキルの中から');
     const limited = renderPrompt({ summary: null, recent: [], compressed: false }, 'q', [], 'sysX', ['s1', 's2']);
     expect(limited).toContain('sysX では、次のスキルの中から選んで使ってください: s1、s2。ほかのスキルは使わないでください。');
     expect(renderPrompt({ summary: null, recent: [], compressed: false }, 'q', [], null, ['s1'])).not.toContain('次のスキルの中から');
