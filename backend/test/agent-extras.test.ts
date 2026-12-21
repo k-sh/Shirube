@@ -75,6 +75,11 @@ describe('サブエージェントの説明とフックのまとめ', () => {
     expect(merged.hooks.PostToolUse).toHaveLength(2);
     expect(merged.hooks.Stop).toEqual([{ x: 1 }]);
     expect(merged.hooks.Bad).toBeUndefined();
+    // version 以外のルートのキー・__proto__ などのイベント名は持ち込まない・壊さない
+    const odd = JSON.parse(mergeHooks(['{"permissions":{"allow":["X"]},"env":{"A":"1"},"hooks":{"constructor":[{"x":1}],"__proto__":[{"y":2}]}}']) as string);
+    expect(odd.permissions).toBeUndefined();
+    expect(odd.env).toBeUndefined();
+    expect(odd.hooks.constructor).toEqual([{ x: 1 }]);
     expect(mergeHooks([])).toBeNull();
     expect(mergeHooks(['broken'])).toBeNull();
     expect(JSON.parse(mergeHooks([HOOK('a')], { permissions: { deny: ['X'] }, hooks: { Old: [] } }) as string)).toMatchObject({
@@ -212,6 +217,11 @@ describe('AgentWorkspace: サブエージェント・フック', () => {
       expect(JSON.parse(read(run, '.github/hooks/shirube.json')).hooks.PostToolUse).toHaveLength(2);
       expect(fs.existsSync(path.join(run, '.github/hooks/one.json'))).toBe(false);
     }
+    // 構成の CLI と今の実行方式が違うときは、その CLI が読まないので何も置かない(AI にも案内しない)
+    const mis = w.prepareRun(path.join(base, 'm'), 'claude-code', 'codex', 's1');
+    expect(mis.subagents).toEqual([]);
+    expect(fs.existsSync(path.join(base, 'm', '.claude/agents'))).toBe(false);
+    expect(fs.existsSync(path.join(base, 'm', '.claude/settings.json'))).toBe(false);
     // フックのファイルが読めないものだけ、サブエージェントがないときは何も置かない
     const none = ws();
     none.w.seedDefaults();

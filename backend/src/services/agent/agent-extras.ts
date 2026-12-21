@@ -80,7 +80,7 @@ export function parseHooks(content: string): Record<string, unknown> | null {
 
 /**
  * フックのファイルを、イベントごとの配列を連結して 1 つにまとめる。
- * ルートのほかのキー(`version` など)は最初のファイルのものを使う。読めないファイルは除く。
+ * ルートのキーは `version` だけ最初のファイルのものを使い、ほかは持ち込まない。読めないファイルは除く。
  *
  * @param contents - フックのファイルの内容(名前順)
  * @param base - 既にある設定(`hooks` だけを差し替え、ほかのキーは残す。なければ null)
@@ -89,15 +89,16 @@ export function parseHooks(content: string): Record<string, unknown> | null {
 export function mergeHooks(contents: string[], base: Record<string, unknown> | null = null): string | null {
   const parsed = contents.map(parseHooks).filter((p): p is Record<string, unknown> => p !== null);
   if (parsed.length === 0) return null;
-  const hooks: Record<string, unknown[]> = {};
+  const hooks = new Map<string, unknown[]>();
   for (const p of parsed) {
     for (const [event, list] of Object.entries(p.hooks as Record<string, unknown>)) {
       if (!Array.isArray(list)) continue;
-      hooks[event] = [...(hooks[event] ?? []), ...list];
+      hooks.set(event, [...(hooks.get(event) ?? []), ...list]);
     }
   }
-  const { hooks: _first, ...rest } = parsed[0];
-  return JSON.stringify({ ...(base ?? {}), ...rest, hooks }, null, 2);
+  // 最初のファイルから取るのは version だけ(権限・環境変数などの設定は持ち込ませない)
+  const rest = 'version' in parsed[0] ? { version: parsed[0].version } : {};
+  return JSON.stringify({ ...(base ?? {}), ...rest, hooks: Object.fromEntries(hooks) }, null, 2);
 }
 
 /**

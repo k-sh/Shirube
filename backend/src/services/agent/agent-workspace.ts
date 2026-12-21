@@ -886,7 +886,7 @@ export class AgentWorkspace {
       fs.mkdirSync(path.dirname(path.join(runDir, extra)), { recursive: true });
       fs.writeFileSync(path.join(runDir, extra), instructions);
     }
-    const subagents = this.placeExtras(runDir, layout, system);
+    const subagents = this.placeExtras(runDir, layout, runner, system);
     // Codex 以外の CLI は、設定のひな形を実行ごとの場所へ写す(同時に動く実行が状態を共有しない)
     let configHome: string | undefined;
     if (runner !== 'codex' && info.configEnv) {
@@ -906,11 +906,13 @@ export class AgentWorkspace {
    *
    * @param runDir - 実行ディレクトリ
    * @param layout - AGENT 設定のディレクトリ構成
+   * @param runner - 今の実行方式(構成の CLI と違えば、その CLI は読まないので何も置かない)
    * @param system - 対象システム(null は指定なし)
    * @returns 置いたサブエージェントの名前
    */
-  private placeExtras(runDir: string, layout: AgentConfigLayout, system: string | null): string[] {
+  private placeExtras(runDir: string, layout: AgentConfigLayout, runner: string, system: string | null): string[] {
     const l = LAYOUTS[layout];
+    if (l.runner !== runner) return [];
     const agents = this.listAgents();
     if (agents.length > 0) {
       const dir = path.join(runDir, ...l.agentsDir.split('/'));
