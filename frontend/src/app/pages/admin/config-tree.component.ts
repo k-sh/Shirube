@@ -3,13 +3,17 @@ import { FormsModule } from '@angular/forms';
 import type { DraftChange } from '../../core/agent-config-draft.service';
 import type { AgentConfigTree } from '../../core/models';
 import { IconComponent } from '../../shared/icon.component';
+import type { ExtraKind } from './config-extras';
 
 /** ツリーの節。パスは構成のパス */
 export interface TreeNode {
   name: string;
   path: string;
-  /** instructions: 指示ファイル / root: SKILL のディレクトリ / skill: SKILL のフォルダ / folder: SKILL の中のフォルダ / file: SKILL の中のファイル */
-  kind: 'instructions' | 'root' | 'skill' | 'folder' | 'file';
+  /**
+   * instructions: 指示ファイル / root: SKILL のディレクトリ / skill: SKILL のフォルダ / folder: SKILL の中のフォルダ / file: SKILL の中のファイル /
+   * agents-root・hooks-root: サブエージェント・フックのディレクトリ / extra: その中のファイル
+   */
+  kind: 'instructions' | 'root' | 'skill' | 'folder' | 'file' | 'agents-root' | 'hooks-root' | 'extra';
   /** 属する SKILL の名前 */
   skill: string | null;
   depth: number;
@@ -20,16 +24,19 @@ export interface TreeNode {
 export type TreeAction =
   | { type: 'create-skill'; name: string; description: string }
   | { type: 'create-file'; path: string }
+  | { type: 'create-extra'; kind: ExtraKind; name: string; description: string }
   | { type: 'rename'; from: string; to: string }
   | { type: 'delete'; node: TreeNode; files: string[] }
   | { type: 'undelete'; node: TreeNode; files: string[] }
   | { type: 'import'; x: number; y: number }
   | { type: 'export'; skill: string | null };
 
-type MenuItem = 'new-skill' | 'new-file' | 'rename' | 'delete' | 'undelete' | 'import' | 'export-all' | 'export';
+type MenuItem = 'new-skill' | 'new-subagent' | 'new-hook' | 'new-file' | 'rename' | 'delete' | 'undelete' | 'import' | 'export-all' | 'export';
 
 const MENU_LABEL: Record<MenuItem, string> = {
   'new-skill': '新しい SKILL',
+  'new-subagent': '新しいサブエージェント',
+  'new-hook': '新しいフック',
   'new-file': '新しいファイル',
   rename: '名前の変更',
   delete: '削除',
@@ -91,7 +98,22 @@ export function buildTree(tree: AgentConfigTree): TreeNode[] {
     n.children.forEach(sort);
   };
   sort(root);
-  return [{ name: tree.instructions, path: tree.instructions, kind: 'instructions', skill: null, depth: 0, children: [] }, root];
+  // サブエージェント・フックのディレクトリ(まだファイルがなくても出す。右クリックで作る場所)
+  const extraRoot = (name: string, kind: 'agents-root' | 'hooks-root'): TreeNode => {
+    const node: TreeNode = { name, path: name, kind, skill: null, depth: 0, children: [] };
+    for (const f of tree.files) {
+      if (f.skill || !f.path.startsWith(`${name}/`)) continue;
+      node.children.push({ name: f.path.slice(name.length + 1), path: f.path, kind: 'extra', skill: null, depth: 1, children: [] });
+    }
+    node.children.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    return node;
+  };
+  return [
+    { name: tree.instructions, path: tree.instructions, kind: 'instructions', skill: null, depth: 0, children: [] },
+    root,
+    extraRoot(tree.agentsDir, 'agents-root'),
+    extraRoot(tree.hooksDir, 'hooks-root'),
+  ];
 }
 
 /**
@@ -101,17 +123,17 @@ export function buildTree(tree: AgentConfigTree): TreeNode[] {
  * @returns ファイルのパス
  */
 export function filesUnder(n: TreeNode): string[] {
-  return n.kind === 'file' || n.kind === 'instructions' ? [n.path] : n.children.flatMap(filesUnder);
+  return n.kind === 'file' || n.kind === 'instructions' || n.kind === 'extra' ? [n.path] : n.children.flatMap(filesUnder);
 }
 
 /**
  * 開閉できる節か。
  *
  * @param n - 節
- * @returns SKILL のディレクトリ・SKILL のフォルダ・SKILL の中のフォルダなら true
+ * @returns SKILL・サブエージェント・フックのディレクトリ、SKILL のフォルダ・SKILL の中のフォルダなら true
  */
 function isFolder(n: TreeNode): boolean {
-  return n.kind === 'root' || n.kind === 'skill' || n.kind === 'folder';
+  return n.kind === 'root' || n.kind === 'skill' || n.kind === 'folder' || n.kind === 'agents-root' || n.kind === 'hooks-root';
 }
 
 /**
@@ -146,7 +168,7 @@ export class ConfigTreeComponent {
   /** キーボードの操作の対象(Tab で入る項目) */
   readonly focusPath = signal<string | null>(null);
   readonly menu = signal<{ node: TreeNode; items: MenuItem[]; x: number; y: number } | null>(null);
-  readonly popup = signal<{ node: TreeNode; type: 'new-skill' | 'new-file' | 'rename'; x: number; y: number } | null>(null);
+  readonly popup = signal<{ node: TreeNode; type: 'new-skill' | 'new-subagent' | 'new-hook' | 'new-file' | 'rename'; x: number; y: number } | null>(null);
   readonly popupError = signal('');
   nameInput = '';
   descInput = '';
@@ -173,8 +195,8 @@ export class ConfigTreeComponent {
 
   constructor() {
     effect(() => {
-      const root = this.tree().skillsDir;
-      untracked(() => this.expanded.update((s) => new Set([...s, root])));
+      const t = this.tree();
+      untracked(() => this.expanded.update((s) => new Set([...s, t.skillsDir, t.agentsDir, t.hooksDir])));
     });
     // 開いたファイルの上のフォルダを開き、そのファイルをキーボードの対象にする
     effect(() => {
@@ -217,13 +239,13 @@ export class ConfigTreeComponent {
    * @returns 印(変更がなければ null)
    */
   mark(n: TreeNode): TreeMark | null {
-    if (n.kind === 'file' || n.kind === 'instructions') {
+    if (n.kind === 'file' || n.kind === 'instructions' || n.kind === 'extra') {
       const c = this.draft().get(n.path);
       if (!c) return null;
       const label = c.kind === 'renamed' ? `${c.from} から名前を変更` : MARK_LABEL[c.kind];
       return { kind: c.kind, letter: MARK_LETTER[c.kind], label };
     }
-    if (n.kind === 'root') return null;
+    if (n.kind === 'root' || n.kind === 'agents-root' || n.kind === 'hooks-root') return null;
     if (this.isDeleted(n)) return { kind: 'deleted', letter: MARK_LETTER.deleted, label: MARK_LABEL.deleted };
     return filesUnder(n).some((p) => this.draft().has(p)) ? { kind: 'inside', letter: '●', label: '中に未保存の変更があります' } : null;
   }
@@ -302,10 +324,16 @@ export class ConfigTreeComponent {
    * @returns 操作
    */
   menuItems(n: TreeNode): MenuItem[] {
-    if (n.kind !== 'root' && this.isDeleted(n)) return ['undelete'];
+    if (n.kind !== 'root' && n.kind !== 'agents-root' && n.kind !== 'hooks-root' && this.isDeleted(n)) return ['undelete'];
     switch (n.kind) {
       case 'root':
         return ['new-skill', 'import', 'export-all'];
+      case 'agents-root':
+        return ['new-subagent'];
+      case 'hooks-root':
+        return ['new-hook'];
+      case 'extra':
+        return ['rename', 'delete'];
       case 'skill':
         return this.isSaved(n) ? ['new-file', 'rename', 'delete', 'export'] : ['new-file', 'rename', 'delete'];
       case 'folder':
@@ -390,6 +418,8 @@ export class ConfigTreeComponent {
     let action: TreeAction | null = null;
     if (name) {
       if (p.type === 'new-skill') action = { type: 'create-skill', name, description: this.descInput.trim() };
+      else if (p.type === 'new-subagent' || p.type === 'new-hook')
+        action = { type: 'create-extra', kind: p.type === 'new-subagent' ? 'agent' : 'hook', name, description: this.descInput.trim() };
       else if (p.type === 'new-file') action = { type: 'create-file', path: `${p.node.path}/${name}` };
       else if (name !== p.node.name) action = { type: 'rename', from: p.node.path, to: `${p.node.path.slice(0, -p.node.name.length)}${name}` };
     }

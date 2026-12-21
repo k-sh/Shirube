@@ -49,6 +49,13 @@
         <label>SKILL の名前(英小文字・数字・-) <input name="name" [(ngModel)]="nameInput" autocomplete="off" data-testid="popup-name" /></label>
         <label>説明(いつ使うか) <input name="desc" [(ngModel)]="descInput" autocomplete="off" data-testid="popup-desc" /></label>
       }
+      @case ('new-subagent') {
+        <label>サブエージェントの名前(英小文字・数字・-) <input name="name" [(ngModel)]="nameInput" autocomplete="off" data-testid="popup-name" /></label>
+        <label>説明(いつ使うか) <input name="desc" [(ngModel)]="descInput" autocomplete="off" data-testid="popup-desc" /></label>
+      }
+      @case ('new-hook') {
+        <label>フックの名前(英小文字・数字・-) <input name="name" [(ngModel)]="nameInput" autocomplete="off" data-testid="popup-name" /></label>
+      }
       @case ('new-file') {
         <label>{{ p.node.path }}/ に作るファイル(例: references/guide.md) <input name="name" [(ngModel)]="nameInput" autocomplete="off" data-testid="popup-name" /></label>
       }

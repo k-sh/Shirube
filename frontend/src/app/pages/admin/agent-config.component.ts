@@ -27,7 +27,8 @@ import type {
 } from '../../core/models';
 import { errorMessage } from '../../core/util';
 import { actionLabel, HISTORY_PAGE } from './agent-labels';
-import { checkMove, checkNewFile, checkNewSkill } from './config-draft-rules';
+import { checkMove, checkMoveExtra, checkNewExtra, checkNewFile, checkNewSkill } from './config-draft-rules';
+import { agentTemplate, extraKindOf, hookTemplate } from './config-extras';
 import { ConfigDraftBarComponent, type EditConflict } from './config-draft-bar.component';
 import { ConfigEditorComponent, DRAFT_VERSION, type ConfigDiff } from './config-editor.component';
 import { ConfigHistoryComponent, type HistoryComparison } from './config-history.component';
@@ -137,6 +138,13 @@ export class AgentConfigComponent {
     if (!t || !p || !p.startsWith(`${t.skillsDir}/`)) return null;
     const name = p.slice(t.skillsDir.length + 1).split('/')[0];
     return t.skills.find((s) => s.name === name) ?? null;
+  });
+  /** 開いているファイルがサブエージェント・フックなら、その種類と、構成の説明に使う情報 */
+  readonly openExtra = computed(() => {
+    const t = this.tree();
+    const p = this.open();
+    const kind = t && p ? extraKindOf(t, p) : null;
+    return t && kind ? { kind, layout: t.layout, runner: t.runner, hooksTarget: t.hooksTarget, ext: t.agentExt } : null;
   });
   readonly diffSel = computed(() => {
     const d = this.diff();
@@ -473,14 +481,19 @@ export class AgentConfigComponent {
     const files = this.draft.files();
     const skillOf = (p: string): string => p.slice(t.skillsDir.length + 1).split('/')[0];
     switch (a.type) {
+      case 'create-extra':
+        return a.kind === 'agent' ? checkNewExtra(a.name, t.agentsDir, t.agentExt, files) : checkNewExtra(a.name, t.hooksDir, '.json', files);
       case 'create-skill':
         return checkNewSkill(a.name, t.skillsDir, files);
       case 'create-file': {
         const folder = `${t.skillsDir}/${skillOf(a.path)}`;
         return checkNewFile(folder, a.path.slice(folder.length + 1), files);
       }
-      case 'rename':
+      case 'rename': {
+        const kind = extraKindOf(t, a.from);
+        if (kind) return checkMoveExtra(a.from, a.to, kind === 'agent' ? t.agentsDir : t.hooksDir, kind === 'agent' ? ['.md', '.toml'] : ['.json'], files);
         return checkMove(a.from, a.to, a.from === `${t.skillsDir}/${skillOf(a.from)}` ? 'skill' : 'file', t.skillsDir, skillOf(a.from), files);
+      }
       default:
         return null;
     }
@@ -501,6 +514,13 @@ export class AgentConfigComponent {
         const t = this.tree() as AgentConfigTree;
         const path = `${t.skillsDir}/${a.name}/SKILL.md`;
         this.draft.add(path, `---\nname: ${a.name}\ndescription: ${a.description}\n---\n\n# ${a.name}\n\n手順を記述してください。\n`);
+        await this.openFile(path);
+        break;
+      }
+      case 'create-extra': {
+        const t = this.tree() as AgentConfigTree;
+        const path = a.kind === 'agent' ? `${t.agentsDir}/${a.name}${t.agentExt}` : `${t.hooksDir}/${a.name}.json`;
+        this.draft.add(path, a.kind === 'agent' ? agentTemplate(t.agentExt, a.name, a.description) : hookTemplate(t.runner));
         await this.openFile(path);
         break;
       }

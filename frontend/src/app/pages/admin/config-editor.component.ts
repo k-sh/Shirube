@@ -57,6 +57,8 @@ export class ConfigEditorComponent {
   readonly busy = input(false);
   /** 開いているファイルの SKILL */
   readonly skill = input<Skill | null>(null);
+  /** 開いているファイルがサブエージェント・フックのとき、その種類と構成の情報 */
+  readonly extra = input<{ kind: 'agent' | 'hook'; layout: string; runner: string; hooksTarget: string; ext: string } | null>(null);
   /** プレースホルダの表に出すナレッジ */
   readonly bases = input<KnowledgeBaseInfo[]>([]);
   readonly diff = input<ConfigDiff | null>(null);
