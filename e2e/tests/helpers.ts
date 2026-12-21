@@ -179,7 +179,7 @@ export async function openConfigFile(page: Page, path: string, skillsDir = '.age
 export async function treeMenu(
   page: Page,
   path: string,
-  item: 'new-skill' | 'new-file' | 'rename' | 'delete' | 'import' | 'export-all' | 'export',
+  item: 'new-skill' | 'new-subagent' | 'new-hook' | 'new-file' | 'rename' | 'delete' | 'import' | 'export-all' | 'export',
 ): Promise<void> {
   await treeItem(page, path).click({ button: 'right' });
   await page.getByTestId(`menu-${item}`).click();

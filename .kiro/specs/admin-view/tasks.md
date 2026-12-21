@@ -386,3 +386,18 @@
   - システムを足してチェックを入れて保存すると、設定と AGENTS.md の自動生成に反映され、再読み込みしてもチェックが残る。既存の E2E がすべて通る
   - _Depends: 27.2_
   - _Requirements: 26.1, 26.2, 26.3_
+
+- [x] 28. サブエージェントとフック
+- [x] 28.1 バックエンドを加える
+  - サブエージェント(`agents/<名前>.<md|toml>`)・フック(`hooks/<名前>.json`)を AGENT 設定として保存・履歴・点検でき、実行時に選んだ構成の場所へ置く(フックは実行時にまとめる)。`app.systemHarness` に `subagents`・`hooks` を加え、指示・AGENTS.md の自動生成・Claude Code の許可ツールに反映する。バックエンドの単体テストが通り、カバレッジが 100% のまま
+  - _Boundary: agent-layout, agent-extras, agent-workspace, system-harness, SettingsService, context-builder, agents-md-template, adapters/claude-code, agent-config.routes, agent-history_
+  - _Requirements: 27.1〜27.12_
+- [x] 28.2 画面を加える
+  - ツリーにサブエージェント・フックのフォルダと、右クリックの新規作成・名前の変更・削除、フックの注意書き、「システムごとの構成」タブ。単体テストが通る
+  - _Depends: 28.1_
+  - _Boundary: ConfigTree, AgentConfig, ConfigEditor, SystemHarnessComponent, config-extras, config-draft-rules_
+  - _Requirements: 27.1〜27.12_
+- [x] 28.3 E2E・ドキュメントを加える
+  - ツリーで作成して保存し、システムごとに選ぶと設定と AGENTS.md に反映される。管理者ガイド・変更履歴を更新する。既存の E2E がすべて通る
+  - _Depends: 28.2_
+  - _Requirements: 27.1〜27.12_
