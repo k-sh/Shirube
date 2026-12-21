@@ -95,12 +95,19 @@ describe('SettingsService', () => {
   it('システムとスキルの紐付け: 保存した値を丸ごと置き換え、不正な形・多すぎる指定は拒否', () => {
     const { s } = svc();
     expect(s.update({ app: { systemHarness: { a: { skills: ['x'] }, b: { skills: [] } } } }).app.systemHarness).toEqual({
-      a: { skills: ['x'] },
-      b: { skills: [] },
+      a: { skills: ['x'], subagents: [], hooks: [] },
+      b: { skills: [], subagents: [], hooks: [] },
     });
-    expect(s.update({ app: { systemHarness: { c: { skills: ['y'] } } } }).app.systemHarness).toEqual({ c: { skills: ['y'] } });
+    expect(s.update({ app: { systemHarness: { c: { skills: ['y'] } } } }).app.systemHarness).toEqual({ c: { skills: ['y'], subagents: [], hooks: [] } });
     expect(() => s.update({ app: { systemHarness: { a: { skills: [''] } } } })).toThrow();
     expect(() => s.update({ app: { systemHarness: { a: { skills: ['../x'] } } } })).toThrow();
+    expect(s.update({ app: { systemHarness: { d: { skills: [], subagents: ['sub-1'], hooks: ['h1'] } } } }).app.systemHarness.d).toEqual({
+      skills: [],
+      subagents: ['sub-1'],
+      hooks: ['h1'],
+    });
+    expect(() => s.update({ app: { systemHarness: { a: { skills: [], subagents: ['Bad Name'] } } } })).toThrow();
+    expect(() => s.update({ app: { systemHarness: { a: { skills: [], hooks: ['../h'] } } } })).toThrow();
     expect(() => s.update({ app: { systemHarness: { a: { skills: Array.from({ length: 101 }, (_, i) => `s${i}`) } } } })).toThrow();
     const many = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`sys${i}`, { skills: [] }]));
     expect(() => s.update({ app: { systemHarness: many } })).toThrow();

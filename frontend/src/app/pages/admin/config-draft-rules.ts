@@ -5,6 +5,8 @@ export const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MAX_PATH = 600;
 
 const NAME_RULE = 'SKILL の名前は、小文字の英数字とハイフンで、64 文字までです';
+/** サブエージェント・フックの名前の規則 */
+const EXTRA_NAME_RULE = '名前は、小文字の英数字とハイフンで、64 文字までです';
 
 /**
  * SKILL の中の相対パスの形を確かめる。
@@ -99,4 +101,35 @@ export function checkMove(from: string, to: string, kind: 'skill' | 'folder' | '
     if (bad) return bad;
   }
   return null;
+}
+
+/**
+ * 新しいサブエージェント・フックの名前を確かめる。
+ *
+ * @param name - 名前(拡張子を除く)
+ * @param dir - 置き先のディレクトリ(構成のパス)
+ * @param ext - 拡張子(`.md`・`.toml`・`.json`)
+ * @param files - 作業中のファイルのパス
+ * @returns 誤りの説明(正しければ null)
+ */
+export function checkNewExtra(name: string, dir: string, ext: string, files: string[]): string | null {
+  if (!SKILL_NAME_RE.test(name)) return EXTRA_NAME_RULE;
+  return files.includes(`${dir}/${name}${ext}`) ? `${name}${ext} は既にあります` : null;
+}
+
+/**
+ * サブエージェント・フックの名前の変更の移し先を確かめる(同じディレクトリの中の、規則に合うファイル名だけ)。
+ *
+ * @param from - 今のパス
+ * @param to - 新しいパス
+ * @param dir - ディレクトリ(構成のパス)
+ * @param exts - 使える拡張子
+ * @param files - 作業中のファイルのパス
+ * @returns 誤りの説明(正しければ null)
+ */
+export function checkMoveExtra(from: string, to: string, dir: string, exts: string[], files: string[]): string | null {
+  const file = to.startsWith(`${dir}/`) ? to.slice(dir.length + 1) : '';
+  const m = /^(.+?)(\.[a-z]+)$/.exec(file);
+  if (!m || !exts.includes(m[2]) || !SKILL_NAME_RE.test(m[1])) return `${EXTRA_NAME_RULE}(ファイル名は ${exts.join(' か ')} を付けます)`;
+  return files.filter((f) => f !== from).includes(to) ? `${file} は既にあります` : null;
 }

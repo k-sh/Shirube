@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: サブエージェントとフック(admin-view 要件 27)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/app.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/admin-harness.component.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/config-tree.component.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/config-editor.component.css">
+<style>
+  /* ---- 提案するスタイル(実装でコンポーネントの .css に加える) ---- */
+  .sys-skill-table td.check, .sys-skill-table th.check { text-align: center; }
+  .sys-skill-table td.sys { font-weight: 600; white-space: nowrap; }
+  .sys-skill-actions { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
+  .sys-skill-all { color: var(--muted); }
+  .sys-kind { margin-top: var(--space-5); }
+  .sys-skill-table { table-layout: fixed; }
+  .sys-skill-table th:first-child { width: 40%; }
+  /* ---- モックの説明用(実装しない) ---- */
+  .mock-banner { background: #fff8db; border-bottom: 1px solid #ecd98a; padding: 12px 24px; font-size: 14px; }
+  .mock-screen { max-width: 1180px; margin: 32px auto; padding: 0 24px; }
+  .mock-caption { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+  .mock-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #8c2341; color: #fff; font-size: 14px; flex: none; }
+  .mock-notes { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
+  .mock-frame { border: 1px dashed var(--border-strong); border-radius: 12px; overflow: hidden; padding: 0 0 24px; }
+  .mock-pane { padding: 16px; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 2px; border-radius: 4px; }
+  .mock-menu { position: absolute; left: 250px; top: 187px; z-index: 5; }
+  .mock-tree { position: relative; }
+  .mock-editor pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; white-space: pre-wrap; font-size: 13px; margin: 8px 0; }
+  pre.mock-pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; white-space: pre-wrap; font-size: 13px; margin: 8px 0; }
+</style></head><body>
+<div class="mock-banner"><strong>画面イメージ案(モック)</strong>: AGENT 設定にサブエージェントとフックを加え、システムごとに選べるようにする案です(admin-view 要件 27)。例は Claude Code の構成です。黄色の枠が新しく加わる部分です。ボタンは動きません。</div>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">1</span>AGENT 設定のファイルツリーに、サブエージェントとフックのフォルダを加える</h2><ul class="mock-notes"><li>構成(Claude Code・Codex・Copilot)ごとの場所に出る(Claude Code: <code>.claude/agents</code>・<code>.claude/hooks</code>)</li><li>右クリックで「新しいサブエージェント」「新しいフック」。名前と説明を入れると、構成の形式のひな形を作って開く</li><li>編集・名前の変更・削除・未保存の変更・保存・版の履歴・差分・戻す・試し実行は、SKILL のファイルと同じ</li></ul><div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" class="tabs"><button type="button" role="tab">アカウント</button><button type="button" role="tab">設定</button><button type="button" role="tab" class="active">ハーネス設計</button><button type="button" role="tab">監査ログ / システム</button></nav><nav class="subtabs" role="tablist" aria-label="ハーネス設計"><button type="button" role="tab" class="active" aria-selected="true">AGENT 設定</button><button type="button" role="tab" aria-selected="false">システムごとの構成</button><button type="button" role="tab" aria-selected="false">フィードバック・改善案</button><button type="button" role="tab" aria-selected="false">確認用の質問集</button></nav><div class="mock-pane"><div class="mock-tree card"><h3 class="config-pane-title">ファイル</h3><ul class="config-tree-list" role="tree"><li class="config-tree-item" style="padding-left:8px">&nbsp;&nbsp;&nbsp;&nbsp;📄 <span class="config-tree-name">CLAUDE.md</span></li><li class="config-tree-item" style="padding-left:8px">▾ 📂 <span class="config-tree-name">.claude/skills</span></li><li class="config-tree-item" style="padding-left:22px">▾ 📂 <span class="config-tree-name">knowledge-search</span></li><li class="config-tree-item" style="padding-left:36px">&nbsp;&nbsp;&nbsp;&nbsp;📄 <span class="config-tree-name">SKILL.md</span></li><li class="config-tree-item mock-new" style="padding-left:8px">▾ 📂 <span class="config-tree-name">.claude/agents</span></li><li class="config-tree-item active mock-new" style="padding-left:22px">&nbsp;&nbsp;&nbsp;&nbsp;📄 <span class="config-tree-name">manual-researcher.md</span><span class="tree-change tree-change-A" title="追加">A</span></li><li class="config-tree-item mock-new" style="padding-left:8px">▾ 📂 <span class="config-tree-name">.claude/hooks</span></li><li class="config-tree-item mock-new" style="padding-left:22px">&nbsp;&nbsp;&nbsp;&nbsp;📄 <span class="config-tree-name">audit-log.json</span><span class="tree-change tree-change-A" title="追加">A</span></li></ul>
+<div class="context-menu mock-menu mock-new" role="menu"><button type="button" role="menuitem">新しいサブエージェント</button></div></div>
+<div class="mock-editor"><p class="muted small">「新しいサブエージェント」を選ぶと、名前と説明を入れるポップアップが出て、構成の形式のひな形を作って開きます(SKILL の「新しい SKILL」と同じ流れ)。「新しいフック」は <code>.claude/hooks</code> を右クリックして選びます。</p>
+<form class="context-popup mock-new" style="position:static;width:380px"><label>サブエージェントの名前(英小文字・数字・-) <input value="manual-researcher" readonly></label><label>説明(いつ使うか) <input value="製品マニュアルの手順を調べて要点を返す" readonly></label><div class="row"><button type="button" class="primary">作成</button><button type="button">取り消し</button></div></form></div></div></main></div></section>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">2</span>ファイルの種類ごとの説明と点検</h2><ul class="mock-notes"><li>サブエージェントは構成の形式(Codex は TOML、Claude Code・Copilot は Markdown と YAML フロントマター)でそのまま書く。形式の自動変換はしない</li><li>フックは構成の形式の JSON。「任意のコマンドを実行できる」注意を出す</li><li>形式の誤りや、実行方式が構成と合わないことは、点検の指摘で示す(保存は止めない)</li></ul><div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" class="tabs"><button type="button" role="tab">アカウント</button><button type="button" role="tab">設定</button><button type="button" role="tab" class="active">ハーネス設計</button><button type="button" role="tab">監査ログ / システム</button></nav><nav class="subtabs" role="tablist" aria-label="ハーネス設計"><button type="button" role="tab" class="active" aria-selected="true">AGENT 設定</button><button type="button" role="tab" aria-selected="false">システムごとの構成</button><button type="button" role="tab" aria-selected="false">フィードバック・改善案</button><button type="button" role="tab" aria-selected="false">確認用の質問集</button></nav><div class="mock-pane" style="grid-template-columns:minmax(0,1fr)"><div class="mock-editor">
+<div class="config-editor-head"><div class="config-editor-title"><strong class="config-editor-path">.claude/agents/manual-researcher.md</strong> <span class="chip">未保存</span></div></div>
+<p class="muted small mock-new">サブエージェント: 質問の途中で呼ばれて、調べものを任される小さなエージェントです。この構成(Claude Code)の形式(Markdown と YAML フロントマター)で書きます。<strong>実行方式が Claude Code のときだけ</strong>使われます。</p>
+<pre>---
+name: manual-researcher
+description: 製品マニュアルの手順を調べて要点を返す
+tools: Read, Grep, Glob
+---
+
+knowledge/product-manual/ の中だけを調べ、手順の要点と根拠のファイルを返してください。</pre>
+<div class="config-editor-head"><div class="config-editor-title"><strong class="config-editor-path">.claude/hooks/audit-log.json</strong></div></div>
+<p class="muted small mock-new">フック: 決まったタイミングでコマンドを実行します。実行するときに、システムごとに選んだフックを 1 つにまとめて <code>.claude/settings.json</code> へ書きます。<strong>フックは実行環境で任意のコマンドを実行できます。編集できるのは管理者だけです。</strong></p>
+<pre>{
+  &quot;hooks&quot;: {
+    &quot;PostToolUse&quot;: [
+      { &quot;matcher&quot;: &quot;Bash&quot;,
+        &quot;hooks&quot;: [ { &quot;type&quot;: &quot;command&quot;, &quot;command&quot;: &quot;.claude/skills/knowledge-search/scripts/audit.sh&quot; } ] }
+    ]
+  }
+}</pre>
+<section class="config-lint mock-new" aria-label="点検"><div class="config-lint-head"><strong>点検</strong><span class="muted small">警告 1 件</span></div><ul class="small"><li>警告 .claude/hooks/audit-log.json: この実行方式(Gemini CLI)では、フックは使われません(Claude Code の構成のフックです)</li></ul></section>
+</div></div></main></div></section>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">3</span>「システムとスキル」タブを「システムごとの構成」に改め、種類ごとの表を並べる</h2><ul class="mock-notes"><li>スキルの表の下に、サブエージェントの表とフックの表を同じ見た目で並べる</li><li>1 つの「保存」で 3 つの対応づけをまとめて保存し、監査ログに残す(保存するまで反映しない)</li><li>サブエージェント・フックがまだないときは、その表を出さない</li></ul><div class="mock-frame"><main class="page"><h1>管理</h1><nav role="tablist" class="tabs"><button type="button" role="tab">アカウント</button><button type="button" role="tab">設定</button><button type="button" role="tab" class="active">ハーネス設計</button><button type="button" role="tab">監査ログ / システム</button></nav><nav class="subtabs" role="tablist" aria-label="ハーネス設計"><button type="button" role="tab" aria-selected="false">AGENT 設定</button><button type="button" role="tab" class="active mock-new" aria-selected="true">システムごとの構成</button><button type="button" role="tab" aria-selected="false">フィードバック・改善案</button><button type="button" role="tab" aria-selected="false">確認用の質問集</button></nav><p class="muted small">種類ごとに、どのシステムで使うかを選びます。システムの追加・削除は「設定」タブの「案内できるシステム」で行います。</p><section class="sys-kind"><h3>スキル</h3><table class="grid small sys-skill-table"><thead><tr><th>スキル</th><th class="check">system1</th><th class="check">system2</th><th class="check">system3</th></tr></thead><tbody><tr><td class="sys"><code>knowledge-search</code><br><span class="muted small">ナレッジ検索(共通)</span></td><td class="check"><input type="checkbox" aria-label="knowledge-search を system1 で使う" checked></td><td class="check"><input type="checkbox" aria-label="knowledge-search を system2 で使う" checked></td><td class="check"><input type="checkbox" aria-label="knowledge-search を system3 で使う" checked></td></tr><tr><td class="sys"><code>system1-search</code><br><span class="muted small">system1 の手順を調べる</span></td><td class="check"><input type="checkbox" aria-label="system1-search を system1 で使う" checked></td><td class="check"><input type="checkbox" aria-label="system1-search を system2 で使う"></td><td class="check"><input type="checkbox" aria-label="system1-search を system3 で使う"></td></tr><tr><td class="sys"><code>report-draft</code><br><span class="muted small">報告書の下書き</span></td><td class="check"><input type="checkbox" aria-label="report-draft を system1 で使う"></td><td class="check"><input type="checkbox" aria-label="report-draft を system2 で使う"></td><td class="check"><input type="checkbox" aria-label="report-draft を system3 で使う"></td></tr></tbody></table><p class="muted small sys-skill-all">チェックのあるスキルが 1 つもないシステムは、全スキルから選びます。</p></section><section class="sys-kind mock-new"><h3>サブエージェント</h3><table class="grid small sys-skill-table"><thead><tr><th>サブエージェント</th><th class="check">system1</th><th class="check">system2</th><th class="check">system3</th></tr></thead><tbody><tr><td class="sys"><code>manual-researcher</code><br><span class="muted small">製品マニュアルの手順を調べて要点を返す</span></td><td class="check"><input type="checkbox" aria-label="manual-researcher を system1 で使う" checked></td><td class="check"><input type="checkbox" aria-label="manual-researcher を system2 で使う" checked></td><td class="check"><input type="checkbox" aria-label="manual-researcher を system3 で使う" checked></td></tr><tr><td class="sys"><code>system1-checker</code><br><span class="muted small">system1 の設定値を確かめる</span></td><td class="check"><input type="checkbox" aria-label="system1-checker を system1 で使う" checked></td><td class="check"><input type="checkbox" aria-label="system1-checker を system2 で使う"></td><td class="check"><input type="checkbox" aria-label="system1-checker を system3 で使う"></td></tr></tbody></table><p class="muted small sys-skill-all">対象システムを選んだ質問では、チェックのあるサブエージェントから選ぶよう AI に指示します。指定がない・チェックがないときは、すべてから選べます。</p></section><section class="sys-kind mock-new"><h3>フック</h3><table class="grid small sys-skill-table"><thead><tr><th>フック</th><th class="check">system1</th><th class="check">system2</th><th class="check">system3</th></tr></thead><tbody><tr><td class="sys"><code>audit-log</code><br><span class="muted small">操作を記録する</span></td><td class="check"><input type="checkbox" aria-label="audit-log を system1 で使う" checked></td><td class="check"><input type="checkbox" aria-label="audit-log を system2 で使う" checked></td><td class="check"><input type="checkbox" aria-label="audit-log を system3 で使う" checked></td></tr><tr><td class="sys"><code>system1-guard</code><br><span class="muted small">system1 では書き込みを止める</span></td><td class="check"><input type="checkbox" aria-label="system1-guard を system1 で使う" checked></td><td class="check"><input type="checkbox" aria-label="system1-guard を system2 で使う"></td><td class="check"><input type="checkbox" aria-label="system1-guard を system3 で使う"></td></tr></tbody></table><p class="muted small sys-skill-all">対象システムを選んだ質問では、チェックのあるフックだけを実行ごとにまとめます。指定がない・チェックがないときは、すべてのフックを使います。</p></section><div class="sys-skill-actions"><button type="button" class="primary">保存</button><span class="muted small mock-new" role="status">変更はまだ保存していません</span></div></main></div></section>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">4</span>AI への反映</h2><ul class="mock-notes"><li>サブエージェント: 対象システムを選んだ質問で、チェックのあるものから選ぶよう質問の前の指示に書く(スキルと同じ。ファイルは外さない)</li><li>フック: 対象システムにチェックのあるものだけを、実行ごとに 1 つにまとめて構成のフックの設定ファイルに書く。指定なし・チェックなしはすべて</li><li>Claude Code では、サブエージェントを呼べるツールの許可も加える</li></ul><div class="mock-frame" style="padding:16px"><p class="small"><strong>実行ディレクトリへの配置</strong>(実行方式: Claude Code、対象システム: system1 の質問)</p>
+<pre class="mock-pre">CLAUDE.md
+.claude/skills/…                       (保存済みのスキル)
+<span class="mock-new">.claude/agents/manual-researcher.md</span>      (サブエージェント: 全部置く。選ぶのは質問の前の指示)
+<span class="mock-new">.claude/agents/system1-checker.md</span>
+<span class="mock-new">.claude/settings.json</span>                    (hooks: system1 にチェックのある audit-log・system1-guard をまとめたもの)</pre>
+<p class="small"><strong>質問の前の指示</strong>(対象システムを選んだとき。サブエージェントのチェックがあるときだけ足す)</p>
+<pre class="mock-pre">## 対象システムの指定
+ユーザは対象システムとして「system1」を指定しています。system1 についてだけ調べて回答してください。
+system1 では、次のスキルの中から選んで使ってください: knowledge-search、system1-search。ほかのスキルは使わないでください。<span class="mock-new">
+system1 では、次のサブエージェントの中から選んで使ってください: manual-researcher、system1-checker。ほかのサブエージェントは使わないでください。</span></pre>
+<p class="small"><strong>AGENTS.md の自動生成</strong>(サブエージェントがあるときだけ「サブエージェント」の節が加わる)</p>
+<pre class="mock-pre"><span class="mock-new">## サブエージェント
+- `manual-researcher`: 製品マニュアルの手順を調べて要点を返す(使うシステム: system1、system2、system3)
+- `system1-checker`: system1 の設定値を確かめる(使うシステム: system1)</span></pre></div></section>
+</body></html>

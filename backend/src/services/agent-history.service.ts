@@ -2,7 +2,7 @@ import { nowIso } from '../db/database';
 import { AppError, notFound } from '../errors';
 import { contentHash, type AgentHistoryRepository, type AgentVersionListRow, type AgentVersionRow } from '../repositories/agent-history.repository';
 import { toLayoutPath, type AgentConfigLayout } from './agent/agent-layout';
-import { SKILLS_PREFIX, type AgentWorkspace, type InternalChange } from './agent/agent-workspace';
+import { AGENTS_MD_PATH, SKILLS_PREFIX, type AgentWorkspace, type InternalChange } from './agent/agent-workspace';
 
 /** 残す版の数 */
 export const AGENT_HISTORY_MAX = 100;
@@ -118,7 +118,9 @@ export function commitAction(
     }
     if (allDeletes && !remains(only)) return { action: 'skill_deleted', detail: { name: only } };
   }
-  if (changes.length === 1) {
+  // サブエージェント・フックのファイル(SKILL でも指示ファイルでもない)の 1 件の変更は、まとめての変更として扱う
+  const isExtra = (p: string): boolean => p !== AGENTS_MD_PATH && skillOf(p) === null;
+  if (changes.length === 1 && !isExtra(changes[0].path)) {
     const [ch] = changes;
     if ('content' in ch) {
       return only === null ? { action: 'agents_md_saved', detail: null } : { action: 'skill_file_saved', detail: { name: only, path: relOf(ch.path) } };

@@ -22,6 +22,13 @@ const tree = (extra: Partial<AgentConfigTree> = {}): AgentConfigTree => ({
   layout: 'codex',
   instructions: 'AGENTS.md',
   skillsDir: '.agents/skills',
+  agentsDir: '.codex/agents',
+  hooksDir: '.codex/hooks',
+  agentExt: '.toml',
+  hooksTarget: '.codex/hooks.json',
+  runner: 'codex',
+  agents: [],
+  hooks: [],
   files: [
     { path: 'AGENTS.md', skill: null },
     { path: '.agents/skills/faq/SKILL.md', skill: 'faq' },
@@ -158,7 +165,7 @@ describe('AGENT 設定の画面', () => {
 
   it('ツリーと履歴を読み込み、何も開いていなければ案内を出す。SKILL のフォルダには説明', async () => {
     const { qa, q, item } = await create(AgentConfigComponent);
-    expect(qa('[role=treeitem]').map((x) => x.textContent?.trim())).toEqual(['AGENTS.md', '.agents/skills', 'api', 'faq']);
+    expect(qa('[role=treeitem]').map((x) => x.textContent?.trim())).toEqual(['AGENTS.md', '.agents/skills', 'api', 'faq', '.codex/agents', '.codex/hooks']);
     expect(item('.agents/skills').getAttribute('aria-expanded')).toBe('true');
     expect(item('.agents/skills/faq').getAttribute('aria-expanded')).toBe('false');
     expect(item('.agents/skills/faq').getAttribute('title')).toBe('faq の説明');
@@ -891,6 +898,20 @@ describe('AGENT 設定の画面', () => {
       expect(c.draft.changes()).toEqual([{ kind: 'added', path: '.agents/skills/newskill/SKILL.md', from: null, edited: false }]);
       expect(admin['commitAgentConfig']).not.toHaveBeenCalled();
       expect(item('.agents/skills/newskill/SKILL.md').querySelector('[data-testid=tree-change]')?.textContent?.trim()).toBe('A');
+    });
+
+    it('新しいサブエージェント・フック: 雛形が未保存の変更(追加)になって開く。重複はその場で誤りを出す', async () => {
+      const a = await viaMenu('.codex/agents', 'new-subagent', { name: 'reviewer', desc: '説明' });
+      expect(a.c.open()).toBe('.codex/agents/reviewer.toml');
+      expect(a.c.draft.changes()).toEqual([{ kind: 'added', path: '.codex/agents/reviewer.toml', from: null, edited: false }]);
+      expect(a.c.content()).toContain('reviewer');
+      const h = await viaMenu('.codex/hooks', 'new-hook', { name: 'audit' });
+      expect(h.c.open()).toBe('.codex/hooks/audit.json');
+      expect(h.c.content()).toContain('PostToolUse');
+      expect(h.c.draft.changes().map((x) => x.path)).toContain('.codex/hooks/audit.json');
+      const bad = await viaMenu('.codex/hooks', 'new-hook', { name: 'Bad Name' }, true);
+      expect(bad.q('[data-testid=popup-error]')).not.toBeNull();
+      expect(bad.c.draft.changes().length).toBe(2);
     });
 
     it('新しいファイル: フォルダからの相対パスで作り、空で開く', async () => {

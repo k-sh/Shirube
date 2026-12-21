@@ -27,6 +27,21 @@ describe('Claude Code アダプタ', () => {
     expect(claudeCodeAdapter.viaProxy).toBe(true);
   });
 
+  it('サブエージェントを置いたときだけ、呼び出すツールを許可に加える', () => {
+    const dir = tmpDir();
+    const run = (subagents?: string[]) =>
+      claudeCodeAdapter.invocation({
+        s: defaultSettings('claude-code'),
+        input: input(dir, { skills: ['a'], subagents }),
+        workspace: { homeDir: '/h', knowledgeDirs: () => [] } as never,
+        llm: LLM,
+      }).args;
+    expect(run()).not.toContain('Agent');
+    expect(run([])).not.toContain('Task');
+    const args = run(['helper']);
+    expect(args.slice(args.indexOf('Skill(a)'), args.indexOf('Skill(a)') + 3)).toEqual(['Skill(a)', 'Agent', 'Task']);
+  });
+
   it('起動: 許可・拒否・読む場所を引数で絞り、接続先と補助のモデルを環境変数で渡す', () => {
     const dir = tmpDir();
     const s = defaultSettings('claude-code');

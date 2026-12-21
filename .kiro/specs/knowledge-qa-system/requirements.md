@@ -547,7 +547,7 @@
 ### Requirement 43: Codex 以外のエージェント CLI
 **Objective:** As a 管理者, I want Codex CLI のほかに OpenCode・Claude Code・Gemini CLI でも SKILL を使って回答させたい, so that 閉域の LLM の対応状況や社内の標準に合わせて、同じ AGENT 設定のままエージェントを選べる
 
-**対象外:** 各 CLI の MCP サーバ・プラグイン・拡張機能・フック・サブエージェントの設定、各 CLI のセッションの再開(会話の履歴はこれまでどおりプロンプトに入れる)、各 CLI の追加の設定ファイル(Codex の「追加 config.toml」に当たるもの)、Claude Code・Gemini CLI の公式のクラウド(Anthropic・Google)への接続。
+**対象外:** 各 CLI の MCP サーバ・プラグイン・拡張機能の設定(フック・サブエージェントは admin-view 要件 27 で扱う)、各 CLI のセッションの再開(会話の履歴はこれまでどおりプロンプトに入れる)、各 CLI の追加の設定ファイル(Codex の「追加 config.toml」に当たるもの)、Claude Code・Gemini CLI の公式のクラウド(Anthropic・Google)への接続。
 
 #### Acceptance Criteria
 1. The QA システム shall エージェント方式として、Codex CLI・直接呼び出し(direct)に加えて、OpenCode・Claude Code・Gemini CLI を選べるようにする。環境変数 `AGENT_RUNNER` の初期値にも `opencode`・`claude-code`・`gemini-cli` を受け付ける
@@ -607,7 +607,7 @@
 ### Requirement 45: GitHub Copilot CLI
 **Objective:** As a 管理者, I want Codex CLI・OpenCode・Claude Code・Gemini CLI に加えて GitHub Copilot CLI でも SKILL を使って回答させたい, so that GitHub Copilot 互換の SKILL を使う組織が、同じ CLI を閉域の LLM でも選べる
 
-**対象外:** GitHub のアカウントでのサインイン・GitHub がホストするモデル(Copilot のサブスクリプション)・GitHub への接続を要する機能(GitHub MCP サーバ・クラウドエージェント・セッションの共有)、MCP サーバ・プラグイン・拡張機能・フック・カスタムエージェントの設定、セッションの再開。
+**対象外:** GitHub のアカウントでのサインイン・GitHub がホストするモデル(Copilot のサブスクリプション)・GitHub への接続を要する機能(GitHub MCP サーバ・クラウドエージェント・セッションの共有)、MCP サーバ・プラグイン・拡張機能の設定(フック・カスタムエージェントは admin-view 要件 27 で扱う)、セッションの再開。
 
 #### Acceptance Criteria
 1. The QA システム shall エージェント方式として GitHub Copilot CLI(`copilot-cli`)を選べるようにする。環境変数 `AGENT_RUNNER` の初期値にも `copilot-cli` を受け付ける。CLI の実行ファイルのパスは設定でき、既定は `copilot` とする

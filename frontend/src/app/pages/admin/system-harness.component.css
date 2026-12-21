@@ -1,3 +1,12 @@
+.sys-kind {
+  margin-top: var(--space-5);
+}
+.sys-skill-table {
+  table-layout: fixed;
+}
+.sys-skill-table th:first-child {
+  width: 40%;
+}
 .sys-skill-table td.check,
 .sys-skill-table th.check {
   text-align: center;
