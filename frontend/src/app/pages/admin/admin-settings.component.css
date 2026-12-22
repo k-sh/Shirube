@@ -24,14 +24,14 @@
 /* 保存ボタンは画面下端に固定する帯に置く */
 .save-bar {
   position: sticky;
-  bottom: calc(-1 * var(--space-6));
+  bottom: calc(-1 * var(--page-pad));
   z-index: 1;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-4);
-  margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-6));
-  padding: var(--space-3) var(--space-6);
+  margin: 0 calc(-1 * var(--page-pad)) calc(-1 * var(--page-pad));
+  padding: var(--space-3) var(--page-pad);
   background: var(--panel);
   border-top: 1px solid var(--border);
 }

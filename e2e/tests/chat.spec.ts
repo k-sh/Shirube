@@ -432,4 +432,13 @@ test.describe('chat-view Requirement 16: スクロールする範囲', () => {
       expect(Math.abs(title.x - ((1600 - column) / 2 + 24))).toBeLessThanOrEqual(8);
     }
   });
+
+  test('16.3 狭い画面の設定タブでは、保存の帯が欄の幅に収まり、横にスクロールしない', async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 500 });
+    await loginUi(page, ADMIN.username, ADMIN.password);
+    await page.goto('/admin');
+    await page.getByTestId('tab-settings').click();
+    await expect(page.locator('.save-bar')).toBeVisible();
+    expect(await page.locator('.page').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  });
 });
