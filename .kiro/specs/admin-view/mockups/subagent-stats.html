@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: サブエージェントの呼び出し回数(admin-view 要件 28)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/admin-stats.component.css">
+<style>
+  /* ---- モックの説明用(実装しない) ---- */
+  .mock-screen { max-width: 1180px; margin: 24px auto; padding: 0 24px; }
+  .mock-caption { font-size: 18px; margin: 0 0 8px; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 2px; }
+</style></head><body>
+<section class="mock-screen">
+  <h2 class="mock-caption">1. 統計タブ: 「SKILL ごと」の下に「サブエージェントごと」を加える(黄色の枠)</h2>
+  <section class="card">
+    <h3>SKILL ごと</h3>
+    <table class="grid small stats-table">
+      <thead><tr><th>SKILL</th><th class="stats-uses-col">利用回数</th><th class="num">役に立った</th><th class="num">役に立たなかった</th><th class="num">役に立った率</th><th class="num">平均応答時間</th></tr></thead>
+      <tbody><tr><td><code>knowledge-search</code></td><td><span class="stats-bar-cell"><span class="stats-bar" style="width:70%"></span><span class="num">42</span></span></td><td class="num">9</td><td class="num">1</td><td class="num">90%</td><td class="num">18.2 秒</td></tr></tbody>
+    </table>
+  </section>
+  <section class="card mock-new">
+    <h3>サブエージェントごと</h3>
+    <table class="grid small stats-table">
+      <thead><tr><th>サブエージェント</th><th class="stats-uses-col">呼び出し回数</th><th class="num">使った回答</th><th class="num">役に立った</th><th class="num">役に立たなかった</th><th class="num">役に立った率</th><th class="num">平均応答時間</th></tr></thead>
+      <tbody>
+        <tr><td><code>reviewer</code></td><td><span class="stats-bar-cell"><span class="stats-bar" style="width:70%"></span><span class="num">31</span></span></td><td class="num">19</td><td class="num">6</td><td class="num">1</td><td class="num">86%</td><td class="num">41.0 秒</td></tr>
+        <tr><td><code>log-reader</code></td><td><span class="stats-bar-cell"><span class="stats-bar" style="width:20%"></span><span class="num">9</span></span></td><td class="num">8</td><td class="num">2</td><td class="num">0</td><td class="num">100%</td><td class="num">35.4 秒</td></tr>
+        <tr><td><code>general-purpose</code> <span class="chip">登録なし</span></td><td><span class="stats-bar-cell"><span class="stats-bar" style="width:5%"></span><span class="num">2</span></span></td><td class="num">2</td><td class="num">0</td><td class="num">0</td><td class="num">—</td><td class="num">52.3 秒</td></tr>
+        <tr class="muted"><td><code>release-checker</code></td><td><span class="stats-bar-cell"><span class="stats-bar" style="width:0%"></span><span class="num">0</span></span></td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="num">—</td><td class="num">—</td></tr>
+      </tbody>
+    </table>
+    <p class="muted small">呼び出すたびに 1 回と数えます(1 つの回答で 2 回呼べば 2 回)。評価と応答時間は、そのサブエージェントを使った回答のものです。記録はこの機能を入れた後の回答からです</p>
+  </section>
+</section>
+</body></html>
