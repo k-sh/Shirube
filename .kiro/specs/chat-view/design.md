@@ -80,7 +80,7 @@ frontend/src/app/pages/chat/
 
 ### サイドバーの開閉(要件 15)
 - 画面イメージ案: `mockups/sidebar-toggle.html`
-- **共通の部品**: `core/sidebar-state.ts` に `createSidebarState(key)` を置く。`localStorage` の `shirube.sidebar.<key>`(`open` / `closed`)を読んで `open = signal(true)` を作り、`toggle()` で反転して保存する。`localStorage` が使えない(例外)・値が不正なときは開いた状態にし、保存の失敗は無視する(開閉はその画面の中では動く)。チャット画面は `chat`、ナレッジ画面は `knowledge` のキーで、状態は別々に保つ(15.5)
+- **共通の部品**: `core/sidebar-state.ts` に `createSidebarState(key)` を置く。`localStorage` の `knowledge-compass.sidebar.<key>`(`open` / `closed`)を読んで `open = signal(true)` を作り、`toggle()` で反転して保存する。`localStorage` が使えない(例外)・値が不正なときは開いた状態にし、保存の失敗は無視する(開閉はその画面の中では動く)。チャット画面は `chat`、ナレッジ画面は `knowledge` のキーで、状態は別々に保つ(15.5)
 - **開閉のボタン**(15.1〜15.3): 既存の「新しいチャット」を `.sidebar-head`(flex)に入れて右に `<button class="icon sidebar-toggle">`(アイコン `panel-left-close`、`title`・`aria-label`「サイドバーを閉じる」、`aria-expanded="true"`、testid `sidebar-close`)を置く。閉じたときの帯 `.sidebar-rail` には開くボタン(アイコン `panel-left-open`、「サイドバーを開く」、`aria-expanded="false"`、testid `sidebar-open`)だけを置く
 - **状態を保つ**(15.3): サイドバーの中身を `<div class="sidebar-body" [hidden]="!open()">` に入れ、閉じても DOM から外さず `hidden` にする。質問履歴の検索(`HistorySearchComponent`)の入力・結果・一覧のスクロール位置は、そのまま残る。`aside` に `.collapsed` を付け、幅を 48px にして `overflow: hidden` にする
 - **フォーカス**(15.4): `toggle()` の後、描画が終わってからもう一方のボタン(`viewChild`)にフォーカスを移す(`afterNextRender`)

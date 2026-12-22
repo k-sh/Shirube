@@ -169,7 +169,7 @@ describe('質問応答(SSE)', () => {
     // 確認・エラーでも保存する。思考の過程のない回答には付けない
     t.runner.impl = async (input) => {
       input.onThought?.({ kind: 'reasoning', text: '確認する' });
-      return { text: '```shirube\n{"clarify":{"question":"どれ?","options":["a","b"]}}\n```' };
+      return { text: '```knowledge-compass\n{"clarify":{"question":"どれ?","options":["a","b"]}}\n```' };
     };
     await ask(a, sid, 'q2');
     t.runner.impl = async (input) => {
@@ -339,8 +339,8 @@ describe('質問応答(SSE)', () => {
   });
 
   it('ランナー未登録はエラー', async () => {
-    t.c.settings.update({ agent: { runner: 'shirube' } });
-    (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners.shirube = undefined;
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
+    (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners['original-agent'] = undefined;
     const a = await login(t.app);
     const sid = await newSession(a);
     const r = await ask(a, sid, 'q');

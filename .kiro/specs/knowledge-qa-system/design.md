@@ -52,7 +52,7 @@
 - OpenCode・Claude Code・Gemini CLI のフラグ・非対話の出力(JSON の行)の形式・設定の項目・SKILL の探索パス・認証の環境変数の変更(要件 43。確認した版と出力の例は `research.md` と `fixtures/agent-cli/`)。Gemini CLI の `tools.exclude` の廃止(1.0)は特に注意
 - Agent Skills(SKILL.md)仕様の変更
 - REST API / SSE イベント / `core/models.ts` の型(特に `SheetView`、`Message`、`ChatSession`、`RouteStep`、`Clarify`、`ThoughtStep`)の変更 → 依存する画面 spec を再確認
-- 経路・確認の出力形式(` ```shirube ` ブロックの JSON)の変更 → 既存の AGENTS.md を使っている環境の案内(`docs/admin-guide.md`)と `chat-view` を再確認
+- 経路・確認の出力形式(` ```knowledge-compass ` ブロックの JSON)の変更 → 既存の AGENTS.md を使っている環境の案内(`docs/admin-guide.md`)と `chat-view` を再確認
 - `DESIGN.md` のトークン名の変更 → `styles.css` と各画面のクラスを再確認
 - `MarkdownComponent` の入出力(`content` / `baseDir` / `renderComplete` / `anchorClick` / `findAnchor`)と章の名前の規則の変更 → `chat-view`、`knowledge-view` を再確認
 - ナレッジパスの形式(先頭がナレッジの名前)と `/api/config` の `knowledge` の変更 → `knowledge-view`、`chat-view`、`admin-view` を再確認
@@ -73,7 +73,7 @@ flowchart LR
     CB --> SM[Summarizer]
     CS --> AR{AgentRunner}
     AR --> CX[CodexRunner]
-    AR --> DR[ShirubeRunner]
+    AR --> DR[OriginalAgentRunner]
     AR --> MR[MockRunner<br/>テスト専用]
     CS --> CT[CitationService]
     CS --> RT[RouteService]
@@ -117,7 +117,7 @@ backend/src/
 ├── repositories/                      # user / session / message / file / settings / audit
 ├── routes/                            # auth / sessions / files / knowledge / admin
 └── services/
-    ├── agent/                         # agent-runner(契約)/ codex-runner / shirube/(ShirubeRunner・ツール) / mock-runner / agent-workspace
+    ├── agent/                         # agent-runner(契約)/ codex-runner / original-agent/(OriginalAgentRunner・ツール) / mock-runner / agent-workspace
     ├── auth / chat / context-builder / summarizer / guardrail / llm-client
     ├── citation.service.ts            # 根拠のリンク化
     ├── route.service.ts               # 経路・確認の取り出しと検証(要件 18)
@@ -157,7 +157,7 @@ frontend/public/favicon.svg            # ブランドの印
 - `frontend/src/app/shared/markdown.component.ts` — 言語名付きコードブロックの色分け(9.8、9.9)
 - `frontend/src/styles.css`・`DESIGN.md` — コードの色分けのトークン(`--code-string` ほか)
 - `frontend/src/app/core/models.ts` — `TextFormat`、`FormatRule`、`TreeEntry.format` / `KnowledgeFile.format`、`AppSettings.app.formatRules`
-- `backend/src/services/route.service.ts`(新規)— ` ```shirube ` ブロックの取り出し・検証・本文からの除去
+- `backend/src/services/route.service.ts`(新規)— ` ```knowledge-compass ` ブロックの取り出し・検証・本文からの除去
 - `backend/src/db/database.ts` — マイグレーション v3: `messages.routes` / `messages.clarify` 列を追加
 - `backend/src/repositories/message.repository.ts` — 経路・確認の保存と読み出し
 - `backend/src/services/chat.service.ts` — `RouteService` の適用、SSE `route` イベント
@@ -423,12 +423,12 @@ sequenceDiagram
 - **モック**: MockRunner は `KnowledgeBases` を受け取り、最初のナレッジの最初の Markdown をナレッジパスで `knowledge/<ナレッジパス>` として示す
 
 ### 経路と確認の取り出し(要件 18)
-- AI は回答の末尾に、言語名 `shirube` のコードブロックで JSON を 1 つ書く(既定 AGENTS.md で指示)。
+- AI は回答の末尾に、言語名 `knowledge-compass` のコードブロックで JSON を 1 つ書く(既定 AGENTS.md で指示)。
   ```
   {"routes":[{"system":"system1","environment":"本番","agent":"system1-search","reason":"『本番』『夜間バッチ』から選んだ"}]}
   {"clarify":{"question":"どのシステムについての質問ですか?","reason":"『夜間バッチ』は system1 と system3 にあります","options":["system1","system3","どちらも調べる"]}}
   ```
-- `RouteService.extract(text)` は最後の ` ```shirube ` ブロックを取り出して本文から除き、zod で検証する。複数あれば最後を採用し、残りも本文から除く
+- `RouteService.extract(text)` は最後の ` ```knowledge-compass ` ブロックを取り出して本文から除き、zod で検証する。複数あれば最後を採用し、残りも本文から除く
 - 経路の検証(18.2): `agent` は登録済み SKILL 名と完全一致、`system` は `app.systems` と完全一致(`app.systems` が空のときは照合せず受け入れる)。
   `environment` は任意。一致しない経路は捨て、最大 3 件。`reason` は 200 文字で切り詰め
 - 確認の検証(18.4): `question` 必須(200 文字以内)、`reason` 任意(200 文字)、`options` 2〜4 件(各 40 文字以内、重複なし)。
@@ -928,7 +928,7 @@ class AutoProposalService {
 #### 型と対応表
 ```typescript
 type CliRunnerId = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli';   // CLI を使う方式(copilot-cli は要件 45)
-type AgentRunnerKind = CliRunnerId | 'shirube' | 'mock';                         // settings.agent.runner(要件 43.1)
+type AgentRunnerKind = CliRunnerId | 'original-agent' | 'mock';                         // settings.agent.runner(要件 43.1)
 type LlmProvider = 'ollama' | 'litellm' | 'vllm' | 'llamacpp' | 'openai-compatible' | 'openai';   // 'vllm'・'llamacpp' は要件 47。 'openai-compatible' が「OpenAI 互換」(従来の 'openai' から DB マイグレーション v16 で移す。44.5)、'openai' が OpenAI の API(44.1)
 type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';   // settings.llm.wireApi(導出値)
 interface RunnerInfo {                                                           // services/agent/runner-info.ts(バックエンドの唯一の正本)
@@ -947,7 +947,7 @@ interface RunnerInfo {                                                          
 | claude-code | `CLAUDE.md` | `.claude/skills` | なし | anthropic-messages | anthropic-messages | anthropic-messages | anthropic-messages | — | — |
 | gemini-cli | `GEMINI.md` | `.gemini/skills` | なし | — | gemini | — | — | — | — |
 | copilot-cli | `AGENTS.md` | `.github/skills` | なし | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions | responses |
-| shirube | `AGENTS.md` | `.agents/skills` | 対象外(CLI を使わない) | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions |
+| original-agent | `AGENTS.md` | `.agents/skills` | 対象外(CLI を使わない) | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions | chat-completions |
 | mock | — | — | — | responses | responses | responses | responses | responses | responses |
 - OpenCode は OpenAI の API でも Chat Completions API を使う(確認済みの経路。Responses API でしか使えないモデルは Codex で使う。管理者ガイドに書く)
 - 関数: `apiFormat(runner, provider): ApiFormat | null`(null は使えない組み合わせ)、`compatibleProviders(runner): LlmProvider[]`、`runnerInfos(): RunnerInfo[]`
@@ -988,14 +988,14 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 `LlmProxy`(`services/agent/llm-proxy.ts`)が `PROXY_MOUNT`(`/internal/llm`)に `handler` をつなぐ。`app.ts` では BASE_PATH の外・本文の解析の前につなぐ。`CliAdapter.viaProxy` が true のアダプタ(OpenCode・Claude Code・Gemini CLI)では、`CliRunner` が実行の前に `issue(format, 設定の接続先, timeoutSec)` で 256 ビットの使い捨てトークンを発行し、CLI には本物の接続先・キーではなく `LlmEndpoints`(`base`: `<origin>/internal/llm/base`、`root`: `<origin>/internal/llm/root`、`key`: トークン)を渡す(`CliContext.llm`)。実行の終了・時間切れ・中止・起動の失敗で `release()` し、処理中の転送も打ち切る。`viaProxy` でない Codex には設定の接続先とキーをそのまま渡す。
 - 転送: `base` は設定のベース URL の下(Responses・Chat Completions)、`root` はサーバのルート(`serverRoot`)の下(Anthropic Messages・Gemini)へ、トークンの形式の種類だけを受け、パスは `..`・エスケープした `.` `\` を拒否し、形式ごとの許可のパス(LLM の呼び出しとモデル一覧。例: Chat Completions は `/chat/completions`・`/models`)だけを通す(LiteLLM の管理 API など、同じキーで届く別の API は通さない)。メソッドは GET・POST のみ。要求ヘッダーは `content-type`・`accept`・`anthropic-version`・`anthropic-beta` だけ転送し、認証は形式に応じて本物のキーで付ける(Bearer、Anthropic は `x-api-key` も、Gemini は `x-goog-api-key`)。応答は本文を流したまま返し、リダイレクトは 502 にする。
 - 受け入れ: ループバック(またはサーバ自身のアドレス)からで、`X-Forwarded-For`・`Forwarded` がなく、有効なトークン(Bearer・`x-api-key`・`x-goog-api-key`)の要求だけ。それ以外は 403・401。
-- CLI から中継へは NO_PROXY にループバックを足してプロキシを通さない。中継から接続先へは Shirube 本体の Node.js の fetch が行う(プロキシ経由は `NODE_USE_ENV_PROXY=1`)。
+- CLI から中継へは NO_PROXY にループバックを足してプロキシを通さない。中継から接続先へは Knowledge Compass 本体の Node.js の fetch が行う(プロキシ経由は `NODE_USE_ENV_PROXY=1`)。
 
 #### 各 CLI の呼び出し(43.2、43.4、43.5)
 共通の環境変数(7.4、43.5、44.4): `PATH`・`HOME`(`DATA_DIR/agent/home`)・`LANG`。サーバに指定があれば `HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`https_proxy`・`http_proxy`・`no_proxy`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS` をそのまま渡す(`PROXY_ENV_KEYS`。名前が決まっているため、それ以外のサーバの環境変数は渡さない)。以下は方式ごとの追加。API キーは OpenCode・Claude Code・Gemini CLI では使い捨てトークン(上の「API キーの中継」)、Codex では設定のキー(空(Ollama など)のときは `not-required`)を入れる
 
 | 項目 | Codex(今のまま+OpenAI) | OpenCode | Claude Code | Gemini CLI |
 |---|---|---|---|---|
-| コマンド | `codexPath exec --json --ephemeral --skip-git-repo-check -s <sandbox> -C <runDir> -m <model> -o <last> -` | `opencodePath run "<固定の依頼文>" --format json -m qa/<model> --dir <runDir> --title shirube -f .prompt.md` | `claudePath -p --output-format stream-json --verbose --model <model> --settings <json> --setting-sources project --permission-mode dontAsk --allowedTools … --disallowedTools WebFetch WebSearch --add-dir <各ナレッジの実体> --no-session-persistence` | `geminiPath -p "" -o stream-json -m <model> --approval-mode yolo --skip-trust` |
+| コマンド | `codexPath exec --json --ephemeral --skip-git-repo-check -s <sandbox> -C <runDir> -m <model> -o <last> -` | `opencodePath run "<固定の依頼文>" --format json -m qa/<model> --dir <runDir> --title knowledge-compass -f .prompt.md` | `claudePath -p --output-format stream-json --verbose --model <model> --settings <json> --setting-sources project --permission-mode dontAsk --allowedTools … --disallowedTools WebFetch WebSearch --add-dir <各ナレッジの実体> --no-session-persistence` | `geminiPath -p "" -o stream-json -m <model> --approval-mode yolo --skip-trust` |
 | プロンプト | stdin | `<runDir>/.prompt.md` に書いて `-f` で添付(引数の長さの上限を避ける。**メッセージを先に置く**) | stdin | stdin |
 | 接続先 | `config.toml`(下記) | `OPENCODE_CONFIG_CONTENT`(実行ごとの JSON。下記) | `ANTHROPIC_BASE_URL`=`serverRoot`、`ANTHROPIC_AUTH_TOKEN`=キー | `GOOGLE_GEMINI_BASE_URL`=`serverRoot`、`GEMINI_API_KEY`=キー |
 | 設定の場所 | `CODEX_HOME` | `OPENCODE_CONFIG_DIR` + `XDG_*` | `CLAUDE_CONFIG_DIR` | `GEMINI_CLI_HOME`(中の `.gemini/`) |
@@ -1029,22 +1029,22 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 - **接続テスト・試し実行(45.8)**: `apiFormat('copilot-cli', provider)` の形式(Chat Completions または Responses)で `probe` する。試し実行は他の方式と同じく、方式の設定の場所の写しを使う
 - **フロントエンド**: `AgentRunnerKind` と `RunnerInfo.pathKey`・`AgentSettings.copilotPath` の型に値を加えるだけ(方式の選択肢・使える接続先・注意は `runners` から描かれる)。実行ファイルのパスの欄も `pathKey` から描かれる
 - **契約テスト**: `copilot` が入っている環境では、模擬 LLM(`fake-llm.js`)に BYOK でつなぎ、2 往復でアダプタが事象と本文を取り出せることを確かめる(他の方式と同じ。入っていなければ飛ばす)。実機の出力を `fixtures/agent-cli/copilot-cli.jsonl` に記録する
-- **変更するファイル**: `runner-info.ts`・`settings.service.ts`・`env.ts`・`container.ts`・`adapters/copilot-cli.ts`(新規)・`models.ts`(frontend)・`deploy/shirube.env.example`・`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・テスト・テスト仕様書
+- **変更するファイル**: `runner-info.ts`・`settings.service.ts`・`env.ts`・`container.ts`・`adapters/copilot-cli.ts`(新規)・`models.ts`(frontend)・`deploy/knowledge-compass.env.example`・`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・テスト・テスト仕様書
 
-#### Shirube エージェント(要件 48)
-外部の CLI の代わりに、Shirube 本体が LLM をツール呼び出し(function calling)つきで繰り返し呼ぶ方式。3 段階で実装し、各段階で前の段階の動きを変えない。
+#### original-agent(要件 48)
+外部の CLI の代わりに、Knowledge Compass 本体が LLM をツール呼び出し(function calling)つきで繰り返し呼ぶ方式。3 段階で実装し、各段階で前の段階の動きを変えない。
 
 **構成(新規ファイル)**
-- `backend/src/services/agent/shirube/shirube-runner.ts` — `ShirubeRunner implements AgentRunner`。LLM の繰り返し・上限・進捗と思考の通知
-- `backend/src/services/agent/shirube/tools.ts` — ツールの定義(JSON Schema)と実装。`ToolContext`(`runDir`・`outputDir`・`skills`・`settings`・`signal`)を受ける
-- `backend/src/services/agent/shirube/script-runner.ts` — 第 3 段階。スクリプトの実行(`spawn`・上限・プロセスグループの停止)
-- `direct-runner.ts` は削除する(`ShirubeRunner` が置き換える)。`LlmClient.chat` はそのまま(要約・ガードレールが使う)
+- `backend/src/services/agent/original-agent/original-agent-runner.ts` — `OriginalAgentRunner implements AgentRunner`。LLM の繰り返し・上限・進捗と思考の通知
+- `backend/src/services/agent/original-agent/tools.ts` — ツールの定義(JSON Schema)と実装。`ToolContext`(`runDir`・`outputDir`・`skills`・`settings`・`signal`)を受ける
+- `backend/src/services/agent/original-agent/script-runner.ts` — 第 3 段階。スクリプトの実行(`spawn`・上限・プロセスグループの停止)
+- `direct-runner.ts` は削除する(`OriginalAgentRunner` が置き換える)。`LlmClient.chat` はそのまま(要約・ガードレールが使う)
 
 **LlmClient の拡張(48.2、48.8)**
 - `chatWithTools(ep, messages, tools, { signal, timeoutMs }): Promise<{ content: string; toolCalls: Array<{ id; name; arguments: string }>; reasoning?: string; finish: string }>` を加える。`POST <base>/chat/completions` に `{ model, messages, tools, stream: false }`。`ChatMessage` に `role: 'tool'`(`tool_call_id`)と、assistant の `tool_calls` を加える
 - 思考の要約は、応答の `message.reasoning_content` または `message.reasoning`(vLLM・Ollama・DeepSeek 系)があれば取り出す
 - HTTP エラー(ツールの指定を受け付けないサーバの 400 など)は、サーバのメッセージつきの `AgentError('このモデルはツール呼び出しに対応していない可能性があります: …')` にする。ツールを呼ばずに答えた場合は、普通の回答として受け入れる(モデルが不要と判断した場合。**48.8 の「指定を無視する」は、接続テストで確かめる**: 下の接続テスト)
-- 接続テスト(48.7): `probe('chat-completions', ep, { tools: true })` を `shirube` のときに使い、`tool_choice: 'required'` の指定で簡単なツール(`ping`)を呼ばせ、`tool_calls` が返らなければ「ツール呼び出しに対応していないようです」のエラーにする(`required` を受け付けないサーバでは、`auto` で 1 回やり直す)
+- 接続テスト(48.7): `probe('chat-completions', ep, { tools: true })` を `original-agent` のときに使い、`tool_choice: 'required'` の指定で簡単なツール(`ping`)を呼ばせ、`tool_calls` が返らなければ「ツール呼び出しに対応していないようです」のエラーにする(`required` を受け付けないサーバでは、`auto` で 1 回やり直す)
 
 **繰り返し(48.2、48.3、48.5、48.6)**
 - 入力: `AgentRunInput`(今のまま。`audit?: (action: string, detail: object) => void` を加える。`ChatService` が監査ログへ書く関数を渡す)
@@ -1065,13 +1065,13 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 - 読む範囲は、実行ディレクトリの `knowledge/<名前>`(登録されたナレッジ)・`attachments/`・`.agents/skills/` の中だけ。パスは `safe-path` の `isVisibleInside`・`realRoot` で確かめる(`..`・絶対パスは拒否)
 
 **設定・方式の置き換え(48.1)**
-- `runner-info.ts`: `'direct'` を `'shirube'` に替え、`{ id: 'shirube', label: 'Shirube エージェント', instructions: 'AGENTS.md', skillsDir: '.agents/skills', osSandbox: null, pathKey: null, configEnv: null, providers: ALL('chat-completions') }`(`prepareRun` の `.agents/skills` は既存の共通の置き場所)
-- `settings.service.ts`: `agentSchema.runner` の列挙・`env.ts` の `RUNNER_VALUES` を `shirube` に替える。`AGENT_RUNNER=direct` は `shirube` に読み替える(警告なし)
-- DB マイグレーション v17: `settings` の `agent.runner` が `direct` なら `shirube` にする(`json_set`。他の値は変えない)
-- フロントエンド: `AgentRunnerKind` を同様に替える。選択肢の文言は `runnerOptionLabel` に「CLI を使わない(`pathKey` が null で `skillsDir` がある)方式は `<label>(SKILL 使用・CLI 不要)`」を加える。`DirectRunner` を使う `container.ts` の登録を `ShirubeRunner` に替える
+- `runner-info.ts`: `'direct'` を `'original-agent'` に替え、`{ id: 'original-agent', label: 'original-agent', instructions: 'AGENTS.md', skillsDir: '.agents/skills', osSandbox: null, pathKey: null, configEnv: null, providers: ALL('chat-completions') }`(`prepareRun` の `.agents/skills` は既存の共通の置き場所)
+- `settings.service.ts`: `agentSchema.runner` の列挙・`env.ts` の `RUNNER_VALUES` を `original-agent` に替える。`AGENT_RUNNER=direct` は `original-agent` に読み替える(警告なし)
+- DB マイグレーション v17: `settings` の `agent.runner` が `direct` なら `original-agent` にする(`json_set`。他の値は変えない)
+- フロントエンド: `AgentRunnerKind` を同様に替える。選択肢の文言は `runnerOptionLabel` に「CLI を使わない(`pathKey` が null で `skillsDir` がある)方式は `<label>(SKILL 使用・CLI 不要)`」を加える。`DirectRunner` を使う `container.ts` の登録を `OriginalAgentRunner` に替える
 
 **第 2 段階: ファイル出力(48.9〜48.11)**
-- 設定 `agent.fileOutput: boolean`(既定 `false`)。`shirube` のときだけ意味を持つ。保存済みの設定にはない項目で、`get()` の既定値との合成で `false` になる(データの移行はしない)
+- 設定 `agent.fileOutput: boolean`(既定 `false`)。`original-agent` のときだけ意味を持つ。保存済みの設定にはない項目で、`get()` の既定値との合成で `false` になる(データの移行はしない)
 - ツール(`fileOutput` が `true` のときだけ `tools` に入れる): `write_file { name, content }`(拡張子 `.md`・`.csv`・`.json`・`.txt`)、`create_excel { name, sheets: [{ name, rows: string[][] }] }`(`exceljs`。シートは最大 10、行は最大 10,000、セルは 5,000 文字)
 - 書き先は `outputDir`(`<runsDir>/<uuid>/outputs`)だけ。名前は `sanitizeFileName`(既存)を通し、サブディレクトリ・`..`・隠しファイルは拒否する。1 ファイル 5 MB、1 回の回答で 10 ファイルまで。同じ名前は上書きではなく連番にする。回答への添付・保持日数は、これまでの `ChatService.collectOutputs`・`FileStore`(要件 10)がそのまま行う
 - 無効のとき: ツールを渡さない。呼ばれた(未知のツール名)ときは、誤りとして返す
@@ -1079,17 +1079,17 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 **第 3 段階: SKILL のスクリプトの実行(48.12〜48.16)**
 - 設定 `agent.scripts: boolean`(既定 `false`)。ツール `run_script { skill, script, args?: string[] }`(`scripts` が `true` のときだけ渡す)
 - 実行できるファイル: `<runDir>/.agents/skills/<skill>/` の下(`prepareRun` が管理者の登録内容から写した、その実行専用の写し)の通常のファイルで、`fs.realpath` が、その SKILL のディレクトリの中にあるもの(リンクで外を指していれば拒否)。登録済みの SKILL の原本は書き換えられない。拡張子→インタプリタ: `.py`→`python3`、`.sh`→`bash`、`.js`・`.mjs`→`process.execPath`(Node.js)。それ以外は拒否。`skill` は AI に渡した SKILL だけ
-- 起動: `spawn(interpreter, [realpath, ...args], { cwd: runDir, shell: false, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env })`。`args` は文字列の配列で、最大 20 個・各 1,000 文字・NUL を含まない。`env` は `PATH`・`LANG`・`HOME=<runDir>/.agent-home`・`TMPDIR=<runDir>/.agent-home/tmp` と `PROXY_ENV_KEYS`(プロキシ・証明書)だけ。`fileOutput` が `true` のときだけ `SHIRUBE_OUTPUT_DIR=<outputDir>` を加える。API キー・JWT の秘密鍵・サーバの環境変数は渡さない
+- 起動: `spawn(interpreter, [realpath, ...args], { cwd: runDir, shell: false, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env })`。`args` は文字列の配列で、最大 20 個・各 1,000 文字・NUL を含まない。`env` は `PATH`・`LANG`・`HOME=<runDir>/.agent-home`・`TMPDIR=<runDir>/.agent-home/tmp` と `PROXY_ENV_KEYS`(プロキシ・証明書)だけ。`fileOutput` が `true` のときだけ `ORIGINAL_AGENT_OUTPUT_DIR=<outputDir>` を加える。API キー・JWT の秘密鍵・サーバの環境変数は渡さない
 - 上限: 実行時間 60 秒(`llm.timeoutSec` を超えない)、標準出力・標準エラーの合計 100 KB(超えたら止めて「(以降を省略)」)、1 回の回答で 20 回、同時 1 本。時間切れ・中止・上限のときは、プロセスグループ(`process.kill(-pid, 'SIGKILL')`)を止めて、その旨を結果として返す。結果は `exit code`・標準出力・標準エラー
-- 隔離しない(48.15): OS のサンドボックスは使わない。`fileOutput` が `false` でも、スクリプトが Shirube と同じ権限で書ける場所は制限されない(ドキュメントに明記し、管理画面で有効にするときに注意を出す)。`SHIRUBE_OUTPUT_DIR` は、出力先を知らせるだけ
+- 隔離しない(48.15): OS のサンドボックスは使わない。`fileOutput` が `false` でも、スクリプトが Knowledge Compass と同じ権限で書ける場所は制限されない(ドキュメントに明記し、管理画面で有効にするときに注意を出す)。`ORIGINAL_AGENT_OUTPUT_DIR` は、出力先を知らせるだけ
 - 記録(48.16): `onThought({ kind: 'command', text: 'run_script <skill>/<script> <args>' })` と `input.audit?.('script_run', { skill, script, args, exitCode, durationMs })`。`ChatService` は `audit` に `repos.audit.log(user.id, action, { sessionId, … })` を渡す(試し実行・評価は省略できる)
 
-**画面(admin-view 23)**: `admin-settings.component.html` の「エージェント」の区分に、`f.agent.runner === 'shirube'` のときだけ、「ファイル出力」(第 2 段階)と「SKILL のスクリプトの実行」(第 3 段階)のチェックボックスと説明・注意を出す(モック `admin-view/mockups/builtin-agent.html`)。`osSandbox === false` の注意(CLI 用)は出さない
+**画面(admin-view 23)**: `admin-settings.component.html` の「エージェント」の区分に、`f.agent.runner === 'original-agent'` のときだけ、「ファイル出力」(第 2 段階)と「SKILL のスクリプトの実行」(第 3 段階)のチェックボックスと説明・注意を出す(モック `admin-view/mockups/builtin-agent.html`)。`osSandbox === false` の注意(CLI 用)は出さない
 
-**テスト**: `shirube-runner.test.ts`(模擬の LLM で、ツールの繰り返し・上限・形式の誤り・思考・中止・API エラー)、`shirube-tools.test.ts`(各ツールの読み取り範囲・パスの検査・上限)、第 2・3 段階で `shirube-output.test.ts`・`shirube-script.test.ts`(外を指すリンク・拡張子・環境変数・時間切れとプロセスグループの停止)、`env-db.test.ts`(v17)、`settings.test.ts`(`direct` の読み替え・既定値)、フロントの `admin.spec.ts`、E2E(模擬のツール呼び出し LLM で、質問から回答・根拠・ファイル出力・スクリプトの実行まで)。バックエンドのカバレッジは 100% を保つ
+**テスト**: `original-agent-runner.test.ts`(模擬の LLM で、ツールの繰り返し・上限・形式の誤り・思考・中止・API エラー)、`original-agent-tools.test.ts`(各ツールの読み取り範囲・パスの検査・上限)、第 2・3 段階で `original-agent-output.test.ts`・`original-agent-script.test.ts`(外を指すリンク・拡張子・環境変数・時間切れとプロセスグループの停止)、`env-db.test.ts`(v17)、`settings.test.ts`(`direct` の読み替え・既定値)、フロントの `admin.spec.ts`、E2E(模擬のツール呼び出し LLM で、質問から回答・根拠・ファイル出力・スクリプトの実行まで)。バックエンドのカバレッジは 100% を保つ
 - 模擬 LLM: `fake-llm.js` に `tools` つきの要求へ `tool_calls` を返す経路を加える(質問ごとの台本)
 
-**変更するファイル**: 上の新規ファイル、`runner-info.ts`・`settings.service.ts`・`env.ts`・`container.ts`・`llm-client.ts`・`agent-runner.ts`(`audit`)・`chat.service.ts`・`db/database.ts`、`frontend/src/app/core/models.ts`・`admin-settings.component.{ts,html}`、テスト一式、`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・`deploy/shirube.env.example`・テスト仕様書
+**変更するファイル**: 上の新規ファイル、`runner-info.ts`・`settings.service.ts`・`env.ts`・`container.ts`・`llm-client.ts`・`agent-runner.ts`(`audit`)・`chat.service.ts`・`db/database.ts`、`frontend/src/app/core/models.ts`・`admin-settings.component.{ts,html}`、テスト一式、`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・`deploy/knowledge-compass.env.example`・テスト仕様書
 
 #### vLLM・llama.cpp の接続先(要件 47)
 接続先種別を 2 つ加えるだけで、アダプタ・中継・ワークスペースは変えない(接続先種別を名前以外で見ている箇所は `openai` の確認だけで、`ollama`・`litellm` と同じ扱いになる)。
@@ -1101,9 +1101,9 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 - **接続テスト**(47.4): `apiFormat(runner, provider)` の形式の `LlmClient.probe` をそのまま使う。モデル一覧は `GET <ベース URL>/models`(vLLM・llama.cpp とも OpenAI 互換の応答を返す)
 - **確認の範囲**: vLLM の `/v1/responses`・`/v1/messages`、llama.cpp の `/v1/messages` は公式のドキュメントにある。llama.cpp の `/v1/responses` は、ドキュメントと issue の記述が食い違うので、版による(管理ガイドに「新しい版が必要」と書く。47.5)。実サーバは今回の環境に入れない(閉域・大きなモデルが要る)ため、模擬サーバ(`fake-llm.js`)と、`probe` の単体テストで、形式ごとの経路を確かめる。実サーバでの確認は、管理者の環境で接続テストを押して行う
 - **画面**(admin-view 22.10): `PROVIDER_DEFAULTS`・`PROVIDER_LABELS`(選択肢の並び: Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)に 2 つを加える。API 形式の表示・使えない組み合わせのエラー・ベース URL の自動入力は、既存の処理(`RunnerInfo.providers` を見る)で動く
-- **ドキュメント**(47.5): `docs/admin-guide.md` の組み合わせの表に列を加え、vLLM(`vllm serve <model> --api-key …`)・llama.cpp(`llama-server -m <model> --jinja --port 8080`)の起動の例と注意を書く。README の接続先の一覧・`CHANGELOG.md`・`deploy/shirube.env.example` を直す
+- **ドキュメント**(47.5): `docs/admin-guide.md` の組み合わせの表に列を加え、vLLM(`vllm serve <model> --api-key …`)・llama.cpp(`llama-server -m <model> --jinja --port 8080`)の起動の例と注意を書く。README の接続先の一覧・`CHANGELOG.md`・`deploy/knowledge-compass.env.example` を直す
 - **テスト**: `runner-info.test.ts`(新しい 2 つの組み合わせ)、`settings.test.ts`・`api-knowledge-admin.test.ts`(既定のベース URL・検証・使えない組み合わせのエラー)、`cli-runners.test.ts`(Claude Code・Codex・OpenCode で `vllm`・`llamacpp` の経路)、`admin.spec.ts`(選択肢と自動入力)、E2E `agent-runner.spec.ts`(選択肢・API 形式の表示・Gemini CLI で使えないエラー)
-- **変更するファイル**: `runner-info.ts`・`settings.service.ts`、`frontend/src/app/core/models.ts`・`admin-settings.component.ts`、テスト一式、`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・`deploy/shirube.env.example`・テスト仕様書
+- **変更するファイル**: `runner-info.ts`・`settings.service.ts`、`frontend/src/app/core/models.ts`・`admin-settings.component.ts`、テスト一式、`docs/admin-guide.md`・`README.md`・`CHANGELOG.md`・`deploy/knowledge-compass.env.example`・テスト仕様書
 
 #### 接続テスト(43.10)
 - `LlmClient.probe(format, ep)` を加える。形式ごとの要求: `responses` は `POST <base>/responses`(`{model, input:'OK', max_output_tokens:16}`)、`chat-completions` は今の `chat`、`anthropic-messages` は `POST <root>/v1/messages`(`x-api-key` と `Authorization: Bearer`、`anthropic-version: 2023-06-01`、`{model, max_tokens:16, messages}`)、`gemini` は `POST <root>/v1beta/models/<model>:generateContent`(`x-goog-api-key`、`{contents, generationConfig:{maxOutputTokens:16}}`)。応答の形が違えば「応答形式が不正です」。`/settings/test` の `llm` は、保存済みの設定の `apiFormat(runner, provider)` と既定のモデルで `probe` し、`接続成功(<形式の名前>・モデル <モデル>)` を返す。使えない組み合わせは `ok:false` とその理由
@@ -1132,7 +1132,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 - `backend/src/config/env.ts` — `AGENT_RUNNER` の値、`EnvConfig.defaultRunner`
 - `backend/src/container.ts` — 4 つの CLI の `CliRunner` を `runners` に登録
 - `backend/src/routes/admin.routes.ts` — `runners`・`configHome`・`/settings/test`
-- `deploy/shirube.env.example`・`docs/admin-guide.md`・`README.md`・`CHANGELOG.md` — 方式ごとの導入(各 CLI のインストール、OpenCode・Claude Code・Gemini CLI は OS のサンドボックスを使わないため専用 OS ユーザー・コンテナで動かすこと、接続先種別 `openai-compatible` への移行と更新前の DB のバックアップ、`NO_PROXY` に社内の接続先を含めること、OpenCode は Responses API 専用のモデルが使えないこと)
+- `deploy/knowledge-compass.env.example`・`docs/admin-guide.md`・`README.md`・`CHANGELOG.md` — 方式ごとの導入(各 CLI のインストール、OpenCode・Claude Code・Gemini CLI は OS のサンドボックスを使わないため専用 OS ユーザー・コンテナで動かすこと、接続先種別 `openai-compatible` への移行と更新前の DB のバックアップ、`NO_PROXY` に社内の接続先を含めること、OpenCode は Responses API 専用のモデルが使えないこと)
 
 
 ## Requirements Traceability
@@ -1154,7 +1154,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 | 4.1〜4.6 | 履歴を踏まえた質問応答 | ChatService, ContextBuilder, AgentRunner, SSE |
 | 5.1〜5.6 | 会話履歴の圧縮 | ContextBuilder, Summarizer |
 | 6.1〜6.7 | ガードレール | GuardrailService, AuditRepository, CodexRunner(sandbox) |
-| 7.1〜7.7 | AI エージェント実行基盤 | AgentWorkspace, CodexRunner, ShirubeRunner, Semaphore(全体共通、`llm.maxConcurrent`) |
+| 7.1〜7.7 | AI エージェント実行基盤 | AgentWorkspace, CodexRunner, OriginalAgentRunner, Semaphore(全体共通、`llm.maxConcurrent`) |
 | 8.1〜8.6 | 画面共通の枠とアクセス制御 | App(app.ts / app.html), authGuard, adminGuard, authInterceptor, AuthService(frontend) |
 | 8.7 | DESIGN.md のトークンと規則 | `styles.css`, MermaidService(`MERMAID_THEME`) |
 | 8.8 | 線のアイコン | IconComponent(lucide) |
@@ -1211,7 +1211,7 @@ class CliRunner implements AgentRunner { constructor(adapter: CliAdapter, getSet
 | 43.4、43.9 | 指示ファイル・SKILL の配置、実行ごとの設定の場所、試し実行 | AgentWorkspace(`prepareRun`・`prepareTrialRun`・`sync`・`pathMasks`), AgentTrialService |
 | 43.8 | OS のサンドボックスを使わない方式の扱い | RunnerInfo.osSandbox(画面の注意の元), docs/admin-guide.md |
 | 43.10 | 接続テスト | LlmClient.probe, admin.routes(`/settings/test`) |
-| 48.1〜48.16 | Shirube エージェント | ShirubeRunner(ツールの繰り返し), ShirubeTools(各ツール), LlmClient.chatWithTools, SearchService・KnowledgeService(再利用), AgentWorkspace.prepareRun, SettingsService(`agent.fileOutput`・`agent.scripts`), DB マイグレーション v17, ChatService(`audit`) |
+| 48.1〜48.16 | original-agent | OriginalAgentRunner(ツールの繰り返し), OriginalAgentTools(各ツール), LlmClient.chatWithTools, SearchService・KnowledgeService(再利用), AgentWorkspace.prepareRun, SettingsService(`agent.fileOutput`・`agent.scripts`), DB マイグレーション v17, ChatService(`audit`) |
 | 47.1〜47.6 | vLLM・llama.cpp の接続先 | runner-info(`ALL` と各方式の `providers`), SettingsService(`DEFAULT_BASE_URLS`・`llm.provider`), LlmProxy(既存のまま), docs/admin-guide |
 | 45.1〜45.8 | GitHub Copilot CLI | copilot-cli アダプタ, runner-info, SettingsService(`copilotPath`), env(`AGENT_RUNNER`), CliRunner・LlmProxy(中継), AgentWorkspace(ひな形・`prepareRun`) |
 | 44.1〜44.3、44.6 | OpenAI の API の接続先種別 | SettingsService(`openai`・API キーの検証), AgentWorkspace.buildConfigToml(組み込みの `openai`), codex アダプタ(`CODEX_API_KEY`) |
@@ -1275,7 +1275,7 @@ interface AgentRunner { run(input: AgentRunInput): Promise<{ text: string }> }
 - **CliRunner / CodexRunner**: `codex exec --json --ephemeral --skip-git-repo-check -s <sandbox> -C <runDir> -o <last.txt> -`
   にプロンプトを stdin で渡す。環境変数は `PATH, HOME, CODEX_HOME, LANG, QA_LLM_API_KEY`(OpenAI の API のときは `CODEX_API_KEY`)と、サーバに指定があるプロキシ・証明書の変数のみ。OpenCode・Claude Code・Gemini CLI は同じ `CliRunner` にアダプタを差し替えて動かす(「Codex 以外のエージェント CLI と OpenAI」の節)。
   `runDir` には AGENTS.md・`.agents/skills`・`.github/skills` を複製し、`attachments/`・`outputs/` を用意
-- **ShirubeRunner**: OpenAI 互換 `/chat/completions` をツールつきで繰り返し呼ぶ(要件 48。SKILL・ナレッジの検索と読み取りをツールで使う)
+- **OriginalAgentRunner**: OpenAI 互換 `/chat/completions` をツールつきで繰り返し呼ぶ(要件 48。SKILL・ナレッジの検索と読み取りをツールで使う)
 - **MockRunner**: 決定的応答(E2E 用)。根拠パス・mermaid・出力ファイル生成を模擬。質問に「どちら」を含むと確認、それ以外は経路付きの回答を返し、`onRoute` も呼ぶ
 
 #### AgentWorkspace
@@ -1316,7 +1316,7 @@ interface Clarify { question: string; reason?: string; options: string[] }
 interface Extracted { content: string; routes: RouteStep[]; clarify?: Clarify }
 extract(text: string, known: { skills: string[]; systems: string[] }): Extracted;
 ```
-- 純粋関数として実装し、ChatService が根拠のリンク化の前に呼ぶ(` ```shirube ` ブロックを根拠の検出対象にしないため)
+- 純粋関数として実装し、ChatService が根拠のリンク化の前に呼ぶ(` ```knowledge-compass ` ブロックを根拠の検出対象にしないため)
 
 #### KnowledgeBases(要件 22)
 ```typescript

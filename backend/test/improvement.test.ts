@@ -21,7 +21,7 @@ describe('フィードバックからの改善案', () => {
       }
       return {
         text: withThoughts
-          ? `答え: ${question}\n\n\`\`\`shirube\n{"routes":[{"system":"system1","environment":"本番","agent":"knowledge-search","reason":"r"}]}\n\`\`\``
+          ? `答え: ${question}\n\n\`\`\`knowledge-compass\n{"routes":[{"system":"system1","environment":"本番","agent":"knowledge-search","reason":"r"}]}\n\`\`\``
           : `答え: ${question}`,
       };
     };
@@ -59,7 +59,7 @@ describe('フィードバックからの改善案', () => {
     t.c.settings.update({ llm: { model: 'base', models: ['big'] } });
     const id1 = await feedback('手順は?', 'bad', 'system2 も見てほしい');
     const id2 = await feedback('連絡先は?', 'good', '', false);
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     const name = skill();
     t.c.workspace.writeSkillFile(name, 'references/old.md', '# 古い\n');
     t.c.workspace.writeSkillFile(name, 'notes.txt', 'テキスト');
@@ -114,7 +114,7 @@ describe('フィードバックからの改善案', () => {
 
   it('出力を読めないとき・LLM がエラーのときは 502', async () => {
     const id = await feedback('手順は?', 'bad', '');
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     t.llm.chatImpl = () => 'JSON ではありません';
     expect((await propose({ ids: [id] }).expect(502)).body.error.code).toBe('UPSTREAM');
     t.llm.chatImpl = () => '{"changes":[]}';
@@ -139,7 +139,7 @@ describe('フィードバックからの改善案', () => {
 
   it('長いファイルは上限で省略し、途中までのファイル・省いたファイルの変更は除く', async () => {
     const id = await feedback('手順は?', 'bad', 'm'.repeat(PROPOSAL_LIMITS.memo));
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     const name = skill();
     for (let i = 0; i < 7; i++) t.c.workspace.writeSkillFile(name, `references/r${i}.md`, 'x'.repeat(PROPOSAL_LIMITS.file + 1));
     t.c.workspace.createSkill('zz-other', '別');
@@ -164,7 +164,7 @@ describe('フィードバックからの改善案', () => {
 
   it('スキルがなく AGENTS.md が空でもプロンプトを作れる', async () => {
     const id = await feedback('手順は?', 'bad', '');
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     for (const s of t.c.workspace.listSkills()) t.c.workspace.deleteSkill(s.name);
     t.c.workspace.setAgentsMd('');
     t.llm.chatImpl = () => '{"summary":"s"}';

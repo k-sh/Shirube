@@ -1245,7 +1245,7 @@ describe('ChatPage', () => {
       expect(btn(el, 'sidebar-open').getAttribute('aria-expanded')).toBe('false');
       expect(btn(el, 'sidebar-open').getAttribute('aria-label')).toBe('サイドバーを開く');
       await vi.waitFor(() => expect(document.activeElement).toBe(btn(el, 'sidebar-open')));
-      expect(localStorage.getItem('shirube.sidebar.chat')).toBe('closed');
+      expect(localStorage.getItem('knowledge-compass.sidebar.chat')).toBe('closed');
       btn(el, 'sidebar-open').click();
       await f.whenStable();
       expect(c.sidebarOpen()).toBe(true);
@@ -1266,7 +1266,7 @@ describe('ChatPage', () => {
     });
 
     it('保存した閉じた状態で始まる', async () => {
-      localStorage.setItem('shirube.sidebar.chat', 'closed');
+      localStorage.setItem('knowledge-compass.sidebar.chat', 'closed');
       const { c, el } = await create();
       expect(c.sidebarOpen()).toBe(false);
       expect(rail(el).hidden).toBe(false);

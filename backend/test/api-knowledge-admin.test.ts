@@ -133,8 +133,8 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     t.c.settings.update({ agent: { runner: 'claude-code' }, llm: { provider: 'ollama' } });
     expect((await test('llm')).body.message).toMatch(/^接続成功\(Anthropic Messages API・/);
     expect(t.llm.probeCalls.at(-1)?.format).toBe('anthropic-messages');
-    // Shirube エージェントは、ツール呼び出しに対応しているかまで確かめる
-    t.c.settings.update({ agent: { runner: 'shirube' }, llm: { provider: 'ollama' } });
+    // original-agentは、ツール呼び出しに対応しているかまで確かめる
+    t.c.settings.update({ agent: { runner: 'original-agent' }, llm: { provider: 'ollama' } });
     expect((await test('llm')).body.message).toMatch(/^接続成功\(Chat Completions API・.*ツール呼び出し対応\)$/);
     expect(t.llm.probeCalls.at(-1)).toMatchObject({ format: 'chat-completions', opts: { tools: true } });
     t.c.settings.update({ agent: { runner: 'claude-code' }, llm: { provider: 'ollama' } });
@@ -147,7 +147,7 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
   });
 
   it('接続テスト: 画面で編集中の値(保存前)で確かめる。伏せ字の API キーは、保存済みと同じベース URL のときだけ使う', async () => {
-    t.c.settings.update({ agent: { runner: 'shirube' }, llm: { provider: 'ollama', baseUrl: 'http://saved/v1', apiKey: 'saved-key', model: 'old' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' }, llm: { provider: 'ollama', baseUrl: 'http://saved/v1', apiKey: 'saved-key', model: 'old' } });
     const test = (target: string, settings: unknown) => a.agent.post('/api/admin/settings/test').set('x-xsrf-token', a.xsrf).send({ target, settings });
     // 保存していないモデル・URL で確かめ、保存済みの設定は変えない
     const r = await test('llm', { llm: { model: 'new', apiKey: '********' } });
@@ -188,7 +188,7 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
   });
 
   it('AGENTS.md の取得・保存', async () => {
-    expect((await a.agent.get('/api/admin/agents-md')).body.content).toContain('Shirube ナレッジ検索エージェント');
+    expect((await a.agent.get('/api/admin/agents-md')).body.content).toContain('Knowledge Compass ナレッジ検索エージェント');
     await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({ content: '# new' }).expect(200);
     expect((await a.agent.get('/api/admin/agents-md')).body.content).toBe('# new');
     expect((await a.agent.put('/api/admin/agents-md').set('x-xsrf-token', a.xsrf).send({})).status).toBe(400);
@@ -242,7 +242,15 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
 
   it('実行方式の情報: /settings に runners、/system に選んだ方式の configHome', async () => {
     const s = await a.agent.get('/api/admin/settings');
-    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual(['shirube', 'claude-code', 'codex', 'gemini-cli', 'copilot-cli', 'opencode', 'mock']);
+    expect(s.body.runners.map((r: { id: string }) => r.id)).toEqual([
+      'original-agent',
+      'claude-code',
+      'codex',
+      'gemini-cli',
+      'copilot-cli',
+      'opencode',
+      'mock',
+    ]);
     expect(s.body.runners[1]).toMatchObject({
       id: 'claude-code',
       osSandbox: false,
@@ -254,13 +262,13 @@ describe('管理 API: 設定・AGENTS.md・SKILL・監査ログ', () => {
     expect(await home()).not.toHaveProperty('codexHome');
     t.c.settings.update({ agent: { runner: 'opencode' } });
     expect((await home()).configHome).toEqual({ name: 'OPENCODE_CONFIG_DIR', path: t.c.workspace.runnerHome('opencode') });
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     expect((await home()).configHome).toBeNull();
   });
 
-  it('5 つの CLI と shirube のランナーが登録され、設定を保存すると設定のひな形が書かれる', async () => {
+  it('5 つの CLI と original-agent のランナーが登録され、設定を保存すると設定のひな形が書かれる', async () => {
     const runners = (t.c.chat as unknown as { d: { runners: Record<string, unknown> } }).d.runners;
-    expect(Object.keys(runners).sort()).toEqual(['claude-code', 'codex', 'copilot-cli', 'gemini-cli', 'mock', 'opencode', 'shirube']);
+    expect(Object.keys(runners).sort()).toEqual(['claude-code', 'codex', 'copilot-cli', 'gemini-cli', 'mock', 'opencode', 'original-agent']);
     await a.agent
       .put('/api/admin/settings')
       .set('x-xsrf-token', a.xsrf)
@@ -335,7 +343,7 @@ describe('アプリ全般', () => {
     expect((await request(app).get('/main.js')).text).toBe('js');
     expect((await request(app).get('/chat/abc')).text).toContain('APP');
     expect((await request(app).get('/.env')).text).not.toContain('SECRET');
-    expect((await request(app).get('/../package.json')).text).not.toContain('shirube-backend');
+    expect((await request(app).get('/../package.json')).text).not.toContain('knowledge-compass-backend');
     expect((await request(app).get('/api/unknown')).status).toBe(404);
   });
 

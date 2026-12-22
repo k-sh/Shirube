@@ -5,9 +5,15 @@ import { login, parseSse, setup, type TestCtx } from './helpers';
 import request from 'supertest';
 
 const known = { skills: ['sys1-search', 'sys2-search'], systems: ['system1', 'system2'] };
-const block = (o: unknown) => '```shirube\n' + (typeof o === 'string' ? o : JSON.stringify(o)) + '\n```';
+const block = (o: unknown) => '```knowledge-compass\n' + (typeof o === 'string' ? o : JSON.stringify(o)) + '\n```';
 
 describe('extractRoute', () => {
+  it('改名の前の言語名 shirube のブロックも読み取る(保存済みの AGENTS.md)', () => {
+    const r = extractRoute('回答\n```shirube\n{"clarify":{"question":"どれ?","options":["a","b"]}}\n```', { skills: [], systems: [] });
+    expect(r.content).not.toContain('shirube');
+    expect(r.clarify?.options).toEqual(['a', 'b']);
+  });
+
   it('経路を取り出して本文から除く', () => {
     const r = extractRoute(
       `答えです。\n\n${block({ routes: [{ system: ' system1 ', environment: ' 本番 ', agent: 'sys1-search', reason: ' 理由 ' }] })}\n`,
@@ -153,7 +159,7 @@ describe('質問応答の経路と確認', () => {
     expect(events.map((e) => e.event)).toEqual(['user_message', 'progress', 'route', 'assistant_message', 'done']);
     expect(events[2].data).toEqual({ type: 'route', agent: 'knowledge-search' });
     const msg = events[3].data.message as { content: string; routes: unknown; citations: unknown[] };
-    expect(msg.content).not.toContain('shirube');
+    expect(msg.content).not.toContain('original-agent');
     expect(msg.routes).toEqual([{ system: 'sys', agent: 'knowledge-search', reason: 'R' }]);
     expect(msg.citations).toHaveLength(1);
     const list = (await a.agent.get(`/api/sessions/${sid}/messages`)).body.messages;

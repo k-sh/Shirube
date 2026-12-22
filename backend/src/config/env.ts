@@ -106,7 +106,7 @@ export function parseKnowledgeDirs(env: NodeJS.ProcessEnv, cwd: string): { bases
   return { bases, ignored };
 }
 
-const RUNNER_VALUES: readonly string[] = ['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'shirube'];
+const RUNNER_VALUES: readonly string[] = ['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'original-agent'];
 
 /**
  * 環境変数 AGENT_RUNNER の値を実行方式に直す。

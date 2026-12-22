@@ -1,20 +1,20 @@
-# Shirube を systemd のサービスとして動かす設定の例
+# Knowledge Compass を systemd のサービスとして動かす設定の例
 #
-# 置き場所: /etc/systemd/system/shirube.service
+# 置き場所: /etc/systemd/system/knowledge-compass.service
 # 手順は docs/admin-guide.md の「サービスとして起動する」を参照してください。
 
 [Unit]
-Description=Shirube knowledge QA server
-Documentation=file:///opt/shirube/docs/admin-guide.md
+Description=Knowledge Compass knowledge QA server
+Documentation=file:///opt/knowledge-compass/docs/admin-guide.md
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=shirube
-Group=shirube
-WorkingDirectory=/opt/shirube/backend
-EnvironmentFile=/etc/shirube/shirube.env
+User=knowledge-compass
+Group=knowledge-compass
+WorkingDirectory=/opt/knowledge-compass/backend
+EnvironmentFile=/etc/knowledge-compass/knowledge-compass.env
 # node は EnvironmentFile の PATH から探す
 ExecStart=/usr/bin/env node dist/index.js
 Restart=on-failure
@@ -23,8 +23,8 @@ RestartSec=5
 KillSignal=SIGTERM
 TimeoutStopSec=30
 
-# DATA_DIR(/var/lib/shirube)を作り、所有者を shirube にする
-StateDirectory=shirube
+# DATA_DIR(/var/lib/knowledge-compass)を作り、所有者を knowledge-compass にする
+StateDirectory=knowledge-compass
 StateDirectoryMode=0750
 UMask=0027
 

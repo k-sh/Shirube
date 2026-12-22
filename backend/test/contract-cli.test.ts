@@ -52,7 +52,7 @@ describe('各 CLI の契約テスト(CLI が入っている環境だけ)', () =>
   beforeAll(async () => {
     server = await start(0);
     port = (server.address() as AddressInfo).port;
-    // CLI は Shirube の中継(実際に待ち受ける)を経由して模擬の LLM につなぐ
+    // CLI は Knowledge Compass の中継(実際に待ち受ける)を経由して模擬の LLM につなぐ
     const app = express();
     app.use(PROXY_MOUNT, (req, res) => proxy.handler(req, res));
     proxyServer = await new Promise<Server>((resolve) => {

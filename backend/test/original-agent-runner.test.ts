@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AgentError, type ThoughtStep } from '../src/services/agent/agent-runner';
-import { MAX_BAD_CALLS, MAX_TOTAL_TOOL_CHARS, MAX_TURNS, ShirubeRunner } from '../src/services/agent/shirube/shirube-runner';
-import { readOnlyTools } from '../src/services/agent/shirube/tools';
+import { MAX_BAD_CALLS, MAX_TOTAL_TOOL_CHARS, MAX_TURNS, OriginalAgentRunner } from '../src/services/agent/original-agent/original-agent-runner';
+import { readOnlyTools } from '../src/services/agent/original-agent/tools';
 import type { ChatMessage, LlmClient, ToolChatResult, ToolDef } from '../src/services/llm-client';
 import { KnowledgeService } from '../src/services/knowledge.service';
 import { SearchService } from '../src/services/search/search.service';
@@ -18,7 +18,7 @@ const calls = (...cs: Array<[string, unknown] | [string, unknown, string]>): Too
   toolCalls: cs.map((c, i) => ({ id: c[2] ?? `c${i}`, name: c[0], arguments: typeof c[1] === 'string' ? c[1] : JSON.stringify(c[1]) })),
 });
 
-describe('ShirubeRunner', () => {
+describe('OriginalAgentRunner', () => {
   let dir: string;
   let runDir: string;
   let seen: Array<{ messages: ChatMessage[]; tools: ToolDef[]; opts: { timeoutMs?: number; signal?: AbortSignal } }>;
@@ -39,7 +39,7 @@ describe('ShirubeRunner', () => {
     const bases = single(path.join(dir, 'k'));
     const s = defaultSettings();
     s.llm.timeoutSec = timeoutSec;
-    return new ShirubeRunner(() => s, llm, new KnowledgeService(bases), new SearchService(bases, () => []));
+    return new OriginalAgentRunner(() => s, llm, new KnowledgeService(bases), new SearchService(bases, () => []));
   };
   const run = (r = make(), extra: Record<string, unknown> = {}) =>
     r.run({
@@ -60,7 +60,7 @@ describe('ShirubeRunner', () => {
     dir = tmpDir();
     runDir = path.join(dir, 'run');
     write(path.join(dir, 'k'), 'a.md', '# A\n再起動する\n');
-    write(runDir, 'AGENTS.md', 'あなたは Shirube です');
+    write(runDir, 'AGENTS.md', 'あなたは Knowledge Compass です');
     write(runDir, '.agents/skills/doc/SKILL.md', '# doc');
     write(runDir, '.agents/skills/doc/ref.md', 'ref');
     seen = [];
@@ -75,7 +75,7 @@ describe('ShirubeRunner', () => {
     script = () => text('そのまま回答', '考えた');
     expect(await run()).toEqual({ text: 'そのまま回答' });
     expect(seen).toHaveLength(1);
-    expect(seen[0].messages[0].content).toContain('あなたは Shirube です');
+    expect(seen[0].messages[0].content).toContain('あなたは Knowledge Compass です');
     expect(seen[0].messages[0].content).toContain('`rg`');
     expect(seen[0].messages[1]).toEqual({ role: 'user', content: '質問' });
     expect(seen[0].tools.map((t) => t.function.name)).toEqual(readOnlyTools().map((t) => t.def.function.name));
@@ -231,7 +231,7 @@ describe('ShirubeRunner', () => {
       const st = defaultSettings();
       st.agent.fileOutput = fileOutput;
       seen = [];
-      await run(new ShirubeRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])));
+      await run(new OriginalAgentRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])));
       const names = seen[0].tools.map((t) => t.function.name);
       expect(names.includes('write_file') && names.includes('create_excel')).toBe(fileOutput);
       expect(seen[0].messages[0].content).toContain(fileOutput ? '`write_file`' : 'ファイルを作成できません');
@@ -249,7 +249,7 @@ describe('ShirubeRunner', () => {
       st.agent.scripts = scripts;
       st.agent.fileOutput = fileOutput;
       seen = [];
-      await run(new ShirubeRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])));
+      await run(new OriginalAgentRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])));
       const names = seen[0].tools.map((t) => t.function.name);
       expect(names.includes('run_script')).toBe(scripts);
       expect(names.includes('write_file')).toBe(fileOutput);
@@ -265,7 +265,9 @@ describe('ShirubeRunner', () => {
     const audits: unknown[] = [];
     let n = 0;
     script = () => [calls(['run_script', { skill: 'doc', script: 'a.sh' }]), text('done')][n++];
-    await run(new ShirubeRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])), { audit: (a: string) => audits.push(a) });
+    await run(new OriginalAgentRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])), {
+      audit: (a: string) => audits.push(a),
+    });
     expect(seen[1].messages.at(-1)?.content).toContain('from-script');
     expect(audits).toEqual(['script_run']);
     expect(progress).toContain('スクリプトを実行しています…');
@@ -278,7 +280,7 @@ describe('ShirubeRunner', () => {
     let n = 0;
     script = () =>
       [calls(['write_file', { name: 'a.md', content: 'x' }], ['create_excel', { name: 'b', sheets: [{ name: 's', rows: [['a']] }] }]), text('作りました')][n++];
-    await run(new ShirubeRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])));
+    await run(new OriginalAgentRunner(() => st, llm, new KnowledgeService(bases), new SearchService(bases, () => [])));
     expect(fs.readdirSync(path.join(runDir, 'outputs')).sort()).toEqual(['a.md', 'b.xlsx']);
     expect(progress).toEqual(expect.arrayContaining(['ファイルを作成しています…', 'Excel ファイルを作成しています…']));
   });
@@ -286,7 +288,7 @@ describe('ShirubeRunner', () => {
   it('使えるツールは設定から決められる', async () => {
     const bases = single(path.join(dir, 'k'));
     const only = readOnlyTools().filter((t) => t.def.function.name === 'list_files');
-    const r = new ShirubeRunner(
+    const r = new OriginalAgentRunner(
       () => defaultSettings(),
       llm,
       new KnowledgeService(bases),

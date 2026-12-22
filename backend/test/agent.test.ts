@@ -52,7 +52,7 @@ describe('AgentWorkspace', () => {
     systems = [];
     expect(ws2.renderPlaceholders('[{{SYSTEMS}}]')).toBe('[(未設定)]');
     expect(DEFAULT_AGENTS_MD).toContain('{{SYSTEMS}}');
-    expect(DEFAULT_AGENTS_MD).toContain('```shirube');
+    expect(DEFAULT_AGENTS_MD).toContain('```knowledge-compass');
     // 根拠は作業ディレクトリからの相対パスの Markdown リンクで書かせる(knowledge:// は指示しない)
     expect(DEFAULT_AGENTS_MD).toContain('[運用手順.md](knowledge/system1/運用手順.md)');
     expect(DEFAULT_AGENTS_MD).not.toContain('knowledge://');
@@ -203,7 +203,7 @@ describe('AgentWorkspace', () => {
     expect(fs.existsSync(path.join(claude, '.agents/skills/knowledge-search/SKILL.md'))).toBe(true);
     const copilot = path.join(base, 'run-copilot');
     ws.prepareRun(copilot, 'copilot');
-    expect(fs.readFileSync(path.join(copilot, '.github/copilot-instructions.md'), 'utf8')).toContain('Shirube');
+    expect(fs.readFileSync(path.join(copilot, '.github/copilot-instructions.md'), 'utf8')).toContain('Knowledge Compass');
     expect(fs.existsSync(path.join(copilot, '.github/skills/knowledge-search/SKILL.md'))).toBe(true);
     expect(fs.existsSync(path.join(copilot, 'CLAUDE.md'))).toBe(false);
   });
@@ -271,8 +271,8 @@ describe('AgentWorkspace', () => {
     const run2 = path.join(base, 'run-oc');
     expect(ws.prepareRun(run2, 'codex', 'opencode').configHome).toBe(path.join(run2, '.agent-home'));
     expect(fs.readdirSync(path.join(run2, '.agent-home'))).toEqual([]);
-    // Codex(共通の CODEX_HOME を使う)・shirube・mock は実行ごとの場所を作らない
-    for (const k of ['codex', 'shirube', 'mock'] as const) expect(ws.prepareRun(path.join(base, `run-${k}`), 'codex', k).configHome).toBeUndefined();
+    // Codex(共通の CODEX_HOME を使う)・original-agent・mock は実行ごとの場所を作らない
+    for (const k of ['codex', 'original-agent', 'mock'] as const) expect(ws.prepareRun(path.join(base, `run-${k}`), 'codex', k).configHome).toBeUndefined();
   });
 
   it('pathMasks: 選んだ方式の設定の場所を $<環境変数名> に置き換える', () => {
@@ -287,7 +287,7 @@ describe('AgentWorkspace', () => {
       ]),
     );
     expect(gm.some((m) => m.to === '$CODEX_HOME')).toBe(false);
-    expect(ws.pathMasks(run, 'shirube').some((m) => m.to.startsWith('$'))).toBe(false);
+    expect(ws.pathMasks(run, 'original-agent').some((m) => m.to.startsWith('$'))).toBe(false);
   });
 
   it('試し実行: Codex 以外は実行ごとの設定の場所を作り、共通のひな形は変えない', () => {
@@ -702,7 +702,7 @@ describe('MockRunner', () => {
     const routes: string[] = [];
     const r = await new MockRunner(single(kd)).run(runInput(base, { prompt: 'q', skills: ['s1', 's2'], onRoute: (a) => routes.push(a) }));
     expect(routes).toEqual(['s1']);
-    expect(r.text).toContain('```shirube\n{"routes":[{"system":"a","environment":"本番","agent":"s1"');
+    expect(r.text).toContain('```knowledge-compass\n{"routes":[{"system":"a","environment":"本番","agent":"s1"');
     // 根拠がない・ディレクトリ直下の根拠はシステム名 knowledge
     const empty = await new MockRunner(single(path.join(base, 'empty'))).run(runInput(base, { prompt: 'q', skills: ['s1'] }));
     expect(empty.text).toContain('"system":"knowledge"');
@@ -711,9 +711,9 @@ describe('MockRunner', () => {
     const flat = await new MockRunner(single(flatDir)).run(runInput(base, { prompt: 'q', skills: ['s1'] }));
     expect(flat.text).toContain('"system":"knowledge"');
     const bad = await new MockRunner(single(kd)).run(runInput(base, { prompt: '経路不正', skills: ['s1'] }));
-    expect(bad.text).toContain('```shirube\n{"routes": [\n```');
+    expect(bad.text).toContain('```knowledge-compass\n{"routes": [\n```');
     const none = await new MockRunner(single(kd)).run(runInput(base, { prompt: 'q' }));
-    expect(none.text).not.toContain('shirube');
+    expect(none.text).not.toContain('original-agent');
     // 対象システムの指定があれば経路のシステムにする(今回の質問の中の同じ文言は見ない)
     const prompt = renderPrompt({ summary: null, recent: [], compressed: false }, 'q', [], 'sysX');
     const designated = await new MockRunner(single(kd)).run(runInput(base, { prompt, skills: ['s1'] }));

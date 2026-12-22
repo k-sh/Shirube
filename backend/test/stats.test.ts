@@ -11,7 +11,7 @@ async function ask(a: Agent, sid: string, content: string) {
   const r = await a.agent.post(`/api/sessions/${sid}/messages`).set('x-xsrf-token', a.xsrf).send({ content });
   return (parseSse(r.text).find((e) => e.event === 'assistant_message')!.data.message as { id: number }).id;
 }
-const routed = (agent: string, system = 'system1') => `答え\n\n\`\`\`shirube\n{"routes":[{"system":"${system}","agent":"${agent}"}]}\n\`\`\``;
+const routed = (agent: string, system = 'system1') => `答え\n\n\`\`\`knowledge-compass\n{"routes":[{"system":"${system}","agent":"${agent}"}]}\n\`\`\``;
 
 describe('統計用の記録', () => {
   let t: TestCtx;
@@ -68,7 +68,7 @@ describe('統計用の記録', () => {
     await b.agent.patch(`/api/sessions/${sid}`).set('x-xsrf-token', b.xsrf).send({ system: 'system1' });
     t.runner.impl = async () => ({ text: routed('knowledge-search') });
     const m1 = await ask(b, sid, '秘密の質問');
-    t.runner.impl = async () => ({ text: '```shirube\n{"clarify":{"question":"どれ?","options":["a","b"]}}\n```' });
+    t.runner.impl = async () => ({ text: '```knowledge-compass\n{"clarify":{"question":"どれ?","options":["a","b"]}}\n```' });
     await ask(b, sid, 'q2');
     t.runner.impl = async () => {
       throw new AgentError('失敗');

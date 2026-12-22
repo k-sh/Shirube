@@ -25,15 +25,15 @@ test.describe('Requirement 13 / 7: 管理者設定とエージェント設定', 
 
   test('13.1 設定を保存すると即時反映される(タイトル)', async ({ page }) => {
     await page.getByTestId('tab-settings').click();
-    await page.getByTestId('app-title').fill('チーム Shirube');
+    await page.getByTestId('app-title').fill('チーム Knowledge Compass');
     await page.getByTestId('save-settings').click();
     await expect(page.getByTestId('settings-saved')).toBeVisible();
     try {
       await page.getByTestId('nav-chat').click();
       await page.reload();
-      await expect(page.locator('header.topbar')).toContainText('チーム Shirube');
+      await expect(page.locator('header.topbar')).toContainText('チーム Knowledge Compass');
     } finally {
-      await updateSettings({ app: { title: 'Shirube' } });
+      await updateSettings({ app: { title: 'Knowledge Compass' } });
     }
   });
 
@@ -269,7 +269,7 @@ test.describe('Requirement 7: エージェント実行基盤(画面から確認�
     await newChat(page);
     await ask(page, '運用手順 について');
     const answer = () => page.getByTestId('message-assistant').last();
-    await expect(answer()).toContainText('AGENTS.md 先頭: # Shirube ナレッジ検索エージェント');
+    await expect(answer()).toContainText('AGENTS.md 先頭: # Knowledge Compass ナレッジ検索エージェント');
     await expect(answer()).toContainText(/スキル: .*knowledge-search/);
 
     // 管理者が AGENTS.md と SKILL を変更

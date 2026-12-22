@@ -58,7 +58,7 @@ export interface CliContext {
   s: AppSettings;
   input: AgentRunInput;
   workspace: AgentWorkspace;
-  /** CLI に渡す接続先とキー(`viaProxy` のアダプタは Shirube の中継と使い捨てトークン。それ以外は設定のまま) */
+  /** CLI に渡す接続先とキー(`viaProxy` のアダプタは Knowledge Compass の中継と使い捨てトークン。それ以外は設定のまま) */
   llm: LlmEndpoints;
 }
 
@@ -89,7 +89,7 @@ export interface CliAdapter {
   /** エラーの文言に使う名前(例: Codex) */
   readonly label: string;
   /**
-   * 本物の API キーを CLI に渡さず、Shirube の中継(使い捨てトークン)を経由させるか。
+   * 本物の API キーを CLI に渡さず、Knowledge Compass の中継(使い捨てトークン)を経由させるか。
    * シェルを実行できる CLI(OpenCode・Claude Code・Gemini CLI)は、環境変数のキーを読み出されうるため true にする
    */
   readonly viaProxy?: boolean;

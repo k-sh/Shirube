@@ -1,6 +1,6 @@
 # 変更履歴
 
-Shirube の変更をバージョンごとに記録します。
+Knowledge Compass の変更をバージョンごとに記録します。
 書き方は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/) に、番号の付け方は [セマンティック バージョニング](https://semver.org/lang/ja/) に従います。
 1.0.0 になるまでは、マイナーバージョン(0.**x**.0)を上げるときに、互換性のない変更を含めることがあります。
 
@@ -15,6 +15,22 @@ Shirube の変更をバージョンごとに記録します。
 - **更新時の作業**: 既存の環境を更新するときに、管理者が行う作業(設定の追記、データの移行など)
 
 ## [Unreleased]
+
+### 変更
+
+- これより前の版の記録も、新しい名前で書いています(当時の名前は Shirube・`shirube`・`SHIRUBE_OUTPUT_DIR` です)
+- 役割の説明を「ナレッジの AI 司書」から「ナレッジの案内人」に変えました(ログイン画面と、ようこそのメッセージ)
+- アプリの名前を「Shirube(しるべ)」から「**Knowledge Compass**」に、独自エージェントの名前を「Shirube エージェント」から「**original-agent**」に変えました
+
+### 更新時の作業
+
+v0.10.0 までの環境を更新するときは、次の名前が変わります。
+
+- **設定ファイルの環境変数**: `AGENT_RUNNER=shirube` は `AGENT_RUNNER=original-agent` にします(古い値は無視します)
+- **スキルのスクリプト**: original-agent が出力先を渡す環境変数は、`ORIGINAL_AGENT_OUTPUT_DIR` になりました。これまでの `SHIRUBE_OUTPUT_DIR` にも当面は同じ値を渡すので、折を見て新しい名前に直してください
+- **配置の例**: サービスの定義(`deploy/`)は `knowledge-compass.service`・`local.knowledge-compass.plist`・`knowledge-compass.env.example` になりました。これまでの配置(`/opt/shirube`・ユーザー `shirube` など)は、そのまま使い続けられます
+- 保存済みのエージェント方式と画面のタイトル(初期値のまま変えていない場合)は、自動で移ります。画面の左の欄を閉じた状態は、一度だけ初期状態に戻ります
+- 保存済みの AGENTS.md が指示する回答の書き方(```` ```shirube ````)は、そのまま読み取れます
 
 ### 追加
 
@@ -44,9 +60,9 @@ Shirube の変更をバージョンごとに記録します。
 
 - チャット画面の質問欄で、何も入力していないときに ↑ キーを押すと、そのセッションで送った前の質問を入力欄に出すようにしました。続けて ↑ でさらに前、↓ で後の質問に戻ります
 
-- エージェント方式に Shirube エージェント(`shirube`)を加えました。外部の CLI を使わず、Shirube 本体が LLM をツール呼び出し(function calling)つきで繰り返し呼び、AGENTS.md と SKILL に従って、ナレッジの検索・読み取り(`search_knowledge`・`read_file`・`list_files`・`read_skill`・`read_attachment`)で回答します。設定「ファイル出力」(既定は無効)を有効にすると、`write_file`・`create_excel` で Markdown・CSV・JSON・テキスト・Excel を作って回答に添付します(データディレクトリの下に一時的に置き、保持日数で消えます)。設定「SKILL のスクリプトの実行」(既定は無効)を有効にすると、AI に渡した SKILL の中のスクリプト(`.py`・`.sh`・`.js`・`.mjs`)を `run_script` で実行できます(OS のサンドボックスは使わないため、専用の OS ユーザーかコンテナで動かしてください。実行は思考の過程と監査ログ `script_run` に残ります)。CLI の導入や専用の OS ユーザーは要りませんが、ツール呼び出しに対応したモデルが必要です。「接続テスト」は、このとき、ツールが呼べるかまで確かめます
+- エージェント方式に original-agent(`original-agent`)を加えました。外部の CLI を使わず、Knowledge Compass 本体が LLM をツール呼び出し(function calling)つきで繰り返し呼び、AGENTS.md と SKILL に従って、ナレッジの検索・読み取り(`search_knowledge`・`read_file`・`list_files`・`read_skill`・`read_attachment`)で回答します。設定「ファイル出力」(既定は無効)を有効にすると、`write_file`・`create_excel` で Markdown・CSV・JSON・テキスト・Excel を作って回答に添付します(データディレクトリの下に一時的に置き、保持日数で消えます)。設定「SKILL のスクリプトの実行」(既定は無効)を有効にすると、AI に渡した SKILL の中のスクリプト(`.py`・`.sh`・`.js`・`.mjs`)を `run_script` で実行できます(OS のサンドボックスは使わないため、専用の OS ユーザーかコンテナで動かしてください。実行は思考の過程と監査ログ `script_run` に残ります)。CLI の導入や専用の OS ユーザーは要りませんが、ツール呼び出しに対応したモデルが必要です。「接続テスト」は、このとき、ツールが呼べるかまで確かめます
 
-- AI 接続先に vLLM(`vllm`)と llama.cpp の `llama-server`(`llamacpp`)を加えました。設定の「接続先種別」で選べ、既定のベース URL(vLLM `http://127.0.0.1:8000/v1`、llama.cpp `http://127.0.0.1:8080/v1`)と、エージェント方式に合う API の形式(Codex は Responses、OpenCode・GitHub Copilot CLI・Shirube エージェントは Chat Completions、Claude Code は Anthropic Messages。Gemini CLI では使えません)が自動で決まります。これまで「OpenAI 互換」で使っていた設定は、そのまま動き続けます。llama.cpp では `--jinja` を付けて起動してください
+- AI 接続先に vLLM(`vllm`)と llama.cpp の `llama-server`(`llamacpp`)を加えました。設定の「接続先種別」で選べ、既定のベース URL(vLLM `http://127.0.0.1:8000/v1`、llama.cpp `http://127.0.0.1:8080/v1`)と、エージェント方式に合う API の形式(Codex は Responses、OpenCode・GitHub Copilot CLI・original-agentは Chat Completions、Claude Code は Anthropic Messages。Gemini CLI では使えません)が自動で決まります。これまで「OpenAI 互換」で使っていた設定は、そのまま動き続けます。llama.cpp では `--jinja` を付けて起動してください
 
 - 軽量モデル(ガードレール・要約)の設定に「接続先種別」を加えました。AI 接続先と同じく、種別に合わせてベース URL の既定値が入り、OpenAI では API キーが必須です(保存済みの設定は `ollama` として扱います)
 
@@ -62,15 +78,15 @@ Shirube の変更をバージョンごとに記録します。
 
 - (内部)フロントエンドのコンポーネントを、テンプレート(`.html`)とスタイル(`.css`)を別ファイルに分けました。そのコンポーネントだけで使うスタイルを `styles.css` から各コンポーネントの `.css` へ移し(画面の見た目は変わりません)、コンポーネント CSS の容量の上限を引き上げました。今後は `ng generate` で作ります
 
-- 管理画面「設定」の実行方式の選択肢を、Shirube エージェントを先頭に、続けて Claude Code・Codex CLI・Gemini CLI・GitHub Copilot CLI・OpenCode のアルファベット順に並べ替えました
+- 管理画面「設定」の実行方式の選択肢を、original-agentを先頭に、続けて Claude Code・Codex CLI・Gemini CLI・GitHub Copilot CLI・OpenCode のアルファベット順に並べ替えました
 
 - チャット画面で、回答の生成中も入力欄に入力できるようにしました。生成中に送信ボタンか Enter を押すと、質問を「送信待ち」に積み(5 件まで)、回答が終わると順に自動で送ります。エラーのとき・別のセッションを表示しているときは送信を止め、「続きを送る」で再開できます。取り消しもできます。送信待ちはブラウザの画面の中だけで保持し、再読み込みで消えます
 - デフォルトモデルの初期値(`gpt-oss:20b`)をなくし、空にしました。デフォルトモデルが未設定のときは、質問に「既定のモデルが設定されていません」と答えます。保存済みのモデルは変わりません
 - 「接続テスト」は、保存済みの設定ではなく、画面で編集中の値(保存前)で確かめるようにしました。伏せ字の API キーは、ベース URL が保存済みと同じときだけ保存済みのキーを使います。成功の表示に Embedding・要約のモデル名を出します
 - 設定画面の接続テスト(接続テスト・Embedding テスト・要約モデルテスト)のボタンと結果の間、「接続先からモデルを取得」と説明の間を空けました
 - 要約用 chat モデルが空欄のときは「要約モデルテスト」を押せないようにしました。チャット画面のモデルの選択肢は、既定のモデルが未設定なら「未設定(既定)」と表示します
-- エージェント方式 `direct`(直接呼び出し。SKILL もナレッジの検索も使えませんでした)を `shirube` に置き換えました。保存済みの設定は自動で `shirube` に移します(DB のマイグレーション v17)。環境変数 `AGENT_RUNNER=direct` は廃止し、不明な値として無視されます
-- エージェント方式の初期値を `codex` から `shirube` に変えました(`AGENT_RUNNER` を省略し、設定も未保存の新しい環境だけが対象です。保存済みの設定は変わりません)
+- エージェント方式 `direct`(直接呼び出し。SKILL もナレッジの検索も使えませんでした)を `original-agent` に置き換えました。保存済みの設定は自動で `original-agent` に移します(DB のマイグレーション v17)。環境変数 `AGENT_RUNNER=direct` は廃止し、不明な値として無視されます
+- エージェント方式の初期値を `codex` から `original-agent` に変えました(`AGENT_RUNNER` を省略し、設定も未保存の新しい環境だけが対象です。保存済みの設定は変わりません)
 - SQLite のライブラリを、`better-sqlite3` から Node.js 組み込みの `node:sqlite` に替えました。ネイティブのビルドが要らなくなり、Node.js の版を変えたときの再ビルドも要りません。DB のファイルの形式は変わらないので、既存のデータはそのまま使えます。起動時に「SQLite is an experimental feature」という警告が 1 回出ますが、動作には影響しません
 
 ### 修正
@@ -96,7 +112,7 @@ Shirube の変更をバージョンごとに記録します。
 
 ### 変更
 
-- OpenCode・Claude Code・Gemini CLI には、本物の API キーではなく、質問ごとの使い捨てトークンを渡すようにしました。LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、ループバックのみ)が受け、本物のキーを付けて転送します。シェルを実行できる CLI から環境変数経由でキーを読み出されることを防ぎます。社内プロキシ経由の場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1` が必要です
+- OpenCode・Claude Code・Gemini CLI には、本物の API キーではなく、質問ごとの使い捨てトークンを渡すようにしました。LLM への呼び出しは Knowledge Compass 本体の中継(`/internal/llm/`、ループバックのみ)が受け、本物のキーを付けて転送します。シェルを実行できる CLI から環境変数経由でキーを読み出されることを防ぎます。社内プロキシ経由の場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1` が必要です
 - `GET /api/admin/system` の `codexHome` を、選んだ方式の設定の場所 `configHome`(`{ name, path }`。`direct` では `null`)に変えました。`GET /api/admin/settings` に、方式の情報 `runners` が加わります
 
 ### 修正
@@ -178,7 +194,7 @@ Shirube の変更をバージョンごとに記録します。
 
 ### 変更
 
-- 「ナレッジの AI 司書」を Shirube の役割の説明として使うようにしました。ログイン画面のアプリ名の下に表示し、README に司書のレファレンスサービスとの対応を書きました。ウェルカムメッセージの既定値も「ナレッジの AI 司書です。…根拠の資料まで案内します。」に変えました(管理画面でウェルカムメッセージを保存した環境では、保存した文のままです)
+- 「ナレッジの 案内人」を Knowledge Compass の役割の説明として使うようにしました。ログイン画面のアプリ名の下に表示し、README にその役割を書きました。ウェルカムメッセージの既定値も「ナレッジの 案内人です。…根拠の資料まで案内します。」に変えました(管理画面でウェルカムメッセージを保存した環境では、保存した文のままです)
 - 会社以外での利用も想定し、文書と既定の文言から「社内」という表現をなくしました。AGENTS.md の雛形と既定のスキル、改善案を作るときの指示も「社内ナレッジ」を「ナレッジ」に変えています(作成済みの AGENTS.md・SKILL はそのままです)
 - アプリのアイコンを、頭文字「S」から名前の由来の道しるべを図にした印に変えました。ブラウザのタブ(`favicon.svg` / `favicon.ico`)、ヘッダ、ログイン画面、iOS のホーム画面(`apple-touch-icon.png`)、README で使います
 

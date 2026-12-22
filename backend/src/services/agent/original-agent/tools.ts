@@ -47,7 +47,7 @@ export class ToolError extends Error {}
 /** 引数の誤り(必須の欠け・型の違い)。ツールの呼び出しの形の誤りとして数える */
 export class ArgError extends ToolError {}
 
-export interface ShirubeTool {
+export interface OriginalAgentTool {
   def: ToolDef;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<string>;
 }
@@ -105,7 +105,7 @@ function kpath(kb: string, rel: string): string {
   return r ? `${kb}/${r}` : kb;
 }
 
-const readSkill: ShirubeTool = {
+const readSkill: OriginalAgentTool = {
   def: fn(
     'read_skill',
     '登録された SKILL の SKILL.md や、その中のファイルを読む。path を省略すると SKILL.md を読む',
@@ -128,7 +128,7 @@ const readSkill: ShirubeTool = {
   },
 };
 
-const searchKnowledge: ShirubeTool = {
+const searchKnowledge: OriginalAgentTool = {
   def: fn(
     'search_knowledge',
     'ナレッジを検索する。mode が content ならファイルの中身(一致した行)、name ならファイル名を探す。結果のパスは read_file にそのまま渡せる',
@@ -158,7 +158,7 @@ const searchKnowledge: ShirubeTool = {
   },
 };
 
-const readFile: ShirubeTool = {
+const readFile: OriginalAgentTool = {
   def: fn(
     'read_file',
     `ナレッジのテキストファイル(Markdown・テキスト)を行番号つきで読む。1 回に最大 ${MAX_READ_LINES} 行。続きは startLine を指定する`,
@@ -191,7 +191,7 @@ const readFile: ShirubeTool = {
   },
 };
 
-const listFiles: ShirubeTool = {
+const listFiles: OriginalAgentTool = {
   def: fn(
     'list_files',
     'ナレッジのディレクトリの中身を一覧する。kb を省略すると、ナレッジの名前の一覧を返す',
@@ -212,7 +212,7 @@ const listFiles: ShirubeTool = {
   },
 };
 
-const readAttachment: ShirubeTool = {
+const readAttachment: OriginalAgentTool = {
   def: fn('read_attachment', '利用者が添付したテキストファイルの中身を読む', { name: { type: 'string', description: '添付ファイルの名前' } }, ['name']),
   async run(args, ctx) {
     const name = str(args, 'name', true);
@@ -315,7 +315,7 @@ function formatSearch(r: SearchResult): string {
  *
  * @returns ツールの一覧
  */
-export function readOnlyTools(): ShirubeTool[] {
+export function readOnlyTools(): OriginalAgentTool[] {
   return [readSkill, searchKnowledge, readFile, listFiles, readAttachment];
 }
 
@@ -336,7 +336,7 @@ export interface ToolOutcome {
  * @param ctx - 実行の場所
  * @returns 結果の文・成功したか・呼び出しの形の誤り(未知のツール・JSON でない引数・引数の誤り)だったか
  */
-export async function runTool(tools: ShirubeTool[], name: string, rawArgs: string, ctx: ToolContext): Promise<ToolOutcome> {
+export async function runTool(tools: OriginalAgentTool[], name: string, rawArgs: string, ctx: ToolContext): Promise<ToolOutcome> {
   const tool = tools.find((t) => t.def.function.name === name);
   if (!tool)
     return { ok: false, malformed: true, text: `エラー: ツール「${name}」はありません。使えるツール: ${tools.map((t) => t.def.function.name).join('、')}` };
@@ -354,7 +354,7 @@ export async function runTool(tools: ShirubeTool[], name: string, rawArgs: strin
     if (ctx.signal.aborted) throw e;
     if (e instanceof ToolError || e instanceof AppError)
       return { ok: false, ...(e instanceof ArgError ? { malformed: true } : {}), text: `エラー: ${e.message}` };
-    console.error('[shirube] tool failed', name, e);
+    console.error('[knowledge-compass] tool failed', name, e);
     return { ok: false, text: 'エラー: ツールの実行に失敗しました' };
   }
 }

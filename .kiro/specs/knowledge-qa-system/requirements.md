@@ -1,7 +1,7 @@
 # Requirements Document
 
 ## Introduction
-ナレッジを根拠に回答するウェブ QA システム **Shirube**(以下「QA システム」)を構築する。
+ナレッジを根拠に回答するウェブ QA システム **Knowledge Compass**(以下「QA システム」)を構築する。
 システムごとのナレッジ検索エージェント(SKILL)の中から、質問ごとにふさわしいものを見極めて選び取り、根拠の資料まで案内することを目指す。
 ユーザはブラウザからログインし、セッション単位で AI と対話する。AI 推論はバックエンドからエージェントの CLI(Codex CLI・OpenCode・Claude Code・Gemini CLI のいずれか)を起動し、
 接続先は Ollama もしくは LiteLLM 経由のエンドポイント、または OpenAI の API とする。AI は管理者が登録した SKILL
@@ -520,7 +520,7 @@
 8. When 自動作成を行った(改善案を作った・失敗した), the QA システム shall 監査ログに、実行した管理者(時刻によるものは記録しない)・使ったフィードバックの件数・失敗したかどうかを記録する
 
 ### Requirement 41: サブパスでの公開
-**Objective:** As a 管理者, I want 既存のサイトのサブパス(例 `https://example.com/knowledge/`)に Shirube を載せて公開したい, so that ホスト名を増やさずに、リバースプロキシの 1 つの設定で運用できる
+**Objective:** As a 管理者, I want 既存のサイトのサブパス(例 `https://example.com/knowledge/`)に Knowledge Compass を載せて公開したい, so that ホスト名を増やさずに、リバースプロキシの 1 つの設定で運用できる
 #### Acceptance Criteria
 1. The QA システム shall 環境変数 `BASE_PATH`(例 `/knowledge`)で、画面と API を公開するサブパスを指定できる。既定は空(ルート)とする
 2. If `BASE_PATH` の値が、`/` で始まり、末尾が `/` でなく、英数字・`-`・`_`・`.`・`~` からなる名前を `/` でつないだ形でない(`.` や `..` だけの名前を含む), then the QA システム shall 理由を示して起動しない
@@ -560,7 +560,7 @@
 8. The QA システム shall Codex CLI 以外の CLI(OpenCode・Claude Code・Gemini CLI)では、Codex CLI のサンドボックスのような、コマンドの書き込み・ネットワークを OS の機能で制限することをしない。その代わりに、管理画面でその旨の注意を出し、ドキュメントで専用の OS ユーザー・コンテナでの実行を求める
 9. The QA システム shall 試し実行(要件 32)・思考の過程のパスの置き換え(要件 23)・SKILL の同期(要件 7.3)・システム情報の表示を、選んだエージェント方式の設定の場所で行う。試し実行は方式ごとの設定の場所の写しを使い、共通の設定の場所を変えない
 10. When 管理者が接続テストを押した, the QA システム shall 選んだエージェント方式が使う API の形式(Responses API・Chat Completions API・Anthropic Messages API・Gemini API)で、接続先と既定のモデルを確かめた結果を返す
-11. The QA システム shall シェルを実行できる CLI(OpenCode・Claude Code・Gemini CLI)に、本物の API キーを渡さない。代わりに質問ごとの使い捨てトークンを渡し、CLI の LLM への呼び出しは Shirube 本体の中継が受けて、本物のキーを付けて設定の接続先へ転送する(追加のサービスは起動しない)。トークンは質問の終了・時間切れ・中止で失効し、その質問の API の形式の要求にしか使えない。中継はサーバ自身(ループバック)からの要求だけを受け、リバースプロキシを経由した要求・トークンのない要求は拒否する。Codex CLI はコマンドへ環境変数を渡さない設定でキーを守るため、これまでどおり中継を使わない
+11. The QA システム shall シェルを実行できる CLI(OpenCode・Claude Code・Gemini CLI)に、本物の API キーを渡さない。代わりに質問ごとの使い捨てトークンを渡し、CLI の LLM への呼び出しは Knowledge Compass 本体の中継が受けて、本物のキーを付けて設定の接続先へ転送する(追加のサービスは起動しない)。トークンは質問の終了・時間切れ・中止で失効し、その質問の API の形式の要求にしか使えない。中継はサーバ自身(ループバック)からの要求だけを受け、リバースプロキシを経由した要求・トークンのない要求は拒否する。Codex CLI はコマンドへ環境変数を渡さない設定でキーを守るため、これまでどおり中継を使わない
 
 ### Requirement 44: OpenAI のモデルの利用
 **Objective:** As a 管理者, I want Codex CLI(と OpenCode・direct)から OpenAI の API のモデルを使いたい, so that 閉域の LLM のほかに、許可された経路で OpenAI のモデルも選べる
@@ -615,7 +615,7 @@
 3. The QA システム shall 実行ディレクトリに、指示ファイル `AGENTS.md` と SKILL(`.github/skills/`)を置く。選んだ「AGENT 設定のディレクトリ構成」(要件 31)の配置にも、これまでどおり置く。CLI に同梱された SKILL(組み込みのスキル)は使わせない
 4. The QA システム shall GitHub Copilot CLI を、確認を求めずに非対話モードで実行させ、ウェブの取得・ウェブ検索・MCP サーバ(GitHub MCP を含む)を使わせない。設定・状態の置き場所は、`DATA_DIR/agent/` の下の方式ごとの場所のひな形と、実行ごとのその写し(実行ディレクトリの中)とし、サーバの利用者の HOME やホストにある CLI の設定・SKILL・指示ファイルを読ませない。自動更新・テレメトリ・不要な外部通信は止める
 5. The QA システム shall GitHub Copilot CLI の出力から、他の方式と同じく、進捗・思考の過程(要件 23)・選んだエージェントの途中通知(要件 18.6)・回答の本文を取り出す。起動の失敗・0 以外の終了・エラー・本文なしは、他の方式と同じ形のエラーにし、時間切れ・中止・同時実行数の制限・環境変数の制限(要件 7.4〜7.6)も同じとする
-6. The QA システム shall GitHub Copilot CLI にも、本物の API キーを渡さず、質問ごとの使い捨てトークンを渡して、Shirube 本体の中継(要件 43.11)を経由させる
+6. The QA システム shall GitHub Copilot CLI にも、本物の API キーを渡さず、質問ごとの使い捨てトークンを渡して、Knowledge Compass 本体の中継(要件 43.11)を経由させる
 7. The QA システム shall GitHub Copilot CLI では、コマンドの書き込み・ネットワークを OS の機能で制限することをしない(CLI 自身のサンドボックス機能は使わない)。その代わりに、管理画面でその旨の注意を出し、ドキュメントで専用の OS ユーザー・コンテナでの実行を求める(要件 43.8 と同じ)
 8. The QA システム shall 試し実行(要件 32)・思考の過程のパスの置き換え(要件 23)・SKILL の同期(要件 7.3)・システム情報の表示・接続テスト(要件 43.10)を、他の方式と同じく、選んだ方式の設定の場所・API の形式で行う
 
@@ -627,26 +627,26 @@
 #### Acceptance Criteria
 1. The QA システム shall 接続先種別に「vLLM」(`vllm`)と「llama.cpp」(`llamacpp`)を加える。既定のベース URL は、vLLM が `http://127.0.0.1:8000/v1`、llama.cpp が `http://127.0.0.1:8080/v1` とし、API キーは任意とする(サーバを `--api-key` で起動したときだけ入れる)
 2. The QA システム shall エージェント方式ごとに、vLLM・llama.cpp を次の API の形式で使えるようにする。Codex CLI は Responses API、OpenCode・GitHub Copilot CLI・直接呼び出しは Chat Completions API、Claude Code は Anthropic Messages API とする。Gemini CLI では使えない(要件 43.3 の表に加える)
-3. The QA システム shall vLLM・llama.cpp でも、シェルを実行できる CLI には本物の API キーを渡さず、使い捨てトークンで Shirube 本体の中継(要件 43.11)を経由させる。中継で通す API のパスは、他の接続先種別と同じく、選んだ API の形式のものに限る
+3. The QA システム shall vLLM・llama.cpp でも、シェルを実行できる CLI には本物の API キーを渡さず、使い捨てトークンで Knowledge Compass 本体の中継(要件 43.11)を経由させる。中継で通す API のパスは、他の接続先種別と同じく、選んだ API の形式のものに限る
 4. When 管理者が接続テストを押した, the QA システム shall vLLM・llama.cpp でも、選んだエージェント方式が使う API の形式で、接続先と既定のモデルを確かめる(要件 43.10)。モデルの一覧(`/v1/models`)が取れれば、これまでどおり候補に出す
 5. The QA システム shall 管理ガイドに、vLLM・llama.cpp の起動の例と注意(llama.cpp で Claude Code のツール呼び出しを使うには `--jinja` を付けること、Codex CLI の Responses API は llama.cpp の新しい版が必要なこと)を書く
 6. The QA システム shall 保存済みの設定(他の接続先種別)を変えない。これまで「OpenAI 互換」として vLLM・llama.cpp を使っていた設定も、そのまま「OpenAI 互換」として動き続ける(自動では移さない)
 
-### Requirement 48: Shirube エージェント(組み込みのエージェント)
-**Objective:** As a 管理者, I want 外部のエージェント CLI を入れなくても、Shirube 自身がツールを使ってナレッジを検索し、SKILL に従って回答してほしい, so that CLI の導入・版の追従・API キーの受け渡しなしに、どの接続先でも同じようにナレッジを根拠に答えられる
+### Requirement 48: original-agent(組み込みのエージェント)
+**Objective:** As a 管理者, I want 外部のエージェント CLI を入れなくても、Knowledge Compass 自身がツールを使ってナレッジを検索し、SKILL に従って回答してほしい, so that CLI の導入・版の追従・API キーの受け渡しなしに、どの接続先でも同じようにナレッジを根拠に答えられる
 
 **段階:** 第 1 段階(48.1〜48.8: 読み取り専用のツール)、第 2 段階(48.9〜48.11: ファイル出力)、第 3 段階(48.12〜48.16: SKILL のスクリプトの実行)の順に実装する。各段階で、それまでの段階の動きを変えない。
 
 **対象外:** 管理者が登録していないスクリプト・任意のシェルコマンドの実行、OS の機能によるスクリプトの隔離(サンドボックス)、ウェブの取得・検索、MCP サーバ、エージェントの入れ子(サブエージェント)、Responses API・Anthropic Messages API・Gemini API の形式での呼び出し(Chat Completions API だけを使う)。
 
 #### Acceptance Criteria
-1. The QA システム shall エージェント方式に「Shirube エージェント」(`shirube`)を加え、これまでの「直接呼び出し」(`direct`)を置き換える。保存済みの設定と環境変数 `AGENT_RUNNER` の `direct` は `shirube` として扱う(`direct` の方式は残さない)。CLI の導入は要らない
-2. The QA システム shall Shirube エージェントを、Shirube 本体が LLM の Chat Completions API をツール呼び出し(function calling)つきで呼ぶ繰り返しとして実行する。使える接続先種別は、Chat Completions API を話すすべて(Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)とする。API キーは Shirube 本体だけが持ち、外のプロセスに渡さない
+1. The QA システム shall エージェント方式に「original-agent」(`original-agent`)を加え、これまでの「直接呼び出し」(`direct`)を置き換える。保存済みの設定と環境変数 `AGENT_RUNNER` の `direct` は `original-agent` として扱う(`direct` の方式は残さない)。CLI の導入は要らない
+2. The QA システム shall original-agentを、Knowledge Compass 本体が LLM の Chat Completions API をツール呼び出し(function calling)つきで呼ぶ繰り返しとして実行する。使える接続先種別は、Chat Completions API を話すすべて(Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)とする。API キーは Knowledge Compass 本体だけが持ち、外のプロセスに渡さない
 3. The QA システム shall LLM への指示に、AGENTS.md(プレースホルダを展開したもの)と、AI に渡す SKILL の一覧(名前と説明)を入れる。SKILL の手順にあるシェルのコマンド(例 `rg`・`sed`)は、対応するツールで行うよう指示する
 4. The QA システム shall 第 1 段階で、次の読み取り専用のツールを渡す: SKILL の SKILL.md と付属のファイルを読む、ナレッジをキーワード・正規表現で検索する(ナレッジ画面の検索と同じ仕組み・上限)、ナレッジのファイルを範囲を指定して読む、ナレッジのフォルダの中身を見る、添付ファイルを読む。読めるのは、そのセッションで使えるナレッジ・添付・AI に渡す SKILL の中だけとし、隠しファイルとナレッジの外を指すリンクは読まない
 5. The QA システム shall 1 回の回答でのツールの呼び出し回数・ツールの結果の大きさ・全体の時間(設定のタイムアウト)に上限を設ける。上限に達したら、それまでに読んだ内容で回答させ、それもできなければ他の方式と同じ形のエラーにする。ツールの呼び出しの形式の誤りは、理由を LLM に返して直させる
 6. The QA システム shall 他の方式と同じく、進捗(考えている・検索している・読んでいる)、思考の過程(要件 23: モデルが返した思考の要約と、呼んだツールとその引数)、選んだエージェントの途中通知(要件 18.6: SKILL を読んだとき)、回答の本文、根拠の一覧(要件 12: 読んだナレッジのファイル)を出す
-7. The QA システム shall 中止・同時実行数の制限・試し実行(要件 32)・接続テスト(要件 43.10: Chat Completions API とツール呼び出し)・評価(要件 35)を、他の方式と同じく Shirube エージェントでも行えるようにする
+7. The QA システム shall 中止・同時実行数の制限・試し実行(要件 32)・接続テスト(要件 43.10: Chat Completions API とツール呼び出し)・評価(要件 35)を、他の方式と同じく original-agentでも行えるようにする
 8. If LLM がツール呼び出しに対応していない(エラーを返す、またはツールの指定を無視する), then the QA システム shall 理由を示すエラーにする(ツールなしの回答に黙って切り替えない)
 9. The QA システム shall 第 2 段階で、設定「ファイル出力」(既定は無効)を加える。有効なときだけ、テキスト(`.md`・`.csv`・`.json`・`.txt`)を書くツールと、表のデータから Excel(`.xlsx`)を作るツールを渡す
 10. The QA システム shall 出力するファイルを、その実行の作業ディレクトリ(データディレクトリの下)の出力用のディレクトリにだけ書き、これまでの仕組み(要件 10: 回答に付けて保持日数の間だけ保存する)で利用者に渡す。ファイル名は安全な名前に限り、1 ファイルの大きさと 1 回の回答でのファイル数に上限を設ける
@@ -654,5 +654,5 @@
 12. The QA システム shall 第 3 段階で、設定「SKILL のスクリプトの実行」(既定は無効)を加える。有効なときだけ、スクリプトを実行するツールを渡す
 13. The QA システム shall 実行できるスクリプトを、管理者が登録した SKILL のディレクトリの中にあるファイルだけに限る(リンクをたどった先がその外なら実行しない)。任意のコマンド・SKILL の外のファイル・シェルを通した実行(パイプ・リダイレクト・複数のコマンドの連結)はできないようにし、引数は配列で渡す。インタプリタはファイルの拡張子で決める(`.py` は Python、`.sh` は bash、`.js`・`.mjs` は Node.js)。それ以外の拡張子は実行しない
 14. The QA システム shall スクリプトを、その実行の作業ディレクトリを現在のディレクトリとして、時間・出力の大きさの上限つきで実行する。環境変数は PATH・HOME(作業ディレクトリの中)・LANG とプロキシ・証明書の変数だけを渡し、API キー・JWT の秘密鍵などは渡さない。ファイル出力が有効なときだけ、出力用のディレクトリの場所をスクリプトに知らせる。止めるとき・時間切れのときは、スクリプトが起こした子のプロセスも止める
-15. The QA システム shall スクリプトを OS のサンドボックスで隔離しない。その代わりに、管理画面で有効にするときに注意(スクリプトは Shirube と同じ OS の権限で動き、ファイルの読み書き・ネットワークを制限しないこと、専用の OS ユーザー・コンテナで動かすこと、登録する SKILL のスクリプトを確かめること)を出し、ドキュメントにも書く
+15. The QA システム shall スクリプトを OS のサンドボックスで隔離しない。その代わりに、管理画面で有効にするときに注意(スクリプトは Knowledge Compass と同じ OS の権限で動き、ファイルの読み書き・ネットワークを制限しないこと、専用の OS ユーザー・コンテナで動かすこと、登録する SKILL のスクリプトを確かめること)を出し、ドキュメントにも書く
 16. The QA システム shall スクリプトの実行を、思考の過程(実行したスクリプトと引数)と監査ログに残す

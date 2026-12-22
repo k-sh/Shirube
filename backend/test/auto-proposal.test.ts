@@ -76,7 +76,7 @@ describe('改善案の自動作成', () => {
 
   it('失敗は理由を残し、その日はもう作らず、使ったフィードバックは次の回の対象に残る', async () => {
     const id = addFeedback('q');
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     enable();
     t.llm.chatImpl = () => {
       throw new Error('接続できません');

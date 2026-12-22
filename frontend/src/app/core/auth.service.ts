@@ -8,7 +8,7 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   /** undefined = 未確認, null = 未ログイン */
   readonly user = signal<User | null | undefined>(undefined);
-  readonly config = signal<AppConfig>({ title: 'Shirube', welcomeMessage: '', maxUploadMb: 20, allowedExtensions: [] });
+  readonly config = signal<AppConfig>({ title: 'Knowledge Compass', welcomeMessage: '', maxUploadMb: 20, allowedExtensions: [] });
   readonly isAdmin = computed(() => this.user()?.role === 'admin');
 
   async loadConfig(): Promise<void> {

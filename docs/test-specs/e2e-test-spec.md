@@ -140,7 +140,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 7.4 | AI プロセスにサーバ秘密情報を渡さない | UT(B) | agent.test.ts「引数・最小環境変数で起動…」 ※3 |
 | 7.5 | タイムアウト停止(LLM 設定のタイムアウト) | UT(B) | agent.test.ts「タイムアウトで SIGTERM→SIGKILL」 ※4 |
 | 7.6 | 全体(全アカウント合計)の同時実行数の制限と順番待ち表示 | E2E + UT(B) | models.spec.ts「7.6」、agent.test.ts「Semaphore」、api-chat.test.ts |
-| 7.7 | Shirube エージェント(旧 direct 方式の置き換え) | E2E + UT(B) | shirube-agent.spec.ts、shirube-runner.test.ts |
+| 7.7 | original-agent(旧 direct 方式の置き換え) | E2E + UT(B) | original-agent.spec.ts、original-agent-runner.test.ts |
 
 ### Requirement 8: 回答のレンダリング
 
@@ -394,7 +394,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 43.2・43.5〜43.7・44.4 | CLI の起動・環境変数・出力の読み取り・エラー(OpenCode・Claude Code・Gemini CLI・Codex) | UT(B) + 契約テスト | cli-runner.test.ts、opencode-adapter.test.ts、claude-code-adapter.test.ts、gemini-cli-adapter.test.ts、cli-runners.test.ts、contract-cli.test.ts(CLI が入っている環境のみ) ※7 |
 | 43.4・43.9 | 方式ごとの指示ファイル・SKILL の配置、実行ごとの設定の場所、試し実行 | UT(B) | agent.test.ts、agent-trial.test.ts |
 | 43.8 | OS のサンドボックスを使わない方式の扱い(画面の注意) | E2E + UT(B) | agent-runner.spec.ts「22.2・22.3」、runner-info.test.ts |
-| 48.1〜48.16 | Shirube エージェント(ファイル出力・読み取り専用のツール・ツール呼び出しの確認・形の誤り・上限・中止・時間切れ) | E2E + UT(B) + UT(F) | shirube-agent.spec.ts、agent-runner.spec.ts「22.1」「22.2・22.3」、shirube-tools.test.ts、shirube-output.test.ts、shirube-script.test.ts、shirube-runner.test.ts、llm-client.test.ts、env-db.test.ts(v17)、admin.spec.ts |
+| 48.1〜48.16 | original-agent(ファイル出力・読み取り専用のツール・ツール呼び出しの確認・形の誤り・上限・中止・時間切れ) | E2E + UT(B) + UT(F) | original-agent.spec.ts、agent-runner.spec.ts「22.1」「22.2・22.3」、original-agent-tools.test.ts、original-agent-output.test.ts、original-agent-script.test.ts、original-agent-runner.test.ts、llm-client.test.ts、env-db.test.ts(v17)、admin.spec.ts |
 | 43.10 | 接続テストを方式の API 形式で行う | UT(B) | llm-client.test.ts、api-knowledge-admin.test.ts |
 | 44.1〜44.3 | OpenAI の API の接続先種別(Codex の組み込みの接続先・`CODEX_API_KEY`) | UT(B) | agent.test.ts、settings.test.ts |
 | 44.5 | 保存済みの「OpenAI 互換」の移行(DB マイグレーション v16) | UT(B) | env-db.test.ts |
@@ -574,27 +574,27 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 135 | models.spec.ts | Requirement 13 / 7: LLM 接続設定 › 7.6 同時接続数はシステム全体(全アカウント合計)で制限され、超えた質問は順番待ちになる | 合格 |
 | 136 | models.spec.ts | admin-view Requirement 2.12〜2.16: 接続先のモデル一覧からの選択 › 2.12〜2.15 モデルの表で保存済みの行を確かめ、接続先から取得した行から選んで保存すると利用者の選択肢に反映される | 合格 |
 | 137 | models.spec.ts | admin-view Requirement 2.12〜2.16: 接続先のモデル一覧からの選択 › 2.14 / 2.16 取得できないときは理由を表示し、行を追加して保存できる | 合格 |
-| 138 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.1 / 8.2 / 8.3 Markdown・mermaid・画像をレンダリングする | 合格 |
-| 139 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 回答の本文を Markdown のままクリップボードへコピーできる | 合格 |
-| 140 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 HTTP(Clipboard API が使えない環境)でもコピーできる | 合格 |
-| 141 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.4 危険な HTML はサニタイズされスクリプトが実行されない | 合格 |
-| 142 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.5 不正な mermaid は元のコードを表示し画面を壊さない | 合格 |
-| 143 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.1 / 7.2 / 7.3 / 7.5 / 7.6 生成中は途中の経路、完了後は確定した経路と選んだ理由を表示する | 合格 |
-| 144 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.4 経路を取り出せなかった回答には経路を出さない | 合格 |
-| 145 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.1 / 8.2 / 8.4 / 8.5 確認の選択肢を押すと質問として送られ、回答済みになる | 合格 |
-| 146 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.3 確認中も入力欄から自由に質問できる(回答済みにはならない) | 合格 |
-| 147 | routes.spec.ts | chat-view Requirement 2.7: ウェルカムの案内できるシステム › 案内できるシステムを設定するとウェルカムに一覧が出る | 合格 |
-| 148 | routes.spec.ts | chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定 › 10.1 / 10.3 / 10.6 / 24.3 対象システムを選んで送ると AI に指定が渡り、質問に名前が出て、再読み込み後も残る | 合格 |
-| 149 | routes.spec.ts | chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定 › 10.7 ウェルカムのシステムを押すと対象システムに選ばれる | 合格 |
-| 150 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
-| 151 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
-| 152 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
-| 153 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
-| 154 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |
-| 155 | shirube-agent.spec.ts | Requirement 48: Shirube エージェント › 48.2・48.3・48.5 ナレッジを検索して読み、根拠つきで回答する。検索と読み取りが思考の過程に残る | 合格 |
-| 156 | shirube-agent.spec.ts | Requirement 48: Shirube エージェント › 48.9〜48.11 ファイル出力は既定で無効。有効にすると、作ったファイルが回答に付く | 合格 |
-| 157 | shirube-agent.spec.ts | Requirement 48: Shirube エージェント › 48.12〜48.16 スクリプトの実行は既定で無効。有効にすると注意が出て、SKILL のスクリプトの結果が回答に反映され、監査ログに残る | 合格 |
-| 158 | shirube-agent.spec.ts | Requirement 48: Shirube エージェント › 48.7・48.8 接続テストは、ツール呼び出しが返ることまで確かめる | 合格 |
+| 138 | original-agent.spec.ts | Requirement 48: original-agent › 48.2・48.3・48.5 ナレッジを検索して読み、根拠つきで回答する。検索と読み取りが思考の過程に残る | 合格 |
+| 139 | original-agent.spec.ts | Requirement 48: original-agent › 48.9〜48.11 ファイル出力は既定で無効。有効にすると、作ったファイルが回答に付く | 合格 |
+| 140 | original-agent.spec.ts | Requirement 48: original-agent › 48.12〜48.16 スクリプトの実行は既定で無効。有効にすると注意が出て、SKILL のスクリプトの結果が回答に反映され、監査ログに残る | 合格 |
+| 141 | original-agent.spec.ts | Requirement 48: original-agent › 48.7・48.8 接続テストは、ツール呼び出しが返ることまで確かめる | 合格 |
+| 142 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.1 / 8.2 / 8.3 Markdown・mermaid・画像をレンダリングする | 合格 |
+| 143 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 回答の本文を Markdown のままクリップボードへコピーできる | 合格 |
+| 144 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.6 HTTP(Clipboard API が使えない環境)でもコピーできる | 合格 |
+| 145 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.4 危険な HTML はサニタイズされスクリプトが実行されない | 合格 |
+| 146 | rendering.spec.ts | Requirement 8: 回答のレンダリング › 8.5 不正な mermaid は元のコードを表示し画面を壊さない | 合格 |
+| 147 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.1 / 7.2 / 7.3 / 7.5 / 7.6 生成中は途中の経路、完了後は確定した経路と選んだ理由を表示する | 合格 |
+| 148 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 7.4 経路を取り出せなかった回答には経路を出さない | 合格 |
+| 149 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.1 / 8.2 / 8.4 / 8.5 確認の選択肢を押すと質問として送られ、回答済みになる | 合格 |
+| 150 | routes.spec.ts | chat-view Requirement 7 / 8: 経路の表示と確認(問い返し) › 8.3 確認中も入力欄から自由に質問できる(回答済みにはならない) | 合格 |
+| 151 | routes.spec.ts | chat-view Requirement 2.7: ウェルカムの案内できるシステム › 案内できるシステムを設定するとウェルカムに一覧が出る | 合格 |
+| 152 | routes.spec.ts | chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定 › 10.1 / 10.3 / 10.6 / 24.3 対象システムを選んで送ると AI に指定が渡り、質問に名前が出て、再読み込み後も残る | 合格 |
+| 153 | routes.spec.ts | chat-view Requirement 10 / knowledge-qa-system 24: 対象システムの指定 › 10.7 ウェルカムのシステムを押すと対象システムに選ばれる | 合格 |
+| 154 | security.spec.ts | Requirement 14: セキュリティ › 14.1 パストラバーサル・絶対パス・隠しファイル・シンボリックリンク脱出は拒否される | 合格 |
+| 155 | security.spec.ts | Requirement 14: セキュリティ › 14.2 プロジェクト・データ・ナレッジ親ディレクトリの中身はウェブから見えない | 合格 |
+| 156 | security.spec.ts | Requirement 14: セキュリティ › 14.3 状態変更 API は CSRF トークンなしでは拒否される | 合格 |
+| 157 | security.spec.ts | Requirement 14: セキュリティ › 14.4 セキュリティヘッダが付与される | 合格 |
+| 158 | security.spec.ts | Requirement 14: セキュリティ › 14.4 CSP 違反がなく画面が動作する | 合格 |
 | 159 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.4 / 4.10 指示ファイル・SKILL の編集エリアにナレッジの場所(knowledge/<名前>/)と環境変数の表を出す | 合格 |
 | 160 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 3.6 / 3.7 AGENTS.md を設定から自動生成し、保存するまで反映しない | 合格 |
 | 161 | admin-multi.spec.ts | admin-view: 複数のナレッジ › 4.8 / 4.9 / 4.11 スキルの参照するナレッジは、ファイルに書いた knowledge/<名前>/ から決まる | 合格 |

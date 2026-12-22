@@ -322,7 +322,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 
 | No | テストケース | 結果 |
 |---|---|---|
-| 1 | LoginPage > タイトルと役割の説明「ナレッジの AI 司書」を表示する | 合格 |
+| 1 | LoginPage > タイトルと役割の説明「ナレッジの 案内人」を表示する | 合格 |
 | 2 | LoginPage > 成功時はチャットへ、returnUrl があればそこへ(外部 URL は無視) | 合格 |
 | 3 | LoginPage > 失敗時はエラーを表示 | 合格 |
 | 4 | AccountPage > 確認不一致・成功・失敗 | 合格 |

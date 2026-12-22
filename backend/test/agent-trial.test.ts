@@ -6,7 +6,7 @@ import { defaultSettings } from '../src/services/settings.service';
 import { login, parseSse, setup, type TestCtx } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof login>>;
-const block = (o: unknown) => '```shirube\n' + JSON.stringify(o) + '\n```';
+const block = (o: unknown) => '```knowledge-compass\n' + JSON.stringify(o) + '\n```';
 
 describe('AGENT 設定の試し実行 API', () => {
   let t: TestCtx;
