@@ -122,7 +122,7 @@ npm run check           # 整形の確認 + ESLint
 - 開発を始めるときは、必ず `develop` に切り替えてください。
 
   ```bash
-  git clone https://github.com/k-sh/Shirube.git && cd Knowledge Compass
+  git clone https://github.com/k-sh/Shirube.git && cd Shirube
   git switch develop
   ```
 
