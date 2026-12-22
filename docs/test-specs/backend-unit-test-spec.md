@@ -72,7 +72,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `original-agent-runner.test.ts` | original-agentのランナー | ツールの繰り返し、手番の上限と最後の回答、形の誤りの 3 連続、SKILL の通知、思考・進捗、中止・時間切れ、API エラー | 48.2, 48.3, 48.5〜48.8 | 18 |
 | `original-agent-output.test.ts` | original-agentのファイル出力のツール | `write_file`・`create_excel`: 連番・名前と拡張子の検査・大きさと個数の上限・数式にしないセル | 48.9〜48.11 | 6 |
 | `original-agent-script.test.ts` | original-agentのスクリプトの実行 | `run_script`: 拡張子とインタプリタ・SKILL の外/リンク/隠しファイルの拒否・環境変数の絞り込み・時間切れでのプロセスグループの停止・出力の上限・回数の上限・出力先の変数がファイル出力のときだけ渡ること・監査ログ | 48.12〜48.16 | 15 |
-| `original-agent-harness.test.ts` | original-agentのサブエージェントとフック | サブエージェントの本文の読み取り、別の会話での実行と回数・手番の上限、中止・失敗、フックの 3 構成の読み取り・`matcher`・終了コード・時間切れ・環境変数、各イベントの扱い、実行ディレクトリに置かないこと | 48.17〜48.22 | 14 |
+| `original-agent-harness.test.ts` | original-agentのサブエージェントとフック | サブエージェントの本文の読み取り、別の会話での実行と回数・手番の上限、中止・失敗、フックの 3 構成の読み取り・`matcher`・終了コード・時間切れ・環境変数、各イベントの扱い、実行ディレクトリに置かないこと | 48.17〜48.22 | 19 |
 
 テスト環境の工夫:
 - 一時ディレクトリは `os.tmpdir()/.qa-tests/` 配下に作成する。配置先の親パスにドットディレクトリがあっても、ナレッジ画像やファイルを配信できることを常に検証するため(E2E で見つかった不具合の再発防止)。
@@ -82,7 +82,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 766 件中 763 件合格(3 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
+| テストケース | 771 件中 768 件合格(3 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -1115,15 +1115,20 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 |---|---|---|
 | 1 | agentInstructions > Markdown はフロントマターより後、TOML は developer_instructions の文字列 | 合格 |
 | 2 | normalizeHooks > Claude Code・Codex の形と Copilot の形を同じにする。対応しないものは除く | 合格 |
-| 3 | fireHooks > 標準入力にイベントの内容を渡し、終了コード 0 の出力を集める。合わない matcher・ほかのイベントは実行しない | 合格 |
-| 4 | fireHooks > 終了コード 2 で止め、理由から実行ディレクトリの場所を除く。後のフックは実行しない | 合格 |
-| 5 | fireHooks > 時間切れは止めずに記録する。締め切りを過ぎた・中止されたときは実行しない | 合格 |
-| 6 | fireHooks > 標準入力を読まないコマンドに大きな入力を渡しても失敗しない | 合格 |
-| 7 | OriginalAgentRunner のサブエージェントとフック > サブエージェントは指示と依頼だけの会話で調べて回答を返す。呼び出し元の一覧に出し、呼べるのは呼び出し元だけ | 合格 |
-| 8 | OriginalAgentRunner のサブエージェントとフック > 引数の誤り・ないサブエージェント・回数の超過・サブエージェントの失敗は、ツールの結果として返す | 合格 |
-| 9 | OriginalAgentRunner のサブエージェントとフック > サブエージェントの中で中止されたら、呼び出し元も中止のエラーにする。通信の失敗はツールの失敗にする | 合格 |
-| 10 | OriginalAgentRunner のサブエージェントとフック > サブエージェントは手番の上限でツールなしの回答を求める | 合格 |
-| 11 | OriginalAgentRunner のサブエージェントとフック > SessionStart・UserPromptSubmit の出力を指示に加え、UserPromptSubmit の終了コード 2 は回答しない | 合格 |
-| 12 | OriginalAgentRunner のサブエージェントとフック > PreToolUse はツールを止め、PostToolUse の指摘は結果に添える | 合格 |
-| 13 | OriginalAgentRunner のサブエージェントとフック > Stop・SubagentStop の終了コード 2 は、1 回だけ回答し直させる | 合格 |
-| 14 | AgentWorkspace: original-agent に渡すサブエージェントとフック > どの構成でもファイルを置かずに読み取り、フックは対象システムで選ぶ | 合格 |
+| 3 | original-agent のときのフックの点検 > 実行されないイベントと、どのツール名にも合わない matcher を知らせる | 合格 |
+| 4 | fireHooks > 標準入力にイベントの内容を渡し、終了コード 0 の出力を集める。合わない matcher・ほかのイベントは実行しない | 合格 |
+| 5 | fireHooks > 終了コード 2 で止め、理由から実行ディレクトリの場所を除く。後のフックは実行しない | 合格 |
+| 6 | fireHooks > SubagentStop の matcher はサブエージェントの名前に合わせる。CLAUDE_PROJECT_DIR を渡す | 合格 |
+| 7 | fireHooks > 時間切れは止めずに記録する。締め切りを過ぎた・中止されたときは実行しない | 合格 |
+| 8 | fireHooks > 標準入力を読まないコマンドに大きな入力を渡しても失敗しない | 合格 |
+| 9 | OriginalAgentRunner のサブエージェントとフック > サブエージェントは指示と依頼だけの会話で調べて回答を返す。呼び出し元の一覧に出し、呼べるのは呼び出し元だけ | 合格 |
+| 10 | OriginalAgentRunner のサブエージェントとフック > 引数の誤り・ないサブエージェント・回数の超過・サブエージェントの失敗は、ツールの結果として返す | 合格 |
+| 11 | OriginalAgentRunner のサブエージェントとフック > サブエージェントの中で中止されたら、呼び出し元も中止のエラーにする。通信の失敗はツールの失敗にする | 合格 |
+| 12 | OriginalAgentRunner のサブエージェントとフック > サブエージェントは手番の上限でツールなしの回答を求める | 合格 |
+| 13 | OriginalAgentRunner のサブエージェントとフック > SessionStart・UserPromptSubmit の出力を指示に加え、UserPromptSubmit の終了コード 2 は回答しない | 合格 |
+| 14 | OriginalAgentRunner のサブエージェントとフック > PreToolUse はツールを止め、PostToolUse の指摘は結果に添える | 合格 |
+| 15 | OriginalAgentRunner のサブエージェントとフック > 長い結果でも PostToolUse の指摘が残り、時間切れならツールを動かさない | 合格 |
+| 16 | OriginalAgentRunner のサブエージェントとフック > 回数の上限で出した回答にも Stop のフックをかける | 合格 |
+| 17 | OriginalAgentRunner のサブエージェントとフック > 指摘の後に上限へ達した回答は、もうやり直させない。PreToolUse の実行中の中止はツールを動かさない | 合格 |
+| 18 | OriginalAgentRunner のサブエージェントとフック > Stop・SubagentStop の終了コード 2 は、1 回だけ回答し直させる | 合格 |
+| 19 | AgentWorkspace: original-agent に渡すサブエージェントとフック > どの構成でもファイルを置かずに読み取り、フックは対象システムで選ぶ | 合格 |

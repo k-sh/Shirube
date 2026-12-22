@@ -94,6 +94,70 @@ export function agentInstructions(file: string, content: string): string {
   return text.trim();
 }
 
+/** original-agent が実行するフックのイベント */
+export const HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'SubagentStop', 'Stop'] as const;
+export type HookEvent = (typeof HOOK_EVENTS)[number];
+
+/** 小文字にしたイベント名 → イベント(Copilot の名前を含む) */
+export const HOOK_EVENT_NAMES = new Map<string, HookEvent>([
+  ...HOOK_EVENTS.map((e) => [e.toLowerCase(), e] as const),
+  ['userpromptsubmitted', 'UserPromptSubmit'],
+  ['agentstop', 'Stop'],
+]);
+
+/** original-agent のツール名(フックの `matcher` の点検に使う) */
+export const ORIGINAL_AGENT_TOOLS = [
+  'read_skill',
+  'search_knowledge',
+  'read_file',
+  'list_files',
+  'read_attachment',
+  'write_file',
+  'create_excel',
+  'run_script',
+  'call_subagent',
+];
+
+/**
+ * フックの `matcher` が名前に合うかを調べる(正規表現として読めなければ、同じ文字列のときだけ合う)。
+ *
+ * @param matcher - フックの `matcher`(空・`*` はすべて)
+ * @param name - ツール名かサブエージェントの名前
+ * @returns 合えば true
+ */
+export function matchesHook(matcher: string, name: string): boolean {
+  if (matcher === '' || matcher === '*') return true;
+  try {
+    return new RegExp(`^(?:${matcher})$`).test(name);
+  } catch {
+    return matcher === name;
+  }
+}
+
+/**
+ * original-agent では実行されないイベントと `matcher` を指摘する。
+ *
+ * @param hooks - フックの JSON の `hooks`
+ * @returns 指摘
+ */
+function lintForOriginalAgent(hooks: Record<string, unknown>): LintFinding[] {
+  const out: LintFinding[] = [];
+  for (const [name, list] of Object.entries(hooks)) {
+    const event = HOOK_EVENT_NAMES.get(name.toLowerCase());
+    if (!event) {
+      out.push(finding('warning', 'hook-unsupported', `original-agent は ${name} のフックを実行しません`));
+      continue;
+    }
+    if ((event !== 'PreToolUse' && event !== 'PostToolUse') || !Array.isArray(list)) continue;
+    for (const item of list) {
+      const matcher = (item as { matcher?: unknown } | null)?.matcher;
+      if (typeof matcher === 'string' && !ORIGINAL_AGENT_TOOLS.some((t) => matchesHook(matcher, t)))
+        out.push(finding('warning', 'hook-matcher', `matcher「${matcher}」は original-agent のどのツール名にも合わないため、このフックは実行されません`));
+    }
+  }
+  return out;
+}
+
 /**
  * フックの JSON を読む(ルートに `hooks` のオブジェクトがあるもの)。
  *
@@ -183,8 +247,10 @@ export function lintExtra(kind: ExtraKind, file: string, content: string, layout
       }
     }
   } else {
-    if (parseHooks(content) === null)
+    const parsed = parseHooks(content);
+    if (parsed === null)
       out.push(finding('error', 'hook-format', 'JSON として読めないか、ルートに hooks のオブジェクトがありません。このファイルは実行のときにまとめられません'));
+    else if (runner === 'original-agent') out.push(...lintForOriginalAgent(parsed['hooks'] as Record<string, unknown>));
   }
   if (runner !== l.runner && runner !== 'original-agent') {
     out.push(

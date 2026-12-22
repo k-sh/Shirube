@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { agentInstructions } from '../src/services/agent/agent-extras';
+import { agentInstructions, lintExtra, type HookEvent } from '../src/services/agent/agent-extras';
 import { AgentError, type AgentHarness, type ThoughtStep } from '../src/services/agent/agent-runner';
 import { AgentWorkspace } from '../src/services/agent/agent-workspace';
-import { fireHooks, MAX_HOOK_MS, normalizeHooks, type HookDef, type HookEvent } from '../src/services/agent/original-agent/hooks';
-import { MAX_SUBAGENT_CALLS, MAX_SUBAGENT_TURNS, OriginalAgentRunner } from '../src/services/agent/original-agent/original-agent-runner';
+import { fireHooks, MAX_HOOK_MS, normalizeHooks, type HookDef } from '../src/services/agent/original-agent/hooks';
+import { MAX_SUBAGENT_CALLS, MAX_SUBAGENT_TURNS, MAX_TURNS, OriginalAgentRunner } from '../src/services/agent/original-agent/original-agent-runner';
 import { runScript } from '../src/services/agent/original-agent/script-runner';
 import type { ChatMessage, LlmClient, ToolChatResult, ToolDef } from '../src/services/llm-client';
 import { KnowledgeService } from '../src/services/knowledge.service';
@@ -57,6 +57,16 @@ describe('normalizeHooks', () => {
   });
 });
 
+describe('original-agent のときのフックの点検', () => {
+  it('実行されないイベントと、どのツール名にも合わない matcher を知らせる', () => {
+    const json = JSON.stringify({
+      hooks: { Notification: [], PreToolUse: [{ matcher: 'Bash', hooks: [] }, { matcher: 'read_.*' }, null], Stop: [{ matcher: 'x' }], PostToolUse: 'bad' },
+    });
+    expect(lintExtra('hook', 'h.json', json, 'codex', 'original-agent').map((f) => f.rule)).toEqual(['hook-unsupported', 'hook-matcher']);
+    expect(lintExtra('hook', 'h.json', json, 'codex', 'codex')).toEqual([]);
+  });
+});
+
 describe('fireHooks', () => {
   let runDir: string;
   let logs: Array<Record<string, unknown>>;
@@ -97,6 +107,12 @@ describe('fireHooks', () => {
     const r = await fireHooks([hook('Stop', 'echo "$PWD/x はだめ" >&2; exit 2'), hook('Stop', 'echo after')], 'Stop', {}, opts());
     expect(r).toEqual({ blocked: './x はだめ', output: '' });
     expect((await fireHooks([hook('Stop', 'exit 2')], 'Stop', {}, opts())).blocked).toBe('(理由の出力はありません)');
+  });
+
+  it('SubagentStop の matcher はサブエージェントの名前に合わせる。CLAUDE_PROJECT_DIR を渡す', async () => {
+    const hooks = [hook('SubagentStop', 'echo "$CLAUDE_PROJECT_DIR"', 'reviewer')];
+    expect((await fireHooks(hooks, 'SubagentStop', { agent_type: 'r' }, opts())).output).toBe('');
+    expect((await fireHooks(hooks, 'SubagentStop', { agent_type: 'reviewer' }, opts())).output).toBe(runDir);
   });
 
   it('時間切れは止めずに記録する。締め切りを過ぎた・中止されたときは実行しない', async () => {
@@ -247,6 +263,40 @@ describe('OriginalAgentRunner のサブエージェントとフック', () => {
     await run({ subagents: [], hooks: [hook('PreToolUse', 'echo 禁止 >&2; exit 2', 'list_files'), hook('PostToolUse', 'echo 注意 >&2; exit 2', 'read_file')] });
     expect(last(seen[1].messages)).toBe('エラー: フックがこの操作を止めました: 禁止');
     expect(last(seen[2].messages)).toContain('フックからの指摘: 注意');
+  });
+
+  it('長い結果でも PostToolUse の指摘が残り、時間切れならツールを動かさない', async () => {
+    write(path.join(dir, 'k'), 'long.md', `${'あ'.repeat(30_000)}\n`);
+    replies = [call('read_file', { path: 'knowledge/default/long.md' }), text('回答')];
+    await run({ subagents: [], hooks: [hook('PostToolUse', 'echo 引用しないこと >&2; exit 2')] });
+    expect(last(seen[1].messages)).toContain('フックからの指摘: 引用しないこと');
+
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    const failing = run({ subagents: [], hooks: [] });
+    replies = [call('list_files', {})];
+    clock
+      .mockReturnValueOnce(now)
+      .mockReturnValueOnce(now)
+      .mockReturnValue(now + 10_000_000);
+    await expect(failing).rejects.toThrow('タイムアウト');
+    clock.mockRestore();
+  });
+
+  it('回数の上限で出した回答にも Stop のフックをかける', async () => {
+    replies = [...Array.from({ length: MAX_TURNS }, () => call('list_files', {})), text('下書き'), text('直した')];
+    expect(await run({ subagents: [], hooks: [hook('Stop', 'grep -q 下書き && { echo だめ >&2; exit 2; }; exit 0')] })).toEqual({ text: '直した' });
+    replies = [...Array.from({ length: MAX_TURNS }, () => call('list_files', {})), text('そのまま')];
+    expect(await run({ subagents: [], hooks: [] })).toEqual({ text: 'そのまま' });
+  });
+
+  it('指摘の後に上限へ達した回答は、もうやり直させない。PreToolUse の実行中の中止はツールを動かさない', async () => {
+    replies = [text('下書き'), ...Array.from({ length: MAX_TURNS - 1 }, () => call('list_files', {})), text('まとめ')];
+    expect(await run({ subagents: [], hooks: [hook('Stop', 'exit 2')] })).toEqual({ text: 'まとめ' });
+
+    replies = [call('list_files', {})];
+    setTimeout(() => ac.abort(), 200);
+    await expect(run({ subagents: [], hooks: [hook('PreToolUse', 'sleep 5')] })).rejects.toThrow('処理が中断されました');
   });
 
   it('Stop・SubagentStop の終了コード 2 は、1 回だけ回答し直させる', async () => {

@@ -1,13 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { AGENT_HOME } from '../agent-workspace';
-import { parseHooks } from '../agent-extras';
+import { HOOK_EVENT_NAMES, matchesHook, parseHooks, type HookEvent } from '../agent-extras';
 import { runScript } from './script-runner';
 import { scriptEnv } from './script-tools';
-
-/** original-agent が実行するフックのイベント */
-export const HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'SubagentStop', 'Stop'] as const;
-export type HookEvent = (typeof HOOK_EVENTS)[number];
 
 /** フック 1 回の最大の時間(ミリ秒) */
 export const MAX_HOOK_MS = 60_000;
@@ -22,13 +18,6 @@ export interface HookDef {
   command: string;
   timeoutMs: number;
 }
-
-/** 小文字にしたイベント名 → イベント(Copilot の名前を含む) */
-const EVENT_NAMES = new Map<string, HookEvent>([
-  ...HOOK_EVENTS.map((e) => [e.toLowerCase(), e] as const),
-  ['userpromptsubmitted', 'UserPromptSubmit'],
-  ['agentstop', 'Stop'],
-]);
 
 type Entry = Record<string, unknown>;
 
@@ -61,7 +50,7 @@ export function normalizeHooks(contents: string[]): HookDef[] {
     const parsed = parseHooks(content);
     if (!parsed) continue;
     for (const [name, list] of Object.entries(parsed['hooks'] as Entry)) {
-      const event = EVENT_NAMES.get(name.toLowerCase());
+      const event = HOOK_EVENT_NAMES.get(name.toLowerCase());
       if (!event || !Array.isArray(list)) continue;
       for (const item of list.filter(isEntry)) {
         const inner = Array.isArray(item['hooks']) ? item['hooks'].filter(isEntry) : [item];
@@ -73,22 +62,6 @@ export function normalizeHooks(contents: string[]): HookDef[] {
     }
   }
   return out;
-}
-
-/**
- * `matcher` がツール名に合うかを調べる(正規表現として読めなければ、同じ文字列のときだけ合う)。
- *
- * @param matcher - フックの `matcher`
- * @param tool - ツール名
- * @returns 合えば true
- */
-function matches(matcher: string, tool: string): boolean {
-  if (matcher === '' || matcher === '*') return true;
-  try {
-    return new RegExp(`^(?:${matcher})$`).test(tool);
-  } catch {
-    return matcher === tool;
-  }
 }
 
 export interface HookRunOptions {
@@ -119,10 +92,11 @@ export interface HookResult {
  * @returns 止めた理由と、標準出力
  */
 export async function fireHooks(hooks: HookDef[], event: HookEvent, payload: Record<string, unknown>, opts: HookRunOptions): Promise<HookResult> {
-  const tool = typeof payload['tool_name'] === 'string' ? payload['tool_name'] : null;
+  // matcher はツール名に合わせる。SubagentStop はサブエージェントの名前に合わせる
+  const target = payload['tool_name'] ?? payload['agent_type'];
   const output: string[] = [];
   for (const h of hooks) {
-    if (h.event !== event || (tool !== null && !matches(h.matcher, tool))) continue;
+    if (h.event !== event || (typeof target === 'string' && !matchesHook(h.matcher, target))) continue;
     const remaining = opts.deadline - Date.now();
     if (remaining <= 0 || opts.signal.aborted) break;
     fs.mkdirSync(path.join(opts.runDir, AGENT_HOME, 'tmp'), { recursive: true });
@@ -130,7 +104,8 @@ export async function fireHooks(hooks: HookDef[], event: HookEvent, payload: Rec
       command: 'bash',
       args: ['-c', h.command],
       cwd: opts.runDir,
-      env: scriptEnv(opts.runDir, opts.outputDir, opts.fileOutput),
+      // Claude Code 向けに書かれたフックが使う変数も渡す
+      env: { ...scriptEnv(opts.runDir, opts.outputDir, opts.fileOutput), CLAUDE_PROJECT_DIR: opts.runDir },
       input: JSON.stringify({ hook_event_name: event, cwd: opts.runDir, ...payload }),
       timeoutMs: Math.min(h.timeoutMs, remaining),
       signal: opts.signal,
@@ -138,7 +113,8 @@ export async function fireHooks(hooks: HookDef[], event: HookEvent, payload: Rec
     opts.audit?.('hook_run', { event, command: h.command, exitCode: r.exitCode, durationMs: r.durationMs, ...(r.stopped ? { stopped: r.stopped } : {}) });
     if (r.exitCode === 2 && !r.stopped) {
       // 理由は利用者に見えることがあるため、実行ディレクトリの場所を除く
-      const reason = r.stderr.replaceAll(path.resolve(opts.runDir), '.').trim().slice(0, MAX_REASON);
+      const real = fs.realpathSync(opts.runDir);
+      const reason = r.stderr.replaceAll(real, '.').replaceAll(path.resolve(opts.runDir), '.').trim().slice(0, MAX_REASON);
       return { blocked: reason || '(理由の出力はありません)', output: output.join('\n') };
     }
     if (r.exitCode === 0 && r.stdout.trim()) output.push(r.stdout.trim());

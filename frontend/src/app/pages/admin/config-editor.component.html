@@ -73,7 +73,7 @@
         </p>
       } @else {
         <p class="muted small" data-testid="extra-note">
-          フック: 決まったタイミングでコマンドを実行します。実行のときに、システムごとに選んだフックを 1 つにまとめて <code>{{ x.hooksTarget }}</code> へ書きます。
+          フック: 決まったタイミングでコマンドを実行します。実行のときに、システムごとに選んだフックを 1 つにまとめて <code>{{ x.hooksTarget }}</code> へ書きます(original-agent はファイルを作らず、直接実行します)。
           <strong>フックは実行環境で任意のコマンドを実行できます。編集できるのは管理者だけです。</strong>
         </p>
       }

@@ -305,7 +305,8 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 - **サブエージェント**: AGENT 設定のサブエージェントがあると、`call_subagent`(名前と依頼)が使えます。サブエージェントは、そのファイルの本文(TOML は `developer_instructions`)と依頼だけを持つ別の会話で、同じツールを使って調べ、回答を呼び出し元に返します。呼べるのは 1 回の回答で 5 回まで、1 回の手番は 12 回までで、サブエージェントから別のサブエージェントは呼べません。ファイルの `model`・`tools` などの指定は使いません
 - **フック**: AGENT 設定のフックのうち、`command` のものを、`SessionStart`・`UserPromptSubmit`・`PreToolUse`・`PostToolUse`・`SubagentStop`・`Stop` で実行します(Claude Code・Codex の形と、Copilot の形の `bash`・`userPromptSubmitted`・`agentStop` などを読みます)
   - `matcher` は、original-agent のツール名(`read_file`・`search_knowledge`・`run_script`・`call_subagent` など)に合わせる正規表現です。`Bash` のような CLI のツール名は一致しません
-  - フックには、イベントの内容(`hook_event_name`・`tool_name`・`tool_input`・`prompt` など)を JSON で標準入力に渡します
+  - フックには、イベントの内容(`hook_event_name`・`tool_name`・`tool_input`・`prompt`・`last_assistant_message` など)を JSON で標準入力に渡します。`SubagentStop` の `matcher` はサブエージェントの名前に合わせます。環境変数 `CLAUDE_PROJECT_DIR`(作業ディレクトリ)も渡します
+  - 実行されないイベントや、どのツール名にも合わない `matcher` は、編集画面の点検が知らせます
   - 終了コード 0 は続けます(`SessionStart`・`UserPromptSubmit` の標準出力は AI への指示に加えます)。2 は止めます(`PreToolUse` はツールを実行せず標準エラーを AI に返し、`PostToolUse` は指摘として結果に添え、`UserPromptSubmit` は回答せず標準エラーを利用者に示し、`Stop`・`SubagentStop` は 1 回だけ回答し直させます)。ほかの終了コードと時間切れは、記録して続けます。JSON の出力による判定は使いません
   - 実行の条件は SKILL のスクリプトと同じです(作業ディレクトリ・環境変数・出力の上限)。時間は 1 回 60 秒までで、監査ログ(`hook_run`)に残ります(試し実行は残しません)
   - **注意**: フックは OS のサンドボックスで隔離されず、Knowledge Compass と同じ OS の権限で任意のコマンドを実行できます。保存したフックは追加の設定なしで実行されます。別の CLI 向けに保存したフックがある状態で `original-agent` に切り替えると、そのフックも実行されます

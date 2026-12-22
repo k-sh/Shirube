@@ -5,10 +5,11 @@ import type { KnowledgeService } from '../../knowledge.service';
 import type { SearchService } from '../../search/search.service';
 import type { AppSettings } from '../../settings.service';
 import { AgentError, type AgentHarness, type AgentRunInput, type AgentRunner, type AgentRunResult } from '../agent-runner';
-import { fireHooks, type HookEvent, type HookResult } from './hooks';
+import type { HookEvent } from '../agent-extras';
+import { fireHooks, type HookResult } from './hooks';
 import { outputTools } from './output-tools';
 import { scriptTools } from './script-tools';
-import { ArgError, clip, readOnlyTools, runTool, ToolError, type OriginalAgentTool, type ToolContext, type ToolOutcome } from './tools';
+import { ArgError, clip, MAX_TOOL_RESULT_CHARS, readOnlyTools, runTool, ToolError, type OriginalAgentTool, type ToolContext, type ToolOutcome } from './tools';
 
 /** LLM を呼ぶ回数(ツールを使う手番)の上限。超えたらツールなしで最後の回答を求める */
 export const MAX_TURNS = 24;
@@ -173,14 +174,10 @@ export class OriginalAgentRunner implements AgentRunner {
       if (r.reasoning) input.onThought?.({ kind: 'reasoning', text: r.reasoning });
       if (r.toolCalls.length === 0) {
         const text = answer(r.content);
-        const stopped = await this.hook(run, c.stop, c.agent ? { agent_type: c.agent } : {});
-        // 続けさせるのは 1 回だけ(終わらないフックで回り続けないように)
-        if (stopped.blocked === undefined || continued) return text;
+        const again = continued ? undefined : await this.stopReason(run, c, text);
+        if (again === undefined) return text;
         continued = true;
-        messages.push(
-          { role: 'assistant', content: r.content },
-          { role: 'user', content: `フックからの指摘です。対応して回答し直してください: ${stopped.blocked}` },
-        );
+        messages.push({ role: 'assistant', content: r.content }, { role: 'user', content: again });
         continue;
       }
       messages.push({ role: 'assistant', content: r.content, tool_calls: r.toolCalls.map(toMessage) });
@@ -200,7 +197,24 @@ export class OriginalAgentRunner implements AgentRunner {
     // 手番または調べた量の上限: ツールなしで、ここまでの内容での回答を求める
     input.onProgress('回答をまとめています…');
     messages.push({ role: 'user', content: '調べる回数・量の上限に達しました。ここまでに分かった内容で回答してください。' });
+    const last = answer((await call(false)).content);
+    const again = continued ? undefined : await this.stopReason(run, c, last);
+    if (again === undefined) return last;
+    messages.push({ role: 'assistant', content: last }, { role: 'user', content: again });
     return answer((await call(false)).content);
+  }
+
+  /**
+   * 回答したときのフックを実行する。続けさせるのは呼び出し側で 1 回だけ(終わらないフックで回り続けないように)。
+   *
+   * @param run - 実行の共有の情報
+   * @param c - 会話
+   * @param text - 回答
+   * @returns 回答し直させる指示(そのまま返すときは undefined)
+   */
+  private async stopReason(run: Run, c: Conversation, text: string): Promise<string | undefined> {
+    const r = await this.hook(run, c.stop, { last_assistant_message: text, ...(c.agent ? { agent_type: c.agent } : {}) });
+    return r.blocked === undefined ? undefined : `フックからの指摘です。対応して回答し直してください: ${r.blocked}`;
   }
 
   /**
@@ -215,10 +229,15 @@ export class OriginalAgentRunner implements AgentRunner {
     const payload = { tool_name: tc.name, tool_input: parsed(tc.arguments), ...(c.agent ? { agent_type: c.agent } : {}) };
     const before = await this.hook(run, 'PreToolUse', payload);
     if (before.blocked !== undefined) return { ok: false, text: `エラー: フックがこの操作を止めました: ${before.blocked}` };
+    // 時間切れ・中止でフックを実行できなかったときに、確認を通らないままツールを動かさない
+    if (run.input.signal.aborted) throw new AgentError('処理が中断されました');
+    if (Date.now() >= run.deadline) throw timeout(run.s);
     const out = await runTool(c.tools, tc.name, tc.arguments, run.ctx);
     const after = await this.hook(run, 'PostToolUse', { ...payload, tool_response: clip(out.text) });
-    // 実行の後は取り消せないため、指摘を結果に添えて返す
-    return after.blocked === undefined ? out : { ...out, text: `${clip(out.text)}\n\nフックからの指摘: ${after.blocked}` };
+    // 実行の後は取り消せないため、指摘を結果に添えて返す。長い結果は、指摘が切れないように本文を短くする
+    if (after.blocked === undefined) return out;
+    const note = `\n\nフックからの指摘: ${after.blocked}`;
+    return { ...out, text: `${clip(out.text, MAX_TOOL_RESULT_CHARS - note.length - 100)}${note}` };
   }
 
   /**
