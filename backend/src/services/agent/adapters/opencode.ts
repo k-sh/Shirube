@@ -60,7 +60,7 @@ export const opencodeAdapter: CliAdapter = {
         '--dir',
         input.runDir,
         '--title',
-        'original-agent',
+        'knowledge-compass',
         '-f',
         OPENCODE_PROMPT_FILE,
       ],

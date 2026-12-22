@@ -40,7 +40,11 @@ export function scriptEnv(runDir: string, outputDir: string, fileOutput: boolean
   const home = path.join(runDir, AGENT_HOME);
   const env: Record<string, string> = { PATH: process.env['PATH'] ?? '', LANG: process.env['LANG'] ?? 'C.UTF-8', HOME: home, TMPDIR: path.join(home, 'tmp') };
   for (const key of PROXY_ENV_KEYS) if (process.env[key] !== undefined) env[key] = process.env[key] as string;
-  if (fileOutput) env['ORIGINAL_AGENT_OUTPUT_DIR'] = outputDir;
+  if (fileOutput) {
+    env['ORIGINAL_AGENT_OUTPUT_DIR'] = outputDir;
+    // 改名の前の名前で受け取る、登録済みの SKILL のスクリプトのために残す
+    env['SHIRUBE_OUTPUT_DIR'] = outputDir;
+  }
   return env;
 }
 

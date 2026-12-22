@@ -325,12 +325,14 @@ const MIGRATIONS: string[] = [
   ALTER TABLE answer_stats ADD COLUMN subagents TEXT;
   ALTER TABLE feedback ADD COLUMN subagents TEXT;
   `,
-  // v19: アプリ名の変更(Shirube → Knowledge Compass)。保存済みの実行方式と、初期値のままの画面のタイトルを移す
+  // v19: アプリ名の変更(Shirube → Knowledge Compass)。保存済みの実行方式と、初期値のままの画面のタイトル・ようこそのメッセージの書き出しを移す
   `
   UPDATE settings SET value = json_set(value, '$.agent.runner', 'original-agent')
     WHERE key = 'app' AND json_extract(value, '$.agent.runner') = 'shirube';
   UPDATE settings SET value = json_set(value, '$.app.title', 'Knowledge Compass')
     WHERE key = 'app' AND json_extract(value, '$.app.title') = 'Shirube';
+  UPDATE settings SET value = json_set(value, '$.app.welcomeMessage', replace(json_extract(value, '$.app.welcomeMessage'), 'ナレッジの AI 司書です。', 'ナレッジの案内人です。'))
+    WHERE key = 'app' AND json_extract(value, '$.app.welcomeMessage') LIKE 'ナレッジの AI 司書です。%';
   `,
 ];
 

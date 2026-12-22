@@ -40,7 +40,7 @@ describe('OpenCode アダプタ', () => {
       '--dir',
       dir,
       '--title',
-      'original-agent',
+      'knowledge-compass',
       '-f',
       OPENCODE_PROMPT_FILE,
     ]);

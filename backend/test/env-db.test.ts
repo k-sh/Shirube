@@ -197,8 +197,8 @@ describe('database', () => {
     const read = (): unknown => JSON.parse((db.prepare("SELECT value FROM settings WHERE key = 'app'").get() as { value: string }).value);
     for (const [before, after] of [
       [
-        { agent: { runner: 'shirube' }, app: { title: 'Shirube' } },
-        { agent: { runner: 'original-agent' }, app: { title: 'Knowledge Compass' } },
+        { agent: { runner: 'shirube' }, app: { title: 'Shirube', welcomeMessage: 'ナレッジの AI 司書です。ようこそ' } },
+        { agent: { runner: 'original-agent' }, app: { title: 'Knowledge Compass', welcomeMessage: 'ナレッジの案内人です。ようこそ' } },
       ],
       [
         { agent: { runner: 'codex' }, app: { title: '社内 QA' } },

@@ -261,7 +261,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
   - 表はモデル名の一部で絞り込めます(大文字・小文字は区別しません)。取得する一覧は最大 1,000 件で、200 文字を超える名前は表示しません。一部を表示していないときはその旨を示し、一覧にない行は未確認として扱います。
   - 取得できないとき(接続できない・HTTP エラー・応答の形式が不正)は理由を表示します。行の追加で設定を続けられます。
 - **軽量モデル(ガードレール・要約)**: AI 接続先と同じく「接続先種別」(`ollama`・`litellm`・`vllm`・`llamacpp`・`openai-compatible`・`openai`)を選べます。ベース URL が空欄か既定値のままなら種別の既定 URL を自動入力し、`openai` では API キーが必須です。どの種別も OpenAI 互換の Embeddings API(`/v1/embeddings`)と Chat Completions API を使います。
-- エージェント方式 `original-agent` は CLI を使わず、Knowledge Compass 本体が OpenAI 互換の Chat Completions API を、ツール呼び出し(function calling)つきで繰り返し呼びます。AGENTS.md と SKILL は使えますが、シェルのコマンドは使えず、ナレッジの検索・読み取りなどのツールで行います(詳しくは「[original-agent](#knowledge-compass-エージェント)」)。
+- エージェント方式 `original-agent` は CLI を使わず、Knowledge Compass 本体が OpenAI 互換の Chat Completions API を、ツール呼び出し(function calling)つきで繰り返し呼びます。AGENTS.md と SKILL は使えますが、シェルのコマンドは使えず、ナレッジの検索・読み取りなどのツールで行います(詳しくは「[original-agent](#original-agent)」)。
 
 ### エージェント方式と接続先の組み合わせ
 
@@ -449,7 +449,7 @@ AGENT 設定のファイルツリーには、「AGENTS.md」「SKILL」のほか
 | Copilot CLI | `.github/agents/<名前>.md` | `.github/hooks/<名前>.json` → `.github/hooks/knowledge-compass.json` |
 
 - **形式の変換はしません**。各 CLI の形式のまま書いてください(新規作成の雛形は、選んだ構成の形式です)。構成を切り替えると、形式の違いは点検で警告します。
-- **使われるのは、その構成に合う実行方式だけ**です(Codex・Claude Code・Copilot CLI。OpenCode・Gemini CLI・Knowledge Compass のエージェントでは置かれず、点検が案内します)。
+- **使われるのは、その構成に合う実行方式だけ**です(Codex・Claude Code・Copilot CLI。OpenCode・Gemini CLI・original-agent では置かれず、点検が案内します)。
 - Claude Code の実行では、サブエージェントがあるときだけ `Agent` / `Task` ツールを許可します。
 - **CLI の信頼の指定**: Codex と Copilot CLI は、信頼したディレクトリのサブエージェント・フックだけを読み込むため、置いた実行では実行ディレクトリ(実行のたびに作るもの)を信頼して起動します。Codex でフックがあるときは `--dangerously-bypass-hook-trust` も付けます。動作を確かめた版は、Codex CLI 0.179.0・GitHub Copilot CLI 1.0.129・Claude Code 2.1.355 です。これらの指定がない古い版では、サブエージェント・フックを置いた質問が失敗します。
 - **呼び出し回数**: 「統計」タブの「サブエージェントごと」で確かめられます。呼び出すたびに 1 回と数え、CLI の組み込みのサブエージェントは「登録なし」と出ます。Codex では、数えるためのフックを Knowledge Compass が足します。

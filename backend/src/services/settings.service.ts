@@ -252,7 +252,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
     improvement: { autoEnabled: false, autoTime: '03:00', autoModel: null },
     app: {
       title: 'Knowledge Compass',
-      welcomeMessage: 'ナレッジの AI 司書です。システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選び、根拠の資料まで案内します。',
+      welcomeMessage: 'ナレッジの 案内人です。システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選び、根拠の資料まで案内します。',
       systems: [],
       systemHarness: {},
       formatRules: [],

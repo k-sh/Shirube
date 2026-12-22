@@ -739,7 +739,7 @@
   - _Boundary: original-agent/tools_
   - _Requirements: 48.4_
 - [x] 48.4 【第 1 段階】`OriginalAgentRunner` を作り、つなぐ
-  - `knowledge-compass/original-agent-runner.ts`(繰り返し・`MAX_TURNS`・結果の切り詰め・形式の誤りの扱い・上限後の最後の回答・進捗/思考/`onRoute` の通知・中止と時間)を作り、`container.ts` で登録する。`DirectRunner` と `direct-runner.ts`・そのテストを削除する。`AgentRunInput` に `audit?` を加え、`ChatService` が `repos.audit.log` につなぐ。試し実行・評価でも動くことを確かめる。模擬 LLM(`fake-llm.js`)にツール呼び出しの台本の経路を加える
+  - `original-agent/original-agent-runner.ts`(繰り返し・`MAX_TURNS`・結果の切り詰め・形式の誤りの扱い・上限後の最後の回答・進捗/思考/`onRoute` の通知・中止と時間)を作り、`container.ts` で登録する。`DirectRunner` と `direct-runner.ts`・そのテストを削除する。`AgentRunInput` に `audit?` を加え、`ChatService` が `repos.audit.log` につなぐ。試し実行・評価でも動くことを確かめる。模擬 LLM(`fake-llm.js`)にツール呼び出しの台本の経路を加える
   - 単体テスト(`original-agent-runner.test.ts`: 繰り返し・上限・誤りの 3 連続・思考の要約・中止・API エラー)とバックエンド全体のカバレッジ 100%
   - _Depends: 48.2, 48.3_
   - _Boundary: original-agent-runner, container, chat.service, agent-runner, fake-llm_
@@ -756,10 +756,10 @@
   - _Boundary: settings.service, original-agent/tools, frontend admin-settings, e2e, docs_
   - _Requirements: 48.9, 48.10, 48.11_
 - [x] 48.7 【第 3 段階】SKILL のスクリプトの実行(設定・ツール・画面)
-  - `agent.scripts`(既定 `false`)を設定・フロントの型・画面のチェックボックスと注意(OS のサンドボックスがない旨。有効にしている間だけ)に加え、`knowledge-compass/script-runner.ts` と `run_script` を作る(SKILL の写しの中の通常のファイルだけ・`realpath` の検査・拡張子→インタプリタ・`shell: false`・環境変数の絞り込み・上限・プロセスグループの停止・同時 1 本・回数の上限)。実行を思考の過程と `audit`(`script_run`)に残す
+  - `agent.scripts`(既定 `false`)を設定・フロントの型・画面のチェックボックスと注意(OS のサンドボックスがない旨。有効にしている間だけ)に加え、`original-agent/script-runner.ts` と `run_script` を作る(SKILL の写しの中の通常のファイルだけ・`realpath` の検査・拡張子→インタプリタ・`shell: false`・環境変数の絞り込み・上限・プロセスグループの停止・同時 1 本・回数の上限)。実行を思考の過程と `audit`(`script_run`)に残す
   - 単体テスト(外を指すリンク・拡張子・環境変数・時間切れとプロセスグループの停止・出力の上限・出力先の変数がファイル出力のときだけ渡ること)・フロントのテスト・E2E(スクリプトの実行が回答に反映される)・ドキュメント(注意・専用の OS ユーザー・コンテナ)の追随
   - _Depends: 48.6_
-  - _Boundary: settings.service, knowledge-compass/script-runner, original-agent/tools, frontend admin-settings, e2e, docs_
+  - _Boundary: settings.service, original-agent/script-runner, original-agent/tools, frontend admin-settings, e2e, docs_
   - _Requirements: 48.12, 48.13, 48.14, 48.15, 48.16_
 
 ## Implementation Notes

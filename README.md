@@ -3,9 +3,9 @@
 [![backend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fk-sh%2FShirube%2Fbadges%2Fbackend.json)](https://github.com/k-sh/Shirube/actions/workflows/coverage.yml)
 [![frontend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fk-sh%2FShirube%2Fbadges%2Ffrontend.json)](https://github.com/k-sh/Shirube/actions/workflows/coverage.yml)
 
-<img src="docs/images/social-preview.png" alt="Knowledge Compass ― その問いに、たどるべき知を。ナレッジの AI 司書" width="640" />
+<img src="docs/images/social-preview.png" alt="Knowledge Compass ― その問いに、たどるべき知を。ナレッジの 案内人" width="640" />
 
-**その問いに、たどるべき知を。** ― ナレッジの AI 司書
+**その問いに、たどるべき知を。** ― ナレッジの 案内人
 
 Knowledge Compass は、システムごとに用意したナレッジ検索エージェント(SKILL)の中から、質問にふさわしいものを選び、根拠となる資料まで案内する Web QA システムです。
 AI の実行には、エージェント CLI(**Codex CLI**・**OpenCode**・**Claude Code**・**Gemini CLI**・**GitHub Copilot CLI** から選びます)と **GitHub Copilot 互換の SKILL** を使い、LLM には Ollama・LiteLLM・OpenAI 互換の API・OpenAI の API を接続します。
@@ -107,8 +107,8 @@ Knowledge Compass は、その判断を引き受けます。質問から関係�
 ### 名前の由来
 **Knowledge Compass** は「知識の羅針盤」です。どこを調べればよいか迷ったときに向かう先を指し示し、まず正しい場所へ案内するという役割を名前に込めました。
 
-### AI 司書として
-Knowledge Compass のふるまいは、図書館の司書のレファレンスサービスに近いものです。答えを自分で作るのではなく、問いを聞いてふさわしい棚を選び、資料まで案内します。「ナレッジの AI 司書」は、その役割の説明です。
+### 案内人として
+Knowledge Compass のふるまいは、案内人に近いものです。答えを自分で作るのではなく、問いを聞いて行き先を見極め、根拠の資料まで案内します。「ナレッジの案内人」は、その役割の説明です。
 
 ### 大切にしていること
 - **選んだ理由が見える**: 答えには、どのシステムのどの資料に基づくかを必ず添え、利用者が自分で確かめられるようにします。
