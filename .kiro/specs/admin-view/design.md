@@ -499,7 +499,7 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 |---|---|
 | Claude Code | なし(今のままで両方動く) |
 | Codex | 実行ディレクトリを `trust_level = "trusted"` にする。フックがあるときは `--dangerously-bypass-hook-trust` |
-| Copilot CLI | `--trust-folder`。サブエージェントがあるときは `--available-tools` に `task` |
+| Copilot CLI | `--trust-folder`。サブエージェントがあるときは `--available-tools` に `task`・`read_agent`・`write_agent`・`list_agents` |
 
 - `--dangerously-bypass-hook-trust` は、フックの内容の確認(ハッシュの記録)を省く。実行ディレクトリと `CODEX_HOME` は Shirube が作り、フックを書けるのは管理者だけなので使う
 - 信頼するのは、Shirube が実行のたびに作る実行ディレクトリだけ

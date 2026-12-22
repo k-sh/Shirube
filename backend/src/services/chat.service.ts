@@ -14,6 +14,7 @@ import type { AgentWorkspace } from './agent/agent-workspace';
 import type { CitationService } from './citation.service';
 import { extractRoute } from './route.service';
 import { selectForSystem, skillsForSystem } from './system-harness';
+import { SubagentCalls } from './subagent-calls';
 import { renderPrompt, type ContextBuilder } from './context-builder.service';
 import { sanitizeFileName, type FileStore } from './file-store.service';
 import type { GuardrailService } from './guardrail.service';
@@ -107,6 +108,7 @@ export class ChatService {
     // 思考の過程(作業ディレクトリを用意してから集める。履歴と要約には使わない)
     let thoughts: ThoughtCollector | undefined;
     let system: string | null = null;
+    const calls = new SubagentCalls();
     try {
       const isFirst = repos.messages.countBySession(session.id) === 0;
       // 対象システムは受け付けたときのものを質問に記録する(外されたシステムは指定なし)
@@ -153,7 +155,7 @@ export class ChatService {
       // 3. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
       const agent = this.d.getSettings().agent;
-      const { outputDir, attachmentsDir, skills, subagents, configHome } = this.d.workspace.prepareRun(runDir, agent.configLayout, agent.runner, system);
+      const { outputDir, attachmentsDir, skills, subagents, hooks, configHome } = this.d.workspace.prepareRun(runDir, agent.configLayout, agent.runner, system);
       thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir, agent.runner));
       const collector = thoughts;
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
@@ -192,6 +194,8 @@ export class ChatService {
           },
           skills,
           subagents,
+          hooks,
+          onSubagent: (name) => calls.add(name),
           configHome,
           audit: (action, detail) => repos.audit.log(user.id, action, { sessionId: session.id, ...detail }),
         }));
@@ -211,7 +215,7 @@ export class ChatService {
         durationMs: elapsed(),
         thoughts: collector.steps,
       });
-      repos.answerStats.addFromMessage(msg, user.id, system, agentVersion);
+      repos.answerStats.addFromMessage(msg, user.id, system, agentVersion, calls.toJson());
       repos.files.attachToMessage(
         outputs.map((f) => f.id),
         msg.id,
@@ -227,7 +231,7 @@ export class ChatService {
         durationMs: elapsed(),
         thoughts: thoughts?.steps,
       });
-      repos.answerStats.addFromMessage(msg, user.id, system, agentVersion);
+      repos.answerStats.addFromMessage(msg, user.id, system, agentVersion, calls.toJson());
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
     } finally {
       this.inFlight.delete(session.id);

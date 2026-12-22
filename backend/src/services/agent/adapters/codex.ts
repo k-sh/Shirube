@@ -1,8 +1,10 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { skillFromCommand } from '../../route.service';
 import type { AppSettings } from '../../settings.service';
 import { commonEnv, type CliAdapter, type CliContext, type CliEvent } from '../cli-runner';
 import type { AgentWorkspace } from '../agent-workspace';
+import { readSubagentLog } from '../codex-subagent-log';
 
 interface CodexEvent {
   type?: string;
@@ -26,10 +28,28 @@ const PROGRESS: Record<string, string> = {
  * @param runDir - 実行ディレクトリ
  * @param lastFile - 最終の回答を書き出すファイル
  * @param model - モデル
+ * @param extras - 実行ディレクトリに置いたもの
+ * @param extras.subagents - サブエージェントを置いたか
+ * @param extras.hooks - フックを置いたか
  * @returns 引数(プロンプトは標準入力)
  */
-export function codexArgs(s: AppSettings, runDir: string, lastFile: string, model: string): string[] {
-  return ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', s.agent.sandbox, '-C', runDir, '-m', model, '-o', lastFile, '-'];
+export function codexArgs(s: AppSettings, runDir: string, lastFile: string, model: string, extras: { subagents?: boolean; hooks?: boolean } = {}): string[] {
+  const args = ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', s.agent.sandbox, '-C', runDir, '-m', model, '-o', lastFile];
+  // `.codex/agents`・`.codex/hooks.json` は、信頼した(trusted)ディレクトリのものだけが読み込まれる。信頼するのは実行ごとに作る実行ディレクトリだけ
+  if (extras.subagents || extras.hooks) args.push('-c', `projects={${JSON.stringify(realPath(runDir))}={trust_level="trusted"}}`);
+  // フックは内容の確認(ハッシュの記録)がないと実行されない。書けるのは管理者だけで、実行ディレクトリは Shirube が作るため、確認を省く
+  if (extras.hooks) args.push('--dangerously-bypass-hook-trust');
+  return [...args, '-'];
+}
+
+/**
+ * シンボリックリンクを解決したパス(Codex は解決したパスで信頼を照合する)。
+ *
+ * @param dir - ディレクトリ
+ * @returns 解決したパス(まだなければそのまま)
+ */
+function realPath(dir: string): string {
+  return fs.existsSync(dir) ? fs.realpathSync(dir) : dir;
 }
 
 /**
@@ -55,13 +75,14 @@ export const codexAdapter: CliAdapter = {
     const lastFile = path.join(input.runDir, '.last-message.txt');
     return {
       command: s.agent.codexPath,
-      args: codexArgs(s, input.runDir, lastFile, input.model),
+      args: codexArgs(s, input.runDir, lastFile, input.model, { subagents: !!input.subagents?.length, hooks: !!input.hooks }),
       env: codexEnv(s, workspace, input.configHome),
       stdin: input.prompt,
       cwd: input.runDir,
       finalFile: lastFile,
     };
   },
+  collect: (input): CliEvent[] => readSubagentLog(input.runDir).map((c) => ({ kind: 'subagent', ...c })),
   parse(line, skills): CliEvent[] {
     let ev: CodexEvent;
     try {

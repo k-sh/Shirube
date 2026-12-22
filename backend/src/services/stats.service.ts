@@ -38,6 +38,19 @@ export interface SkillStat {
   bad: number;
 }
 
+export interface SubagentStat {
+  name: string;
+  /** 保存済みのサブエージェントか(false は CLI の組み込み・削除済み) */
+  registered: boolean;
+  /** 呼び出した回数 */
+  calls: number;
+  /** 呼び出した回答の数 */
+  answers: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+
 /** AGENT 設定の版ごとの統計(id が null の行は版の記録がないもの) */
 export interface VersionStat {
   id: number | null;
@@ -70,6 +83,8 @@ export interface UsageStats {
   };
   daily: DailyStat[];
   skills: SkillStat[];
+  /** 呼び出し回数の多い順(保存済みのものは 0 回も含む) */
+  subagents: SubagentStat[];
   /** 経路のない回答(正常・確認) */
   noRoute: { uses: number; good: number; bad: number };
   systems: Array<{ name: string; uses: number }>;
@@ -83,6 +98,8 @@ export interface StatsDeps {
   feedback: FeedbackRepository;
   /** 登録済みのスキルの名前 */
   skillNames: () => string[];
+  /** 保存済みのサブエージェントの名前 */
+  subagentNames: () => string[];
   /** 版の ID から、残っている版の日時・操作・対象を引く(消えた版は含まれない) */
   versionInfo: (ids: number[]) => Map<number, { createdAt: string; action: AgentChangeAction; detail: AgentChangeDetail | null; note: string | null }>;
   /** 現在時刻 */
@@ -100,6 +117,23 @@ function parseRoutes(json: string | null): RouteStep[] {
   try {
     const v = JSON.parse(json) as unknown;
     return Array.isArray(v) ? (v as RouteStep[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * サブエージェントの呼び出しの JSON を読む。
+ *
+ * @param json - {"名前": 回数} の JSON(null は呼び出しなし)
+ * @returns 名前と回数(読めなければ空)
+ */
+function parseSubagents(json: string | null): Array<[string, number]> {
+  if (!json) return [];
+  try {
+    const v = JSON.parse(json) as unknown;
+    if (typeof v !== 'object' || v === null) return [];
+    return Object.entries(v).filter((e): e is [string, number] => typeof e[1] === 'number');
   } catch {
     return [];
   }
@@ -190,6 +224,17 @@ export class StatsService {
       return s;
     };
     for (const name of this.d.skillNames()) skill(name);
+    const subagents = new Map<string, { calls: number; answers: number; durations: number[]; good: number; bad: number }>();
+    const subagent = (name: string) => {
+      let s = subagents.get(name);
+      if (!s) {
+        s = { calls: 0, answers: 0, durations: [], good: 0, bad: 0 };
+        subagents.set(name, s);
+      }
+      return s;
+    };
+    const savedSubagents = new Set(this.d.subagentNames());
+    savedSubagents.forEach(subagent);
     const noRoute = { uses: 0, good: 0, bad: 0 };
     const systems = new Map<string, number>();
     const models = new Map<string, number[]>();
@@ -206,6 +251,12 @@ export class StatsService {
     };
     for (const r of rows) {
       this.addAnswer(r, { users, status, durations, dayOf, skill, noRoute, systems, models, modelUses });
+      for (const [name, calls] of parseSubagents(r.subagents)) {
+        const s = subagent(name);
+        s.calls += calls;
+        s.answers++;
+        if (r.duration_ms !== null) s.durations.push(r.duration_ms);
+      }
       if (r.status === 'blocked') continue;
       const v = version(r.agent_version);
       v.answers++;
@@ -223,6 +274,7 @@ export class StatsService {
       const agents = unique(parseRoutes(f.routes), 'agent');
       if (!agents.length) noRoute[f.rating]++;
       for (const a of agents) skill(a)[f.rating]++;
+      for (const [name] of parseSubagents(f.subagents)) subagent(name)[f.rating]++;
     }
 
     const ids = [...byVersion.keys()].filter((id): id is number => id !== null);
@@ -258,6 +310,17 @@ export class StatsService {
       skills: [...skills.entries()]
         .map(([name, s]) => ({ name, registered: registered.has(name), uses: s.uses, avgDurationMs: average(s.durations), good: s.good, bad: s.bad }))
         .sort(byUsesThenName),
+      subagents: [...subagents.entries()]
+        .map(([name, s]) => ({
+          name,
+          registered: savedSubagents.has(name),
+          calls: s.calls,
+          answers: s.answers,
+          avgDurationMs: average(s.durations),
+          good: s.good,
+          bad: s.bad,
+        }))
+        .sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name)),
       noRoute,
       systems: [...systems.entries()].map(([name, uses]) => ({ name, uses })).sort(byUsesThenName),
       models: [...modelUses.entries()].map(([name, uses]) => ({ name, uses, avgDurationMs: average(models.get(name)!) })).sort(byUsesThenName),

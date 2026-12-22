@@ -220,6 +220,7 @@ export class AgentTrialService {
           },
           skills: run.skills,
           subagents: run.subagents,
+          hooks: run.hooks,
           configHome: run.configHome,
         }));
       } finally {

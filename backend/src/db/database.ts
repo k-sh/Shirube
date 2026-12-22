@@ -320,6 +320,11 @@ const MIGRATIONS: string[] = [
   UPDATE settings SET value = json_set(value, '$.agent.runner', 'shirube')
     WHERE key = 'app' AND json_extract(value, '$.agent.runner') = 'direct';
   `,
+  // v18: 回答で呼び出したサブエージェント({"名前": 回数} の JSON。呼び出しがなければ NULL)
+  `
+  ALTER TABLE answer_stats ADD COLUMN subagents TEXT;
+  ALTER TABLE feedback ADD COLUMN subagents TEXT;
+  `,
 ];
 
 /**

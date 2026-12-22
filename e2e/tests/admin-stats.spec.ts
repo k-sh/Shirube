@@ -78,6 +78,26 @@ test.describe('admin-view Requirement 8: 統計タブ', () => {
     await admin.dispose();
   });
 
+  test('28.1〜28.3 サブエージェントの呼び出し回数が、呼び出すたびに数えられて表に出る', async ({ page }) => {
+    const name = `e2e-helper-${Date.now() % 100000}`;
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await newChat(page);
+    await ask(page, `サブエージェント呼び出し:${name} サブエージェント呼び出し:${name}`);
+    await page.getByTestId('message-assistant').last().getByTestId('feedback-good').click();
+    await expect(page.getByTestId('message-assistant').last().getByTestId('feedback-good')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('logout').click();
+
+    await loginUi(page, ADMIN.username, ADMIN.password);
+    await page.goto('/admin');
+    await page.getByTestId('tab-stats').click();
+    const row = page.getByTestId('stats-subagent-row').filter({ hasText: name });
+    await expect(row.locator('td').nth(1)).toHaveText('2');
+    await expect(row.locator('td').nth(2)).toHaveText('1');
+    await expect(row.locator('td').nth(3)).toHaveText('1');
+    await expect(row.getByTestId('subagent-unregistered')).toHaveText('登録なし');
+  });
+
   test('14.1〜14.3 AGENT 設定を保存してから質問して評価すると、新しい版の行に回答と評価が数えられ、「記録なし」の行は最後に出る', async ({
     page,
     playwright,

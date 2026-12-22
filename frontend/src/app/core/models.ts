@@ -553,6 +553,20 @@ export interface SkillStat {
   bad: number;
 }
 
+/** サブエージェントごとの統計 */
+export interface SubagentStat {
+  name: string;
+  /** 保存済みのサブエージェントか(false は CLI の組み込み・削除したもの) */
+  registered: boolean;
+  /** 呼び出した回数 */
+  calls: number;
+  /** 呼び出した回答の数 */
+  answers: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+
 /** 利用状況の統計(`GET /api/admin/stats`) */
 export interface UsageStats {
   period: { days: StatsDays; from: string; to: string; tzOffsetMinutes: number };
@@ -565,6 +579,7 @@ export interface UsageStats {
   };
   daily: DailyStat[];
   skills: SkillStat[];
+  subagents: SubagentStat[];
   /** スキルを使わなかった回答 */
   noRoute: { uses: number; good: number; bad: number };
   systems: Array<{ name: string; uses: number }>;

@@ -124,6 +124,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     answerStats: repos.answerStats,
     feedback: repos.feedback,
     skillNames: () => workspace.listSkills().map((s) => s.name),
+    subagentNames: () => workspace.listAgents().map((a) => a.name),
     versionInfo: (ids) => {
       const out = new Map<number, { createdAt: string; action: AgentChangeAction; detail: AgentChangeDetail | null; note: string | null }>();
       for (const id of ids) {

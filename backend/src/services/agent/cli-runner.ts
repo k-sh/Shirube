@@ -78,6 +78,8 @@ export type CliEvent =
   | { kind: 'progress'; text: string }
   | { kind: 'thought'; step: ThoughtStep }
   | { kind: 'skill'; name: string }
+  /** サブエージェントの呼び出し(同じ id は 1 回と数える) */
+  | { kind: 'subagent'; id: string; name: string }
   | { kind: 'text'; text: string }
   | { kind: 'final'; text: string }
   | { kind: 'error'; message: string };
@@ -92,6 +94,8 @@ export interface CliAdapter {
    */
   readonly viaProxy?: boolean;
   invocation(ctx: CliContext): CliInvocation;
+  /** 出力に現れない事象を、終了時に実行ディレクトリから読む(Codex のサブエージェントの呼び出し) */
+  collect?(input: AgentRunInput): CliEvent[];
   /** 出力 1 行を事象にする。JSON でない行・知らない型は空にする */
   parse(line: string, skills: string[]): CliEvent[];
   /** 秘密を含まない設定のひな形(設定の場所からの相対パス → 内容)。`AgentWorkspace.sync` が書き、実行のたびに実行ディレクトリへ写す */
@@ -145,10 +149,18 @@ export class CliRunner implements AgentRunner {
       let settled = false;
       let timedOut = false;
       const notified = new Set<string>();
+      const called = new Set<string>();
+      const countSubagent = (ev: CliEvent): void => {
+        if (ev.kind !== 'subagent' || called.has(ev.id)) return;
+        called.add(ev.id);
+        input.onSubagent?.(ev.name);
+      };
 
       const finish = (err: Error | undefined, result?: string): void => {
         if (settled) return;
         settled = true;
+        // 失敗・時間切れでも、呼び出した分は数える
+        adapter.collect?.(input).forEach(countSubagent);
         lease?.release();
         clearTimeout(timer);
         input.signal.removeEventListener('abort', onAbort);
@@ -177,6 +189,7 @@ export class CliRunner implements AgentRunner {
         for (const ev of adapter.parse(line, input.skills ?? [])) {
           if (ev.kind === 'progress') input.onProgress(ev.text);
           else if (ev.kind === 'thought') input.onThought?.(ev.step);
+          else if (ev.kind === 'subagent') countSubagent(ev);
           else if (ev.kind === 'skill') {
             if (input.onRoute && !notified.has(ev.name)) {
               notified.add(ev.name);

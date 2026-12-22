@@ -4,6 +4,7 @@ import { AppError } from '../../errors';
 import type { KnowledgeBases } from '../knowledge-bases';
 import { AGENTS_PREFIX, HOOKS_PREFIX, LAYOUTS, type AgentConfigLayout } from './agent-layout';
 import { MAX_EXTRA_FILES, agentDescription, extraName, extraOf, lintExtra, mergeHooks, validExtraFile, type ExtraKind } from './agent-extras';
+import { subagentRecorder } from './codex-subagent-log';
 import type { CliAdapter } from './cli-runner';
 import { runnerInfo, type AgentRunnerKind } from './runner-info';
 import type { AppSettings } from '../settings.service';
@@ -862,14 +863,14 @@ export class AgentWorkspace {
    * @param layout - AGENT 設定のディレクトリ構成(その配置でも指示ファイルと SKILL を置く)
    * @param runner - 実行方式(その方式の指示ファイル・SKILL のディレクトリも置き、Codex 以外は設定の場所を実行ディレクトリへ写す)
    * @param system - 対象システム(フックのうち、そのシステムにチェックのあるものだけをまとめる。null は指定なしで、すべて)
-   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、置いたサブエージェントの名前、実行ごとの設定の場所(Codex・direct・mock は undefined)
+   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、置いたサブエージェントの名前、フックを置いたか、実行ごとの設定の場所(Codex・direct・mock は undefined)
    */
   prepareRun(
     runDir: string,
     layout: AgentConfigLayout = 'codex',
     runner: AgentRunnerKind = 'codex',
     system: string | null = null,
-  ): { outputDir: string; attachmentsDir: string; skills: string[]; subagents: string[]; configHome: string | undefined } {
+  ): { outputDir: string; attachmentsDir: string; skills: string[]; subagents: string[]; hooks: boolean; configHome: string | undefined } {
     const info = runnerInfo(runner);
     const outputDir = path.join(runDir, 'outputs');
     const attachmentsDir = path.join(runDir, 'attachments');
@@ -886,7 +887,7 @@ export class AgentWorkspace {
       fs.mkdirSync(path.dirname(path.join(runDir, extra)), { recursive: true });
       fs.writeFileSync(path.join(runDir, extra), instructions);
     }
-    const subagents = this.placeExtras(runDir, layout, runner, system);
+    const { subagents, hooks } = this.placeExtras(runDir, layout, runner, system);
     // Codex 以外の CLI は、設定のひな形を実行ごとの場所へ写す(同時に動く実行が状態を共有しない)
     let configHome: string | undefined;
     if (runner !== 'codex' && info.configEnv) {
@@ -898,7 +899,7 @@ export class AgentWorkspace {
     const link = path.join(runDir, 'knowledge');
     fs.mkdirSync(link);
     for (const b of this.bases.list()) if (fs.existsSync(b.dir)) fs.symlinkSync(b.dir, path.join(link, b.name), 'dir');
-    return { outputDir, attachmentsDir, skills: all.map((s) => s.name), subagents, configHome };
+    return { outputDir, attachmentsDir, skills: all.map((s) => s.name), subagents, hooks, configHome };
   }
 
   /**
@@ -908,11 +909,11 @@ export class AgentWorkspace {
    * @param layout - AGENT 設定のディレクトリ構成
    * @param runner - 今の実行方式(構成の CLI と違えば、その CLI は読まないので何も置かない)
    * @param system - 対象システム(null は指定なし)
-   * @returns 置いたサブエージェントの名前
+   * @returns 置いたサブエージェントの名前と、フックを置いたか
    */
-  private placeExtras(runDir: string, layout: AgentConfigLayout, runner: string, system: string | null): string[] {
+  private placeExtras(runDir: string, layout: AgentConfigLayout, runner: string, system: string | null): { subagents: string[]; hooks: boolean } {
     const l = LAYOUTS[layout];
-    if (l.runner !== runner) return [];
+    if (l.runner !== runner) return { subagents: [], hooks: false };
     const agents = this.listAgents();
     if (agents.length > 0) {
       const dir = path.join(runDir, ...l.agentsDir.split('/'));
@@ -926,15 +927,16 @@ export class AgentWorkspace {
       'hooks',
       hooks.map((h) => h.name),
     );
-    const merged = mergeHooks(
-      hooks.filter((h) => picked === null || picked.includes(h.name)).map((h) => fs.readFileSync(path.join(this.hooksDir, h.file), 'utf8')),
-    );
+    const contents = hooks.filter((h) => picked === null || picked.includes(h.name)).map((h) => fs.readFileSync(path.join(this.hooksDir, h.file), 'utf8'));
+    // Codex の出力には呼び出したサブエージェントの名前がないため、記録するフックを加える
+    if (runner === 'codex' && agents.length > 0) contents.push(subagentRecorder(runDir));
+    const merged = mergeHooks(contents);
     if (merged !== null) {
       const target = path.join(runDir, ...l.hooksTarget.split('/'));
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, merged);
     }
-    return agents.map((a) => a.name);
+    return { subagents: agents.map((a) => a.name), hooks: merged !== null };
   }
 
   /**
@@ -957,7 +959,7 @@ export class AgentWorkspace {
     settings: AppSettings,
     plan: { writes: Map<string, string>; removes: string[] } | null,
     system: string | null = null,
-  ): { outputDir: string; attachmentsDir: string; skills: string[]; subagents: string[]; configHome: string; masks: PathMask[] } {
+  ): { outputDir: string; attachmentsDir: string; skills: string[]; subagents: string[]; hooks: boolean; configHome: string; masks: PathMask[] } {
     const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems, this.getSystemHarness);
     shadow.configFiles = new Map(this.configFiles);
     const { runner } = settings.agent;
