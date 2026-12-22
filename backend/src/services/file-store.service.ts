@@ -5,6 +5,7 @@ import { AppError } from '../errors';
 import type { AuditRepository } from '../repositories/audit.repository';
 import type { FileKind, FileRepository, FileRow } from '../repositories/file.repository';
 import type { AppSettings } from './settings.service';
+import { removeRunDir } from './agent/knowledge-link';
 
 const MIME: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
@@ -172,7 +173,7 @@ export class FileStore {
     for (const name of fs.readdirSync(this.runsDir)) {
       const p = path.join(this.runsDir, name);
       if (fs.statSync(p).mtimeMs < limit) {
-        fs.rmSync(p, { recursive: true, force: true });
+        removeRunDir(p);
         runs++;
       }
     }

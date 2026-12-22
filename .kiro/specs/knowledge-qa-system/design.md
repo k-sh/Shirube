@@ -1652,3 +1652,9 @@ erDiagram
 - フック(`original-agent/hooks.ts`): 3 つの構成の JSON を `{ event, matcher, command, timeout }` に正規化する。Copilot の構成は `bash` と先頭小文字のイベント名を読む。`PostToolUse` の終了コード 2 は、実行済みのため指摘をツールの結果に添える。実行は `runScript` を使い(`bash -c`、標準入力を渡せるようにする)、環境は `scriptEnv` と同じ
 - 画面: 実行方式の情報(`RunnerInfo`)に `extras: 'same-layout' | 'any-layout' | 'none'` を加え、設定の画面の表はこれと構成の場所から作る。モック: `.kiro/specs/admin-view/mockups/original-agent-extras.html`
 - 判断: フックを有効にする追加の設定は作らない(他の実行方式と同じく、保存したフックは実行される。編集できるのは管理者だけ)
+
+## シンボリックリンクが使えない環境(要件 49)
+
+- `services/agent/knowledge-link.ts`: `placeKnowledge` は `symlinkSync(target, link, 'junction')`(種類の指定は Windows だけが使う)。失敗するか、張ったリンクが読めなければ `cpSync` で写す
+- 作業ディレクトリの削除は `removeRunDir` に集め、リンクを `unlink` してから消す
+- Windows そのものは動作を確かめた OS に含めない(ここで対応するのはリンクだけ)

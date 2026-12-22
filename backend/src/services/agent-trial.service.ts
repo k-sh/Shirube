@@ -12,6 +12,7 @@ import { selectForSystem, skillsForSystem } from './system-harness';
 import { renderPrompt } from './context-builder.service';
 import { extractRoute, type Clarify, type RouteStep } from './route.service';
 import { resolveModel, validateModel, validateSystem, type AppSettings } from './settings.service';
+import { removeRunDir } from './agent/knowledge-link';
 
 /** 試し実行で重ねる変更(構成のパス) */
 export type ConfigChange = { path: string; content: string } | { path: string; from: string } | { path: string; deleted: true };
@@ -238,7 +239,7 @@ export class AgentTrialService {
         outputs: this.outputNames(run.outputDir),
       };
     } finally {
-      fs.rmSync(runDir, { recursive: true, force: true });
+      removeRunDir(runDir);
       fs.rmSync(homeBase, { recursive: true, force: true });
     }
   }

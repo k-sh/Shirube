@@ -20,6 +20,7 @@ import { sanitizeFileName, type FileStore } from './file-store.service';
 import type { GuardrailService } from './guardrail.service';
 import { resolveModel, resolveSystem, type AppSettings } from './settings.service';
 import { truncate } from './summarizer.service';
+import { removeRunDir } from './agent/knowledge-link';
 
 export const DEFAULT_SESSION_TITLE = '新しいチャット';
 const TITLE_MAX = 40;
@@ -242,7 +243,7 @@ export class ChatService {
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
     } finally {
       this.inFlight.delete(session.id);
-      if (runDir) fs.rmSync(runDir, { recursive: true, force: true });
+      if (runDir) removeRunDir(runDir);
     }
   }
 

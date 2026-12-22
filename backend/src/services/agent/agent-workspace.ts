@@ -15,6 +15,7 @@ import {
   validExtraFile,
   type ExtraKind,
 } from './agent-extras';
+import { KNOWLEDGE_LINKS, placeKnowledge } from './knowledge-link';
 import { subagentRecorder } from './codex-subagent-log';
 import type { AgentHarness } from './agent-runner';
 import { normalizeHooks } from './original-agent/hooks';
@@ -933,9 +934,9 @@ export class AgentWorkspace {
       if (fs.existsSync(shared)) fs.cpSync(shared, configHome, { recursive: true });
       else fs.mkdirSync(configHome, { recursive: true });
     }
-    const link = path.join(runDir, 'knowledge');
+    const link = path.join(runDir, KNOWLEDGE_LINKS);
     fs.mkdirSync(link);
-    for (const b of this.bases.list()) if (fs.existsSync(b.dir)) fs.symlinkSync(b.dir, path.join(link, b.name), 'dir');
+    for (const b of this.bases.list()) if (fs.existsSync(b.dir)) placeKnowledge(b.dir, path.join(link, b.name));
     return { outputDir, attachmentsDir, skills: all.map((s) => s.name), subagents, hooks, configHome, harness };
   }
 
