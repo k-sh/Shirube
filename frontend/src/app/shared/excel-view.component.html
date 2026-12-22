@@ -41,9 +41,9 @@
                 >
                   <div
                     class="xl-cell"
-                    [class.xl-covered]="cell.spill && cell.cover"
+                    [class.xl-covered]="cell.cover !== undefined"
                     [style.max-height.px]="cell.height"
-                    [style.height.px]="cell.spill && cell.cover ? cell.height - 1 : null"
+                    [style.height.px]="cell.cover ?? null"
                     [style.width.px]="cell.spill ?? null"
                   >
                     <span [style.--xl-bg]="cell.style['background-color'] ?? null" [textContent]="cell.text"></span>

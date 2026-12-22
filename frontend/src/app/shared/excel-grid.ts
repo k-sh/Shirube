@@ -15,8 +15,8 @@ export interface GridCell {
   style: Record<string, string>;
   /** 文字を右の空のセルへはみ出させるときの、表示に使える幅(px) */
   spill?: number;
-  /** はみ出した文字の下の枠線を隠せるか(右の空のセルの背景が同じ色) */
-  cover?: boolean;
+  /** はみ出した文字の下の枠線を隠すときの、文字を入れる高さ(px)。右の空のセルの色が違う・罫線があるときは持たない */
+  cover?: number;
 }
 
 export interface GridRow {
@@ -112,7 +112,7 @@ const CELL_PADDING = 6;
  */
 export function textWidth(text: string, bold: boolean): number {
   let em = 0;
-  for (const ch of text) em += ch.codePointAt(0)! > 0x2e7f ? 1 : 0.6;
+  for (const ch of text) em += ch.codePointAt(0)! > 0x2e7f || /[MW@%]/.test(ch) ? 1 : /[A-Z]/.test(ch) ? 0.75 : 0.6;
   return Math.ceil(em * FONT_PX * (bold ? 1.05 : 1)) + CELL_PADDING;
 }
 
@@ -126,9 +126,19 @@ export function textWidth(text: string, bold: boolean): number {
  */
 function canSpill(sheet: SheetView, cell: GridCell): boolean {
   if (!cell.text || cell.rowSpan > 1 || cell.colSpan > 1) return false;
-  if (sheet.nonText?.includes(`${cell.row}:${cell.col}`)) return false;
+  if (sheet.noSpill?.includes(`${cell.row}:${cell.col}`)) return false;
   const align = cell.style['text-align'];
   return cell.style['white-space'] === undefined && (align === undefined || align === 'left');
+}
+
+/**
+ * 罫線の CSS('2px solid #000000' など)の太さ。
+ *
+ * @param css - 罫線の CSS。罫線なしは undefined
+ * @returns 太さ(px)
+ */
+function borderPx(css: string | undefined): number {
+  return css ? parseInt(css, 10) : 0;
 }
 
 /**
@@ -143,19 +153,21 @@ function applySpill(sheet: SheetView, rows: GridRow[]): void {
       if (!canSpill(sheet, cell)) return;
       let width = cell.width;
       let cover = !cell.style['border-right'];
+      const blank = (c: GridCell): boolean => c.text === '' && !sheet.blankValues?.includes(`${c.row}:${c.col}`);
       for (let j = i + 1; j < row.cells.length; j++) {
         const next = row.cells[j];
         // 値のあるセル・結合セルの手前まで。間に別の行の結合が覆う列があれば、そこで止める
         // (非表示の列は飛ばして続ける)
         const hidden = sheet.colWidths.slice(row.cells[j - 1].col + 1, next.col).every((w) => w === 0);
-        if (next.text !== '' || next.rowSpan > 1 || next.colSpan > 1 || !hidden) break;
+        if (!blank(next) || next.rowSpan > 1 || next.colSpan > 1 || !hidden) break;
         width += next.width;
         // 背景の色が違う・罫線があるときは、塗りを重ねない(色と罫線を残す)
-        cover &&= next.style['background-color'] === cell.style['background-color'] && !next.style['border-left'] && !next.style['border-right'];
+        cover &&= next.style['background-color'] === cell.style['background-color'] && !Object.keys(next.style).some((k) => k.startsWith('border-'));
       }
       if (width > cell.width) {
         cell.spill = width;
-        cell.cover = cover;
+        // 下の 1px(枠線)と、セル自身の上下の罫線の分を除いた高さにする(行の高さを変えない)
+        if (cover) cell.cover = cell.height - 1 - borderPx(cell.style['border-top']) - borderPx(cell.style['border-bottom']);
       }
     });
   }
@@ -175,7 +187,10 @@ function addSpillColumns(sheet: SheetView, cols: GridCol[], rows: GridRow[]): vo
       const cell = row.cells[i];
       if (cell.text === '' && cell.colSpan === 1 && cell.rowSpan === 1) continue;
       // 行の最後の値のあるセルだけが、右端からはみ出しうる
-      if (canSpill(sheet, cell)) {
+      // 別の行の結合が右を塞いでいる行は、足してもはみ出さない
+      const open =
+        sheet.colWidths.filter((w, c) => c > cell.col && w > 0).length === row.cells.filter((c) => c.col > cell.col && c.col < sheet.colWidths.length).length;
+      if (open && canSpill(sheet, cell)) {
         const rest = row.cells.slice(i).reduce((s, c) => s + c.width, 0);
         lack = Math.max(lack, textWidth(cell.text, cell.style['font-weight'] === 'bold') - rest);
       }

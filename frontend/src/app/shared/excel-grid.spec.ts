@@ -75,7 +75,7 @@ describe('excel-grid', () => {
           ['x', '', '', '', ''],
         ],
         {
-          nonText: ['1:0'],
+          noSpill: ['1:0'],
           styles: [{ wrap: true }, { hAlign: 'right' }, { hAlign: 'center' }, { background: '#ff0000' }],
           styleIds: [
             [-1, -1, -1, -1, -1],
@@ -96,8 +96,8 @@ describe('excel-grid', () => {
     expect([spill(2), spill(2, 2), spill(2, 4)]).toEqual([undefined, undefined, undefined]);
     expect(spill(3)).toBe(w * 2);
     // 右の空のセルの背景が違うときは、枠線を隠すための塗りを重ねない
-    expect(g.rows[4].cells[0]).toMatchObject({ spill: w * 5, cover: false });
-    expect(g.rows[0].cells[0].cover).toBe(true);
+    expect([g.rows[4].cells[0].spill, g.rows[4].cells[0].cover]).toEqual([w * 5, undefined]);
+    expect(g.rows[0].cells[0].cover).toBe(19);
   });
 
   it('右端より右に列がない長い文字には、空の列を足す(上限あり)', () => {
@@ -132,11 +132,45 @@ describe('excel-grid', () => {
         },
       ),
     );
-    expect(g.rows[0].cells[0]).toMatchObject({ spill: 128, cover: false });
+    expect([g.rows[0].cells[0].spill, g.rows[0].cells[0].cover]).toEqual([128, undefined]);
     expect(g.rows[2].cells[0].spill).toBeUndefined();
     const full = buildGrid(makeSheet('S', [['あ'.repeat(100), ...Array(49).fill('x')]]));
     expect(full.cols).toHaveLength(50);
     expect(buildGrid(makeSheet('S', [['x'.repeat(500), ...Array(49).fill('')]], { colWidths: Array(50).fill(1) })).cols).toHaveLength(50);
+  });
+
+  it('値だけあるセルの手前で止める。自分の上下の罫線の分だけ、文字を入れる高さを減らす。塞がれた行は列を足さない', () => {
+    const g = buildGrid(
+      makeSheet(
+        'S',
+        [
+          ['a', '', ''],
+          ['b', '', ''],
+        ],
+        {
+          blankValues: ['0:2'],
+          styles: [{ border: { top: { style: 'thin' }, bottom: { style: 'medium' } } }],
+          styleIds: [
+            [-1, -1, -1],
+            [0, -1, -1],
+          ],
+        },
+      ),
+    );
+    expect(g.rows[0].cells[0]).toMatchObject({ spill: 128, cover: 19 });
+    expect(g.rows[1].cells[0]).toMatchObject({ spill: 192, cover: 16 });
+    const blocked = buildGrid(
+      makeSheet(
+        'S',
+        [
+          ['x', ''],
+          ['y'.repeat(200), ''],
+        ],
+        { merges: [{ row: 0, col: 1, rowSpan: 2, colSpan: 1 }] },
+      ),
+    );
+    expect(blocked.cols).toHaveLength(2);
+    expect(textWidth('W', false)).toBe(20);
   });
 
   it('cellCss: 全項目の対応づけ、不正な色の無視、罫線の色の既定', () => {

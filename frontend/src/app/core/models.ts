@@ -215,8 +215,10 @@ export interface SheetView {
   styleIds: number[][];
   styles: CellStyle[];
   images: SheetImage[];
-  /** 文字でない値(数値・日付など)のセル("行:列")。右の空のセルへはみ出させない */
-  nonText?: string[];
+  /** 右の空のセルへはみ出させないセル("行:列")。数値・日付などと、横位置が「繰り返し」のもの */
+  noSpill?: string[];
+  /** 文字は空だが値や数式のあるセル("行:列")。左の文字をここへはみ出させない */
+  blankValues?: string[];
 }
 
 export interface KnowledgeFile {

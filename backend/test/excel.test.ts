@@ -110,8 +110,14 @@ describe('ExcelService: 表示用データ', () => {
     const f = path.join(tmpDir(), 'n.xlsx');
     const wb = new ExcelJS.Workbook();
     wb.addWorksheet('n').addRow([1, new Date('2026-01-01'), true, { error: '#N/A' }, { formula: 'A1', result: 1 }, { formula: 'F1', result: 'x' }, '1']);
+    const ws = wb.getWorksheet('n')!;
+    ws.getCell('H1').value = { formula: 'A2', result: '' };
+    ws.getCell('I1').value = '-';
+    ws.getCell('I1').alignment = { horizontal: 'fill' };
     await wb.xlsx.writeFile(f);
-    expect((await readWorkbook(f))[0].nonText).toEqual(['0:0', '0:1', '0:2', '0:3', '0:4']);
+    const [sheet] = await readWorkbook(f);
+    expect(sheet.noSpill).toEqual(['0:0', '0:1', '0:2', '0:3', '0:4', '0:8']);
+    expect(sheet.blankValues).toEqual(['0:7']);
     expect(isTextValue({ richText: [{ text: 'a' }] })).toBe(true);
     expect(isTextValue({ text: 'a', hyperlink: 'https://example.com' })).toBe(true);
     expect(isTextValue(null)).toBe(false);

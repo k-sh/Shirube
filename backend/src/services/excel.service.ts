@@ -49,8 +49,10 @@ export interface SheetView {
   styleIds: number[][];
   styles: CellStyle[];
   images: SheetImage[];
-  /** 文字でない値(数値・日付・真偽値・エラー)のセル("行:列")。画面は、これらを右の空のセルへはみ出させない */
-  nonText: string[];
+  /** 右の空のセルへはみ出させないセル("行:列")。文字でない値(数値・日付・真偽値・エラー)と、横位置が「繰り返し」のもの */
+  noSpill: string[];
+  /** 文字は空だが値や数式のあるセル("行:列")。画面は、左の文字をここへはみ出させない */
+  blankValues: string[];
 }
 
 export const MAX_ROWS = 500;
@@ -376,7 +378,8 @@ function parseWorkbook(wb: ExcelJS.Workbook): Parsed {
     const styleKeys = new Map<string, number>();
     const rows: string[][] = [];
     const styleIds: number[][] = [];
-    const nonText: string[] = [];
+    const noSpill: string[] = [];
+    const blankValues: string[] = [];
     for (let r = 0; r < rowCount; r++) {
       const row = ws.getRow(r + 1);
       const cells: string[] = [];
@@ -384,7 +387,9 @@ function parseWorkbook(wb: ExcelJS.Workbook): Parsed {
       for (let c = 0; c < colCount; c++) {
         const cell = row.getCell(c + 1);
         cells.push(cellText(cell.value));
-        if (cells[c] !== '' && !isTextValue(cell.value)) nonText.push(`${r}:${c}`);
+        if (cells[c] !== '') {
+          if (!isTextValue(cell.value) || cell.style?.alignment?.horizontal === 'fill') noSpill.push(`${r}:${c}`);
+        } else if (cell.value !== null && cell.value !== undefined && !cell.isMerged) blankValues.push(`${r}:${c}`);
         const style = toCellStyle(cell.style);
         if (!style) {
           ids.push(-1);
@@ -462,7 +467,8 @@ function parseWorkbook(wb: ExcelJS.Workbook): Parsed {
       styleIds,
       styles,
       images: sheetImages,
-      nonText,
+      noSpill,
+      blankValues,
     });
     images.push(sheetData);
   });
