@@ -325,8 +325,6 @@ const MIGRATIONS: string[] = [
   ALTER TABLE answer_stats ADD COLUMN subagents TEXT;
   ALTER TABLE feedback ADD COLUMN subagents TEXT;
   `,
-  // v19: 何もしない。番号を飛ばさないために残す(この番号まで進んだ DB で、次に足すマイグレーションが実行されなくなるため)
-  'SELECT 1;',
 ];
 
 /**
