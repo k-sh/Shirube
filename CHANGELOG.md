@@ -18,19 +18,9 @@ Knowledge Compass の変更をバージョンごとに記録します。
 
 ### 変更
 
-- これより前の版の記録も、新しい名前で書いています(当時の名前は Shirube・`shirube`・`SHIRUBE_OUTPUT_DIR` です)
+- これより前の版の記録も、新しい名前で書いています(当時の名前は Shirube です)
 - 役割の説明を「ナレッジの AI 司書」から「ナレッジの案内人」に変えました(ログイン画面と、ようこそのメッセージ)
 - アプリの名前を「Shirube(しるべ)」から「**Knowledge Compass**」に、独自エージェントの名前を「Shirube エージェント」から「**original-agent**」に変えました
-
-### 更新時の作業
-
-v0.10.0 までの環境を更新するときは、次の名前が変わります。
-
-- **設定ファイルの環境変数**: `AGENT_RUNNER=shirube` は `AGENT_RUNNER=original-agent` にします(古い値は無視します)
-- **スキルのスクリプト**: original-agent が出力先を渡す環境変数は、`ORIGINAL_AGENT_OUTPUT_DIR` になりました。これまでの `SHIRUBE_OUTPUT_DIR` にも当面は同じ値を渡すので、折を見て新しい名前に直してください
-- **配置の例**: サービスの定義(`deploy/`)は `knowledge-compass.service`・`local.knowledge-compass.plist`・`knowledge-compass.env.example` になりました。これまでの配置(`/opt/shirube`・ユーザー `shirube` など)は、そのまま使い続けられます
-- 保存済みのエージェント方式と画面のタイトル(初期値のまま変えていない場合)は、自動で移ります。画面の左の欄を閉じた状態は、一度だけ初期状態に戻ります
-- 保存済みの AGENTS.md が指示する回答の書き方(```` ```shirube ````)は、そのまま読み取れます
 
 ### 追加
 

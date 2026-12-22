@@ -8,12 +8,6 @@ const known = { skills: ['sys1-search', 'sys2-search'], systems: ['system1', 'sy
 const block = (o: unknown) => '```knowledge-compass\n' + (typeof o === 'string' ? o : JSON.stringify(o)) + '\n```';
 
 describe('extractRoute', () => {
-  it('改名の前の言語名 shirube のブロックも読み取る(保存済みの AGENTS.md)', () => {
-    const r = extractRoute('回答\n```shirube\n{"clarify":{"question":"どれ?","options":["a","b"]}}\n```', { skills: [], systems: [] });
-    expect(r.content).not.toContain('shirube');
-    expect(r.clarify?.options).toEqual(['a', 'b']);
-  });
-
   it('経路を取り出して本文から除く', () => {
     const r = extractRoute(
       `答えです。\n\n${block({ routes: [{ system: ' system1 ', environment: ' 本番 ', agent: 'sys1-search', reason: ' 理由 ' }] })}\n`,
