@@ -111,6 +111,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 4.2 | 進捗表示と重複送信の禁止(生成中も入力でき、質問は送信待ちに積まれる) | E2E | chat.spec.ts「4.2」(生成中の入力・送信待ち・API の 409)、chat.page.spec.ts |
 | 2.10(chat-view) | 入力欄が空のとき ↑↓ で過去の質問を出す | E2E + UT(F) | chat.spec.ts「chat-view 2.10」、chat.page.spec.ts |
 | 14.1〜14.8(chat-view) | 送信待ち(積む・上限・取り消し・順に送る・エラー/別セッションで止める・再開・保持しない) | E2E + UT(F) | chat.spec.ts「14.1〜14.3・14.5」、chat.page.spec.ts |
+| 16.1(chat-view) | 折りたたみを開いても画面全体にスクロールバーを出さない | E2E | chat.spec.ts「16.1」 |
 | 4.4 | エラー時はエラー状態で保存 | E2E | chat.spec.ts「4.4」 |
 
 ### Requirement 5: 会話履歴の圧縮
@@ -421,7 +422,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 
 | 項目 | 結果 |
 |---|---|
-| 実施日 | 2026-12-20 |
+| 実施日 | 2026-12-22 |
 | テストケース | 173 件中 173 件合格 |
 | 所要時間 | 約 3 分(フロントエンドのビルドを含む) |
 
@@ -490,21 +491,21 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 51 | auth.spec.ts | Requirement 1: 認証 › 1.6 パスワード変更後は新しいパスワードでのみログインできる | 合格 |
 | 52 | auth.spec.ts | Requirement 1: 認証 › 1.7 ログイン API にレート制限が適用されている(閾値超過の 429 はバックエンド単体テストで検証) | 合格 |
 | 53 | auth.spec.ts | Requirement 1: 認証 › 1.8 パスワードは bcrypt ハッシュで保存される | 合格 |
-| 54 | chat.spec.ts | 折りたたみを開いても、画面全体にはスクロールバーが出ない(スクロールするのは会話の欄だけ) | 合格 |
-| 55 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.1〜3.5 / 3.7 セッションの作成・自動タイトル・選択・改名・削除・永続化 | 合格 |
-| 56 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.6 他ユーザのセッションは 404 で内容を開示しない | 合格 |
-| 57 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 2.10 入力欄が空のとき ↑ で前の質問、↓ で次の質問を入力欄に出す | 合格 |
-| 58 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.1 / 4.3 / 4.5 同一セッションの履歴のみを渡して回答し、保存・表示する | 合格 |
-| 59 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中は進捗を表示し、入力はできるが質問は同時に送られない(送信待ちに積まれる) | 合格 |
-| 60 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 14.1〜14.3・14.5 生成中の入力を送信待ちに積み、取り消せ、回答の後に順に送られる | 合格 |
-| 61 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中に上部の「チャット」で移っても、その回答は移った先に出ず、元のセッションに戻ると表示される | 合格 |
-| 62 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 9.1〜9.3・knowledge-qa-system 23 思考の過程を生成中に出し、回答では折りたたんで残す | 合格 |
-| 63 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 2.8 / 2.9・knowledge-qa-system 3.7 質問の日時と回答時間を表示し、再読み込み後も同じく表示する | 合格 |
-| 64 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.4 AI 実行エラー時はエラー状態のメッセージとして保存される | 合格 |
-| 65 | chat.spec.ts | Requirement 5: 会話履歴の圧縮 › 5.1〜5.4 / 5.6 閾値を超えると古い履歴を要約し、要約は上限文字数以内で更新される | 合格 |
-| 66 | chat.spec.ts | chat-view Requirement 11: セッションのピン留め › 11.1〜11.5 ピン留めすると「ピン留め」の欄に移って再読み込み後も残り、外すと「最近」に戻る | 合格 |
-| 67 | chat.spec.ts | chat-view Requirement 13: 質問履歴の検索 › 13.2〜13.6 検索で一致したセッションと質問が強調付きで出て、質問を選ぶとその質問が見え、クリアで一覧に戻る | 合格 |
-| 68 | chat.spec.ts | chat-view Requirement 15: サイドバーの開閉 › 15.2 / 15.3 / 15.5 閉じると帯になって会話の欄が広がり、開くと検索の入力が残る。再読み込みしても閉じたまま | 合格 |
+| 54 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.1〜3.5 / 3.7 セッションの作成・自動タイトル・選択・改名・削除・永続化 | 合格 |
+| 55 | chat.spec.ts | Requirement 3: セッションと会話履歴 › 3.6 他ユーザのセッションは 404 で内容を開示しない | 合格 |
+| 56 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 2.10 入力欄が空のとき ↑ で前の質問、↓ で次の質問を入力欄に出す | 合格 |
+| 57 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.1 / 4.3 / 4.5 同一セッションの履歴のみを渡して回答し、保存・表示する | 合格 |
+| 58 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中は進捗を表示し、入力はできるが質問は同時に送られない(送信待ちに積まれる) | 合格 |
+| 59 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 14.1〜14.3・14.5 生成中の入力を送信待ちに積み、取り消せ、回答の後に順に送られる | 合格 |
+| 60 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.2 生成中に上部の「チャット」で移っても、その回答は移った先に出ず、元のセッションに戻ると表示される | 合格 |
+| 61 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 9.1〜9.3・knowledge-qa-system 23 思考の過程を生成中に出し、回答では折りたたんで残す | 合格 |
+| 62 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › chat-view 2.8 / 2.9・knowledge-qa-system 3.7 質問の日時と回答時間を表示し、再読み込み後も同じく表示する | 合格 |
+| 63 | chat.spec.ts | Requirement 4: 履歴を踏まえた質問応答 › 4.4 AI 実行エラー時はエラー状態のメッセージとして保存される | 合格 |
+| 64 | chat.spec.ts | Requirement 5: 会話履歴の圧縮 › 5.1〜5.4 / 5.6 閾値を超えると古い履歴を要約し、要約は上限文字数以内で更新される | 合格 |
+| 65 | chat.spec.ts | chat-view Requirement 11: セッションのピン留め › 11.1〜11.5 ピン留めすると「ピン留め」の欄に移って再読み込み後も残り、外すと「最近」に戻る | 合格 |
+| 66 | chat.spec.ts | chat-view Requirement 13: 質問履歴の検索 › 13.2〜13.6 検索で一致したセッションと質問が強調付きで出て、質問を選ぶとその質問が見え、クリアで一覧に戻る | 合格 |
+| 67 | chat.spec.ts | chat-view Requirement 15: サイドバーの開閉 › 15.2 / 15.3 / 15.5 閉じると帯になって会話の欄が広がり、開くと検索の入力が残る。再読み込みしても閉じたまま | 合格 |
+| 68 | chat.spec.ts | chat-view Requirement 16: スクロールする範囲 › 16.1 折りたたみを開いても、画面全体にはスクロールバーが出ない(スクロールするのは会話の欄だけ) | 合格 |
 | 69 | feedback.spec.ts | chat-view Requirement 12: 回答へのフィードバック › 12.2 / 12.4 / 12.7 「役に立たなかった」とメモを保存し、再読み込み後も出て、取り消せる | 合格 |
 | 70 | feedback.spec.ts | admin-view Requirement 6 / 7: フィードバックタブと改善案 › 6.1 / 6.4 / 7.3 / 7.4 / 7.6 付けたフィードバックが一覧と詳細に出て、改善案を仮適用して保存すると対応済みになり一覧から消える | 合格 |
 | 71 | feedback.spec.ts | admin-view Requirement 6 / 7: フィードバックタブと改善案 › 18.4 / 18.5 修整を取り入れず対応完了にでき、改善案の後に内容が変わっていれば仮適用しない | 合格 |
