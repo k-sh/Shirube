@@ -79,6 +79,22 @@ export function agentDeclaredName(file: string, content: string): string {
 }
 
 /**
+ * サブエージェントへの指示の本文を読む(Markdown はフロントマターより後、TOML は `developer_instructions`)。
+ *
+ * @param file - ファイル名
+ * @param content - 内容
+ * @returns 指示(読めなければ空)
+ */
+export function agentInstructions(file: string, content: string): string {
+  if (!file.endsWith('.toml')) return content.replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, '').trim();
+  const m = /^developer_instructions\s*=\s*(?:"""([\s\S]*?)"""|'''([\s\S]*?)'''|"((?:[^"\\\n]|\\.)*)"|'([^'\n]*)')/m.exec(content);
+  if (!m) return '';
+  const basic = m[1] ?? m[3];
+  const text = basic === undefined ? ((m[2] ?? m[4]) as string) : basic.replace(/\\(["\\nt])/g, (_, c: string) => (c === 'n' ? '\n' : c === 't' ? '\t' : c));
+  return text.trim();
+}
+
+/**
  * フックの JSON を読む(ルートに `hooks` のオブジェクトがあるもの)。
  *
  * @param content - 内容
@@ -170,7 +186,7 @@ export function lintExtra(kind: ExtraKind, file: string, content: string, layout
     if (parseHooks(content) === null)
       out.push(finding('error', 'hook-format', 'JSON として読めないか、ルートに hooks のオブジェクトがありません。このファイルは実行のときにまとめられません'));
   }
-  if (runner !== l.runner) {
+  if (runner !== l.runner && runner !== 'original-agent') {
     out.push(
       finding(
         'info',

@@ -1,7 +1,15 @@
+import type { HookDef } from './original-agent/hooks';
+
 /** 思考の過程の 1 件(AI の思考の要約、または AI が実行したコマンド) */
 export interface ThoughtStep {
   kind: 'reasoning' | 'command';
   text: string;
+}
+
+/** original-agent が使うサブエージェントとフック */
+export interface AgentHarness {
+  subagents: { name: string; description: string; instructions: string }[];
+  hooks: HookDef[];
 }
 
 export interface AgentRunInput {
@@ -25,6 +33,8 @@ export interface AgentRunInput {
   subagents?: string[];
   /** 実行ディレクトリにフックを置いたか(CLI が読み込むように、信頼の指定を加える) */
   hooks?: boolean;
+  /** original-agent に渡すサブエージェントとフック(CLI の方式は実行ディレクトリのファイルを読むため渡さない) */
+  harness?: AgentHarness;
   /** サブエージェントを呼び出したとき(呼び出しのたびに 1 回) */
   onSubagent?: (name: string) => void;
   /**

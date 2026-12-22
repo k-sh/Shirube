@@ -155,7 +155,12 @@ export class ChatService {
       // 3. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
       const agent = this.d.getSettings().agent;
-      const { outputDir, attachmentsDir, skills, subagents, hooks, configHome } = this.d.workspace.prepareRun(runDir, agent.configLayout, agent.runner, system);
+      const { outputDir, attachmentsDir, skills, subagents, hooks, configHome, harness } = this.d.workspace.prepareRun(
+        runDir,
+        agent.configLayout,
+        agent.runner,
+        system,
+      );
       thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir, agent.runner));
       const collector = thoughts;
       const aliases = this.d.workspace.agentAliases();
@@ -196,6 +201,7 @@ export class ChatService {
           skills,
           subagents,
           hooks,
+          harness,
           onSubagent: (name) => calls.add(aliases.get(name) ?? name),
           configHome,
           audit: (action, detail) => repos.audit.log(user.id, action, { sessionId: session.id, ...detail }),

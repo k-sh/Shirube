@@ -21,16 +21,7 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
     expect(legends.indexOf('エージェント')).toBe(0);
     expect(legends.indexOf('AI 接続先(エージェントが使用)')).toBe(1);
     const options = await page.getByTestId('agent-runner').locator('option').allTextContents();
-    expect(options).toEqual(
-      expect.arrayContaining([
-        'Codex CLI(SKILL 使用)',
-        'OpenCode(SKILL 使用)',
-        'Claude Code(SKILL 使用)',
-        'Gemini CLI(SKILL 使用)',
-        'GitHub Copilot CLI(SKILL 使用)',
-        'original-agent(SKILL 使用・CLI 不要)',
-      ]),
-    );
+    expect(options).toEqual(expect.arrayContaining(['Codex CLI', 'OpenCode', 'Claude Code', 'Gemini CLI', 'GitHub Copilot CLI', 'original-agent(CLI 不要)']));
     // 並びは、original-agentが先頭、続けてアルファベット順(モックは開発用なので最後)
     expect(options.map((o) => o.replace(/\(.*$/, ''))).toEqual([
       'original-agent',
@@ -152,5 +143,20 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
     await page.getByTestId('tab-audit').click();
     await expect(page.locator('dl.kv dt', { hasText: 'OPENCODE_CONFIG_DIR' })).toBeVisible();
     await expect(page.locator('dl.kv dt', { hasText: 'CODEX_HOME' })).toHaveCount(0);
+  });
+
+  test('29.1〜29.3 サブエージェントとフックが使われるかを表で示し、使われないときは理由を出す', async ({ page }) => {
+    await openSettings(page);
+    const runner = page.getByTestId('agent-runner');
+    const info = page.getByTestId('agent-runner-info');
+    await page.getByTestId('agent-config-layout').selectOption('claude-code');
+    await runner.selectOption('codex');
+    await expect(info.getByRole('row', { name: 'サブエージェント' })).toContainText('使わない');
+    await expect(page.getByTestId('agent-extras-note')).toContainText('構成を「Codex」にすると使われます');
+    await runner.selectOption('original-agent');
+    await expect(info.getByRole('row', { name: 'フック' })).toContainText('.claude/hooks/');
+    await expect(info.getByRole('row', { name: 'フック' })).not.toContainText('使わない');
+    await expect(page.getByTestId('agent-hooks-warning')).toBeVisible();
+    await expect(page.getByTestId('agent-extras-note')).toHaveCount(0);
   });
 });

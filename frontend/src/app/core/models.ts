@@ -312,6 +312,8 @@ export interface RunnerInfo {
   skillsDir: string | null;
   /** コマンドを OS の機能で制限するか(direct・mock は null) */
   osSandbox: boolean | null;
+  /** サブエージェント・フックを使える構成(same-layout は CLI と同じ構成だけ) */
+  extras: 'same-layout' | 'any-layout' | 'none';
   /** 実行ファイルのパスを入れる設定の項目 */
   pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | 'copilotPath' | null;
   configEnv: string | null;

@@ -69,7 +69,7 @@
       @if (x.kind === 'agent') {
         <p class="muted small" data-testid="extra-note">
           サブエージェント: 質問の途中で呼ばれて、調べものを任される小さなエージェントです。この構成の形式({{ x.ext === '.toml' ? 'TOML' : 'Markdown と YAML フロントマター' }})でそのまま書きます。
-          実行方式が構成と同じ CLI のときだけ使われます。
+          実行方式が構成と同じ CLI か original-agent のときに使われます。
         </p>
       } @else {
         <p class="muted small" data-testid="extra-note">

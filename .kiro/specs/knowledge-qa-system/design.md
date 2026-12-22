@@ -1649,6 +1649,6 @@ erDiagram
 - サブエージェントの本文: Markdown はフロントマターより後、TOML は `developer_instructions`。本文が読めないものは一覧から除く
 - ツール `call_subagent(name, task)`(`original-agent/subagent.ts`): 今の繰り返しを関数に切り出して再帰なしで呼ぶ。渡すツールから `call_subagent` を除く。手番は 12 回まで、呼び出しは 1 回答 5 回まで。締め切りと中止の合図は呼び出し元と共有する
 - 回数の記録: `subagent` のイベントを CLI の方式と同じ数え方に流す
-- フック(`original-agent/hooks.ts`): 3 つの構成の JSON を `{ event, matcher, command, timeout }` に正規化する。Copilot の構成は `bash` と先頭小文字のイベント名を読む。実行は `runScript` を使い(`bash -c`、標準入力を渡せるようにする)、環境は `scriptEnv` と同じ
+- フック(`original-agent/hooks.ts`): 3 つの構成の JSON を `{ event, matcher, command, timeout }` に正規化する。Copilot の構成は `bash` と先頭小文字のイベント名を読む。`PostToolUse` の終了コード 2 は、実行済みのため指摘をツールの結果に添える。実行は `runScript` を使い(`bash -c`、標準入力を渡せるようにする)、環境は `scriptEnv` と同じ
 - 画面: 実行方式の情報(`RunnerInfo`)に `extras: 'same-layout' | 'any-layout' | 'none'` を加え、設定の画面の表はこれと構成の場所から作る。モック: `.kiro/specs/admin-view/mockups/original-agent-extras.html`
 - 判断: フックを有効にする追加の設定は作らない(他の実行方式と同じく、保存したフックは実行される。編集できるのは管理者だけ)

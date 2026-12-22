@@ -664,4 +664,4 @@
 19. The QA システム shall サブエージェントの呼び出しを 1 回の回答で 5 回までにし、全体の時間(設定のタイムアウト)は呼び出し元と合わせて数える。呼び出しは思考の過程と進捗に出し、回数を統計(admin-view 要件 28)に数える
 20. When 実行方式が original-agent, the QA システム shall AGENT 設定のフックのうち、`SessionStart`・`UserPromptSubmit`・`PreToolUse`・`PostToolUse`・`SubagentStop`・`Stop`(Copilot の構成では同じ意味の名前)の `command` のフックを実行する。対象システムによる絞り込みは他の方式と同じ(admin-view 要件 27.9)。`matcher` は original-agent のツール名に合わせる
 21. The QA システム shall フックに、イベントの内容を JSON で標準入力に渡し、終了コードで扱いを決める: 0 は続ける(`SessionStart`・`UserPromptSubmit` の標準出力は指示に加える)、2 は止める(`PreToolUse` はツールを実行せず、標準エラーを LLM に返す。`UserPromptSubmit` は回答せず理由を示すエラーにする。`Stop`・`SubagentStop` は標準エラーを伝えて 1 回だけ続けさせる)、そのほかは記録して続ける
-22. The QA システム shall フックを、要件 48.14 と同じ環境変数・現在のディレクトリで実行し、時間(1 回 60 秒まで)と出力の大きさに上限を設け、実行を監査ログに残す。OS のサンドボックスでは隔離しない
+22. The QA システム shall フックを、要件 48.14 と同じ環境変数・現在のディレクトリで実行し、時間(1 回 60 秒まで)と出力の大きさに上限を設け、実行を監査ログに残す(試し実行は残さない)。OS のサンドボックスでは隔離しない

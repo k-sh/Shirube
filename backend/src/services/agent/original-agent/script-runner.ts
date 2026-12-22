@@ -10,6 +10,8 @@ export interface ScriptRunOptions {
   args: string[];
   cwd: string;
   env: Record<string, string>;
+  /** 標準入力に渡す文字列(省略時は標準入力なし) */
+  input?: string;
   timeoutMs: number;
   signal: AbortSignal;
 }
@@ -37,7 +39,16 @@ export function runScript(o: ScriptRunOptions): Promise<ScriptRunResult> {
     let size = 0;
     let stopped: ScriptRunResult['stopped'];
     let done = false;
-    const child = spawn(o.command, o.args, { cwd: o.cwd, env: o.env, shell: false, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(o.command, o.args, {
+      cwd: o.cwd,
+      env: o.env,
+      shell: false,
+      detached: true,
+      stdio: [o.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+    });
+    // 標準入力を読まずに終わるコマンドでは、書き込みが失敗する(EPIPE)。結果には影響しないので無視する
+    child.stdin?.on('error', () => {});
+    child.stdin?.end(o.input);
     const killGroup = (): void => {
       try {
         process.kill(-(child.pid as number), 'SIGKILL');
@@ -59,8 +70,8 @@ export function runScript(o: ScriptRunOptions): Promise<ScriptRunResult> {
       size += Math.min(chunk.length, Math.max(room, 0));
       if (chunk.length > room) stop('output');
     };
-    child.stdout.on('data', collect(out));
-    child.stderr.on('data', collect(err));
+    child.stdout!.on('data', collect(out));
+    child.stderr!.on('data', collect(err));
     const finish = (exitCode: number | null, extra = ''): void => {
       if (done) return;
       done = true;
