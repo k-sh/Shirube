@@ -161,6 +161,18 @@ async function illustratedWorkbook(file: string): Promise<void> {
   // EMF はブラウザで表示できない形式(exceljs は拡張子をそのまま書き出す)
   const emfId = wb.addImage({ buffer: Buffer.from('EMF sample') as unknown as ExcelJS.Buffer, extension: 'emf' as 'png' });
   ws.addImage(emfId, 'C8:C10');
+  // 収まらない文字の表示(右の値のあるセルの手前まで。数値・折り返しははみ出さない)
+  const long = wb.addWorksheet('長い文字');
+  long.getCell('A1').value = '右が空のセルなら、この長い説明は続きのセルまで表示されます';
+  long.getCell('A2').value = '右に値があるセルは、その手前で切れて表示されます';
+  long.getCell('C2').value = '次の値';
+  long.getCell('A3').value = 123456789012345;
+  long.getCell('A4').value = '折り返しの指定があるセルは、はみ出しません';
+  long.getCell('A4').alignment = { wrapText: true };
+  long.getRow(4).height = 60;
+  long.getCell('A5').value = '塗りのあるセル';
+  long.getCell('B6').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFE0B0' } };
+  long.getCell('A6').value = '右のセルの色が違っても、文字は続けて表示します';
   fs.mkdirSync(path.dirname(file), { recursive: true });
   await wb.xlsx.writeFile(file);
 }

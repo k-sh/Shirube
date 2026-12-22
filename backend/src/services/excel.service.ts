@@ -49,6 +49,10 @@ export interface SheetView {
   styleIds: number[][];
   styles: CellStyle[];
   images: SheetImage[];
+  /** 右の空のセルへはみ出させないセル("行:列")。文字でない値(数値・日付・真偽値・エラー)と、横位置が「繰り返し」のもの */
+  noSpill: string[];
+  /** 文字は空だが値や数式のあるセル("行:列")。画面は、左の文字をここへはみ出させない */
+  blankValues: string[];
 }
 
 export const MAX_ROWS = 500;
@@ -161,6 +165,19 @@ export function cellText(value: ExcelJS.CellValue): string {
     return '';
   }
   return String(value);
+}
+
+/**
+ * セルの値が文字か(数値・日付・真偽値・エラーは文字でない。数式は計算結果で見る)。
+ *
+ * @param value - exceljs が読んだセルの値
+ * @returns 文字なら true
+ */
+export function isTextValue(value: ExcelJS.CellValue): boolean {
+  if (typeof value === 'string') return true;
+  if (typeof value !== 'object' || value === null || value instanceof Date) return false;
+  if ('formula' in value || 'sharedFormula' in value) return isTextValue((value as ExcelJS.CellFormulaValue).result as ExcelJS.CellValue);
+  return 'richText' in value || 'hyperlink' in value;
 }
 
 /**
@@ -361,6 +378,8 @@ function parseWorkbook(wb: ExcelJS.Workbook): Parsed {
     const styleKeys = new Map<string, number>();
     const rows: string[][] = [];
     const styleIds: number[][] = [];
+    const noSpill: string[] = [];
+    const blankValues: string[] = [];
     for (let r = 0; r < rowCount; r++) {
       const row = ws.getRow(r + 1);
       const cells: string[] = [];
@@ -368,6 +387,9 @@ function parseWorkbook(wb: ExcelJS.Workbook): Parsed {
       for (let c = 0; c < colCount; c++) {
         const cell = row.getCell(c + 1);
         cells.push(cellText(cell.value));
+        if (cells[c] !== '') {
+          if (!isTextValue(cell.value) || cell.style?.alignment?.horizontal === 'fill') noSpill.push(`${r}:${c}`);
+        } else if (cell.value !== null && cell.value !== undefined && !cell.isMerged) blankValues.push(`${r}:${c}`);
         const style = toCellStyle(cell.style);
         if (!style) {
           ids.push(-1);
@@ -445,6 +467,8 @@ function parseWorkbook(wb: ExcelJS.Workbook): Parsed {
       styleIds,
       styles,
       images: sheetImages,
+      noSpill,
+      blankValues,
     });
     images.push(sheetData);
   });
