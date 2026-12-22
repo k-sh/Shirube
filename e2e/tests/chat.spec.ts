@@ -399,3 +399,21 @@ test.describe('chat-view Requirement 15: サイドバーの開閉', () => {
     await expect(page.getByTestId('new-chat')).toBeVisible();
   });
 });
+
+test.describe('chat-view Requirement 16: スクロールする範囲', () => {
+  test('16.1 折りたたみを開いても、画面全体にはスクロールバーが出ない(スクロールするのは会話の欄だけ)', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 420 });
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await newChat(page);
+    for (const q of ['運用手順を教えて', 'もう一度教えて']) await ask(page, q);
+    const thoughts = page.getByTestId('thoughts');
+    await expect(thoughts).toHaveCount(2);
+    for (const d of await thoughts.all()) await d.locator('summary').click();
+    await expect(thoughts.last()).toHaveAttribute('open', '');
+    const over = await page.evaluate(() => document.scrollingElement!.scrollHeight - window.innerHeight);
+    expect(over).toBeLessThanOrEqual(0);
+    // 会話の欄は、開いた分だけスクロールできる
+    expect(await page.getByTestId('messages').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  });
+});
