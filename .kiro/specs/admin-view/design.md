@@ -519,3 +519,9 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - 集計: `StatsService` が `subagents: Array<{ name, registered, calls, answers, avgDurationMs, good, bad }>` を返す。評価は、`feedback` の回答の記録に残った名前に数える(評価にも `subagents` の写しを持たせる)
 - 表示: `admin-stats` の「SKILL ごと」の次に、同じ形の表を加える
 
+
+## エージェント設定の説明(要件 29)
+
+- 選択肢の文言(`runnerOptionLabel`)から SKILL の表示を外す
+- 「エージェント」の欄の 1 行の説明を、指示ファイル・SKILL・サブエージェント・フックの表(置き場所と「使う / 使わない」)に置き換える。指示ファイルと SKILL は実行方式の場所、サブエージェントとフックは選んだ構成の場所を出す
+- モック: `.kiro/specs/admin-view/mockups/original-agent-extras.html`

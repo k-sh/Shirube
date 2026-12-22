@@ -221,6 +221,7 @@ export class AgentTrialService {
           skills: run.skills,
           subagents: run.subagents,
           hooks: run.hooks,
+          harness: run.harness,
           configHome: run.configHome,
         }));
       } finally {

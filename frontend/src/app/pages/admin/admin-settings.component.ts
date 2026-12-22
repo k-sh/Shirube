@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/admin.service';
-import type { ApiFormat, AppSettings, FormatRule, LlmProvider, RunnerInfo } from '../../core/models';
+import type { ApiFormat, AppSettings, FormatRule, LlmProvider, AgentConfigLayout, RunnerInfo } from '../../core/models';
 import { errorMessage, fromLines, toLines } from '../../core/util';
 import { LAYOUT_INFO, LAYOUT_ORDER } from './agent-labels';
 import { FormatRulesComponent, ruleErrors } from './format-rules.component';
@@ -146,12 +146,36 @@ export class AdminSettingsComponent {
    * 実行方式の選択肢の文言を返す。
    *
    * @param r - 実行方式の情報
-   * @returns 文言(例: `OpenCode(SKILL 使用)`)
+   * @returns 文言(例: `original-agent(CLI 不要)`)
    */
   runnerOptionLabel(r: RunnerInfo): string {
     if (r.id === 'mock') return 'モック(テスト用)';
-    if (!r.skillsDir) return `${r.label}(SKILL なし)`;
-    return r.pathKey ? `${r.label}(SKILL 使用)` : `${r.label}(SKILL 使用・CLI 不要)`;
+    return r.pathKey ? r.label : `${r.label}(CLI 不要)`;
+  }
+
+  /**
+   * 選んだ実行方式とディレクトリ構成で、何がどこに置かれ、使われるかを返す。
+   *
+   * @param info - 実行方式の情報
+   * @param layout - ディレクトリ構成
+   * @returns 表の行と、サブエージェント・フックが使われないときの説明
+   */
+  harnessUse(info: RunnerInfo, layout: AgentConfigLayout): { rows: { kind: string; dir: string; used: boolean }[]; note: string } {
+    const l = this.layoutInfo[layout];
+    const used = info.extras === 'any-layout' || (info.extras === 'same-layout' && l.runner === info.id);
+    const rows = [
+      { kind: '指示ファイル', dir: info.instructions ?? '', used: true },
+      { kind: 'SKILL', dir: `${info.skillsDir}/`, used: true },
+      { kind: 'サブエージェント', dir: info.extras === 'none' ? '' : `${l.agentsDir}/`, used },
+      { kind: 'フック', dir: info.extras === 'none' ? '' : `${l.hooksDir}/`, used },
+    ];
+    let note = '';
+    if (info.extras === 'none') note = `${info.label} では、サブエージェントとフックを使いません。`;
+    else if (!used) {
+      const match = this.layouts.find((x) => this.layoutInfo[x].runner === info.id) as AgentConfigLayout;
+      note = `サブエージェントとフックは、ディレクトリ構成を「${this.layoutInfo[match].label}」にすると使われます。`;
+    }
+    return { rows, note };
   }
 
   /**

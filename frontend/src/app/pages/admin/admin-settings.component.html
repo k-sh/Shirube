@@ -13,11 +13,6 @@
         </select>
       </label>
       @if (runnerInfo(f); as info) {
-        @if (info.instructions) {
-          <p class="muted small runner-info" data-testid="agent-runner-info">
-            指示ファイル <code>{{ info.instructions }}</code>・SKILL <code>{{ info.skillsDir }}/</code>@if (info.osSandbox === true) {。コマンドは {{ info.label }} のサンドボックスで制限します}
-          </p>
-        }
         @if (info.osSandbox === false) {
           <p class="warning banner" role="note" data-testid="agent-runner-warning">
             {{ info.label }} はコマンドを OS のサンドボックスで制限しません。ナレッジとデータ以外を読めない専用の OS ユーザー(またはコンテナ)で動かしてください。
@@ -34,6 +29,38 @@
           }
         </select>
       </label>
+      @if (runnerInfo(f); as info) {
+        @if (info.instructions) {
+          @let use = harnessUse(info, f.agent.configLayout);
+          <div data-testid="agent-runner-info">
+          <table class="grid small extras-table">
+            <thead>
+              <tr><th>種類</th><th>置き場所</th><th>この組み合わせで</th></tr>
+            </thead>
+            <tbody>
+              @for (row of use.rows; track row.kind) {
+                <tr>
+                  <td>{{ row.kind }}</td>
+                  <td>@if (row.dir) {<code>{{ row.dir }}</code>} @else {—}</td>
+                  <td>@if (row.used) {使う} @else {<strong>使わない</strong>}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (use.note) {
+            <p class="warning banner" role="note" data-testid="agent-extras-note">{{ use.note }}</p>
+          }
+          @if (info.osSandbox === true) {
+            <p class="muted small">コマンドは {{ info.label }} のサンドボックスで制限します。</p>
+          }
+          </div>
+          @if (info.extras === 'any-layout') {
+            <p class="warning banner" role="note" data-testid="agent-hooks-warning">
+              フックは OS のサンドボックスで隔離されず、Knowledge Compass と同じ OS の権限で任意のコマンドを実行できます。
+            </p>
+          }
+        }
+      }
       <p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p>
       @if (f.agent.runner === 'original-agent') {
         <label class="check"

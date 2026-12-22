@@ -6,6 +6,7 @@ import { AGENTS_PREFIX, HOOKS_PREFIX, LAYOUTS, type AgentConfigLayout } from './
 import {
   MAX_EXTRA_FILES,
   agentDeclaredName,
+  agentInstructions,
   agentDescription,
   extraName,
   extraOf,
@@ -15,6 +16,8 @@ import {
   type ExtraKind,
 } from './agent-extras';
 import { subagentRecorder } from './codex-subagent-log';
+import type { AgentHarness } from './agent-runner';
+import { normalizeHooks } from './original-agent/hooks';
 import type { CliAdapter } from './cli-runner';
 import { runnerInfo, type AgentRunnerKind } from './runner-info';
 import type { AppSettings } from '../settings.service';
@@ -896,7 +899,15 @@ export class AgentWorkspace {
     layout: AgentConfigLayout = 'codex',
     runner: AgentRunnerKind = 'codex',
     system: string | null = null,
-  ): { outputDir: string; attachmentsDir: string; skills: string[]; subagents: string[]; hooks: boolean; configHome: string | undefined } {
+  ): {
+    outputDir: string;
+    attachmentsDir: string;
+    skills: string[];
+    subagents: string[];
+    hooks: boolean;
+    configHome: string | undefined;
+    harness?: AgentHarness;
+  } {
     const info = runnerInfo(runner);
     const outputDir = path.join(runDir, 'outputs');
     const attachmentsDir = path.join(runDir, 'attachments');
@@ -913,7 +924,7 @@ export class AgentWorkspace {
       fs.mkdirSync(path.dirname(path.join(runDir, extra)), { recursive: true });
       fs.writeFileSync(path.join(runDir, extra), instructions);
     }
-    const { subagents, hooks } = this.placeExtras(runDir, layout, runner, system);
+    const { subagents, hooks, harness } = this.placeExtras(runDir, layout, runner, system);
     // Codex 以外の CLI は、設定のひな形を実行ごとの場所へ写す(同時に動く実行が状態を共有しない)
     let configHome: string | undefined;
     if (runner !== 'codex' && info.configEnv) {
@@ -925,7 +936,7 @@ export class AgentWorkspace {
     const link = path.join(runDir, 'knowledge');
     fs.mkdirSync(link);
     for (const b of this.bases.list()) if (fs.existsSync(b.dir)) fs.symlinkSync(b.dir, path.join(link, b.name), 'dir');
-    return { outputDir, attachmentsDir, skills: all.map((s) => s.name), subagents, hooks, configHome };
+    return { outputDir, attachmentsDir, skills: all.map((s) => s.name), subagents, hooks, configHome, harness };
   }
 
   /**
@@ -937,8 +948,15 @@ export class AgentWorkspace {
    * @param system - 対象システム(null は指定なし)
    * @returns 置いたサブエージェントの名前と、フックを置いたか
    */
-  private placeExtras(runDir: string, layout: AgentConfigLayout, runner: string, system: string | null): { subagents: string[]; hooks: boolean } {
+  private placeExtras(
+    runDir: string,
+    layout: AgentConfigLayout,
+    runner: string,
+    system: string | null,
+  ): { subagents: string[]; hooks: boolean; harness?: AgentHarness } {
     const l = LAYOUTS[layout];
+    // original-agent はファイルを置かず、どの構成のものも内容を読み取って渡す
+    if (runner === 'original-agent') return this.readHarness(system);
     if (l.runner !== runner) return { subagents: [], hooks: false };
     const agents = this.listAgents();
     if (agents.length > 0) {
@@ -946,14 +964,7 @@ export class AgentWorkspace {
       fs.mkdirSync(dir, { recursive: true });
       for (const a of agents) fs.copyFileSync(path.join(this.agentsDir, a.file), path.join(dir, a.file));
     }
-    const hooks = this.listHooks();
-    const picked = selectForSystem(
-      this.harnessApp(),
-      system,
-      'hooks',
-      hooks.map((h) => h.name),
-    );
-    const contents = hooks.filter((h) => picked === null || picked.includes(h.name)).map((h) => fs.readFileSync(path.join(this.hooksDir, h.file), 'utf8'));
+    const contents = this.hookContents(system);
     // Codex の出力には呼び出したサブエージェントの名前がないため、記録するフックを加える
     if (runner === 'codex' && agents.length > 0) contents.push(subagentRecorder(runDir));
     const merged = mergeHooks(contents);
@@ -963,6 +974,38 @@ export class AgentWorkspace {
       fs.writeFileSync(target, merged);
     }
     return { subagents: agents.map((a) => a.name), hooks: merged !== null };
+  }
+
+  /**
+   * 対象システムに合わせて選んだフックのファイルを読む。
+   *
+   * @param system - 対象システム(null は指定なし)
+   * @returns ファイルの内容(名前順)
+   */
+  private hookContents(system: string | null): string[] {
+    const hooks = this.listHooks();
+    const picked = selectForSystem(
+      this.harnessApp(),
+      system,
+      'hooks',
+      hooks.map((h) => h.name),
+    );
+    return hooks.filter((h) => picked === null || picked.includes(h.name)).map((h) => fs.readFileSync(path.join(this.hooksDir, h.file), 'utf8'));
+  }
+
+  /**
+   * original-agent に渡すサブエージェント(指示の本文があるもの)とフックを読み取る。
+   *
+   * @param system - 対象システム(null は指定なし)
+   * @returns サブエージェントの名前と中身、使うフック
+   */
+  private readHarness(system: string | null): { subagents: string[]; hooks: boolean; harness: AgentHarness } {
+    const subagents = this.listAgents().flatMap((a) => {
+      const instructions = agentInstructions(a.file, fs.readFileSync(path.join(this.agentsDir, a.file), 'utf8'));
+      return instructions ? [{ name: a.name, description: a.description, instructions }] : [];
+    });
+    const hooks = normalizeHooks(this.hookContents(system));
+    return { subagents: subagents.map((a) => a.name), hooks: hooks.length > 0, harness: { subagents, hooks } };
   }
 
   /**
@@ -985,7 +1028,16 @@ export class AgentWorkspace {
     settings: AppSettings,
     plan: { writes: Map<string, string>; removes: string[] } | null,
     system: string | null = null,
-  ): { outputDir: string; attachmentsDir: string; skills: string[]; subagents: string[]; hooks: boolean; configHome: string; masks: PathMask[] } {
+  ): {
+    outputDir: string;
+    attachmentsDir: string;
+    skills: string[];
+    subagents: string[];
+    hooks: boolean;
+    configHome: string;
+    harness?: AgentHarness;
+    masks: PathMask[];
+  } {
     const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems, this.getSystemHarness);
     shadow.configFiles = new Map(this.configFiles);
     const { runner } = settings.agent;
