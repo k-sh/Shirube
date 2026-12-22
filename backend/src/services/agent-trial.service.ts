@@ -189,6 +189,7 @@ export class AgentTrialService {
     try {
       const s = this.d.getSettings();
       const run = this.d.workspace.prepareTrialRun(runDir, homeBase, s.agent.configLayout, s, plan, system);
+      await run.ready;
       const thoughts = new ThoughtCollector(run.masks);
       const prompt = renderPrompt(
         { summary: null, recent: [], compressed: false },

@@ -178,6 +178,7 @@ describe('AgentWorkspace', () => {
     expect(r).toEqual({
       outputDir: path.join(run, 'outputs'),
       attachmentsDir: path.join(run, 'attachments'),
+      ready: expect.any(Promise),
       skills: ['knowledge-search'],
       subagents: [],
       hooks: false,

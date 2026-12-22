@@ -1655,6 +1655,6 @@ erDiagram
 
 ## シンボリックリンクが使えない環境(要件 49)
 
-- `services/agent/knowledge-link.ts`: `placeKnowledge` は `symlinkSync(target, link, 'junction')`(種類の指定は Windows だけが使う)。失敗するか、張ったリンクが読めなければ `cpSync` で写す
+- `services/agent/knowledge-link.ts`: `placeKnowledge` は `symlinkSync(target, link, 'junction')`(種類の指定は Windows だけが使う)。失敗するか、張ったリンクが読めなければ非同期で写し、`prepareRun` の `ready` で待つ(サーバを止めない)
 - 作業ディレクトリの削除は `removeRunDir` に集め、リンクを `unlink` してから消す
 - Windows そのものは動作を確かめた OS に含めない(ここで対応するのはリンクだけ)
