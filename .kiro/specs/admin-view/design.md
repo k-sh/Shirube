@@ -512,8 +512,9 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 |---|---|
 | Claude Code | 出力の `tool_use`(名前が `Agent`・`Task`)の `input.subagent_type`(省略は `general-purpose`) |
 | Copilot CLI | 出力の `subagent.started` の `data.agentName` |
-| Codex | 出力に名前がないため、Shirube が `SubagentStart` フックを加え、`agent_type` を実行ディレクトリのファイルに追記して、終了後に読む(管理者のフックとまとめる。名前がなければ `default`) |
+| Codex | 出力に名前がないため、Shirube が `SubagentStart` フックを加え、`agent_type` を実行ディレクトリの隣(`<実行ディレクトリ>.subagents.jsonl`)に追記して、終了後に読んで消す。処理はフックの設定の中に書く(フックはサンドボックスの外で動くため、AI が書き換えられる場所にスクリプトを置かない。`.codex/` はサンドボックスから書けないことを実機で確認) |
 
+- ファイル内の `name` がファイル名と違うサブエージェントは、ファイル名で数える
 - 記録: `answer_stats` に `subagents TEXT`(`{"名前": 回数}` の JSON。呼び出しがなければ NULL)を加える(DB の版を 1 つ上げる)
 - 集計: `StatsService` が `subagents: Array<{ name, registered, calls, answers, avgDurationMs, good, bad }>` を返す。評価は、`feedback` の回答の記録に残った名前に数える(評価にも `subagents` の写しを持たせる)
 - 表示: `admin-stats` の「SKILL ごと」の次に、同じ形の表を加える

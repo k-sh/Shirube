@@ -62,6 +62,23 @@ export function agentDescription(file: string, content: string): string {
 }
 
 /**
+ * サブエージェントのファイル内の名前を読む(CLI はこの名前で呼び出しを報告する)。
+ *
+ * @param file - ファイル名
+ * @param content - 内容
+ * @returns 名前(なければ空)
+ */
+export function agentDeclaredName(file: string, content: string): string {
+  if (file.endsWith('.toml')) {
+    const m = /^name\s*=\s*(?:"([^"]*)"|'([^']*)')/m.exec(content);
+    return (m?.[1] ?? m?.[2] ?? '').trim();
+  }
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
+  const m = fm ? /^name:[ \t]*(.*)$/m.exec(fm[1]) : null;
+  return (m?.[1] ?? '').trim().replace(/^["']|["']$/g, '');
+}
+
+/**
  * フックの JSON を読む(ルートに `hooks` のオブジェクトがあるもの)。
  *
  * @param content - 内容

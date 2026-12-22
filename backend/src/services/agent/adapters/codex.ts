@@ -4,7 +4,7 @@ import { skillFromCommand } from '../../route.service';
 import type { AppSettings } from '../../settings.service';
 import { commonEnv, type CliAdapter, type CliContext, type CliEvent } from '../cli-runner';
 import type { AgentWorkspace } from '../agent-workspace';
-import { readSubagentLog } from '../codex-subagent-log';
+import { takeSubagentLog } from '../codex-subagent-log';
 
 interface CodexEvent {
   type?: string;
@@ -82,7 +82,7 @@ export const codexAdapter: CliAdapter = {
       finalFile: lastFile,
     };
   },
-  collect: (input): CliEvent[] => readSubagentLog(input.runDir).map((c) => ({ kind: 'subagent', ...c })),
+  collect: (input): CliEvent[] => takeSubagentLog(input.runDir).map((c) => ({ kind: 'subagent', ...c })),
   parse(line, skills): CliEvent[] {
     let ev: CodexEvent;
     try {

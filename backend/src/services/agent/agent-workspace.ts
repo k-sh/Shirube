@@ -3,7 +3,17 @@ import path from 'node:path';
 import { AppError } from '../../errors';
 import type { KnowledgeBases } from '../knowledge-bases';
 import { AGENTS_PREFIX, HOOKS_PREFIX, LAYOUTS, type AgentConfigLayout } from './agent-layout';
-import { MAX_EXTRA_FILES, agentDescription, extraName, extraOf, lintExtra, mergeHooks, validExtraFile, type ExtraKind } from './agent-extras';
+import {
+  MAX_EXTRA_FILES,
+  agentDeclaredName,
+  agentDescription,
+  extraName,
+  extraOf,
+  lintExtra,
+  mergeHooks,
+  validExtraFile,
+  type ExtraKind,
+} from './agent-extras';
 import { subagentRecorder } from './codex-subagent-log';
 import type { CliAdapter } from './cli-runner';
 import { runnerInfo, type AgentRunnerKind } from './runner-info';
@@ -208,6 +218,22 @@ export class AgentWorkspace {
    */
   listAgents(): ExtraSummary[] {
     return this.listExtras('agent');
+  }
+
+  /**
+   * ファイル内の名前がファイル名と違うサブエージェントの対応(呼び出し回数を保存済みの名前で数えるため)。
+   *
+   * @returns ファイル内の名前 → 保存済みの名前(ファイル名)
+   */
+  agentAliases(): Map<string, string> {
+    const agents = this.listAgents();
+    const saved = new Set(agents.map((a) => a.name));
+    const out = new Map<string, string>();
+    for (const a of agents) {
+      const declared = agentDeclaredName(a.file, fs.readFileSync(path.join(this.agentsDir, a.file), 'utf8'));
+      if (declared && !saved.has(declared)) out.set(declared, a.name);
+    }
+    return out;
   }
 
   /**

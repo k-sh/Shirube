@@ -6,7 +6,7 @@ import { copilotCliAdapter } from '../src/services/agent/adapters/copilot-cli';
 import type { AgentRunInput } from '../src/services/agent/agent-runner';
 import { AgentWorkspace } from '../src/services/agent/agent-workspace';
 import { MockRunner } from '../src/services/agent/mock-runner';
-import { readSubagentLog, SUBAGENT_LOG, subagentRecorder } from '../src/services/agent/codex-subagent-log';
+import { subagentLogPath, subagentRecorder, takeSubagentLog } from '../src/services/agent/codex-subagent-log';
 import { defaultSettings } from '../src/services/settings.service';
 import { SubagentCalls } from '../src/services/subagent-calls';
 import { login, parseSse, setup, single, tmpDir, type TestCtx } from './helpers';
@@ -48,21 +48,29 @@ describe('サブエージェントの呼び出しの読み取り', () => {
     expect(copilotCliAdapter.parse(JSON.stringify({ type: 'subagent.started', data: {} }), [])).toEqual([]);
   });
 
-  it('Codex: フックが追記した記録を読む。読めない行は除く', () => {
-    const dir = tmpDir();
-    expect(readSubagentLog(dir)).toEqual([]);
-    fs.writeFileSync(path.join(dir, SUBAGENT_LOG), '{"id":"a","name":"reviewer"}\nbroken\n{"id":1}\n');
-    expect(readSubagentLog(dir)).toEqual([{ id: 'a', name: 'reviewer' }]);
-    expect(codexAdapter.collect!(input(dir))).toEqual([{ kind: 'subagent', id: 'a', name: 'reviewer' }]);
+  it('Codex: フックが実行ディレクトリの隣に追記した記録を読んで消す。読めない行・ファイルでないもの・大きすぎるものは除く', () => {
+    const run = path.join(tmpDir(), 'run');
+    fs.mkdirSync(run);
+    const log = subagentLogPath(run);
+    expect(path.dirname(log)).toBe(path.dirname(run));
+    expect(takeSubagentLog(run)).toEqual([]);
+    fs.writeFileSync(log, '{"id":"a","name":"reviewer"}\nbroken\n{"id":1}\n');
+    expect(codexAdapter.collect!(input(run))).toEqual([{ kind: 'subagent', id: 'a', name: 'reviewer' }]);
+    expect(fs.existsSync(log)).toBe(false);
+    fs.mkdirSync(log);
+    expect(takeSubagentLog(run)).toEqual([]);
+    fs.writeFileSync(log, '{"id":"a","name":"r"}\n'.repeat(100_000));
+    expect(takeSubagentLog(run)).toEqual([]);
   });
 
-  it('Codex: 記録するスクリプトは、フックの入力の名前と ID を追記する', () => {
-    const dir = tmpDir();
-    const hooks = JSON.parse(subagentRecorder(dir)) as { hooks: { SubagentStart: Array<{ hooks: Array<{ command: string }> }> } };
-    const command = hooks.hooks.SubagentStart[0].hooks[0].command;
+  it('Codex: 記録するフックは、実行ディレクトリにスクリプトを置かず、フックの入力の名前と ID を追記する', () => {
+    const run = path.join(tmpDir(), 'run');
+    fs.mkdirSync(run);
+    const hooks = JSON.parse(subagentRecorder(run)) as { hooks: { SubagentStart: Array<{ hooks: Array<{ command: string }> }> } };
+    expect(fs.readdirSync(run)).toEqual([]);
     const { execSync } = jest.requireActual<typeof import('node:child_process')>('node:child_process');
-    execSync(command, { input: JSON.stringify({ agent_id: 'x', agent_type: 'reviewer' }) });
-    expect(readSubagentLog(dir)).toEqual([{ id: 'x', name: 'reviewer' }]);
+    execSync(hooks.hooks.SubagentStart[0].hooks[0].command, { input: JSON.stringify({ agent_id: 'x', agent_type: 'reviewer' }) });
+    expect(takeSubagentLog(run)).toEqual([{ id: 'x', name: 'reviewer' }]);
   });
 });
 
@@ -115,6 +123,23 @@ describe('サブエージェント・フックを読み込ませる起動の指�
 });
 
 describe('呼び出しの数え方と記録', () => {
+  it('定義内の name がファイル名と違うサブエージェントは、ファイル名で数える', () => {
+    const base = tmpDir();
+    const w = new AgentWorkspace(path.join(base, 'data'), single(base));
+    w.seedDefaults();
+    const file = (n: string, body: string) => fs.writeFileSync(path.join(w.agentsDir, n), body);
+    file('a.toml', 'name = "a_agent"\n');
+    file('b.md', '---\nname: "b-agent"\n---\nx\n');
+    file('c.toml', "name = 'a'\n");
+    file('d.md', 'x\n');
+    file('e.md', '---\ndescription: d\n---\nx\n');
+    file('f.toml', 'description = "d"\n');
+    expect([...w.agentAliases()]).toEqual([
+      ['a_agent', 'a'],
+      ['b-agent', 'b'],
+    ]);
+  });
+
   it('名前ごとに数え、長い名前は切り詰め、種類は 100 まで', () => {
     const c = new SubagentCalls();
     expect(c.toJson()).toBeNull();

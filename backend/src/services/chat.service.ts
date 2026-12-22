@@ -158,6 +158,7 @@ export class ChatService {
       const { outputDir, attachmentsDir, skills, subagents, hooks, configHome } = this.d.workspace.prepareRun(runDir, agent.configLayout, agent.runner, system);
       thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir, agent.runner));
       const collector = thoughts;
+      const aliases = this.d.workspace.agentAliases();
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
       const app = this.d.getSettings().app;
       const prompt = renderPrompt(
@@ -195,7 +196,7 @@ export class ChatService {
           skills,
           subagents,
           hooks,
-          onSubagent: (name) => calls.add(name),
+          onSubagent: (name) => calls.add(aliases.get(name) ?? name),
           configHome,
           audit: (action, detail) => repos.audit.log(user.id, action, { sessionId: session.id, ...detail }),
         }));
