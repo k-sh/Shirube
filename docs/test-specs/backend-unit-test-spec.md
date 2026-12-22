@@ -33,7 +33,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `audit-search.test.ts` | 監査ログの検索 | 条件なし(新しい順・total・操作名の一覧)、limit と total、キーワード(ユーザ名・操作・詳細・大文字小文字・全角空白区切りの AND・前後の空白)、`% _ \` と SQL を文字として扱うこと、操作、期間(from 以上・to 未満・ミリ秒なしの指定)、組み合わせ、不正な条件の 400 と一般ユーザの 403 | admin-view 25.1〜25.9 | 9 |
 | `citation.test.ts` | 根拠リンク化 | 作業ディレクトリからの相対パスの Markdown リンク(`./`・`..`・`<…>`・`%20`・タイトル・画像)の解決、ナレッジ外(`../AGENTS.md`・`attachments/` など)と存在しないファイルの非リンク化、互換形式(knowledge:// ・絶対パス・裸のパス)、コードブロック除外、章の指定(`#章`)の保持と存在確認の範囲、outputs/ のダウンロード URL 化、リンクのファイルはリンクのパスで根拠にする | 9.3, 9.6, 11.1, 11.4 | 10 |
 | `coverage-extra.test.ts` | 例外系の補完 | 通常の操作では発生しにくい分岐(FIFO・ディレクトリを Excel とみなすケース・スキル内のシンボリックリンク・引数省略時の既定値など) | 各要件の異常系 | 10 |
-| `excel.test.ts` | Excel の表示用データと画像 API | 列幅・行の高さの換算、非表示の行・列、結合(範囲外の切り詰め)、書式(ARGB・テーマ色と tint・インデックス色・罫線・配置)、画像の位置と大きさ・表示可否(EMF・画像数と画像サイズの上限)、画像だけのシート、解析結果のキャッシュ(件数上限・更新時の読み直し)、画像 API の権限・ヘッダ・パス検証 | 13.3, 15.6 | 17 |
+| `excel.test.ts` | Excel の表示用データと画像 API | 列幅・行の高さの換算、非表示の行・列、結合(範囲外の切り詰め)、書式(ARGB・テーマ色と tint・インデックス色・罫線・配置)、画像の位置と大きさ・表示可否(EMF・画像数と画像サイズの上限)、画像だけのシート、解析結果のキャッシュ(件数上限・更新時の読み直し)、画像 API の権限・ヘッダ・パス検証 | 13.3, 15.6 | 19 |
 | `env-db.test.ts` | 設定読込・DB | 環境変数の既定値と反映(単一構成のナレッジ)、JWT 秘密鍵の生成・永続化、エージェント方式の選択制限、マイグレーション(冪等)、エラーコードと HTTP ステータス | 2.8, 14.5 | 23 |
 | `file-store.test.ts` | 一時ファイル | 拡張子・サイズ検証、有効期限の記録、所有者チェック、期限切れ 404、定期クリーンアップ | 9.2, 9.4, 9.5, 10.1〜10.4 | 9 |
 | `guardrail.test.ts` | ガードレール | 最大文字数、禁止パターン(NFKC 正規化)、Embedding 類似度、キャッシュ、fail-open / fail-closed | 6.1〜6.5 | 18 |
@@ -81,7 +81,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 751 件中 748 件合格(3 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
+| テストケース | 752 件中 749 件合格(3 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -468,21 +468,22 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 |---|---|---|
 | 1 | ExcelService: 表示用データ > 寸法の換算 | 合格 |
 | 2 | ExcelService: 表示用データ > 列幅・行の高さ(非表示は 0)、結合、書式、画像の位置と表示可否 | 合格 |
-| 3 | ExcelService: 表示用データ > readImage は MIME とデータを返し、表示できない・存在しない画像は 404。解析はキャッシュされる | 合格 |
-| 4 | ExcelService: 表示用データ > キャッシュは最大 5 件で、ファイルが変わると読み直す | 合格 |
-| 5 | ExcelService: 表示用データ > 上限: 画像数・画像サイズの超過は表示不可、表示範囲外の画像は除外、範囲外にはみ出す結合は収める | 合格 |
-| 6 | ExcelService: 変換関数 > toHexColor: ARGB・テーマ色(tint)・インデックス色・不正値 | 合格 |
-| 7 | ExcelService: 変換関数 > toCellStyle: 書式なし・各項目の対応づけ | 合格 |
-| 8 | ExcelService: 変換関数 > toMergeRange: 範囲外・1 セル・不正な指定・逆順 | 合格 |
-| 9 | Excel 画像 API > ファイルの表示用データに画像 API の URL が付く(表示できない画像には付かない) | 合格 |
-| 10 | Excel 画像 API > ログイン済みにだけ画像を返し、nosniff・キャッシュ・sandbox のヘッダを付ける | 合格 |
-| 11 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=0&image=1 → 404 | 合格 |
-| 12 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=5&image=0 → 404 | 合格 |
-| 13 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E7%84%A1%E3%81%84.xlsx&sheet=0&image=0 → 404 | 合格 |
-| 14 | Excel 画像 API > root=knowledge&path=default%2Fnote.txt&sheet=0&image=0 → 404 | 合格 |
-| 15 | Excel 画像 API > root=knowledge&path=default%2F..%2Fx.xlsx&sheet=0&image=0 → 400 | 合格 |
-| 16 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=-1&image=0 → 400 | 合格 |
-| 17 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=0 → 400 | 合格 |
+| 3 | ExcelService: 表示用データ > 文字でない値(数値・日付・真偽値・エラー)のセルを nonText にする。数式は結果で見る | 合格 |
+| 4 | ExcelService: 表示用データ > readImage は MIME とデータを返し、表示できない・存在しない画像は 404。解析はキャッシュされる | 合格 |
+| 5 | ExcelService: 表示用データ > キャッシュは最大 5 件で、ファイルが変わると読み直す | 合格 |
+| 6 | ExcelService: 表示用データ > 上限: 画像数・画像サイズの超過は表示不可、表示範囲外の画像は除外、範囲外にはみ出す結合は収める | 合格 |
+| 7 | ExcelService: 変換関数 > toHexColor: ARGB・テーマ色(tint)・インデックス色・不正値 | 合格 |
+| 8 | ExcelService: 変換関数 > toCellStyle: 書式なし・各項目の対応づけ | 合格 |
+| 9 | ExcelService: 変換関数 > toMergeRange: 範囲外・1 セル・不正な指定・逆順 | 合格 |
+| 10 | Excel 画像 API > ファイルの表示用データに画像 API の URL が付く(表示できない画像には付かない) | 合格 |
+| 11 | Excel 画像 API > ログイン済みにだけ画像を返し、nosniff・キャッシュ・sandbox のヘッダを付ける | 合格 |
+| 12 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=0&image=1 → 404 | 合格 |
+| 13 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=5&image=0 → 404 | 合格 |
+| 14 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E7%84%A1%E3%81%84.xlsx&sheet=0&image=0 → 404 | 合格 |
+| 15 | Excel 画像 API > root=knowledge&path=default%2Fnote.txt&sheet=0&image=0 → 404 | 合格 |
+| 16 | Excel 画像 API > root=knowledge&path=default%2F..%2Fx.xlsx&sheet=0&image=0 → 400 | 合格 |
+| 17 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=-1&image=0 → 400 | 合格 |
+| 18 | Excel 画像 API > root=originals&path=default%2Fimg%2F%E5%9B%B3%E5%85%A5%E3%82%8A.xlsx&sheet=0 → 400 | 合格 |
 
 ### text-format.test.ts
 

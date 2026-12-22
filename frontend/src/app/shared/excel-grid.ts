@@ -13,6 +13,10 @@ export interface GridCell {
   width: number;
   height: number;
   style: Record<string, string>;
+  /** 文字を右の空のセルへはみ出させるときの、表示に使える幅(px) */
+  spill?: number;
+  /** はみ出した文字の下の枠線を隠せるか(右の空のセルの背景が同じ色) */
+  cover?: boolean;
 }
 
 export interface GridRow {
@@ -90,6 +94,107 @@ export function cellCss(style: CellStyle | undefined): Record<string, string> {
   return css;
 }
 
+/** はみ出した文字のために右端へ足す空の列の幅と、足す列の上限 */
+const EXTRA_COL_WIDTH = 64;
+const MAX_EXTRA_COLS = 30;
+/** サーバが返す列数の上限(backend の MAX_COLS) */
+const MAX_SHEET_COLS = 50;
+/** 文字の幅の見積もりに使う文字の大きさ(px)と、セルの左右の余白の合計 */
+const FONT_PX = 14;
+const CELL_PADDING = 6;
+
+/**
+ * 文字の表示幅を見積もる(全角は文字の大きさ、半角はその 0.6 倍。太字は少し広い)。右端に足す列の数を決めるのに使う。
+ *
+ * @param text - セルの文字
+ * @param bold - 太字か
+ * @returns 幅(px。セルの余白を含む)
+ */
+export function textWidth(text: string, bold: boolean): number {
+  let em = 0;
+  for (const ch of text) em += ch.codePointAt(0)! > 0x2e7f ? 1 : 0.6;
+  return Math.ceil(em * FONT_PX * (bold ? 1.05 : 1)) + CELL_PADDING;
+}
+
+/**
+ * Excel と同じように、収まらない文字を、同じ行の次の値のあるセル(または結合セル)の手前まで、右の空のセルへはみ出させるか。
+ * 対象は、折り返し・結合のない、左寄せ(指定なしを含む)の文字のセル。
+ *
+ * @param sheet - シートの表示用データ
+ * @param cell - セル
+ * @returns はみ出させるか
+ */
+function canSpill(sheet: SheetView, cell: GridCell): boolean {
+  if (!cell.text || cell.rowSpan > 1 || cell.colSpan > 1) return false;
+  if (sheet.nonText?.includes(`${cell.row}:${cell.col}`)) return false;
+  const align = cell.style['text-align'];
+  return cell.style['white-space'] === undefined && (align === undefined || align === 'left');
+}
+
+/**
+ * はみ出すセルに、使える幅を入れる。
+ *
+ * @param sheet - シートの表示用データ
+ * @param rows - 描画する行
+ */
+function applySpill(sheet: SheetView, rows: GridRow[]): void {
+  for (const row of rows) {
+    row.cells.forEach((cell, i) => {
+      if (!canSpill(sheet, cell)) return;
+      let width = cell.width;
+      let cover = !cell.style['border-right'];
+      for (let j = i + 1; j < row.cells.length; j++) {
+        const next = row.cells[j];
+        // 値のあるセル・結合セルの手前まで。間に別の行の結合が覆う列があれば、そこで止める
+        // (非表示の列は飛ばして続ける)
+        const hidden = sheet.colWidths.slice(row.cells[j - 1].col + 1, next.col).every((w) => w === 0);
+        if (next.text !== '' || next.rowSpan > 1 || next.colSpan > 1 || !hidden) break;
+        width += next.width;
+        // 背景の色が違う・罫線があるときは、塗りを重ねない(色と罫線を残す)
+        cover &&= next.style['background-color'] === cell.style['background-color'] && !next.style['border-left'] && !next.style['border-right'];
+      }
+      if (width > cell.width) {
+        cell.spill = width;
+        cell.cover = cover;
+      }
+    });
+  }
+}
+
+/**
+ * 右に値がなく、表の右端からもはみ出す文字があれば、空の列を足す。
+ *
+ * @param sheet - シートの表示用データ
+ * @param cols - 描画する列(足した列を加える)
+ * @param rows - 描画する行(足した列の空のセルを加える)
+ */
+function addSpillColumns(sheet: SheetView, cols: GridCol[], rows: GridRow[]): void {
+  let lack = 0;
+  for (const row of rows) {
+    for (let i = row.cells.length - 1; i >= 0; i--) {
+      const cell = row.cells[i];
+      if (cell.text === '' && cell.colSpan === 1 && cell.rowSpan === 1) continue;
+      // 行の最後の値のあるセルだけが、右端からはみ出しうる
+      if (canSpill(sheet, cell)) {
+        const rest = row.cells.slice(i).reduce((s, c) => s + c.width, 0);
+        lack = Math.max(lack, textWidth(cell.text, cell.style['font-weight'] === 'bold') - rest);
+      }
+      break;
+    }
+  }
+  // 列が表示の上限まであるシートには足さない(その右には、省略した列がありうる)
+  if (sheet.colWidths.length >= MAX_SHEET_COLS) return;
+  const extra = Math.min(Math.ceil(lack / EXTRA_COL_WIDTH), MAX_EXTRA_COLS);
+  const start = sheet.colWidths.length;
+  for (let n = 0; n < extra; n++) {
+    const col = start + n;
+    cols.push({ index: col, letter: colLetter(col), width: EXTRA_COL_WIDTH });
+    for (const row of rows) {
+      row.cells.push({ row: row.index, col, text: '', rowSpan: 1, colSpan: 1, width: EXTRA_COL_WIDTH, height: row.height, style: {} });
+    }
+  }
+}
+
 /**
  * シートの表示用データを描画用の格子にする。
  *
@@ -150,10 +255,14 @@ export function buildGrid(sheet: SheetView): Grid {
     return { index: r, height: rowHeight(r), cells };
   });
 
+  const cols = visibleCols.map((c) => ({ index: c, letter: colLetter(c), width: colWidth(c) }));
+  addSpillColumns(sheet, cols, rows);
+  applySpill(sheet, rows);
+
   return {
-    cols: visibleCols.map((c) => ({ index: c, letter: colLetter(c), width: colWidth(c) })),
+    cols,
     rows,
-    width: visibleCols.reduce((s, c) => s + colWidth(c), 0),
+    width: cols.reduce((s, c) => s + c.width, 0),
     height: visibleRows.reduce((s, r) => s + rowHeight(r), 0),
   };
 }

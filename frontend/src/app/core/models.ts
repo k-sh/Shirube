@@ -215,6 +215,8 @@ export interface SheetView {
   styleIds: number[][];
   styles: CellStyle[];
   images: SheetImage[];
+  /** 文字でない値(数値・日付など)のセル("行:列")。右の空のセルへはみ出させない */
+  nonText?: string[];
 }
 
 export interface KnowledgeFile {

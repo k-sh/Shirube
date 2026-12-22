@@ -36,9 +36,18 @@
                   [attr.rowspan]="cell.rowSpan > 1 ? cell.rowSpan : null"
                   [attr.colspan]="cell.colSpan > 1 ? cell.colSpan : null"
                   [attr.data-cell]="cell.row + ':' + cell.col"
+                  [class.spill]="cell.spill"
                   [style]="cell.style"
                 >
-                  <div class="xl-cell" [style.max-height.px]="cell.height">{{ cell.text }}</div>
+                  <div
+                    class="xl-cell"
+                    [class.xl-covered]="cell.spill && cell.cover"
+                    [style.max-height.px]="cell.height"
+                    [style.height.px]="cell.spill && cell.cover ? cell.height - 1 : null"
+                    [style.width.px]="cell.spill ?? null"
+                  >
+                    <span [style.--xl-bg]="cell.style['background-color'] ?? null" [textContent]="cell.text"></span>
+                  </div>
                 </td>
               }
             </tr>
