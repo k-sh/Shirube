@@ -30,7 +30,7 @@ describe('回答へのフィードバック', () => {
     await a.agent.patch(`/api/sessions/${sid}`).set('x-xsrf-token', a.xsrf).send({ system: 'system1' });
     t.runner.impl = async (input) => {
       input.onThought?.({ kind: 'command', text: 'rg 手順 ./knowledge/' });
-      return { text: '答え\n\n```shirube\n{"routes":[{"system":"system1","environment":"本番","agent":"knowledge-search","reason":"理由"}]}\n```' };
+      return { text: '答え\n\n```knowledge-compass\n{"routes":[{"system":"system1","environment":"本番","agent":"knowledge-search","reason":"理由"}]}\n```' };
     };
     const ev = await ask(a, sid, '手順は?');
     const mid = answerId(ev);
@@ -61,7 +61,7 @@ describe('回答へのフィードバック', () => {
     const b = await login(t.app, 'bob', 'password1');
     const sid = await newSession(b);
     t.runner.impl = async () => ({
-      text: '確認させてください。\n\n```shirube\n{"clarify":{"question":"どちら?","reason":"r","options":["system1","system2"]}}\n```',
+      text: '確認させてください。\n\n```knowledge-compass\n{"clarify":{"question":"どちら?","reason":"r","options":["system1","system2"]}}\n```',
     });
     const mid = answerId(await ask(b, sid, 'どっち'));
     await put(sid, mid, { rating: 'bad', memo: 'm' }, b).expect(200);

@@ -214,7 +214,7 @@ describe('AgentWorkspace: サブエージェント・フック', () => {
     for (const [i, sys] of [null, 's2'].entries()) {
       const run = path.join(base, `b${i}`);
       w.prepareRun(run, 'copilot', 'copilot-cli', sys);
-      expect(JSON.parse(read(run, '.github/hooks/shirube.json')).hooks.PostToolUse).toHaveLength(2);
+      expect(JSON.parse(read(run, '.github/hooks/knowledge-compass.json')).hooks.PostToolUse).toHaveLength(2);
       expect(fs.existsSync(path.join(run, '.github/hooks/one.json'))).toBe(false);
     }
     // 構成の CLI と今の実行方式が違うときは、その CLI が読まないので何も置かない(AI にも案内しない)

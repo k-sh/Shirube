@@ -92,7 +92,7 @@ describe('確認用の質問集 API(質問の管理)', () => {
 describe('確認用の質問集 API(まとめての実行)', () => {
   let t: TestCtx;
   let a: Agent;
-  const block = (o: unknown) => '```shirube\n' + JSON.stringify(o) + '\n```';
+  const block = (o: unknown) => '```knowledge-compass\n' + JSON.stringify(o) + '\n```';
   beforeEach(async () => {
     t = await setup();
     a = await login(t.app);

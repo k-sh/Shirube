@@ -55,14 +55,14 @@ describe('buildAgentsMd', () => {
       '- 対象システムが指定されたときは、そのシステムを使うスキルの中から選んでください。指定がないときは、すべてのスキルから選んでください。',
     );
     // 経路のブロックは JSON として読める
-    const block = /```shirube\n {2}(.*)\n/.exec(md) as RegExpExecArray;
+    const block = /```knowledge-compass\n {2}(.*)\n/.exec(md) as RegExpExecArray;
     expect(JSON.parse(block[1]).routes[0].system).toBe('販売"系');
     // 波括弧はプレースホルダにならないよう JSON のエスケープで書き、読み込むと元の名前に戻る
     const brace = buildAgentsMd({ subagents: [], knowledge, skills, systems: ['a{{X}}', 'b'] });
     expect(brace).not.toContain('{{X}}');
-    const routes = /```shirube\n {2}(.*)\n/.exec(brace) as RegExpExecArray;
+    const routes = /```knowledge-compass\n {2}(.*)\n/.exec(brace) as RegExpExecArray;
     expect(JSON.parse(routes[1]).routes[0].system).toBe('a{{X}}');
-    const clarify = [...brace.matchAll(/```shirube\n {2}(.*)\n/g)][1];
+    const clarify = [...brace.matchAll(/```knowledge-compass\n {2}(.*)\n/g)][1];
     expect(JSON.parse(clarify[1]).clarify.options).toEqual(['a{{X}}', 'b', 'どちらも調べる']);
   });
 });

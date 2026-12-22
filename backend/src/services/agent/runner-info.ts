@@ -1,7 +1,7 @@
 import type { LlmProvider } from '../settings.service';
 
 /** エージェントの実行方式 */
-export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'shirube' | 'mock';
+export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'original-agent' | 'mock';
 
 /** 接続先に対する API の形式 */
 export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';
@@ -45,9 +45,9 @@ const ALL = (format: ApiFormat): RunnerInfo['providers'] => ({
 /** 実行方式と接続先種別の対応表(バックエンドの唯一の正本。画面にも `/api/admin/settings` で渡す) */
 const RUNNERS: readonly RunnerInfo[] = [
   {
-    // CLI を使わず、Shirube 本体が LLM をツールつきで呼ぶ(Chat Completions API)
-    id: 'shirube',
-    label: 'Shirube エージェント',
+    // CLI を使わず、Knowledge Compass 本体が LLM をツールつきで呼ぶ(Chat Completions API)
+    id: 'original-agent',
+    label: 'original-agent',
     instructions: 'AGENTS.md',
     skillsDir: '.agents/skills',
     osSandbox: null,

@@ -9,12 +9,12 @@ import {
   readOnlyTools,
   runTool,
   type ToolContext,
-} from '../src/services/agent/shirube/tools';
+} from '../src/services/agent/original-agent/tools';
 import { KnowledgeService } from '../src/services/knowledge.service';
 import { SearchService } from '../src/services/search/search.service';
 import { single, tmpDir, write } from './helpers';
 
-describe('Shirube のツール(読み取り専用)', () => {
+describe('Knowledge Compass のツール(読み取り専用)', () => {
   let ctx: ToolContext;
   let dir: string;
   const tools = readOnlyTools();

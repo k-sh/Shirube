@@ -12,7 +12,7 @@ export const OPENCODE_MESSAGE = '添付のファイル(.prompt.md)の指示に�
 /**
  * OpenCode の設定(`OPENCODE_CONFIG_CONTENT`)。API キーは環境変数の参照にして、設定の文字列に入れない。
  *
- * @param baseUrl - CLI が使うベース URL(Shirube の中継)
+ * @param baseUrl - CLI が使うベース URL(Knowledge Compass の中継)
  * @param model - モデル
  * @returns 設定の JSON 文字列
  */
@@ -50,7 +50,20 @@ export const opencodeAdapter: CliAdapter = {
     return {
       command: s.agent.opencodePath,
       // メッセージを先に置く(-f は配列の引数で、後ろの位置引数を飲み込むため)
-      args: ['run', OPENCODE_MESSAGE, '--format', 'json', '-m', `qa/${input.model}`, '--dir', input.runDir, '--title', 'shirube', '-f', OPENCODE_PROMPT_FILE],
+      args: [
+        'run',
+        OPENCODE_MESSAGE,
+        '--format',
+        'json',
+        '-m',
+        `qa/${input.model}`,
+        '--dir',
+        input.runDir,
+        '--title',
+        'original-agent',
+        '-f',
+        OPENCODE_PROMPT_FILE,
+      ],
       env: {
         ...commonEnv(workspace),
         OPENCODE_CONFIG_DIR: home,
@@ -59,7 +72,7 @@ export const opencodeAdapter: CliAdapter = {
         XDG_CACHE_HOME: path.join(home, 'cache'),
         XDG_STATE_HOME: path.join(home, 'state'),
         OPENCODE_CONFIG_CONTENT: opencodeConfig(llm.base, input.model),
-        // 本物のキーではなく、実行ごとの使い捨てトークン(Shirube の中継が本物のキーに差し替える)
+        // 本物のキーではなく、実行ごとの使い捨てトークン(Knowledge Compass の中継が本物のキーに差し替える)
         QA_LLM_API_KEY: llm.key,
         OPENCODE_DISABLE_AUTOUPDATE: '1',
         OPENCODE_DISABLE_MODELS_FETCH: '1',

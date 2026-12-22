@@ -35,7 +35,7 @@
         </select>
       </label>
       <p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p>
-      @if (f.agent.runner === 'shirube') {
+      @if (f.agent.runner === 'original-agent') {
         <label class="check"
           ><input type="checkbox" name="fileOutput" [(ngModel)]="f.agent.fileOutput" data-testid="agent-file-output" /> ファイル出力(Markdown・CSV・JSON・テキスト・Excel を作って回答に添付する)</label
         >
@@ -43,14 +43,14 @@
           作ったファイルはデータディレクトリの下に一時的に置かれ、「一時ファイルの保持日数」が過ぎると消えます。1 ファイル 5MB・1 回の回答で 10 ファイルまでです。
         </p>
       }
-      @if (f.agent.runner === 'shirube') {
+      @if (f.agent.runner === 'original-agent') {
         <label class="check"
           ><input type="checkbox" name="scripts" [(ngModel)]="f.agent.scripts" data-testid="agent-scripts" /> SKILL
           のスクリプトの実行(.py・.sh・.js・.mjs)</label
         >
         @if (f.agent.scripts) {
           <p class="warning banner" role="note" data-testid="agent-scripts-warning">
-            スクリプトは OS のサンドボックスで隔離されず、Shirube と同じ OS の権限で動きます(ファイルの読み書き・ネットワークは制限されません)。専用の OS
+            スクリプトは OS のサンドボックスで隔離されず、Knowledge Compass と同じ OS の権限で動きます(ファイルの読み書き・ネットワークは制限されません)。専用の OS
             ユーザーかコンテナで動かし、登録する SKILL のスクリプトの内容を確かめてください。
           </p>
         }

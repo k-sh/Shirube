@@ -1,13 +1,13 @@
-# Shirube(しるべ)
+# Knowledge Compass
 
 [![backend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fk-sh%2FShirube%2Fbadges%2Fbackend.json)](https://github.com/k-sh/Shirube/actions/workflows/coverage.yml)
 [![frontend coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fk-sh%2FShirube%2Fbadges%2Ffrontend.json)](https://github.com/k-sh/Shirube/actions/workflows/coverage.yml)
 
-<img src="docs/images/social-preview.png" alt="Shirube ― その問いに、たどるべき知を。ナレッジの AI 司書" width="640" />
+<img src="docs/images/social-preview.png" alt="Knowledge Compass ― その問いに、たどるべき知を。ナレッジの AI 司書" width="640" />
 
 **その問いに、たどるべき知を。** ― ナレッジの AI 司書
 
-Shirube は、システムごとに用意したナレッジ検索エージェント(SKILL)の中から、質問にふさわしいものを選び、根拠となる資料まで案内する Web QA システムです。
+Knowledge Compass は、システムごとに用意したナレッジ検索エージェント(SKILL)の中から、質問にふさわしいものを選び、根拠となる資料まで案内する Web QA システムです。
 AI の実行には、エージェント CLI(**Codex CLI**・**OpenCode**・**Claude Code**・**Gemini CLI**・**GitHub Copilot CLI** から選びます)と **GitHub Copilot 互換の SKILL** を使い、LLM には Ollama・LiteLLM・OpenAI 互換の API・OpenAI の API を接続します。
 
 ## 主な機能
@@ -54,7 +54,7 @@ AI の実行には、エージェント CLI(**Codex CLI**・**OpenCode**・**Cla
   - Claude Code(`npm install -g @anthropic-ai/claude-code`。Anthropic の利用条件に従う)
   - [Gemini CLI](https://github.com/google-gemini/gemini-cli)(`npm install -g @google/gemini-cli`。Apache-2.0)
   - [GitHub Copilot CLI](https://github.com/github/copilot-cli)(`npm install -g @github/copilot`。GitHub のライセンスに従う)… 独自のモデルだけで使い、GitHub のアカウントは使いません
-  - 方式 `shirube`(Shirube エージェント。**既定**)なら CLI は不要です。Shirube 自身が LLM をツール呼び出し(function calling)つきで呼び、SKILL・AGENTS.md に従ってナレッジの検索と読み取りを行います(ツール呼び出しに対応したモデルが必要です)
+  - 方式 `original-agent`(**既定**)なら CLI は不要です。Knowledge Compass 自身が LLM をツール呼び出し(function calling)つきで呼び、SKILL・AGENTS.md に従ってナレッジの検索と読み取りを行います(ツール呼び出しに対応したモデルが必要です)
   - OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI は OS のサンドボックスがないため、専用の OS ユーザーかコンテナで動かしてください
 - LLM の接続先(いずれか)
   - Ollama(例: `gpt-oss:20b`)… OpenAI 互換 API `http://<host>:11434/v1`
@@ -78,7 +78,7 @@ cd backend
 export KNOWLEDGE_DIR1=/srv/knowledge/markdown     # ナレッジ(Markdown など)のディレクトリ
 export KNOWLEDGE_NAME1=knowledge                  # ナレッジの名前(KNOWLEDGE_DIR1 とセットで必ず指定)
 export ORIGINALS_DIR1=/srv/knowledge/excel        # 原本(Excel・PDF など)を置くディレクトリ(任意。original: のパスの起点)
-export DATA_DIR=/var/lib/shirube                  # DB・一時ファイル・エージェント作業領域
+export DATA_DIR=/var/lib/knowledge-compass                  # DB・一時ファイル・エージェント作業領域
 export FRONTEND_DIST=../frontend/dist/frontend/browser
 export INITIAL_ADMIN_PASSWORD='初期管理者のパスワード'
 npm start
@@ -96,19 +96,19 @@ npm start
 
 設定項目の詳細、SKILL の構成のしかた、本番でサービスとして動かす方法(Linux の systemd・macOS の launchd)、バックアップと更新は [運用・管理ガイド](docs/admin-guide.md) を参照してください。
 
-## Shirube に込めた思い
+## Knowledge Compass に込めた思い
 
 ### 解きたい課題
 ナレッジはシステムごとに別々に育ち、置き場所も書き方もばらばらです。システムごとに検索エージェント(Copilot 用の SKILL)を用意すれば各システムには詳しく答えられますが、数が増えると「この質問はどれに聞けばいいのか」「本番か開発か」という迷いが生まれ、選び間違えれば的外れな答えが返ります。どこを調べるべきかの判断が、利用者の負担になっていました。
 
 ### 目指す姿
-Shirube は、その判断を引き受けます。質問から関係するシステムと環境(本番・セカンダリ・開発など)を見極め、ふさわしいエージェントを選んで調べ、根拠の資料と原本まで案内します。利用者はシステムを意識せずに質問でき、新しいシステムは SKILL を登録すれば道が 1 本増えます。
+Knowledge Compass は、その判断を引き受けます。質問から関係するシステムと環境(本番・セカンダリ・開発など)を見極め、ふさわしいエージェントを選んで調べ、根拠の資料と原本まで案内します。利用者はシステムを意識せずに質問でき、新しいシステムは SKILL を登録すれば道が 1 本増えます。
 
 ### 名前の由来
-**しるべ(標・導)** は、分かれ道で進むべき方向を示す道しるべのことで、まず正しい場所へ案内するという役割を名前に込めました。
+**Knowledge Compass** は「知識の羅針盤」です。どこを調べればよいか迷ったときに向かう先を指し示し、まず正しい場所へ案内するという役割を名前に込めました。
 
 ### AI 司書として
-Shirube のふるまいは、図書館の司書のレファレンスサービスに近いものです。答えを自分で作るのではなく、問いを聞いてふさわしい棚を選び、資料まで案内します。「ナレッジの AI 司書」は、その役割の説明です。
+Knowledge Compass のふるまいは、図書館の司書のレファレンスサービスに近いものです。答えを自分で作るのではなく、問いを聞いてふさわしい棚を選び、資料まで案内します。「ナレッジの AI 司書」は、その役割の説明です。
 
 ### 大切にしていること
 - **選んだ理由が見える**: 答えには、どのシステムのどの資料に基づくかを必ず添え、利用者が自分で確かめられるようにします。
@@ -146,5 +146,5 @@ flowchart LR
 
 ## ライセンス
 
-Shirube は [Apache License 2.0](LICENSE) で提供します。
+Knowledge Compass は [Apache License 2.0](LICENSE) で提供します。
 依存ライブラリと外部ツールのライセンスは、[開発者ガイドの「ライセンス確認」](docs/development.md#ライセンス確認) を参照してください。

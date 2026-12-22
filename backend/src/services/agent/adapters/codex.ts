@@ -37,7 +37,7 @@ export function codexArgs(s: AppSettings, runDir: string, lastFile: string, mode
   const args = ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', s.agent.sandbox, '-C', runDir, '-m', model, '-o', lastFile];
   // `.codex/agents`・`.codex/hooks.json` は、信頼した(trusted)ディレクトリのものだけが読み込まれる。信頼するのは実行ごとに作る実行ディレクトリだけ
   if (extras.subagents || extras.hooks) args.push('-c', `projects={${JSON.stringify(realPath(runDir))}={trust_level="trusted"}}`);
-  // フックは内容の確認(ハッシュの記録)がないと実行されない。書けるのは管理者だけで、実行ディレクトリは Shirube が作るため、確認を省く
+  // フックは内容の確認(ハッシュの記録)がないと実行されない。書けるのは管理者だけで、実行ディレクトリは Knowledge Compass が作るため、確認を省く
   if (extras.hooks) args.push('--dangerously-bypass-hook-trust');
   return [...args, '-'];
 }

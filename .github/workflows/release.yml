@@ -106,8 +106,8 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "v$VERSION" -m "Shirube $VERSION" "$GITHUB_SHA"
+          git tag -a "v$VERSION" -m "Knowledge Compass $VERSION" "$GITHUB_SHA"
           git push origin "v$VERSION"
           gh release create "v$VERSION" --verify-tag \
-            --title "Shirube $VERSION" \
+            --title "Knowledge Compass $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md"

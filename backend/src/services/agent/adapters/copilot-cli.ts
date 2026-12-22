@@ -78,7 +78,7 @@ export const copilotCliAdapter: CliAdapter = {
       env: {
         ...commonEnv(workspace),
         COPILOT_HOME: home,
-        // 独自のモデル(BYOK)だけで使い、GitHub への認証・接続はしない。接続先は Shirube の中継(使い捨てトークン)
+        // 独自のモデル(BYOK)だけで使い、GitHub への認証・接続はしない。接続先は Knowledge Compass の中継(使い捨てトークン)
         COPILOT_OFFLINE: 'true',
         COPILOT_PROVIDER_BASE_URL: llm.base,
         COPILOT_PROVIDER_TYPE: 'openai',

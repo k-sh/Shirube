@@ -124,7 +124,7 @@ export function buildAgentsMd(input: AgentsMdInput): string {
       '{"clarify":{"question":"どのシステムについての質問ですか?","reason":"『夜間バッチ』は system1 と system3 の両方にあります","options":["system1","system3","どちらも調べる"]}}';
   }
 
-  return `# Shirube ナレッジ検索エージェント
+  return `# Knowledge Compass ナレッジ検索エージェント
 
 あなたはナレッジに基づいて質問に回答するアシスタントです。
 
@@ -154,12 +154,12 @@ ${subagentSection}
 ## 経路と確認の書き方
 - 案内できるシステム: {{SYSTEMS}}
 - 質問から対象のシステムと環境(本番 / セカンダリ / 開発 など)を見極め、ふさわしいスキルを選んで調べてください。
-- 回答の最後に、選んだ経路を言語名 \`shirube\` のコードブロックで 1 つだけ書いてください(最大 3 件、agent はスキル名、reason は 1〜2 文)。
-  \`\`\`shirube
+- 回答の最後に、選んだ経路を言語名 \`knowledge-compass\` のコードブロックで 1 つだけ書いてください(最大 3 件、agent はスキル名、reason は 1〜2 文)。
+  \`\`\`knowledge-compass
   {"routes":[{"system":${system},"environment":"本番","agent":${agent},"reason":"『本番』『夜間バッチ』という言葉から選びました"}]}
   \`\`\`
 - 対象のシステムや環境を決めきれないときは、推測で答えずに確認を返してください(選択肢は 2〜4 件、各 40 文字以内)。
-  \`\`\`shirube
+  \`\`\`knowledge-compass
   ${clarify}
   \`\`\`
 `;

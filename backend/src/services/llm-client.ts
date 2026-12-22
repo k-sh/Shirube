@@ -78,7 +78,7 @@ export class LlmClient {
   }
 
   /**
-   * `tools` つきの Chat Completions を 1 回呼ぶ(Shirube エージェントの 1 手番)。
+   * `tools` つきの Chat Completions を 1 回呼ぶ(original-agentの 1 手番)。
    *
    * @param ep - 接続先とモデル
    * @param messages - これまでのやりとり(`tool` の結果を含む)

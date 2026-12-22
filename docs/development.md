@@ -1,7 +1,7 @@
 # 開発者ガイド
 
-Shirube の開発に加わる人向けに、リポジトリの構成、開発の進め方、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、ブランチの運用、バージョンとリリース、ライセンス確認を説明します。
-Shirube 自身のライセンスは Apache License 2.0 です(ルートの [`LICENSE`](../LICENSE))。
+Knowledge Compass の開発に加わる人向けに、リポジトリの構成、開発の進め方、Node.js のバージョン、開発時の起動、テスト、整形とリンタ、ブランチの運用、バージョンとリリース、ライセンス確認を説明します。
+Knowledge Compass 自身のライセンスは Apache License 2.0 です(ルートの [`LICENSE`](../LICENSE))。
 製品の概要は [README](../README.md)、運用時の設定は [運用・管理ガイド](admin-guide.md) を参照してください。
 
 ## 関連資料
@@ -13,7 +13,7 @@ Shirube 自身のライセンスは Apache License 2.0 です(ルートの [`LIC
 
 ## 開発の進め方
 
-Shirube は、仕様を先に書いて承認してから実装する、仕様駆動(cc-sdd)で開発します。
+Knowledge Compass は、仕様を先に書いて承認してから実装する、仕様駆動(cc-sdd)で開発します。
 AI(Claude Code)と進めることを前提に、手順は [`CLAUDE.md`](../CLAUDE.md)・[`.kiro/steering/`](../.kiro/steering/)・`.claude/skills/kiro-*` にまとめています。人が確かめる関門は、**仕様の承認**と**プルリクエストのマージ**の 2 つです。
 
 ```mermaid
@@ -122,7 +122,7 @@ npm run check           # 整形の確認 + ESLint
 - 開発を始めるときは、必ず `develop` に切り替えてください。
 
   ```bash
-  git clone https://github.com/k-sh/Shirube.git && cd Shirube
+  git clone https://github.com/k-sh/Shirube.git && cd Knowledge Compass
   git switch develop
   ```
 
@@ -188,7 +188,7 @@ npm run check           # 整形の確認 + ESLint
 - 4 つの `package.json` と `package-lock.json` の番号が揃っているかを確かめる(揃っていなければ失敗)
 - `CHANGELOG.md` の `## [x.y.z]` の節をリリースの本文として取り出す(節がないか空なら失敗)
 - `npm run check`・バックエンドとフロントエンドの単体テスト・`npm run check:licenses` を通す(E2E は手元で通す)
-- 注釈付きのタグ `vx.y.z` をそのコミットに打ち、リリース「Shirube x.y.z」を作る
+- 注釈付きのタグ `vx.y.z` をそのコミットに打ち、リリース「Knowledge Compass x.y.z」を作る
 
 番号を上げずに push したときは、タグがすでにあるので何もしません。Actions の画面から手動で実行することもできます(`workflow_dispatch`)。
 

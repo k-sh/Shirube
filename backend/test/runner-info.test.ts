@@ -3,7 +3,7 @@ import { apiFormat, isRunner, compatibleProviders, runnerInfo, runnerInfos, serv
 describe('runner-info', () => {
   it('7 つの方式が表にあり、コピーを変えても正本は変わらない', () => {
     const list = runnerInfos();
-    expect(list.map((r) => r.id)).toEqual(['shirube', 'claude-code', 'codex', 'gemini-cli', 'copilot-cli', 'opencode', 'mock']);
+    expect(list.map((r) => r.id)).toEqual(['original-agent', 'claude-code', 'codex', 'gemini-cli', 'copilot-cli', 'opencode', 'mock']);
     list[0].label = 'x';
     expect(runnerInfo('codex').label).toBe('Codex CLI');
   });
@@ -14,9 +14,17 @@ describe('runner-info', () => {
     expect(isRunner(undefined)).toBe(false);
   });
 
-  it('OS のサンドボックスがあるのは Codex だけ(shirube・mock は対象外)', () => {
+  it('OS のサンドボックスがあるのは Codex だけ(original-agent・mock は対象外)', () => {
     const sandbox = Object.fromEntries(runnerInfos().map((r) => [r.id, r.osSandbox]));
-    expect(sandbox).toEqual({ codex: true, opencode: false, 'claude-code': false, 'gemini-cli': false, 'copilot-cli': false, shirube: null, mock: null });
+    expect(sandbox).toEqual({
+      codex: true,
+      opencode: false,
+      'claude-code': false,
+      'gemini-cli': false,
+      'copilot-cli': false,
+      'original-agent': null,
+      mock: null,
+    });
   });
 
   it('apiFormat / compatibleProviders', () => {

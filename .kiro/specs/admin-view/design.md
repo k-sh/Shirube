@@ -94,7 +94,7 @@ frontend/src/app/pages/admin/
 | 22.8 | 方式ごとの設定の場所の表示順の説明(エージェントを上に) | admin-settings.component.html |
 | 22.9 | システム情報の設定の場所 | AdminAuditComponent(`configHome`) |
 | 22.10 | 接続先種別に vLLM・llama.cpp | AdminSettingsComponent(`PROVIDER_LABELS`・`PROVIDER_DEFAULTS` の 2 件、既存の自動入力・API 形式の表示・エラー) |
-| 23.1〜23.4 | Shirube エージェントの設定 | AdminSettingsComponent(`runnerOptionLabel`・`agent.fileOutput`・`agent.scripts` のチェックボックスと注意。モック `mockups/builtin-agent.html`) |
+| 23.1〜23.4 | original-agentの設定 | AdminSettingsComponent(`runnerOptionLabel`・`agent.fileOutput`・`agent.scripts` のチェックボックスと注意。モック `mockups/builtin-agent.html`) |
 | 24.1〜24.6 | アカウントの検索 | AdminUsersComponent(`query`・`filtered`・`user-search`・`user-count`)、styles.css(`.user-search`・`.user-count`。検索欄は `.history-search` を使い回す)。モック `mockups/user-search.html` |
 | 25.1〜25.9 | 監査ログの検索 | admin.routes.ts(`auditQuery`・`/audit-logs`)、AuditRepository(`search`・`actions`)、AdminService(`auditLogs`)、AdminAuditComponent(`filter`・`audit-filter`・`audit-count`)、styles.css(`.audit-filter`)。モック `mockups/audit-search.html` |
 | 2.5, 2.6 | モデル・同時接続数・タイムアウト、1 行 1 件 | AdminSettingsComponent(lists, fromLines) |
@@ -480,7 +480,7 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - 内部のパス: 既存の `AGENTS.md`・`skills/<名前>/<相対パス>` に、`agents/<名前>.<拡張子>`(サブエージェント。Codex は `.toml`、Claude Code・Copilot は `.md`)と `hooks/<名前>.json`(フック)を加える。`agent-layout.ts` の `LAYOUTS` に `agentsDir`・`agentExt`・`hooksDir`・`hooksTarget`(実行時にまとめて書く場所)を加え、`toLayoutPath`・`fromLayoutPath` を 4 種類のパスに広げる
   - Codex: `.codex/agents/<名前>.toml`、`.codex/hooks/<名前>.json` →(まとめて)`.codex/hooks.json`
   - Claude Code: `.claude/agents/<名前>.md`、`.claude/hooks/<名前>.json` →(まとめて)`.claude/settings.json`
-  - Copilot: `.github/agents/<名前>.md`、`.github/hooks/<名前>.json` →(まとめて)`.github/hooks/shirube.json`(個別のファイルは実行ディレクトリへは置かない)
+  - Copilot: `.github/agents/<名前>.md`、`.github/hooks/<名前>.json` →(まとめて)`.github/hooks/knowledge-compass.json`(個別のファイルは実行ディレクトリへは置かない)
 - 保存・読み込み: `AgentWorkspace` に `agentsDir`・`hooksDir`(`data/agents`・`data/hooks`)を加え、`listAgents()`・`listHooks()`(名前・説明・ファイル名)、`readConfigFiles`・`planConfigChanges`・`writeConfigFiles` の対象に 2 種類を加える。パスの検証(名前の規則・拡張子・サイズ・件数。1 種類あたり 100 件まで)は SKILL と同じ関数を使う。AGENT 設定の版・差分・戻す・試し実行・同時編集の警告は、パスの種類を増やすだけで同じ流れに乗る(`agent-history.service` の `skillOf` を「種類と名前」に広げる)
 - 実行ディレクトリ(`prepareRun`): サブエージェントを構成のディレクトリへ写す。フックは `mergeHooks(files, system)`(`system-harness.ts`)で、読める JSON のルートの `hooks` をイベントごとの配列として連結し、ルートのほかのキー(`version` など)は最初のファイルのものを使い、構成の `hooksTarget` に書く。Claude Code は `.claude/settings.json` が既にあるときも、`hooks` だけを差し替える(ない場合は新規)
 - Claude Code のランナー: サブエージェントがあるとき、`--allowedTools` に `Agent`・`Task` を加える(版によってツール名が違うため両方。ない版では無視される)。許可の一覧は `ALLOWED_TOOLS` の定数のままにして、加える分は呼び出し側で決める
@@ -501,8 +501,8 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 | Codex | 実行ディレクトリを `trust_level = "trusted"` にする。フックがあるときは `--dangerously-bypass-hook-trust` |
 | Copilot CLI | `--trust-folder`。サブエージェントがあるときは `--available-tools` に `task`・`read_agent`・`write_agent`・`list_agents` |
 
-- `--dangerously-bypass-hook-trust` は、フックの内容の確認(ハッシュの記録)を省く。実行ディレクトリと `CODEX_HOME` は Shirube が作り、フックを書けるのは管理者だけなので使う
-- 信頼するのは、Shirube が実行のたびに作る実行ディレクトリだけ
+- `--dangerously-bypass-hook-trust` は、フックの内容の確認(ハッシュの記録)を省く。実行ディレクトリと `CODEX_HOME` は Knowledge Compass が作り、フックを書けるのは管理者だけなので使う
+- 信頼するのは、Knowledge Compass が実行のたびに作る実行ディレクトリだけ
 
 ## サブエージェントの呼び出し回数(要件 28)
 - モック: `mockups/subagent-stats.html`
@@ -512,7 +512,7 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 |---|---|
 | Claude Code | 出力の `tool_use`(名前が `Agent`・`Task`)の `input.subagent_type`(省略は `general-purpose`) |
 | Copilot CLI | 出力の `subagent.started` の `data.agentName` |
-| Codex | 出力に名前がないため、Shirube が `SubagentStart` フックを加え、`agent_type` を実行ディレクトリの隣(`<実行ディレクトリ>.subagents.jsonl`)に追記して、終了後に読んで消す。処理はフックの設定の中に書く(フックはサンドボックスの外で動くため、AI が書き換えられる場所にスクリプトを置かない。`.codex/` はサンドボックスから書けないことを実機で確認) |
+| Codex | 出力に名前がないため、Knowledge Compass が `SubagentStart` フックを加え、`agent_type` を実行ディレクトリの隣(`<実行ディレクトリ>.subagents.jsonl`)に追記して、終了後に読んで消す。処理はフックの設定の中に書く(フックはサンドボックスの外で動くため、AI が書き換えられる場所にスクリプトを置かない。`.codex/` はサンドボックスから書けないことを実機で確認) |
 
 - ファイル内の `name` がファイル名と違うサブエージェントは、ファイル名で数える
 - 記録: `answer_stats` に `subagents TEXT`(`{"名前": 回数}` の JSON。呼び出しがなければ NULL)を加える(DB の版を 1 つ上げる)

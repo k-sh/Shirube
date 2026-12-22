@@ -151,8 +151,8 @@ const RUNNERS: RunnerInfo[] = [
     },
   },
   {
-    id: 'shirube',
-    label: 'Shirube エージェント',
+    id: 'original-agent',
+    label: 'original-agent',
     instructions: 'AGENTS.md',
     skillsDir: '.agents/skills',
     osSandbox: null,
@@ -956,7 +956,7 @@ describe('管理画面', () => {
         'Claude Code(SKILL 使用)',
         'Gemini CLI(SKILL 使用)',
         'GitHub Copilot CLI(SKILL 使用)',
-        'Shirube エージェント(SKILL 使用・CLI 不要)',
+        'original-agent(SKILL 使用・CLI 不要)',
         'モック(テスト用)',
       ]);
       const providers = Array.from(el.querySelectorAll('[data-testid=llm-provider] option')).map((o) => o.textContent?.trim());
@@ -994,12 +994,12 @@ describe('管理画面', () => {
         expect(el.querySelector('textarea[name=extraConfigToml]')).toBeNull();
         expect(el.querySelector('select[name=sandbox]')).toBeNull();
       }
-      // shirube: 指示ファイルと SKILL の場所は出すが、実行ファイルの欄も注意も出さない(CLI を使わない)
-      await pick('shirube');
+      // original-agent: 指示ファイルと SKILL の場所は出すが、実行ファイルの欄も注意も出さない(CLI を使わない)
+      await pick('original-agent');
       expect(q('agent-runner-info')?.textContent).toContain('AGENTS.md');
       expect(q('agent-runner-warning')).toBeNull();
       expect(q('agent-runner-path')).toBeNull();
-      // ファイル出力のチェックボックスは shirube のときだけ。既定は無効で、説明に保持日数を示す
+      // ファイル出力のチェックボックスは original-agent のときだけ。既定は無効で、説明に保持日数を示す
       const box = q('agent-file-output') as HTMLInputElement;
       expect(box.checked).toBe(false);
       expect(q('agent-file-output-note')?.textContent).toContain('保持日数');
@@ -1020,7 +1020,7 @@ describe('管理画面', () => {
       await pick('codex');
       expect(q('agent-file-output')).toBeNull();
       expect(q('agent-scripts')).toBeNull();
-      await pick('shirube');
+      await pick('original-agent');
       // mock: 欄も説明も注意も出さない
       await pick('mock');
       expect(q('agent-runner-info')).toBeNull();

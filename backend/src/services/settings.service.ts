@@ -62,7 +62,7 @@ const lightModelSchema = z.object({
 });
 
 const agentSchema = z.object({
-  runner: z.enum(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'shirube', 'mock']),
+  runner: z.enum(['codex', 'opencode', 'claude-code', 'gemini-cli', 'copilot-cli', 'original-agent', 'mock']),
   /** AGENT 設定のディレクトリ構成(画面のパスと、実行ディレクトリに置く配置) */
   configLayout: z.enum(['codex', 'claude-code', 'copilot']),
   codexPath: z.string().min(1).max(500),
@@ -72,9 +72,9 @@ const agentSchema = z.object({
   copilotPath: z.string().min(1).max(500),
   sandbox: z.enum(['read-only', 'workspace-write']),
   extraConfigToml: z.string().max(20000),
-  /** Shirube エージェントがファイルを作るツールを使えるか */
+  /** original-agentがファイルを作るツールを使えるか */
   fileOutput: z.boolean(),
-  /** Shirube エージェントが SKILL のスクリプトを実行できるか(OS のサンドボックスなし) */
+  /** original-agentが SKILL のスクリプトを実行できるか(OS のサンドボックスなし) */
   scripts: z.boolean(),
 });
 
@@ -205,7 +205,7 @@ export const DEFAULT_BASE_URLS: Record<LlmProvider, string> = {
   openai: 'https://api.openai.com/v1',
 };
 
-export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 'shirube'): AppSettings {
+export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 'original-agent'): AppSettings {
   const provider = compatibleProviders(defaultRunner)[0];
   return {
     llm: {
@@ -251,7 +251,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
     },
     improvement: { autoEnabled: false, autoTime: '03:00', autoModel: null },
     app: {
-      title: 'Shirube',
+      title: 'Knowledge Compass',
       welcomeMessage: 'ナレッジの AI 司書です。システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選び、根拠の資料まで案内します。',
       systems: [],
       systemHarness: {},

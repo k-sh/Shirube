@@ -2,11 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
-import { MAX_CELL_CHARS, MAX_OUTPUT_BYTES, MAX_OUTPUT_FILES, MAX_ROWS, MAX_SHEETS, outputTools } from '../src/services/agent/shirube/output-tools';
-import { runTool, type ToolContext } from '../src/services/agent/shirube/tools';
+import { MAX_CELL_CHARS, MAX_OUTPUT_BYTES, MAX_OUTPUT_FILES, MAX_ROWS, MAX_SHEETS, outputTools } from '../src/services/agent/original-agent/output-tools';
+import { runTool, type ToolContext } from '../src/services/agent/original-agent/tools';
 import { tmpDir } from './helpers';
 
-describe('Shirube のファイル出力のツール', () => {
+describe('Knowledge Compass のファイル出力のツール', () => {
   let out: string;
   let ctx: ToolContext;
   const tools = outputTools();

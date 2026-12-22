@@ -28,12 +28,12 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
         'Claude Code(SKILL 使用)',
         'Gemini CLI(SKILL 使用)',
         'GitHub Copilot CLI(SKILL 使用)',
-        'Shirube エージェント(SKILL 使用・CLI 不要)',
+        'original-agent(SKILL 使用・CLI 不要)',
       ]),
     );
-    // 並びは、Shirube エージェントが先頭、続けてアルファベット順(モックは開発用なので最後)
+    // 並びは、original-agentが先頭、続けてアルファベット順(モックは開発用なので最後)
     expect(options.map((o) => o.replace(/\(.*$/, ''))).toEqual([
-      'Shirube エージェント',
+      'original-agent',
       'Claude Code',
       'Codex CLI',
       'Gemini CLI',
@@ -70,8 +70,8 @@ test.describe('Requirement 22: エージェント方式と接続先の組み合�
     await page.getByTestId('llm-provider').selectOption('openai');
     await expect(page.getByTestId('llm-provider-error')).toHaveCount(0);
 
-    // Shirube エージェント: 指示ファイルと SKILL の場所は出すが、実行ファイルの欄も注意もない(CLI を使わない)
-    await runner.selectOption('shirube');
+    // original-agent: 指示ファイルと SKILL の場所は出すが、実行ファイルの欄も注意もない(CLI を使わない)
+    await runner.selectOption('original-agent');
     await expect(page.getByTestId('agent-runner-info')).toContainText('AGENTS.md');
     await expect(page.getByTestId('agent-runner-warning')).toHaveCount(0);
     await expect(page.getByTestId('agent-runner-path')).toHaveCount(0);

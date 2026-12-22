@@ -50,14 +50,14 @@ function startFakeLlm(): Promise<http.Server> {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-test.describe('Requirement 48: Shirube エージェント', () => {
+test.describe('Requirement 48: original-agent', () => {
   let llm: http.Server;
   let baseUrl: string;
 
   test.beforeAll(async () => {
     llm = await startFakeLlm();
     baseUrl = `http://127.0.0.1:${(llm.address() as AddressInfo).port}/v1`;
-    await updateSettings({ agent: { runner: 'shirube' }, llm: { provider: 'openai-compatible', baseUrl, apiKey: '', model: 'fake' } });
+    await updateSettings({ agent: { runner: 'original-agent' }, llm: { provider: 'openai-compatible', baseUrl, apiKey: '', model: 'fake' } });
   });
 
   test.afterAll(async () => {

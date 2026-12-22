@@ -315,15 +315,22 @@ const MIGRATIONS: string[] = [
   UPDATE settings SET value = json_set(value, '$.llm.provider', 'openai-compatible')
     WHERE key = 'app' AND json_extract(value, '$.llm.provider') = 'openai';
   `,
-  // v17: 実行方式「直接呼び出し」(direct)を「Shirube エージェント」(shirube)に置き換えたため、保存済みの値を移す
+  // v17: 実行方式「直接呼び出し」(direct)を「original-agent」に置き換えたため、保存済みの値を移す
   `
-  UPDATE settings SET value = json_set(value, '$.agent.runner', 'shirube')
+  UPDATE settings SET value = json_set(value, '$.agent.runner', 'original-agent')
     WHERE key = 'app' AND json_extract(value, '$.agent.runner') = 'direct';
   `,
   // v18: 回答で呼び出したサブエージェント({"名前": 回数} の JSON。呼び出しがなければ NULL)
   `
   ALTER TABLE answer_stats ADD COLUMN subagents TEXT;
   ALTER TABLE feedback ADD COLUMN subagents TEXT;
+  `,
+  // v19: アプリ名の変更(Shirube → Knowledge Compass)。保存済みの実行方式と、初期値のままの画面のタイトルを移す
+  `
+  UPDATE settings SET value = json_set(value, '$.agent.runner', 'original-agent')
+    WHERE key = 'app' AND json_extract(value, '$.agent.runner') = 'shirube';
+  UPDATE settings SET value = json_set(value, '$.app.title', 'Knowledge Compass')
+    WHERE key = 'app' AND json_extract(value, '$.app.title') = 'Shirube';
   `,
 ];
 

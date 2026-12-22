@@ -7,7 +7,7 @@
 ### Backend (`backend/src/`)
 - `routes/` : Express ルータ。入力検証と HTTP 変換のみ
 - `services/` : ドメインロジック。外部(LLM・ファイルシステム・プロセス)との境界もここ
-- `services/agent/` : AgentRunner 実装(codex / opencode / claude-code / gemini-cli / copilot-cli / shirube / mock)とワークスペース同期
+- `services/agent/` : AgentRunner 実装(codex / opencode / claude-code / gemini-cli / copilot-cli / original-agent / mock)とワークスペース同期
 - `services/search/` : ナレッジの検索(照合の中核 `search-core`、別スレッドの入口 `search-worker`、起動と停止を行う `SearchService`)
 - `repositories/` : SQLite アクセス(SQL はここにのみ書く)
 - `middleware/` : 認証・CSRF・エラーハンドラ
@@ -35,9 +35,9 @@
 - `workflows/release.yml` : `main` への push で、`package.json` の番号のタグがなければ確認を通してタグとリリースを作る
 
 ### Deploy (`deploy/`)
-- `shirube.env.example` : 環境変数ファイルの例(systemd・sh の両方で読める形式)
-- `linux/shirube.service` : systemd のユニット
-- `macos/local.shirube.plist` : launchd のデーモン設定
+- `knowledge-compass.env.example` : 環境変数ファイルの例(systemd・sh の両方で読める形式)
+- `linux/knowledge-compass.service` : systemd のユニット
+- `macos/local.knowledge-compass.plist` : launchd のデーモン設定
 
 ## Naming Conventions
 - ファイル: kebab-case(`chat.service.ts`)

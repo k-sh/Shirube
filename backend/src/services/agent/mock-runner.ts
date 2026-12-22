@@ -72,7 +72,7 @@ export class MockRunner implements AgentRunner {
         reason: 'モック: 対象のシステムを決めきれませんでした',
         options: ['system1', 'system2', 'どちらも調べる'],
       };
-      return { text: ['確認させてください。', '', '```shirube', JSON.stringify({ clarify }), '```'].join('\n') };
+      return { text: ['確認させてください。', '', '```knowledge-compass', JSON.stringify({ clarify }), '```'].join('\n') };
     }
 
     const lines = [`## モック回答`, '', `質問: ${q}`, ''];
@@ -117,13 +117,13 @@ export class MockRunner implements AgentRunner {
     const anchor = /章「([^」]+)」/.exec(q)?.[1];
     if (cite) lines.push('根拠:', `- [${path.basename(cite)}](knowledge/${cite}${anchor ? `#${encodeURIComponent(anchor)}` : ''})`);
     if (q.includes('経路不正')) {
-      lines.push('', '```shirube', '{"routes": [', '```');
+      lines.push('', '```knowledge-compass', '{"routes": [', '```');
     } else if (agent) {
       // 根拠は `<ナレッジの名前>/<ディレクトリ>/…` で、ナレッジの直下のディレクトリをシステム名にする
       const system = designated ?? (cite && cite.split('/').length > 2 ? cite.split('/')[1] : 'knowledge');
       const reason = designated ? `モック: 指定された ${system} を調べました` : `モック: 質問の言葉から ${system} を選びました`;
       const route = { system, environment: '本番', agent, reason };
-      lines.push('', '```shirube', JSON.stringify({ routes: [route] }), '```');
+      lines.push('', '```knowledge-compass', JSON.stringify({ routes: [route] }), '```');
     }
     return { text: lines.join('\n') };
   }

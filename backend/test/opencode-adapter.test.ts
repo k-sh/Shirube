@@ -40,7 +40,7 @@ describe('OpenCode アダプタ', () => {
       '--dir',
       dir,
       '--title',
-      'shirube',
+      'original-agent',
       '-f',
       OPENCODE_PROMPT_FILE,
     ]);

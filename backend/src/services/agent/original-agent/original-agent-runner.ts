@@ -7,7 +7,7 @@ import type { AppSettings } from '../../settings.service';
 import { AgentError, type AgentRunInput, type AgentRunner, type AgentRunResult } from '../agent-runner';
 import { outputTools } from './output-tools';
 import { scriptTools } from './script-tools';
-import { clip, readOnlyTools, runTool, type ShirubeTool, type ToolContext } from './tools';
+import { clip, readOnlyTools, runTool, type OriginalAgentTool, type ToolContext } from './tools';
 
 /** LLM を呼ぶ回数(ツールを使う手番)の上限。超えたらツールなしで最後の回答を求める */
 export const MAX_TURNS = 24;
@@ -48,7 +48,7 @@ const PROGRESS: Record<string, string> = {
  * CLI を使わず、LLM をツール呼び出し(function calling)つきで繰り返し呼ぶランナー。
  * SKILL・AGENTS.md・ナレッジの検索と読み取りを、ツールとして LLM に渡す。
  */
-export class ShirubeRunner implements AgentRunner {
+export class OriginalAgentRunner implements AgentRunner {
   /**
    * @param getSettings - 現在の設定を返す関数
    * @param llm - LLM のクライアント
@@ -61,7 +61,7 @@ export class ShirubeRunner implements AgentRunner {
     private readonly llm: LlmClient,
     private readonly knowledge: KnowledgeService,
     private readonly search: SearchService,
-    private readonly toolsFor: (s: AppSettings) => ShirubeTool[] = defaultTools,
+    private readonly toolsFor: (s: AppSettings) => OriginalAgentTool[] = defaultTools,
   ) {}
 
   async run(input: AgentRunInput): Promise<AgentRunResult> {
@@ -164,7 +164,7 @@ export class ShirubeRunner implements AgentRunner {
  * @param s - 設定
  * @returns ツールの一覧(スクリプトの回数はこの呼び出し = 1 回の回答ごとに数える)
  */
-function defaultTools(s: AppSettings): ShirubeTool[] {
+function defaultTools(s: AppSettings): OriginalAgentTool[] {
   return [
     ...readOnlyTools(),
     ...(s.agent.fileOutput ? outputTools() : []),

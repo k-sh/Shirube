@@ -34,7 +34,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `citation.test.ts` | 根拠リンク化 | 作業ディレクトリからの相対パスの Markdown リンク(`./`・`..`・`<…>`・`%20`・タイトル・画像)の解決、ナレッジ外(`../AGENTS.md`・`attachments/` など)と存在しないファイルの非リンク化、互換形式(knowledge:// ・絶対パス・裸のパス)、コードブロック除外、章の指定(`#章`)の保持と存在確認の範囲、outputs/ のダウンロード URL 化、リンクのファイルはリンクのパスで根拠にする | 9.3, 9.6, 11.1, 11.4 | 10 |
 | `coverage-extra.test.ts` | 例外系の補完 | 通常の操作では発生しにくい分岐(FIFO・ディレクトリを Excel とみなすケース・スキル内のシンボリックリンク・引数省略時の既定値など) | 各要件の異常系 | 10 |
 | `excel.test.ts` | Excel の表示用データと画像 API | 列幅・行の高さの換算、非表示の行・列、結合(範囲外の切り詰め)、書式(ARGB・テーマ色と tint・インデックス色・罫線・配置)、画像の位置と大きさ・表示可否(EMF・画像数と画像サイズの上限)、画像だけのシート、解析結果のキャッシュ(件数上限・更新時の読み直し)、画像 API の権限・ヘッダ・パス検証 | 13.3, 15.6 | 18 |
-| `env-db.test.ts` | 設定読込・DB | 環境変数の既定値と反映(単一構成のナレッジ)、JWT 秘密鍵の生成・永続化、エージェント方式の選択制限、マイグレーション(冪等)、エラーコードと HTTP ステータス | 2.8, 14.5 | 23 |
+| `env-db.test.ts` | 設定読込・DB | 環境変数の既定値と反映(単一構成のナレッジ)、JWT 秘密鍵の生成・永続化、エージェント方式の選択制限、マイグレーション(冪等)、エラーコードと HTTP ステータス | 2.8, 14.5 | 24 |
 | `file-store.test.ts` | 一時ファイル | 拡張子・サイズ検証、有効期限の記録、所有者チェック、期限切れ 404、定期クリーンアップ | 9.2, 9.4, 9.5, 10.1〜10.4 | 9 |
 | `guardrail.test.ts` | ガードレール | 最大文字数、禁止パターン(NFKC 正規化)、Embedding 類似度、キャッシュ、fail-open / fail-closed | 6.1〜6.5 | 18 |
 | `text-format.test.ts` | テキストファイルの表示形式 | 既定の拡張子・ファイル名(シェル・PowerShell・Windows バッチを含む)、規則(上から評価・既定より優先・ディレクトリはパス区切り単位・原本では使わない・Markdown 指定)、内容による判定(UTF-8・NUL・Shift_JIS・末尾で切れた多バイト文字・先頭 4KB)、一覧と表示の `format`、画像は規則の対象外 | 13.2, 19.1〜19.4, 19.6 | 31 |
@@ -42,7 +42,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `search.test.ts` | ナレッジの検索 | 検索語・ディレクトリ条件の正規表現の生成と誤りの欄、上位ディレクトリでの絞り込み、行内の一致(長さ 0・サロゲートペア)、行の切り詰めと位置の補正、テキスト系だけの全文検索(バイナリ・画像・Office・隠しファイル・ルート外・隠しディレクトリ内を指すリンク・循環リンク・名前付きパイプの除外、別名リンクと実体の両方、読めないディレクトリ・ファイル(内容で種類を判定するファイルを含む)の読み飛ばし、BOM・CRLF、規則)、ファイル名検索、サイズ超過の数、各上限(ファイル数・行数・走査数・深さ(`depth` で通知)・時間)、照合しないファイルの途中の集計、Worker での実行・破滅的な正規表現の停止とイベントループの継続、同時実行数の 429、同じ利用者の新しい検索による中止(409。混雑・起動失敗で始められないときは中止しない)、切断された要求の中止と枠の解放、`u` なしでの正規表現の生成し直し、区切りを含むディレクトリ条件、ナレッジディレクトリなしの 404、Worker の起動失敗(枠を使わない)・異常終了、検索 API(未ログイン・パラメータ・入力の誤り・利用者ごとの回数の 429・入力の誤りは回数に数えない) | 21.1〜21.10 | 35 |
 | `knowledge.test.ts` | ナレッジ | ツリー(隠しファイル除外・並び順)、種別ごとの読込、Excel 変換、原本の探索(フロントマターは種類を問わない/同一パス・同名は Excel)、フロントマター `sheet`(Excel のときだけ)、BOM 付きのフロントマター | 11.3, 12.1〜12.6, 14.1 | 15 |
 | `llm-client.test.ts` | LLM クライアント | Embedding / chat / 疎通確認の呼び出し、ツールつきの呼び出し(`chatWithTools`。ツール呼び出し・思考の取り出し・HTTP エラー)とツール呼び出しの接続確認、認証ヘッダ、応答形式不正・HTTP エラー、URL 結合、コサイン類似度 | 6.3, 5.5, 13.7 | 18 |
-| `route.test.ts` | 経路と確認 | 経路ブロックの取り出し(最後のブロック・本文からの除去・不正 JSON・件数と長さの上限・SKILL とシステムの照合)、コマンドからの SKILL 検出、保存と取得、SSE の順序、確認の選択肢を次の質問として送信、ログイン時のみの案内できるシステム、設定の検証 | 18.1〜18.8 | 12 |
+| `route.test.ts` | 経路と確認 | 経路ブロックの取り出し(最後のブロック・本文からの除去・不正 JSON・件数と長さの上限・SKILL とシステムの照合)、コマンドからの SKILL 検出、保存と取得、SSE の順序、確認の選択肢を次の質問として送信、ログイン時のみの案内できるシステム、設定の検証 | 18.1〜18.8 | 13 |
 | `safe-path.test.ts` | パス検証 | `..`・絶対パス・NUL・ドットセグメント・シンボリックリンクによるルート外参照の拒否 | 14.1, 14.2 | 13 |
 | `settings.test.ts` | 設定サービス | 既定値とのマージ(既定のモデルは空・軽量モデルの接続先種別)、保存しない重ね合わせ(接続テスト用の draft。伏せ字のキーは同じ URL のときだけ)、検証エラーの項目表示、秘密値のマスクと保持、モック方式の許可条件、選択可能モデルの検証・正規化、Wire API の自動決定、旧設定(エージェント側の同時実行数・タイムアウト)の移行、表示形式の規則の正規化・検証(拡張子・ファイル名・ディレクトリ・表示形式・100 件) | 13.1, 13.2, 13.6, 13.8, 16.4, 16.5, 19.5 | 28 |
 | `summarizer-context.test.ts` | 要約・コンテキスト構築 | 閾値以下はそのまま、超過時の要約と増分更新、要約の文字数上限、chat→Embedding→先頭抽出のフォールバック、他セッションを含めない | 4.1, 4.5, 5.1〜5.6 | 12 |
@@ -68,10 +68,10 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `copilot-cli-adapter.test.ts` | GitHub Copilot CLI アダプタ | 起動(標準入力・BYOK の環境変数・中継のトークン・OpenAI は Responses)、設定のひな形(組み込みスキルの停止)、出力の記録からの事象・本文・エラー、ツールごとの事象、境界 | 45.2〜45.6 | 12 |
 | `cli-runners.test.ts` | CLI ごとの実行(模擬の CLI) | 方式ごとに準備(配置・設定の場所)から回答まで通ること、使えない組み合わせは起動しない | 43.2, 43.4, 43.9 | 8 |
 | `contract-cli.test.ts` | 各 CLI の契約テスト | 模擬 LLM に実際の CLI をつなぎ、2 往復で事象と本文を取り出せること(CLI がなければスキップ) | 43.2, 43.6 | 5 |
-| `shirube-tools.test.ts` | Shirube エージェントのツール(読み取り専用) | `read_skill`・`search_knowledge`・`read_file`・`list_files`・`read_attachment`: 範囲外(`..`・絶対パス・隠しファイル・外を指すリンク・AI に渡していない SKILL)の拒否、行の範囲と上限、対応しない形式、検索結果の整形と打ち切り、引数の誤り | 48.4 | 27 |
-| `shirube-runner.test.ts` | Shirube エージェントのランナー | ツールの繰り返し、手番の上限と最後の回答、形の誤りの 3 連続、SKILL の通知、思考・進捗、中止・時間切れ、API エラー | 48.2, 48.3, 48.5〜48.8 | 18 |
-| `shirube-output.test.ts` | Shirube エージェントのファイル出力のツール | `write_file`・`create_excel`: 連番・名前と拡張子の検査・大きさと個数の上限・数式にしないセル | 48.9〜48.11 | 6 |
-| `shirube-script.test.ts` | Shirube エージェントのスクリプトの実行 | `run_script`: 拡張子とインタプリタ・SKILL の外/リンク/隠しファイルの拒否・環境変数の絞り込み・時間切れでのプロセスグループの停止・出力の上限・回数の上限・出力先の変数がファイル出力のときだけ渡ること・監査ログ | 48.12〜48.16 | 15 |
+| `original-agent-tools.test.ts` | original-agentのツール(読み取り専用) | `read_skill`・`search_knowledge`・`read_file`・`list_files`・`read_attachment`: 範囲外(`..`・絶対パス・隠しファイル・外を指すリンク・AI に渡していない SKILL)の拒否、行の範囲と上限、対応しない形式、検索結果の整形と打ち切り、引数の誤り | 48.4 | 27 |
+| `original-agent-runner.test.ts` | original-agentのランナー | ツールの繰り返し、手番の上限と最後の回答、形の誤りの 3 連続、SKILL の通知、思考・進捗、中止・時間切れ、API エラー | 48.2, 48.3, 48.5〜48.8 | 18 |
+| `original-agent-output.test.ts` | original-agentのファイル出力のツール | `write_file`・`create_excel`: 連番・名前と拡張子の検査・大きさと個数の上限・数式にしないセル | 48.9〜48.11 | 6 |
+| `original-agent-script.test.ts` | original-agentのスクリプトの実行 | `run_script`: 拡張子とインタプリタ・SKILL の外/リンク/隠しファイルの拒否・環境変数の絞り込み・時間切れでのプロセスグループの停止・出力の上限・回数の上限・出力先の変数がファイル出力のときだけ渡ること・監査ログ | 48.12〜48.16 | 15 |
 
 テスト環境の工夫:
 - 一時ディレクトリは `os.tmpdir()/.qa-tests/` 配下に作成する。配置先の親パスにドットディレクトリがあっても、ナレッジ画像やファイルを配信できることを常に検証するため(E2E で見つかった不具合の再発防止)。
@@ -81,7 +81,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 752 件中 749 件合格(3 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
+| テストケース | 754 件中 751 件合格(3 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -218,7 +218,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 21 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > AGENTS.md の自動生成: 保存せずに返し、そのまま保存できる(単一構成) | 合格 |
 | 22 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > SKILL の作成・ファイル編集・削除と同期 | 合格 |
 | 23 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 実行方式の情報: /settings に runners、/system に選んだ方式の configHome | 合格 |
-| 24 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 5 つの CLI と shirube のランナーが登録され、設定を保存すると設定のひな形が書かれる | 合格 |
+| 24 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 5 つの CLI と original-agent のランナーが登録され、設定を保存すると設定のひな形が書かれる | 合格 |
 | 25 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 監査ログ・システム情報・手動クリーンアップ | 合格 |
 | 26 | 管理 API: 設定・AGENTS.md・SKILL・監査ログ > 原本ディレクトリ未設定時は null | 合格 |
 | 27 | アプリ全般 > セキュリティヘッダ・未定義 API は 404・JSON 不正は 400・巨大 JSON は 413 | 合格 |
@@ -276,7 +276,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 1 | loadEnv > 既定値を設定し、JWT 秘密鍵を生成・永続化する | 合格 |
 | 2 | loadEnv > 環境変数を反映する | 合格 |
 | 3 | loadEnv > AGENT_RUNNER=codex (mock許可=undefined) → codex | 合格 |
-| 4 | loadEnv > AGENT_RUNNER=shirube (mock許可=undefined) → shirube | 合格 |
+| 4 | loadEnv > AGENT_RUNNER=original-agent (mock許可=undefined) → original-agent | 合格 |
 | 5 | loadEnv > AGENT_RUNNER=direct (mock許可=undefined) → undefined | 合格 |
 | 6 | loadEnv > AGENT_RUNNER=opencode (mock許可=undefined) → opencode | 合格 |
 | 7 | loadEnv > AGENT_RUNNER=claude-code (mock許可=undefined) → claude-code | 合格 |
@@ -291,11 +291,12 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 16 | database > トランザクション: 確定に失敗してももとに戻って使い続けられ、もとに戻せなくてももとの例外が出る | 合格 |
 | 17 | database > PRAGMA: 読み出しは値を返し、設定は何も返さない。run の件数と行の ID は数値 | 合格 |
 | 18 | database > v16: 保存済みの接続先種別 openai(OpenAI 互換)を openai-compatible に移し、移行の後の openai は変えない | 合格 |
-| 19 | database > v17: 保存済みの実行方式 direct を shirube に移し、ほかの値は変えない | 合格 |
-| 20 | database > v5〜v8: 既存の行の回答にかかった時間・思考の過程・対象システム・ピン留めは null になる | 合格 |
-| 21 | database > v10: 既存の回答から統計用の記録を作る(対象システムは直前の質問の指定) | 合格 |
-| 22 | database > インメモリ DB | 合格 |
-| 23 | errors > コードに応じた HTTP ステータス | 合格 |
+| 19 | database > v19: 改名の前の実行方式と、初期値のままのタイトルを移し、変えたタイトルは残す | 合格 |
+| 20 | database > v17: 保存済みの実行方式 direct を original-agent に移し、ほかの値は変えない | 合格 |
+| 21 | database > v5〜v8: 既存の行の回答にかかった時間・思考の過程・対象システム・ピン留めは null になる | 合格 |
+| 22 | database > v10: 既存の回答から統計用の記録を作る(対象システムは直前の質問の指定) | 合格 |
+| 23 | database > インメモリ DB | 合格 |
+| 24 | errors > コードに応じた HTTP ステータス | 合格 |
 
 ### file-store.test.ts
 
@@ -449,18 +450,19 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | No | テストケース(describe > it) | 結果 |
 |---|---|---|
-| 1 | extractRoute > 経路を取り出して本文から除く | 合格 |
-| 2 | extractRoute > 未登録のスキル・システム、形式違反を捨て、最大 3 件・文字数で切り詰める | 合格 |
-| 3 | extractRoute > 案内できるシステムが空なら照合しない(長すぎる名前は捨てる) | 合格 |
-| 4 | extractRoute > ブロックなし・不正 JSON・JSON がオブジェクトでない・routes が配列でない場合は経路なし | 合格 |
-| 5 | extractRoute > 複数のブロックは最後を採用し、すべて本文から除く | 合格 |
-| 6 | extractRoute > 確認: 有効なら本文を問いと理由から作り、経路は付けない | 合格 |
-| 7 | extractRoute > 確認の違反(選択肢 1 件・5 件・重複・長すぎる・問いなし)は通常の回答として扱う | 合格 |
-| 8 | skillFromCommand > 登録済みスキルの SKILL.md だけを返す | 合格 |
-| 9 | MessageRepository の経路・確認 > 保存して読み出せ、なしは NULL | 合格 |
-| 10 | 質問応答の経路と確認 > 途中の route イベントを送り、経路付きで保存する(根拠の検出対象にしない) | 合格 |
-| 11 | 質問応答の経路と確認 > 確認を保存し、選択肢の文言は通常の質問として履歴付きで処理する | 合格 |
-| 12 | 質問応答の経路と確認 > アプリ設定の systems はログイン済みにだけ返す。設定は検証する | 合格 |
+| 1 | extractRoute > 改名の前の言語名 shirube のブロックも読み取る(保存済みの AGENTS.md) | 合格 |
+| 2 | extractRoute > 経路を取り出して本文から除く | 合格 |
+| 3 | extractRoute > 未登録のスキル・システム、形式違反を捨て、最大 3 件・文字数で切り詰める | 合格 |
+| 4 | extractRoute > 案内できるシステムが空なら照合しない(長すぎる名前は捨てる) | 合格 |
+| 5 | extractRoute > ブロックなし・不正 JSON・JSON がオブジェクトでない・routes が配列でない場合は経路なし | 合格 |
+| 6 | extractRoute > 複数のブロックは最後を採用し、すべて本文から除く | 合格 |
+| 7 | extractRoute > 確認: 有効なら本文を問いと理由から作り、経路は付けない | 合格 |
+| 8 | extractRoute > 確認の違反(選択肢 1 件・5 件・重複・長すぎる・問いなし)は通常の回答として扱う | 合格 |
+| 9 | skillFromCommand > 登録済みスキルの SKILL.md だけを返す | 合格 |
+| 10 | MessageRepository の経路・確認 > 保存して読み出せ、なしは NULL | 合格 |
+| 11 | 質問応答の経路と確認 > 途中の route イベントを送り、経路付きで保存する(根拠の検出対象にしない) | 合格 |
+| 12 | 質問応答の経路と確認 > 確認を保存し、選択肢の文言は通常の質問として履歴付きで処理する | 合格 |
+| 13 | 質問応答の経路と確認 > アプリ設定の systems はログイン済みにだけ返す。設定は検証する | 合格 |
 
 ### excel.test.ts
 
@@ -855,7 +857,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 |---|---|---|
 | 1 | runner-info > 7 つの方式が表にあり、コピーを変えても正本は変わらない | 合格 |
 | 2 | runner-info > isRunner: 表にある方式だけ true | 合格 |
-| 3 | runner-info > OS のサンドボックスがあるのは Codex だけ(shirube・mock は対象外) | 合格 |
+| 3 | runner-info > OS のサンドボックスがあるのは Codex だけ(original-agent・mock は対象外) | 合格 |
 | 4 | runner-info > apiFormat / compatibleProviders | 合格 |
 | 5 | runner-info > serverRoot は末尾の / と /v1 を除く | 合格 |
 
@@ -978,73 +980,73 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 4 | 各 CLI の契約テスト(CLI が入っている環境だけ) > copilot-cli: 2 往復で SKILL の通知・思考・本文を取り出せる | pending |
 | 5 | 各 CLI の契約テスト(CLI が入っている環境だけ) > CLI が 1 つもなくても、このテストファイル自体は通る | 合格 |
 
-### shirube-tools.test.ts
+### original-agent-tools.test.ts
 
 | No | テストケース(describe > it) | 結果 |
 |---|---|---|
-| 1 | Shirube のツール(読み取り専用) > ツールの定義は 5 つで、JSON Schema の形をしている | 合格 |
-| 2 | Shirube のツール(読み取り専用) > clip: 上限までは変えず、超えたら切って注記する | 合格 |
-| 3 | Shirube のツール(読み取り専用) > runTool > 未知のツール・JSON でない引数・オブジェクトでない引数は、エラーの文で返す | 合格 |
-| 4 | Shirube のツール(読み取り専用) > runTool > 引数が空の文字列なら {} として扱う | 合格 |
-| 5 | Shirube のツール(読み取り専用) > runTool > 想定外の例外は内容を出さずに失敗として返し、中止のときは投げ直す | 合格 |
-| 6 | Shirube のツール(読み取り専用) > runTool > 引数の型の誤りを知らせる | 合格 |
-| 7 | Shirube のツール(読み取り専用) > read_skill > 既定は SKILL.md で、SKILL 内のファイルの一覧を添える(隠しファイルは除く) | 合格 |
-| 8 | Shirube のツール(読み取り専用) > read_skill > SKILL 内のファイルを指定して読める | 合格 |
-| 9 | Shirube のツール(読み取り専用) > read_skill > AI に渡していない SKILL・範囲外・隠しファイル・外を指すリンク・テキストでないものは拒否する | 合格 |
-| 10 | Shirube のツール(読み取り専用) > read_skill > SKILL がないときの案内は「(なし)」 | 合格 |
-| 11 | Shirube のツール(読み取り専用) > read_skill > ファイルの一覧は上限までにする | 合格 |
-| 12 | Shirube のツール(読み取り専用) > read_file > 行番号つきで読み、最大行数で切って続きの案内を出す | 合格 |
-| 13 | Shirube のツール(読み取り専用) > read_file > 行の範囲を指定でき、終わりまで読めたら続きの案内はない。endLine が大きくても上限で切る | 合格 |
-| 14 | Shirube のツール(読み取り専用) > read_file > path に kb の名前が付いていても読める。テキストも読める | 合格 |
-| 15 | Shirube のツール(読み取り専用) > read_file > 範囲外・隠し・外を指すリンク・未登録のナレッジは拒否し、対応しない形式は理由を返す | 合格 |
-| 16 | Shirube のツール(読み取り専用) > list_files > kb がなければナレッジの一覧、あれば中身を返す(隠しファイル・外を指すリンクは出ない) | 合格 |
-| 17 | Shirube のツール(読み取り専用) > list_files > 空のディレクトリ・ファイルを指す・存在しない・件数が多い場合 | 合格 |
-| 18 | Shirube のツール(読み取り専用) > list_files > サイズの分からない項目はサイズを付けない | 合格 |
-| 19 | Shirube のツール(読み取り専用) > search_knowledge > 中身を検索し、パスと一致した行を返す | 合格 |
-| 20 | Shirube のツール(読み取り専用) > search_knowledge > ファイル名の検索・正規表現・ディレクトリの絞り込み・大文字小文字 | 合格 |
-| 21 | Shirube のツール(読み取り専用) > search_knowledge > 検索の誤り(正規表現・未登録のナレッジ・必須の欠け)はエラーの文で返す | 合格 |
-| 22 | Shirube のツール(読み取り専用) > search_knowledge > 多いときは、載せるファイルと行を上限で切って、残りの数と打ち切りの理由を添える | 合格 |
-| 23 | Shirube のツール(読み取り専用) > search_knowledge > 一致行のないファイル(matches なし)でも落ちない | 合格 |
-| 24 | Shirube のツール(読み取り専用) > read_attachment > 添付のテキストを読む | 合格 |
-| 25 | Shirube のツール(読み取り専用) > read_attachment > ない名前・テキストでない形式・大きすぎる・実体がない添付は拒否する | 合格 |
-| 26 | Shirube のツール(読み取り専用) > read_attachment > 添付がないときの案内は「(なし)」 | 合格 |
-| 27 | Shirube のツール(読み取り専用) > read_attachment > 長い添付は切り詰める | 合格 |
+| 1 | Knowledge Compass のツール(読み取り専用) > ツールの定義は 5 つで、JSON Schema の形をしている | 合格 |
+| 2 | Knowledge Compass のツール(読み取り専用) > clip: 上限までは変えず、超えたら切って注記する | 合格 |
+| 3 | Knowledge Compass のツール(読み取り専用) > runTool > 未知のツール・JSON でない引数・オブジェクトでない引数は、エラーの文で返す | 合格 |
+| 4 | Knowledge Compass のツール(読み取り専用) > runTool > 引数が空の文字列なら {} として扱う | 合格 |
+| 5 | Knowledge Compass のツール(読み取り専用) > runTool > 想定外の例外は内容を出さずに失敗として返し、中止のときは投げ直す | 合格 |
+| 6 | Knowledge Compass のツール(読み取り専用) > runTool > 引数の型の誤りを知らせる | 合格 |
+| 7 | Knowledge Compass のツール(読み取り専用) > read_skill > 既定は SKILL.md で、SKILL 内のファイルの一覧を添える(隠しファイルは除く) | 合格 |
+| 8 | Knowledge Compass のツール(読み取り専用) > read_skill > SKILL 内のファイルを指定して読める | 合格 |
+| 9 | Knowledge Compass のツール(読み取り専用) > read_skill > AI に渡していない SKILL・範囲外・隠しファイル・外を指すリンク・テキストでないものは拒否する | 合格 |
+| 10 | Knowledge Compass のツール(読み取り専用) > read_skill > SKILL がないときの案内は「(なし)」 | 合格 |
+| 11 | Knowledge Compass のツール(読み取り専用) > read_skill > ファイルの一覧は上限までにする | 合格 |
+| 12 | Knowledge Compass のツール(読み取り専用) > read_file > 行番号つきで読み、最大行数で切って続きの案内を出す | 合格 |
+| 13 | Knowledge Compass のツール(読み取り専用) > read_file > 行の範囲を指定でき、終わりまで読めたら続きの案内はない。endLine が大きくても上限で切る | 合格 |
+| 14 | Knowledge Compass のツール(読み取り専用) > read_file > path に kb の名前が付いていても読める。テキストも読める | 合格 |
+| 15 | Knowledge Compass のツール(読み取り専用) > read_file > 範囲外・隠し・外を指すリンク・未登録のナレッジは拒否し、対応しない形式は理由を返す | 合格 |
+| 16 | Knowledge Compass のツール(読み取り専用) > list_files > kb がなければナレッジの一覧、あれば中身を返す(隠しファイル・外を指すリンクは出ない) | 合格 |
+| 17 | Knowledge Compass のツール(読み取り専用) > list_files > 空のディレクトリ・ファイルを指す・存在しない・件数が多い場合 | 合格 |
+| 18 | Knowledge Compass のツール(読み取り専用) > list_files > サイズの分からない項目はサイズを付けない | 合格 |
+| 19 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 中身を検索し、パスと一致した行を返す | 合格 |
+| 20 | Knowledge Compass のツール(読み取り専用) > search_knowledge > ファイル名の検索・正規表現・ディレクトリの絞り込み・大文字小文字 | 合格 |
+| 21 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 検索の誤り(正規表現・未登録のナレッジ・必須の欠け)はエラーの文で返す | 合格 |
+| 22 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 多いときは、載せるファイルと行を上限で切って、残りの数と打ち切りの理由を添える | 合格 |
+| 23 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 一致行のないファイル(matches なし)でも落ちない | 合格 |
+| 24 | Knowledge Compass のツール(読み取り専用) > read_attachment > 添付のテキストを読む | 合格 |
+| 25 | Knowledge Compass のツール(読み取り専用) > read_attachment > ない名前・テキストでない形式・大きすぎる・実体がない添付は拒否する | 合格 |
+| 26 | Knowledge Compass のツール(読み取り専用) > read_attachment > 添付がないときの案内は「(なし)」 | 合格 |
+| 27 | Knowledge Compass のツール(読み取り専用) > read_attachment > 長い添付は切り詰める | 合格 |
 
-### shirube-runner.test.ts
-
-| No | テストケース(describe > it) | 結果 |
-|---|---|---|
-| 1 | ShirubeRunner > ツールを使わずに答えたら、その回答を返す。system は AGENTS.md とツールの注記 | 合格 |
-| 2 | ShirubeRunner > AGENTS.md がなくても動く | 合格 |
-| 3 | ShirubeRunner > ツールを呼ぶ → 結果を tool で返す → 回答。進捗・思考・SKILL の通知(初回だけ)が出る | 合格 |
-| 4 | ShirubeRunner > SKILL の通知: SKILL.md 以外を読んだだけ・登録外の名前・失敗した呼び出しでは出さない。onRoute・onThought がなくても動く | 合格 |
-| 5 | ShirubeRunner > 知らないツール名はエラーの結果として返し、進捗は汎用の文を出す | 合格 |
-| 6 | ShirubeRunner > 呼び出しの引数が長いときは、思考の過程には先頭だけ残す | 合格 |
-| 7 | ShirubeRunner > 形の誤った呼び出しが連続して MAX_BAD_CALLS 回続いたらエラー。正しい呼び出しが挟まれば数え直す | 合格 |
-| 8 | ShirubeRunner > 手番の上限に達したら、ツールなしで最後の回答を求める | 合格 |
-| 9 | ShirubeRunner > ツールの結果の合計が上限を超えたら、手番が残っていてもツールなしで最後の回答を求める | 合格 |
-| 10 | ShirubeRunner > 回答が空ならエラー | 合格 |
-| 11 | ShirubeRunner > 中止: 始める前・呼び出し中のどちらでも「処理が中断されました」 | 合格 |
-| 12 | ShirubeRunner > 時間切れ: 呼び出しが TimeoutError なら、全体の時間を使い切っていたら始める前に、タイムアウトのエラー | 合格 |
-| 13 | ShirubeRunner > API のエラーはそのまま伝える | 合格 |
-| 14 | ShirubeRunner > 既定のツールは、ファイル出力の設定が無効なら読み取り専用、有効ならファイルを作るツールを加える。システムの注記も変わる | 合格 |
-| 15 | ShirubeRunner > スクリプトの設定が有効なときだけ run_script を渡し、ファイル出力と独立している | 合格 |
-| 16 | ShirubeRunner > run_script を呼ぶと、スクリプトが動き、audit に残る | 合格 |
-| 17 | ShirubeRunner > write_file を呼ぶと、出力先にファイルができる | 合格 |
-| 18 | ShirubeRunner > 使えるツールは設定から決められる | 合格 |
-
-### shirube-output.test.ts
+### original-agent-runner.test.ts
 
 | No | テストケース(describe > it) | 結果 |
 |---|---|---|
-| 1 | Shirube のファイル出力のツール > write_file: 作成し、同じ名前は上書きせず連番にする(出力先がなくても作る) | 合格 |
-| 2 | Shirube のファイル出力のツール > write_file: ディレクトリ・隠しファイル・拡張子・引数の誤りを拒否する | 合格 |
-| 3 | Shirube のファイル出力のツール > write_file: 大きすぎる内容と、個数の上限を拒否する | 合格 |
-| 4 | Shirube のファイル出力のツール > create_excel: シートと行を書き、拡張子は省略できる。= で始まるセルは数式にしない | 合格 |
-| 5 | Shirube のファイル出力のツール > create_excel: 誤った引数・上限を拒否する | 合格 |
-| 6 | Shirube のファイル出力のツール > create_excel: 5MB を超える結果は拒否する | 合格 |
+| 1 | OriginalAgentRunner > ツールを使わずに答えたら、その回答を返す。system は AGENTS.md とツールの注記 | 合格 |
+| 2 | OriginalAgentRunner > AGENTS.md がなくても動く | 合格 |
+| 3 | OriginalAgentRunner > ツールを呼ぶ → 結果を tool で返す → 回答。進捗・思考・SKILL の通知(初回だけ)が出る | 合格 |
+| 4 | OriginalAgentRunner > SKILL の通知: SKILL.md 以外を読んだだけ・登録外の名前・失敗した呼び出しでは出さない。onRoute・onThought がなくても動く | 合格 |
+| 5 | OriginalAgentRunner > 知らないツール名はエラーの結果として返し、進捗は汎用の文を出す | 合格 |
+| 6 | OriginalAgentRunner > 呼び出しの引数が長いときは、思考の過程には先頭だけ残す | 合格 |
+| 7 | OriginalAgentRunner > 形の誤った呼び出しが連続して MAX_BAD_CALLS 回続いたらエラー。正しい呼び出しが挟まれば数え直す | 合格 |
+| 8 | OriginalAgentRunner > 手番の上限に達したら、ツールなしで最後の回答を求める | 合格 |
+| 9 | OriginalAgentRunner > ツールの結果の合計が上限を超えたら、手番が残っていてもツールなしで最後の回答を求める | 合格 |
+| 10 | OriginalAgentRunner > 回答が空ならエラー | 合格 |
+| 11 | OriginalAgentRunner > 中止: 始める前・呼び出し中のどちらでも「処理が中断されました」 | 合格 |
+| 12 | OriginalAgentRunner > 時間切れ: 呼び出しが TimeoutError なら、全体の時間を使い切っていたら始める前に、タイムアウトのエラー | 合格 |
+| 13 | OriginalAgentRunner > API のエラーはそのまま伝える | 合格 |
+| 14 | OriginalAgentRunner > 既定のツールは、ファイル出力の設定が無効なら読み取り専用、有効ならファイルを作るツールを加える。システムの注記も変わる | 合格 |
+| 15 | OriginalAgentRunner > スクリプトの設定が有効なときだけ run_script を渡し、ファイル出力と独立している | 合格 |
+| 16 | OriginalAgentRunner > run_script を呼ぶと、スクリプトが動き、audit に残る | 合格 |
+| 17 | OriginalAgentRunner > write_file を呼ぶと、出力先にファイルができる | 合格 |
+| 18 | OriginalAgentRunner > 使えるツールは設定から決められる | 合格 |
 
-### shirube-script.test.ts
+### original-agent-output.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | Knowledge Compass のファイル出力のツール > write_file: 作成し、同じ名前は上書きせず連番にする(出力先がなくても作る) | 合格 |
+| 2 | Knowledge Compass のファイル出力のツール > write_file: ディレクトリ・隠しファイル・拡張子・引数の誤りを拒否する | 合格 |
+| 3 | Knowledge Compass のファイル出力のツール > write_file: 大きすぎる内容と、個数の上限を拒否する | 合格 |
+| 4 | Knowledge Compass のファイル出力のツール > create_excel: シートと行を書き、拡張子は省略できる。= で始まるセルは数式にしない | 合格 |
+| 5 | Knowledge Compass のファイル出力のツール > create_excel: 誤った引数・上限を拒否する | 合格 |
+| 6 | Knowledge Compass のファイル出力のツール > create_excel: 5MB を超える結果は拒否する | 合格 |
+
+### original-agent-script.test.ts
 
 | No | テストケース(describe > it) | 結果 |
 |---|---|---|
