@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ask, createUser, currentSessionId, loginApi, loginUi, newChat, openDb, updateSettings } from './helpers';
+import { ADMIN, ask, createUser, currentSessionId, loginApi, loginUi, newChat, openDb, updateSettings } from './helpers';
 
 const lastAnswer = (page: Page) => page.getByTestId('message-assistant').last();
 
@@ -415,5 +415,30 @@ test.describe('chat-view Requirement 16: スクロールする範囲', () => {
     expect(over).toBeLessThanOrEqual(0);
     // 会話の欄は、開いた分だけスクロールできる
     expect(await page.getByTestId('messages').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  });
+
+  test('16.2 管理画面とアカウント画面は、スクロールする欄が画面の幅いっぱいで、中身は中央に寄る', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 600 });
+    await loginUi(page, ADMIN.username, ADMIN.password);
+    for (const [path, column] of [
+      ['/admin', 1080],
+      ['/account', 560],
+    ] as const) {
+      await page.goto(path);
+      const box = (await page.locator('.page').boundingBox())!;
+      // 欄の右端 = 画面の右端(スクロールバーがここに出る)
+      expect(box.x + box.width).toBe(1600);
+      const title = (await page.locator('.page-title').boundingBox())!;
+      expect(Math.abs(title.x - ((1600 - column) / 2 + 24))).toBeLessThanOrEqual(8);
+    }
+  });
+
+  test('16.3 狭い画面の設定タブでは、保存の帯が欄の幅に収まり、横にスクロールしない', async ({ page }) => {
+    await page.setViewportSize({ width: 600, height: 500 });
+    await loginUi(page, ADMIN.username, ADMIN.password);
+    await page.goto('/admin');
+    await page.getByTestId('tab-settings').click();
+    await expect(page.locator('.save-bar')).toBeVisible();
+    expect(await page.locator('.page').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   });
 });

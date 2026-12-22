@@ -516,14 +516,15 @@ a.chip:hover {
 .page {
   /* 中の絶対配置の要素(.sr-only など)の基準にする。基準がないと、スクロールの外の文書全体を伸ばし、ページ全体がスクロールしてしまう */
   position: relative;
-  padding: var(--space-6);
-  max-width: var(--admin-column);
-  margin: 0 auto;
+  /* 欄は画面の幅いっぱいにして、スクロールバーを画面の右端に出す。中身の幅は左右の余白で決めて中央に寄せる */
+  --page-column: var(--admin-column);
+  --page-pad: var(--space-6);
+  padding: var(--page-pad) max(var(--page-pad), calc((100% - var(--page-column)) / 2 + var(--page-pad)));
   height: 100%;
   overflow: auto;
 }
 .page.narrow {
-  max-width: 560px;
+  --page-column: 560px;
 }
 .page-title {
   font-size: var(--text-2xl);
@@ -1313,7 +1314,7 @@ app-html-view {
 /* ---------- 狭い画面(DESIGN.md 14 章の一部) ---------- */
 @media (max-width: 639px) {
   .page {
-    padding: var(--space-3);
+    --page-pad: var(--space-3);
   }
   .messages,
   .composer {
