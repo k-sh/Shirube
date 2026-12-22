@@ -36,11 +36,8 @@ export const MAX_ENVIRONMENT = 20;
 export const MAX_QUESTION = 200;
 export const MAX_OPTION = 40;
 
-/**
- * 言語名 knowledge-compass のコードブロック(行頭の ``` から次の行頭の ``` まで)。
- * 改名の前に保存した AGENTS.md は、言語名 shirube を指示するため、そちらも受け付ける。
- */
-const BLOCK_RE = /^[ \t]*```(?:knowledge-compass|shirube)[ \t]*\r?\n([\s\S]*?)^[ \t]*```[ \t]*$/gm;
+/** 言語名 knowledge-compass のコードブロック(行頭の ``` から次の行頭の ``` まで)。 */
+const BLOCK_RE = /^[ \t]*```knowledge-compass[ \t]*\r?\n([\s\S]*?)^[ \t]*```[ \t]*$/gm;
 
 const routeSchema = z.object({
   system: z.string().transform((s) => s.trim()),
