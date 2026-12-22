@@ -1,4 +1,5 @@
 .thought-list.live {
+  position: relative;
   max-height: 12rem;
   overflow-y: auto;
 }

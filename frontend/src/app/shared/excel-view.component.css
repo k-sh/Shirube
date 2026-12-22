@@ -1,4 +1,5 @@
 .sheet-table-wrap {
+  position: relative;
   overflow: auto;
   max-height: 70vh;
   border: 1px solid var(--border-strong);
