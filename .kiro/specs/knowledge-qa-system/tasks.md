@@ -762,6 +762,11 @@
   - _Boundary: settings.service, original-agent/script-runner, original-agent/tools, frontend admin-settings, e2e, docs_
   - _Requirements: 48.12, 48.13, 48.14, 48.15, 48.16_
 
+- [ ] 49. original-agent のサブエージェントとフック(要件 48.17〜48.22)
+  - [ ] 49.1 サブエージェントの読み取りと `call_subagent`、回数の記録
+  - [ ] 49.2 フックの正規化と実行
+  - [ ] 49.3 単体テスト・ドキュメント
+
 ## Implementation Notes
 - 29.1: 試し実行の写しは `AgentWorkspace` をもう 1 つ(`<runsDir>/trial-<uuid>-home` をデータディレクトリとして)作り、保存済みの AGENTS.md と SKILL のディレクトリを写してから `writeConfigFiles` で重ね、`prepareRun`・`sync` をそのまま使う。重ねるファイルの検証(`checkTrialOverride`)は SSE の前の `prepare` でも行う(ない SKILL は 404)
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る

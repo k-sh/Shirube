@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: エージェント設定の説明(admin-view 要件 29)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/app.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/admin-settings.component.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/config-tree.component.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/config-editor.component.css">
+<style>
+  /* ---- 提案するスタイル(実装でコンポーネントの .css に加える) ---- */
+  .sys-skill-table td.check, .sys-skill-table th.check { text-align: center; }
+  .sys-skill-table td.sys { font-weight: 600; white-space: nowrap; }
+  .sys-skill-actions { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
+  .sys-skill-all { color: var(--muted); }
+  .sys-kind { margin-top: var(--space-5); }
+  .sys-skill-table { table-layout: fixed; }
+  .sys-skill-table th:first-child { width: 40%; }
+  .extras-table { width: 100%; margin: var(--space-2) 0 var(--space-3); }
+  .extras-table th, .extras-table td { text-align: left; }
+  /* ---- モックの説明用(実装しない) ---- */
+  .mock-banner { background: #fff8db; border-bottom: 1px solid #ecd98a; padding: 12px 24px; font-size: 14px; }
+  .mock-screen { max-width: 1180px; margin: 32px auto; padding: 0 24px; }
+  .mock-caption { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+  .mock-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #8c2341; color: #fff; font-size: 14px; flex: none; }
+  .mock-notes { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
+  .mock-frame { border: 1px dashed var(--border-strong); border-radius: 12px; overflow: hidden; padding: 0 0 24px; }
+  .mock-pane { padding: 16px; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 2px; border-radius: 4px; }
+  .mock-menu { position: absolute; left: 250px; top: 187px; z-index: 5; }
+  .mock-tree { position: relative; }
+  .mock-editor pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; white-space: pre-wrap; font-size: 13px; margin: 8px 0; }
+  pre.mock-pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; white-space: pre-wrap; font-size: 13px; margin: 8px 0; }
+</style></head><body>
+<div class="mock-banner"><strong>画面イメージ案(モック)</strong>: 管理の「設定」タブ。実行方式の選択肢の「SKILL 使用」を外し、4 種類の置き場所と使われるかを表で示します。黄色の枠が新しく加わる部分です。</div><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">1</span>original-agent: 4 種類とも使う</h2><ul class="mock-notes"><li>フックは隔離されないので注意を出す。選択肢は方式の名前だけ(original-agent だけ「CLI 不要」)</li></ul><div class="mock-frame" style="padding:16px"><fieldset><legend>エージェント</legend>
+<label>実行方式 <select class="mock-new"><option>original-agent(CLI 不要)</option></select></label>
+<label>AGENT 設定のディレクトリ構成 <select><option>Claude Code(CLAUDE.md・.claude/skills)</option></select></label>
+<table class="grid small extras-table mock-new"><thead><tr><th>種類</th><th>置き場所</th><th>この組み合わせで</th></tr></thead><tbody><tr><td>指示ファイル</td><td><code>AGENTS.md</code></td><td>使う</td></tr><tr><td>SKILL</td><td><code>.agents/skills/</code></td><td>使う</td></tr><tr><td>サブエージェント</td><td><code>.claude/agents/</code></td><td>使う</td></tr><tr><td>フック</td><td><code>.claude/hooks/</code></td><td>使う</td></tr></tbody></table>
+<p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p><p class="warning banner mock-new" role="note">フックは OS のサンドボックスで隔離されず、Knowledge Compass と同じ OS の権限で任意のコマンドを実行できます。</p><label class="check"><input type="checkbox"> ファイル出力(Markdown・CSV・JSON・テキスト・Excel を作って回答に添付する)</label><label class="check"><input type="checkbox"> SKILL のスクリプトの実行(.py・.sh・.js・.mjs)</label></fieldset></div></section><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">2</span>CLI と構成が合わない: サブエージェントとフックは使わない</h2><ul class="mock-notes"><li>理由と選び方を示す</li></ul><div class="mock-frame" style="padding:16px"><fieldset><legend>エージェント</legend>
+<label>実行方式 <select class="mock-new"><option>Codex CLI</option></select></label>
+<label>AGENT 設定のディレクトリ構成 <select><option>Claude Code(CLAUDE.md・.claude/skills)</option></select></label>
+<table class="grid small extras-table mock-new"><thead><tr><th>種類</th><th>置き場所</th><th>この組み合わせで</th></tr></thead><tbody><tr><td>指示ファイル</td><td><code>AGENTS.md</code></td><td>使う</td></tr><tr><td>SKILL</td><td><code>.agents/skills/</code></td><td>使う</td></tr><tr><td>サブエージェント</td><td><code>.claude/agents/</code></td><td><strong>使わない</strong></td></tr><tr><td>フック</td><td><code>.claude/hooks/</code></td><td><strong>使わない</strong></td></tr></tbody></table>
+<p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p><p class="warning banner mock-new" role="note">サブエージェントとフックは、ディレクトリ構成を「Codex」にすると使われます。</p></fieldset></div></section><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">3</span>OpenCode・Gemini CLI: 未対応</h2><ul class="mock-notes"><li>対応していないことを示す</li></ul><div class="mock-frame" style="padding:16px"><fieldset><legend>エージェント</legend>
+<label>実行方式 <select class="mock-new"><option>Gemini CLI</option></select></label>
+<label>AGENT 設定のディレクトリ構成 <select><option>Codex(AGENTS.md・.agents/skills)</option></select></label>
+<table class="grid small extras-table mock-new"><thead><tr><th>種類</th><th>置き場所</th><th>この組み合わせで</th></tr></thead><tbody><tr><td>指示ファイル</td><td><code>GEMINI.md</code></td><td>使う</td></tr><tr><td>SKILL</td><td><code>.gemini/skills/</code></td><td>使う</td></tr><tr><td>サブエージェント</td><td><code>—</code></td><td><strong>使わない</strong></td></tr><tr><td>フック</td><td><code>—</code></td><td><strong>使わない</strong></td></tr></tbody></table>
+<p class="muted small">ハーネス設計タブのファイルの見せ方と、AI に渡すときの置き場所です。内容と履歴は構成を変えても保たれます。</p><p class="warning banner mock-new" role="note">Gemini CLI では、サブエージェントとフックを使いません。</p></fieldset></div></section></body></html>
