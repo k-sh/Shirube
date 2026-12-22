@@ -129,4 +129,15 @@ export class AdminStatsComponent implements OnInit {
     const max = Math.max(0, ...(this.stats()?.skills.map((k) => k.uses) ?? []));
     return max ? (uses / max) * 100 : 0;
   }
+
+  /**
+   * サブエージェントの呼び出し回数の棒の長さ(最も多いものに対する割合)。
+   *
+   * @param calls - 呼び出し回数
+   * @returns 割合(%)
+   */
+  callShare(calls: number): number {
+    const max = Math.max(0, ...(this.stats()?.subagents.map((a) => a.calls) ?? []));
+    return max ? (calls / max) * 100 : 0;
+  }
 }

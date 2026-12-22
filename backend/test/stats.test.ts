@@ -98,6 +98,7 @@ describe('統計用の記録', () => {
       'model',
       'routes',
       'status',
+      'subagents',
       'system',
       'user_id',
     ]);

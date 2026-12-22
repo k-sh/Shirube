@@ -492,3 +492,30 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - 管理者ガイド・注意: フックの説明に、実行環境で任意のコマンドが動くこと、管理者だけが編集できる前提であることを書く
 - テスト: バックエンド(パスの変換と検証、保存・版・戻す、`mergeHooks`、質問の指示、AGENTS.md、設定の検証、点検、Claude Code の許可)、フロントエンド(ツリー・メニュー・表)、E2E(サブエージェントとフックを作って保存し、システムに紐付けて、実行ディレクトリへの配置を確かめる)
 
+### サブエージェント・フックを CLI に読み込ませる(要件 27.13)
+実物の CLI(Claude Code 2.1.355・Codex 0.179.0・Copilot CLI 1.0.129)と模擬の接続先で確かめた結果、Codex と Copilot CLI は、ファイルを置くだけでは読み込まない。サブエージェント・フックを置いた実行だけ、次を加える。
+
+| CLI | 加えるもの |
+|---|---|
+| Claude Code | なし(今のままで両方動く) |
+| Codex | 実行ディレクトリを `trust_level = "trusted"` にする。フックがあるときは `--dangerously-bypass-hook-trust` |
+| Copilot CLI | `--trust-folder`。サブエージェントがあるときは `--available-tools` に `task`・`read_agent`・`write_agent`・`list_agents` |
+
+- `--dangerously-bypass-hook-trust` は、フックの内容の確認(ハッシュの記録)を省く。実行ディレクトリと `CODEX_HOME` は Shirube が作り、フックを書けるのは管理者だけなので使う
+- 信頼するのは、Shirube が実行のたびに作る実行ディレクトリだけ
+
+## サブエージェントの呼び出し回数(要件 28)
+- モック: `mockups/subagent-stats.html`
+- 呼び出しの読み取り(アダプタが `{ kind: 'subagent', id, name }` の事象にする。同じ id は 1 回)
+
+| CLI | 読み取る場所 |
+|---|---|
+| Claude Code | 出力の `tool_use`(名前が `Agent`・`Task`)の `input.subagent_type`(省略は `general-purpose`) |
+| Copilot CLI | 出力の `subagent.started` の `data.agentName` |
+| Codex | 出力に名前がないため、Shirube が `SubagentStart` フックを加え、`agent_type` を実行ディレクトリの隣(`<実行ディレクトリ>.subagents.jsonl`)に追記して、終了後に読んで消す。処理はフックの設定の中に書く(フックはサンドボックスの外で動くため、AI が書き換えられる場所にスクリプトを置かない。`.codex/` はサンドボックスから書けないことを実機で確認) |
+
+- ファイル内の `name` がファイル名と違うサブエージェントは、ファイル名で数える
+- 記録: `answer_stats` に `subagents TEXT`(`{"名前": 回数}` の JSON。呼び出しがなければ NULL)を加える(DB の版を 1 つ上げる)
+- 集計: `StatsService` が `subagents: Array<{ name, registered, calls, answers, avgDurationMs, good, bad }>` を返す。評価は、`feedback` の回答の記録に残った名前に数える(評価にも `subagents` の写しを持たせる)
+- 表示: `admin-stats` の「SKILL ごと」の次に、同じ形の表を加える
+

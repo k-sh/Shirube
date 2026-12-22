@@ -23,6 +23,10 @@ export interface AgentRunInput {
   skills?: string[];
   /** 実行ディレクトリに置いたサブエージェントの名前(あれば、呼び出すツールの許可を加える) */
   subagents?: string[];
+  /** 実行ディレクトリにフックを置いたか(CLI が読み込むように、信頼の指定を加える) */
+  hooks?: boolean;
+  /** サブエージェントを呼び出したとき(呼び出しのたびに 1 回) */
+  onSubagent?: (name: string) => void;
   /**
    * 実行ごとの設定の場所(Codex は CODEX_HOME。試し実行だけが渡し、省略時は共通の CODEX_HOME)。
    * Codex 以外の CLI は、実行ディレクトリの `.agent-home` を渡す

@@ -180,6 +180,7 @@ describe('AgentWorkspace', () => {
       attachmentsDir: path.join(run, 'attachments'),
       skills: ['knowledge-search'],
       subagents: [],
+      hooks: false,
       configHome: undefined,
     });
     expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toContain('- `knowledge/default/`(default、KNOWLEDGE_DIR1): ');

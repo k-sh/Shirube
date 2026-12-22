@@ -17,6 +17,8 @@ export interface AnswerStatRow {
   /** 経路(RouteStep[] の JSON) */
   routes: string | null;
   duration_ms: number | null;
+  /** 呼び出したサブエージェント({"名前": 回数} の JSON。なければ null) */
+  subagents: string | null;
   /** 回答のための実行を始めたときの AGENT 設定の版の ID(遮断・この機能より前は null) */
   agent_version: number | null;
   /** 回答のメッセージの日時 */
@@ -33,13 +35,14 @@ export class AnswerStatsRepository {
    * @param userId - 質問した利用者の ID
    * @param system - 質問の対象システムの指定(null は指定なし)
    * @param agentVersion - 実行を始めたときの AGENT 設定の版の ID(AI を使わなかった回答は null)
+   * @param subagents - 呼び出したサブエージェント({"名前": 回数} の JSON。なければ null)
    */
-  addFromMessage(msg: MessageRow, userId: number, system: string | null, agentVersion: number | null): void {
+  addFromMessage(msg: MessageRow, userId: number, system: string | null, agentVersion: number | null, subagents: string | null = null): void {
     this.db
       .prepare(
-        'INSERT INTO answer_stats (message_id, user_id, status, clarify, model, system, routes, duration_ms, agent_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO answer_stats (message_id, user_id, status, clarify, model, system, routes, duration_ms, agent_version, created_at, subagents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(msg.id, userId, msg.status, msg.clarify ? 1 : 0, msg.model, system, msg.routes, msg.duration_ms, agentVersion, msg.created_at);
+      .run(msg.id, userId, msg.status, msg.clarify ? 1 : 0, msg.model, system, msg.routes, msg.duration_ms, agentVersion, msg.created_at, subagents);
   }
 
   /**

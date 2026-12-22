@@ -27,6 +27,8 @@ export interface FeedbackRow {
   model: string | null;
   /** 回答の統計用の記録の AGENT 設定の版の ID(写し。記録なしは null) */
   agent_version: number | null;
+  /** 回答の統計用の記録のサブエージェントの呼び出し(写し) */
+  subagents: string | null;
   status: FeedbackStatus;
   created_at: string;
   updated_at: string;
@@ -41,6 +43,7 @@ export interface FeedbackSnapshot {
   routes: string | null;
   model: string | null;
   agentVersion: number | null;
+  subagents: string | null;
 }
 
 export interface FeedbackFilter {
@@ -64,10 +67,10 @@ export class FeedbackRepository {
    * @param fromIso - この日時(ISO 文字列)以降
    * @returns 評価・経路の写し・日時
    */
-  listSince(fromIso: string): Array<Pick<FeedbackRow, 'rating' | 'routes' | 'agent_version' | 'created_at'>> {
+  listSince(fromIso: string): Array<Pick<FeedbackRow, 'rating' | 'routes' | 'agent_version' | 'subagents' | 'created_at'>> {
     return this.db
-      .prepare('SELECT rating, routes, agent_version, created_at FROM feedback WHERE created_at >= ? ORDER BY created_at, id')
-      .all(fromIso) as Array<Pick<FeedbackRow, 'rating' | 'routes' | 'agent_version' | 'created_at'>>;
+      .prepare('SELECT rating, routes, agent_version, subagents, created_at FROM feedback WHERE created_at >= ? ORDER BY created_at, id')
+      .all(fromIso) as Array<Pick<FeedbackRow, 'rating' | 'routes' | 'agent_version' | 'subagents' | 'created_at'>>;
   }
 
   /**
@@ -81,11 +84,26 @@ export class FeedbackRepository {
     const s = input.snapshot;
     this.db
       .prepare(
-        `INSERT INTO feedback (message_id, user_id, rating, memo, question, system, answer, thoughts, routes, model, agent_version, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
+        `INSERT INTO feedback (message_id, user_id, rating, memo, question, system, answer, thoughts, routes, model, agent_version, subagents, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
          ON CONFLICT(message_id) DO UPDATE SET rating = excluded.rating, memo = excluded.memo, status = 'open', updated_at = excluded.updated_at`,
       )
-      .run(input.messageId, input.userId, input.rating, input.memo, s.question, s.system, s.answer, s.thoughts, s.routes, s.model, s.agentVersion, now, now);
+      .run(
+        input.messageId,
+        input.userId,
+        input.rating,
+        input.memo,
+        s.question,
+        s.system,
+        s.answer,
+        s.thoughts,
+        s.routes,
+        s.model,
+        s.agentVersion,
+        s.subagents,
+        now,
+        now,
+      );
     return this.findByMessage(input.messageId) as FeedbackRow;
   }
 

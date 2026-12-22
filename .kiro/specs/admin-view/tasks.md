@@ -401,3 +401,14 @@
   - ツリーで作成して保存し、システムごとに選ぶと設定と AGENTS.md に反映される。管理者ガイド・変更履歴を更新する。既存の E2E がすべて通る
   - _Depends: 28.2_
   - _Requirements: 27.1〜27.12_
+
+- [x] 29. サブエージェントの呼び出し回数と、CLI への読み込み
+- [x] 29.1 バックエンドを直す・加える
+  - Codex・Copilot CLI がサブエージェント・フックを読み込む起動の指定、呼び出しの読み取り(3 つの CLI)、記録(DB v18)、集計。単体テストが通り、カバレッジが 100% のまま。実物の CLI と模擬の接続先で、呼び出し 1 回とフックの発火を確かめる
+  - _Boundary: adapters, cli-runner, codex-subagent-log, agent-workspace, chat.service, stats.service, answer-stats / feedback repository_
+  - _Requirements: 27.13, 28.1_
+- [x] 29.2 統計タブに「サブエージェントごと」の表を加え、E2E・ドキュメントを直す
+  - _Depends: 29.1_
+  - _Boundary: AdminStatsComponent_
+  - _Requirements: 28.2, 28.3, 28.4_
+

@@ -103,6 +103,48 @@
       </table>
       <p class="muted small">1 つの回答で複数の SKILL を使ったときは、それぞれに数えます。評価は回答の経路に記録された SKILL に数えます</p>
     </section>
+    @if (s.subagents.length) {
+      <section class="card">
+        <h3>サブエージェントごと</h3>
+        <table class="grid small stats-table" data-testid="stats-subagents">
+          <thead>
+            <tr>
+              <th>サブエージェント</th>
+              <th class="stats-uses-col">呼び出し回数</th>
+              <th class="num">使った回答</th>
+              <th class="num">役に立った</th>
+              <th class="num">役に立たなかった</th>
+              <th class="num">役に立った率</th>
+              <th class="num">平均応答時間</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of s.subagents; track a.name) {
+              <tr [class.muted]="!a.calls" data-testid="stats-subagent-row">
+                <td>
+                  <code>{{ a.name }}</code>
+                  @if (!a.registered) {
+                    <span class="chip" data-testid="subagent-unregistered">登録なし</span>
+                  }
+                </td>
+                <td>
+                  <span class="stats-bar-cell">
+                    <span class="stats-bar" [style.width.%]="callShare(a.calls)" data-testid="subagent-bar"></span>
+                    <span class="num">{{ a.calls }}</span>
+                  </span>
+                </td>
+                <td class="num">{{ a.answers }}</td>
+                <td class="num">{{ a.good }}</td>
+                <td class="num">{{ a.bad }}</td>
+                <td class="num">{{ rate(a.good, a.bad) }}</td>
+                <td class="num">{{ duration(a.avgDurationMs) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="muted small">呼び出すたびに 1 回と数えます(1 つの回答で 2 回呼べば 2 回)。評価と応答時間は、そのサブエージェントを使った回答のものです。記録はこの機能を入れた後の回答からです</p>
+      </section>
+    }
     <section class="card">
       <h3>AGENT 設定の版ごと</h3>
       @if (s.versions.length) {

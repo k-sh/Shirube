@@ -23,6 +23,7 @@ export function extractQuestion(prompt: string): string {
  * - 「不正図」: 構文不正な mermaid を含める / 「存在しない」: 存在しない・ルート外の根拠を含める
  * - 常にナレッジ内の Markdown を 1 件、ナレッジパスで根拠として示し、mermaid 図を含める
  * - 「どちら」を含む質問: 確認(問い返し)を返す
+ * - 「サブエージェント呼び出し:<名前>」: その名前のサブエージェントを呼び出したことにする(書いた回数だけ)
  * - 思考の過程: 考え・実行したコマンド(作業ディレクトリの絶対パスを含む)・考えの 3 件を出す。「思考なし」を含む質問では出さない
  * - それ以外: 登録済みの先頭スキルを途中通知し、経路(システムは根拠の先頭ディレクトリ)を末尾に書く。「経路不正」は不正な JSON
  */
@@ -62,6 +63,7 @@ export class MockRunner implements AgentRunner {
       input.onThought?.({ kind: 'command', text: `rg -L -n "手順" ${input.runDir}/knowledge/` });
       input.onThought?.({ kind: 'reasoning', text: 'モック: 見つかった手順書を読んで回答をまとめます' });
     }
+    for (const m of q.matchAll(/サブエージェント呼び出し:([a-z0-9-]+)/g)) input.onSubagent?.(m[1]);
     if (q.includes('遅延')) await new Promise((r) => setTimeout(r, this.delayMs));
     if (q.includes('エラー')) throw new AgentError('モック: 意図的なエラー');
     if (clarifying) {

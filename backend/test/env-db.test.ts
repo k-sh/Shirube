@@ -5,6 +5,12 @@ import { migrate, openDatabase } from '../src/db/database';
 import { AppError, notFound } from '../src/errors';
 import { tmpDir } from './helpers';
 
+/** 後の版の移行をもう一度動かすために、v18 で加えた列を消す */
+function dropSubagentColumns(db: ReturnType<typeof openDatabase>): void {
+  db.exec('ALTER TABLE answer_stats DROP COLUMN subagents');
+  db.exec('ALTER TABLE feedback DROP COLUMN subagents');
+}
+
 describe('loadEnv', () => {
   it('既定値を設定し、JWT 秘密鍵を生成・永続化する', () => {
     const base = tmpDir();
@@ -84,9 +90,9 @@ describe('database', () => {
     const file = path.join(tmpDir(), 'sub', 'a.db');
     const db = openDatabase(file);
     expect(fs.existsSync(file)).toBe(true);
-    expect(db.pragma('user_version')).toBe(17);
+    expect(db.pragma('user_version')).toBe(18);
     migrate(db);
-    expect(db.pragma('user_version')).toBe(17);
+    expect(db.pragma('user_version')).toBe(18);
     db.close();
   });
   it('トランザクション: 結果を返し、例外ならもとに戻し、入れ子は内側だけをもとに戻せる', () => {
@@ -159,7 +165,10 @@ describe('database', () => {
     const db = openDatabase(':memory:');
     const set = (v: unknown): void => void db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('app', ?)").run(JSON.stringify(v));
     const read = (): unknown => JSON.parse((db.prepare("SELECT value FROM settings WHERE key = 'app'").get() as { value: string }).value);
-    const restore = (): void => void db.pragma('user_version = 15');
+    const restore = (): void => {
+      dropSubagentColumns(db);
+      db.pragma('user_version = 15');
+    };
     // 互換として使っていた設定は移り、ほかの項目は変わらない
     set({ llm: { provider: 'openai', baseUrl: 'http://h/v1', apiKey: 'k', model: 'm' }, app: { title: 'T' } });
     restore();
@@ -186,7 +195,10 @@ describe('database', () => {
     const db = openDatabase(':memory:');
     const set = (v: unknown): void => void db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('app', ?)").run(JSON.stringify(v));
     const read = (): unknown => JSON.parse((db.prepare("SELECT value FROM settings WHERE key = 'app'").get() as { value: string }).value);
-    const restore = (): void => void db.pragma('user_version = 16');
+    const restore = (): void => {
+      dropSubagentColumns(db);
+      db.pragma('user_version = 16');
+    };
     set({ agent: { runner: 'direct', timeoutSec: 5 }, app: { title: 'T' } });
     restore();
     migrate(db);
@@ -220,7 +232,7 @@ describe('database', () => {
     db.pragma('user_version = 4');
     db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");
     migrate(db);
-    expect(db.pragma('user_version')).toBe(17);
+    expect(db.pragma('user_version')).toBe(18);
     expect(db.prepare('SELECT duration_ms, thoughts, system FROM messages').get()).toEqual({ duration_ms: null, thoughts: null, system: null });
     expect(db.prepare('SELECT system, pinned_at FROM chat_sessions').get()).toEqual({ system: null, pinned_at: null });
   });
@@ -236,6 +248,7 @@ describe('database', () => {
     db.exec('DROP TABLE eval_cases');
     db.exec('DROP TABLE improvement_proposals');
     db.exec('ALTER TABLE feedback DROP COLUMN agent_version');
+    db.exec('ALTER TABLE feedback DROP COLUMN subagents');
     db.pragma('user_version = 9');
     const add = db.prepare(
       'INSERT INTO messages (session_id, role, content, status, model, routes, clarify, duration_ms, system, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -246,7 +259,7 @@ describe('database', () => {
     add.run('s', 'assistant', 'a2', 'ok', 'm', null, '{"question":"どれ","options":["a","b"]}', null, null, '2026-01-01T00:00:03.000Z');
     add.run('s', 'assistant', 'a3', 'error', null, null, null, 5, null, '2026-01-01T00:00:04.000Z');
     migrate(db);
-    expect(db.pragma('user_version')).toBe(17);
+    expect(db.pragma('user_version')).toBe(18);
     expect(
       db
         .prepare('SELECT message_id, user_id, status, clarify, model, system, routes, duration_ms, agent_version, created_at FROM answer_stats ORDER BY id')
