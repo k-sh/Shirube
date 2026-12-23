@@ -1728,4 +1728,5 @@ erDiagram
 - 1 つの実行の時間の上限は、今の `llm.timeoutSec` のまま
 - original-agent: 読み取りツールの対象は、起動する場所(隠しファイルを除く)・`attachments/`・SKILL
 - 記録: `messages.knowledge` に `added`(追加で調べた名前)と `failed`(調べられなかった名前)を足す。思考の過程の 1 件に `knowledge` を足す。回答の統計は質問ごとに 1 件のまま
-- リンクを作れない環境の写し: `DATA_DIR/agent/mirror/<名前>/`。起動時に作り、ファイルの一覧と更新時刻が変わったら作り直す
+- リンクを作れない環境の写し: `DATA_DIR/agent/mirror/`。起動時に作り、ファイルの一覧・大きさ・更新時刻が変わったら作り直す(前の写しは、次の起動で消す)
+- ナレッジの直下の `GEMINI.md` も、`AGENTS.md`・`CLAUDE.md` と同じく置かない。まとめは `runs/<id>/merge/`、追加の調査は `runs/<id>/k-<名前>-added/`

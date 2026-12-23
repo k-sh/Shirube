@@ -68,6 +68,26 @@ test.describe('knowledge-qa-system: ナレッジごとの AGENT 設定', () => {
     await expect(used).toContainText('AI が選択');
   });
 
+  test('54 複数のナレッジは並行して調べ、状態を出してから 1 つの回答にまとめる', async ({ page }) => {
+    await page.getByTestId('chat-input').fill('system1 と system2 の手順 遅延');
+    await page.getByTestId('chat-input').press('Enter');
+    const rows = page.getByTestId('research');
+    await expect(rows).toContainText('system1');
+    await expect(rows).toContainText('system2');
+    await expect(rows).toContainText('調査中');
+    await expect(page.getByTestId('answer-knowledge')).toContainText('system2');
+    const summaries = page.getByTestId('thoughts').locator('summary');
+    await expect(summaries).toHaveText([/system1|system2/, /system1|system2/, /まとめ/]);
+    await expect(rows).toHaveCount(0);
+  });
+
+  test('54.9 一部の調査が失敗しても回答し、調べられなかったナレッジを示す', async ({ page }) => {
+    await page.getByTestId('chat-input').fill('system1 と system2 の手順 調査失敗:system2');
+    await page.getByTestId('chat-input').press('Enter');
+    await expect(page.getByTestId('answer-knowledge')).toContainText('system2(調べられませんでした)');
+    await expect(page.getByTestId('message-assistant')).toContainText('モック回答');
+  });
+
   test('53.5 選べないときは、すべてのナレッジを調べる', async ({ page }) => {
     await page.getByTestId('chat-input').fill('連絡先を教えて');
     await page.getByTestId('chat-input').press('Enter');

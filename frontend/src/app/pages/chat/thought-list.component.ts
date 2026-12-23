@@ -17,6 +17,8 @@ export class ThoughtListComponent {
   readonly steps = input.required<ThoughtStep[]>();
   /** 生成中の表示か(高さを抑え、追加のたびに末尾までスクロールする) */
   readonly follow = input(false);
+  /** どの調査のものかを各行に付けるか(組に分けて出すところでは付けない) */
+  readonly tagged = input(false);
   private readonly list = viewChild.required<ElementRef<HTMLOListElement>>('list');
 
   constructor() {

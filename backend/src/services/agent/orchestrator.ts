@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CitationService } from '../citation.service';
 import { extractRoute, type Clarify, type RouteStep } from '../route.service';
+import { removeRunDir } from './knowledge-link';
 import { AgentError, type AgentRunInput, type AgentRunner, type Semaphore, type ThoughtStep } from './agent-runner';
 import type { AgentWorkspace, RunShape } from './agent-workspace';
 import { ThoughtCollector, type PathMask } from './thoughts';
@@ -103,7 +104,8 @@ export class Orchestrator {
    */
   async run(): Promise<OrchestratorResult> {
     const { names } = this.q;
-    if (names.length <= 1) return this.single(names[0]);
+    // ナレッジは必ず 1 つ以上ある(選べないときは、すべて)
+    if (names.length === 1) return this.single(names[0]);
 
     const settled = await Promise.allSettled(names.map((name) => this.research(name, false)));
     this.checkAbort();
@@ -144,17 +146,16 @@ export class Orchestrator {
   }
 
   /**
-   * 調査が 1 つ(またはナレッジがない)のときは、まとめずに、その回答を使う。
+   * 調査が 1 つのときは、まとめずに、その回答を使う。
    *
    * @param name - 調べるナレッジ
    * @returns 回答
    */
-  private async single(name: string | undefined): Promise<OrchestratorResult> {
-    const shape: RunShape | undefined = name === undefined ? undefined : { kind: 'research', name };
+  private async single(name: string): Promise<OrchestratorResult> {
     const r = await this.invoke({
       base: this.q.runDir,
-      knowledge: this.q.names,
-      shape,
+      knowledge: [name],
+      shape: { kind: 'research', name },
       onProgress: (text) => this.q.emit({ type: 'progress', text }),
       onStart: () => undefined,
       onWait: () => this.q.emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' }),
@@ -204,7 +205,8 @@ export class Orchestrator {
 
   private async merge(findings: Finding[], failed: string[], others: OrchestratorRequest['others']): Promise<RunResult> {
     const base = path.join(this.q.runDir, 'merge');
-    fs.rmSync(path.join(base, 'outputs'), { recursive: true, force: true });
+    // 2 回目のまとめは、作り直す
+    removeRunDir(base);
     fs.mkdirSync(path.join(base, 'outputs'), { recursive: true });
     // 調査の生成ファイルを 1 か所に集める(名前が重なれば `<ナレッジ>-<名前>`)
     const taken = new Set<string>();
@@ -212,7 +214,7 @@ export class Orchestrator {
       let content = f.content;
       for (const file of this.files(f.outputDir)) {
         let to = file;
-        for (let i = 1; taken.has(to); i++) to = `${f.name}${i > 1 ? i : ''}-${file}`;
+        while (taken.has(to)) to = `${f.name}-${to}`;
         taken.add(to);
         fs.copyFileSync(path.join(f.outputDir, file), path.join(base, 'outputs', to));
         content = content.split(`outputs/${encodeURI(file)}`).join(`outputs/${encodeURI(to)}`);
@@ -229,7 +231,7 @@ export class Orchestrator {
       ...(others.length
         ? [
             '- これまでの調査では答えられず、下のナレッジを調べる必要があるときだけ、回答を書かずに `NEED_KNOWLEDGE: <名前>` の 1 行だけを返してください(1 つだけ)。',
-            ...others.map((o) => `  - ${o.name}: ${o.description || '(説明なし)'}`),
+            ...others.map((o) => `  - ${o.name}: ${o.description}`),
           ]
         : []),
     ].join('\n');
@@ -251,7 +253,7 @@ export class Orchestrator {
   private async invoke(o: {
     base: string;
     knowledge: string[];
-    shape?: RunShape;
+    shape: RunShape;
     label?: string;
     merge?: boolean;
     onProgress: (text: string) => void;
@@ -282,7 +284,7 @@ export class Orchestrator {
         outputDir: run.outputDir,
         attachments,
         attachmentsDir: run.attachmentsDir,
-        ...(o.shape ? { extraDirs: [run.outputDir, run.attachmentsDir] } : {}),
+        extraDirs: [run.outputDir, run.attachmentsDir],
         ...(o.merge ? { merge: true } : {}),
         signal: q.signal,
         onProgress: o.onProgress,

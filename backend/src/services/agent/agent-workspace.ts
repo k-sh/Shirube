@@ -15,7 +15,7 @@ import {
   validExtraFile,
   type ExtraKind,
 } from './agent-extras';
-import { KNOWLEDGE_LINKS, placeEntries, placeKnowledge } from './knowledge-link';
+import { KNOWLEDGE_LINKS, mirrorOf, placeEntries, placeKnowledge, removeRunDir } from './knowledge-link';
 import { KNOWLEDGE_PREFIX, MAX_CONFIG_BYTES, readKnowledgeConfig, readRegistered, validKnowledgeRest, type KnowledgeConfig } from './knowledge-config';
 import {
   agentFile,
@@ -162,6 +162,8 @@ export class AgentWorkspace {
   readonly knowledgeConfigDir: string;
   readonly agentsMdPath: string;
   readonly codexHome: string;
+  /** リンクを作れない環境で使い回す、ナレッジの写しの場所 */
+  private readonly mirrorDir: string;
   readonly homeDir: string;
   /** `rg` にシンボリックリンクをたどらせる設定ファイル(ナレッジはリンクで置くため) */
   readonly ripgrepConfig: string;
@@ -183,6 +185,7 @@ export class AgentWorkspace {
     this.knowledgeConfigDir = path.join(this.baseDir, 'knowledge');
     this.agentsMdPath = path.join(this.baseDir, 'AGENTS.md');
     this.codexHome = path.join(this.baseDir, 'codex-home');
+    this.mirrorDir = path.join(this.baseDir, 'mirror');
     this.homeDir = path.join(this.baseDir, 'home');
     for (const d of [this.skillsDir, this.agentsDir, this.hooksDir, this.knowledgeConfigDir, this.codexHome, this.homeDir])
       fs.mkdirSync(d, { recursive: true });
@@ -1076,6 +1079,28 @@ export class AgentWorkspace {
   }
 
   /**
+   * サーバの起動時に、前の写しを消し、リンクを作れないナレッジの写しを作っておく(要件 54.14)。
+   *
+   * @returns 作り終わると解決する
+   */
+  async prepareMirrors(): Promise<void> {
+    fs.rmSync(this.mirrorDir, { recursive: true, force: true });
+    const probe = fs.mkdtempSync(path.join(this.baseDir, 'link-check-'));
+    try {
+      for (const b of this.bases.list().filter((x) => fs.existsSync(x.dir))) {
+        try {
+          fs.symlinkSync(path.resolve(b.dir), path.join(probe, b.name), 'junction');
+          fs.readdirSync(path.join(probe, b.name));
+        } catch {
+          await mirrorOf(b.dir, this.mirrorDir);
+        }
+      }
+    } finally {
+      removeRunDir(probe);
+    }
+  }
+
+  /**
    * 調査・まとめの実行の思考の過程から取り除くパス。起動する場所は `.`、その上は `..` にする。
    *
    * @param base - 作業ディレクトリ
@@ -1084,9 +1109,8 @@ export class AgentWorkspace {
    * @param shape - 調査かまとめか
    * @returns 置き換えるパスと代わりの表記
    */
-  runMasks(base: string, cwd: string, runner: AgentRunnerKind, shape?: RunShape): PathMask[] {
+  runMasks(base: string, cwd: string, runner: AgentRunnerKind, shape: RunShape): PathMask[] {
     const masks = this.pathMasks(cwd, runner).map((m) => ({ from: m.from, to: pathLocalizer(shape)(m.to) }));
-    if (!shape) return masks;
     const up = shape.kind === 'research' ? '../..' : '..';
     const real = fs.existsSync(base) ? fs.realpathSync(base) : base;
     return [...masks, ...[...new Set([base, real])].map((from) => ({ from, to: up }))];
@@ -1178,7 +1202,11 @@ export class AgentWorkspace {
     fs.mkdirSync(link, { recursive: true });
     const present = bases.filter((b) => fs.existsSync(b.dir));
     // リンクを張れないときは写すため、使う前に ready を待つ。調査は、直下の項目を 1 つずつ置く
-    const ready = Promise.all(present.map((b) => (shape?.kind === 'research' ? placeEntries(b.dir, cwd) : placeKnowledge(b.dir, path.join(link, b.name)))));
+    const ready = Promise.all(
+      present.map((b) =>
+        shape?.kind === 'research' ? placeEntries(b.dir, cwd, this.mirrorDir) : placeKnowledge(b.dir, path.join(link, b.name), this.mirrorDir),
+      ),
+    );
     // システムごとの構成での名前(共通は名前、ナレッジのものは `<ナレッジ>/<名前>`)で選び、置いた名前に戻す
     const pick = (kind: 'skills' | 'subagents', entries: Array<{ name: string; key: string }>): string[] | null => {
       const keys = selectForSystem(

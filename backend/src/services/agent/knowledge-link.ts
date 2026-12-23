@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveWithin } from '../safe-path';
@@ -10,30 +11,104 @@ let warned = false;
 /**
  * 作業ディレクトリに、ナレッジのディレクトリを置く。
  * リンクを張る(Windows では、管理者権限も開発者モードも要らないジャンクション。ほかの OS では通常のシンボリックリンク)。
- * リンクを張れない・張ったリンクが読めない場所(ネットワーク共有など)では、中身を写す。
+ * リンクを張れない・張ったリンクが読めない場所(ネットワーク共有など)では、写しを 1 回作って使い回し、写しにリンクする。
+ * 写しにもリンクできなければ、中身を写す。
  *
  * @param target - ナレッジのディレクトリ
  * @param link - 作業ディレクトリ内の置き場所
+ * @param mirrorRoot - 使い回す写しを置くディレクトリ(省略時は毎回写す)
  * @returns 写し終わると解決する(リンクを張れたときは、すぐに解決する)
  */
-export function placeKnowledge(target: string, link: string): Promise<void> {
+export function placeKnowledge(target: string, link: string, mirrorRoot?: string): Promise<void> {
+  const error = tryLink(target, link);
+  if (!error) return Promise.resolve();
+  if (!warned) {
+    warned = true;
+    console.warn(`[knowledge-compass] ナレッジへのリンクを作れないため、写しを使います(ナレッジが大きいと時間がかかります): ${error.message}`);
+  }
+  const copy = (from: string): Promise<void> => {
+    const root = fs.realpathSync(from);
+    return copyDir(root, '', link, new Set([root]));
+  };
+  if (!mirrorRoot) return copy(target);
+  return mirrorOf(target, mirrorRoot).then((mirror) => (tryLink(mirror, link) ? copy(mirror) : undefined));
+}
+
+/**
+ * リンクを張り、読めることを確かめる。
+ *
+ * @param target - リンクの先
+ * @param link - リンクの場所
+ * @returns 張れなければ理由
+ */
+function tryLink(target: string, link: string): Error | undefined {
   let linked = false;
   try {
     // 種類の指定は Windows だけが使う
     fs.symlinkSync(path.resolve(target), link, 'junction');
     linked = true;
     fs.readdirSync(link);
-    return Promise.resolve();
+    return undefined;
   } catch (e) {
     // 読めないジャンクションは lstat がリンクと答えないことがあるため、作ったものは種類を調べずに外す
     if (linked) fs.unlinkSync(link);
-    if (!warned) {
-      warned = true;
-      console.warn(`[knowledge-compass] ナレッジへのリンクを作れないため、質問のたびに写します(ナレッジが大きいと時間がかかります): ${(e as Error).message}`);
-    }
-    const root = fs.realpathSync(target);
-    return copyDir(root, '', link, new Set([root]));
+    return e as Error;
   }
+}
+
+/** 作っている途中の写し(同じ写しを同時に作らない) */
+const building = new Map<string, Promise<string>>();
+
+/**
+ * ナレッジの写しを返す。ファイルの一覧・大きさ・更新時刻が変わったら作り直す。
+ * 前の写しは実行中の質問が使うことがあるため消さない(サーバの起動時にまとめて消す)。
+ *
+ * @param target - ナレッジのディレクトリ
+ * @param mirrorRoot - 写しを置くディレクトリ
+ * @returns 写しのディレクトリ
+ */
+export async function mirrorOf(target: string, mirrorRoot: string): Promise<string> {
+  const root = fs.realpathSync(target);
+  const hash = (text: string): string => crypto.createHash('sha256').update(text).digest('hex').slice(0, 16);
+  const dir = path.join(mirrorRoot, hash(root), hash(await signature(root, '', new Set([root]))));
+  if (fs.existsSync(dir)) return dir;
+  let task = building.get(dir);
+  if (!task) {
+    const tmp = `${dir}.tmp`;
+    task = fs.promises
+      .rm(tmp, { recursive: true, force: true })
+      .then(() => copyDir(root, '', tmp, new Set([root])))
+      .then(() => fs.promises.rename(tmp, dir))
+      .then(() => dir)
+      .finally(() => building.delete(dir));
+    building.set(dir, task);
+  }
+  return task;
+}
+
+/**
+ * 写す対象の一覧(パス・大きさ・更新時刻)を作る。
+ *
+ * @param root - ナレッジの実パス
+ * @param rel - 調べるディレクトリの、ナレッジからの相対パス
+ * @param ancestors - たどってきたディレクトリの実パス(リンクの循環を止める)
+ * @returns 1 行 1 件
+ */
+async function signature(root: string, rel: string, ancestors: Set<string>): Promise<string> {
+  const lines: string[] = [];
+  for (const name of (await fs.promises.readdir(path.join(root, rel))).sort()) {
+    if (name.startsWith('.')) continue;
+    const child = path.join(rel, name);
+    try {
+      const real = resolveWithin(root, child);
+      const stat = await fs.promises.stat(real);
+      if (stat.isFile()) lines.push(`${child}\t${stat.size}\t${stat.mtimeMs}`);
+      else if (stat.isDirectory() && !ancestors.has(real)) lines.push(child, await signature(root, child, new Set([...ancestors, real])));
+    } catch {
+      // 読めないもの・外を指すリンクは、写しにも含めない
+    }
+  }
+  return lines.join('\n');
 }
 
 /** 調査の作業ディレクトリに置かない、ナレッジの直下の指示ファイル(組み立てたものに置き換える) */
@@ -45,16 +120,17 @@ const REPLACED_FILES = new Set(['agents.md', 'claude.md', 'gemini.md']);
  *
  * @param target - ナレッジのディレクトリ
  * @param dest - 置き先(実体のディレクトリ)
+ * @param mirrorRoot - リンクを作れないときに使い回す写しを置くディレクトリ
  * @returns 置き終わると解決する
  */
-export async function placeEntries(target: string, dest: string): Promise<void> {
+export async function placeEntries(target: string, dest: string, mirrorRoot?: string): Promise<void> {
   const root = fs.realpathSync(target);
   for (const name of fs.readdirSync(root)) {
     const to = path.join(dest, name);
     if (name.startsWith('.') || REPLACED_FILES.has(name.toLowerCase()) || fs.lstatSync(to, { throwIfNoEntry: false })) continue;
     try {
       const real = resolveWithin(root, name);
-      if (fs.statSync(real).isDirectory()) await placeKnowledge(real, to);
+      if (fs.statSync(real).isDirectory()) await placeKnowledge(real, to, mirrorRoot);
       else placeFile(real, to);
     } catch (e) {
       console.warn(`[knowledge-compass] ナレッジを置けませんでした(飛ばします): ${name}: ${(e as Error).message}`);

@@ -5,8 +5,30 @@ import { AuthService } from '../../core/auth.service';
 import { AppUrlPipe } from '../../core/base-path';
 import { ChatService } from '../../core/chat.service';
 import { createSidebarState, toggleSidebarWithFocus } from '../../core/sidebar-state';
-import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices, RouteStep, ThoughtStep, PromptInfo } from '../../core/models';
-import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery, originalKind } from '../../core/util';
+import type {
+  ChatEvent,
+  ChatSession,
+  Feedback,
+  FileInfo,
+  Message,
+  ModelChoices,
+  PromptInfo,
+  ResearchState,
+  ResearchStatus,
+  RouteStep,
+  ThoughtStep,
+} from '../../core/models';
+import {
+  copyText,
+  errorMessage,
+  formatBytes,
+  formatDateTime,
+  formatDuration,
+  knowledgeChips,
+  knowledgeQuery,
+  originalKind,
+  thoughtGroups,
+} from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { IconComponent } from '../../shared/icon.component';
 import { ClarifyCardComponent } from './clarify-card.component';
@@ -150,6 +172,9 @@ export class ChatPage {
   readonly pendingAgents = signal<string[]>([]);
   /** 生成中に thought で受け取った思考の過程(送信ごと・回答の受信で空にする) */
   readonly liveThoughts = signal<ThoughtStep[]>([]);
+  /** 生成中の、ナレッジごとの調査の状態(複数のナレッジを調べるときだけ) */
+  readonly research = signal<ResearchStatus[]>([]);
+  readonly researchLabels: Record<ResearchState, string> = { waiting: '順番待ち', running: '調査中', done: '完了', failed: '失敗' };
   /** この画面で生成中の質問のセッション(生成中の思考の過程は、このセッションを表示しているときだけ出す) */
   readonly liveSession = signal<string | null>(null);
   /** 呼び出せるプロンプト(`/` を入力したときに読み込む) */
@@ -205,6 +230,8 @@ export class ChatPage {
   readonly formatDateTime = formatDateTime;
   readonly formatDuration = formatDuration;
   readonly knowledgeQuery = knowledgeQuery;
+  readonly knowledgeChips = knowledgeChips;
+  readonly thoughtGroups = thoughtGroups;
   readonly originalKind = originalKind;
 
   /** サイドバーを開く・閉じる。描画が終わってから、もう一方のボタンにフォーカスを移す */
@@ -326,7 +353,10 @@ export class ChatPage {
     this.progress.set(id !== null && id === this.streamingId ? '回答を生成しています…' : '');
     this.pendingAgents.set([]);
     // 思考の過程は生成中の質問のもの。生成中は画面を移っても消さず、戻ったときに離れていた間の分も含めて出す(表示は生成中のセッションだけ)
-    if (this.streamingId === null) this.liveThoughts.set([]);
+    if (this.streamingId === null) {
+      this.liveThoughts.set([]);
+      this.research.set([]);
+    }
     if (!id) return;
     await this.refreshMessages(id);
   }
@@ -709,6 +739,7 @@ export class ChatPage {
     this.error.set('');
     this.pendingAgents.set([]);
     this.liveThoughts.set([]);
+    this.research.set([]);
     this.progress.set('送信しています…');
     clearTimeout(this.pollTimer);
     const files = this.pendingFiles();
@@ -746,6 +777,7 @@ export class ChatPage {
       this.streamingId = null;
       this.liveSession.set(null);
       this.liveThoughts.set([]);
+      this.research.set([]);
       this.busy.set(false);
       if (id === null || this.currentId() === id) this.progress.set('');
     }
@@ -785,8 +817,17 @@ export class ChatPage {
         });
         break;
       case 'progress':
-        if (visible) this.progress.set(e.text);
+        // ナレッジごとの進捗は、そのナレッジの行に出す(戻ったときのために、画面を離れている間も集める)
+        if (e.knowledge && this.research().some((r) => r.knowledge === e.knowledge)) {
+          this.research.update((l) => l.map((r) => (r.knowledge === e.knowledge ? { ...r, text: e.text } : r)));
+        } else if (visible) this.progress.set(e.text);
         break;
+      case 'research': {
+        const next: ResearchStatus = { knowledge: e.knowledge, state: e.state, added: e.added, text: '' };
+        this.research.update((l) => (l.some((r) => r.knowledge === e.knowledge) ? l.map((r) => (r.knowledge === e.knowledge ? next : r)) : [...l, next]));
+        if (visible) this.progress.set(e.added ? '追加で調べています…' : 'ナレッジごとに調べています…');
+        break;
+      }
       case 'route':
         if (visible && !this.pendingAgents().includes(e.agent)) {
           this.pendingAgents.update((l) => [...l, e.agent]);

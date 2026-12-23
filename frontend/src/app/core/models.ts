@@ -106,6 +106,19 @@ export interface Clarify {
 export interface ThoughtStep {
   kind: 'reasoning' | 'command';
   text: string;
+  /** どの調査のものか(ナレッジの名前か「まとめ」。実行が 1 つのときはなし) */
+  knowledge?: string;
+}
+
+export type ResearchState = 'waiting' | 'running' | 'done' | 'failed';
+
+/** 生成中の、ナレッジごとの調査の状態 */
+export interface ResearchStatus {
+  knowledge: string;
+  state: ResearchState;
+  added?: boolean;
+  /** 最新の進捗 */
+  text: string;
 }
 
 export interface KnowledgeSelection {
@@ -113,6 +126,10 @@ export interface KnowledgeSelection {
   /** 対象システムの紐付け・AI の選択・すべて */
   source: 'system' | 'ai' | 'all';
   reason: string;
+  /** 追加で調べたナレッジ(`names` にも含む) */
+  added?: string[];
+  /** 調べられなかったナレッジ */
+  failed?: string[];
 }
 
 /** ナレッジのプロンプト(入力欄の先頭の `/` で呼び出す) */
@@ -151,7 +168,8 @@ export interface Message {
 
 export type ChatEvent =
   | { type: 'user_message'; message: Message; session: { id: string; title: string } }
-  | { type: 'progress'; text: string }
+  | { type: 'progress'; text: string; knowledge?: string }
+  | { type: 'research'; knowledge: string; state: ResearchState; added?: boolean }
   | { type: 'route'; agent: string }
   | { type: 'thought'; step: ThoughtStep }
   | { type: 'assistant_message'; message: Message }
@@ -817,7 +835,8 @@ export interface AgentTrialResult {
 
 /** 試し実行の SSE のイベント */
 export type AgentTrialEvent =
-  | { type: 'progress'; text: string }
+  | { type: 'progress'; text: string; knowledge?: string }
+  | { type: 'research'; knowledge: string; state: ResearchState; added?: boolean }
   | { type: 'route'; agent: string }
   | { type: 'thought'; step: ThoughtStep }
   | ({ type: 'trial_result' } & AgentTrialResult)
