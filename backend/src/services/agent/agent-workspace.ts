@@ -501,22 +501,6 @@ export class AgentWorkspace {
   }
 
   /**
-   * 共通の設定が指しているナレッジ(`{{<名前>}}` と、ファイルのパス `knowledge/<名前>/<ファイル>`)を調べる。
-   *
-   * @param texts - 置き換える前の内容
-   * @returns ナレッジの名前
-   */
-  private referencedKnowledge(texts: string[]): string[] {
-    return this.bases
-      .list()
-      .map((b) => b.name)
-      .filter((name) => {
-        const re = new RegExp(`\\{\\{${name}\\}\\}|(?<![\\w./-])(?:\\./)?knowledge/${name}/[^\\s\`'"()<>*]`);
-        return texts.some((t) => re.test(t));
-      });
-  }
-
-  /**
    * 編集中の AGENT 設定のファイルを規則に照らして点検する(保存しない)。
    *
    * @param internal - 内部のパス(`AGENTS.md` か `skills/<名前>/<相対パス>`)
@@ -1203,8 +1187,6 @@ export class AgentWorkspace {
     picked: { skills: string[] | null; subagents: string[] | null };
     /** ナレッジのフォルダから読んだ SKILL(スクリプトを実行させない) */
     noScripts: string[];
-    /** 参照用に置いた、調べる対象ではないナレッジ */
-    refs: string[];
   } {
     const info = runnerInfo(runner);
     const outputDir = path.join(runDir, 'outputs');
@@ -1221,23 +1203,11 @@ export class AgentWorkspace {
     // 共通の SKILL のうち、参照するナレッジがすべて対象外のものは渡さない
     const all = every.filter((s) => s.knowledge.length === 0 || s.knowledge.some((k) => names.includes(k.name)));
     const placed = placeNames(selected, { skills: every.map((s) => s.name), agents: this.listAgents().map((a) => a.name) });
-    const md = this.getAgentsMd();
-    // 調べないナレッジでも、共通の設定が指していれば、参照用に隣へ置く
-    const refs = shape ? this.referencedBases([md, ...this.commonTexts(all, layout, runner, system)], names) : [];
-    const localize = pathLocalizer(
-      shape,
-      refs.map((b) => b.name),
-    );
+    const localize = pathLocalizer(shape);
     const render = (text: string): string => localize(this.renderPlaceholders(text, 'outputs/'));
     const renderCommon = (text: string): string => render(this.expandKnowledge(text));
-    const common = localize(this.withSearchNote(this.renderInstructions(this.expandKnowledge(md), 'outputs/', all, names), runner, names));
-    const instructions =
-      common +
-      knowledgeInstructions(selected, render) +
-      shapeNote(
-        shape,
-        refs.map((b) => b.name),
-      );
+    const common = localize(this.withSearchNote(this.renderInstructions(this.expandKnowledge(this.getAgentsMd()), 'outputs/', all, names), runner, names));
+    const instructions = common + knowledgeInstructions(selected, render) + shapeNote(shape);
     fs.writeFileSync(path.join(cwd, 'AGENTS.md'), instructions);
     const skillDirs = new Set(['.agents/skills', '.github/skills', LAYOUTS[layout].skillsDir]);
     if (info.skillsDir) skillDirs.add(info.skillsDir);
@@ -1270,16 +1240,11 @@ export class AgentWorkspace {
     fs.mkdirSync(link, { recursive: true });
     const present = bases.filter((b) => fs.existsSync(b.dir));
     // リンクを張れないときは写すため、使う前に ready を待つ。調査は、直下の項目を 1 つずつ置く
-    const ready = Promise.all([
-      ...present.map((b) =>
+    const ready = Promise.all(
+      present.map((b) =>
         shape?.kind === 'research' ? placeEntries(b.dir, cwd, this.mirrorDir) : placeKnowledge(b.dir, path.join(link, b.name), this.mirrorDir),
       ),
-      ...refs.map((b) => {
-        const dir = path.join(link, b.name);
-        fs.mkdirSync(dir, { recursive: true });
-        return placeEntries(b.dir, dir, this.mirrorDir);
-      }),
-    ]);
+    );
     // システムごとの構成での名前(共通は名前、ナレッジのものは `<ナレッジ>/<名前>`)で選び、置いた名前に戻す
     const pick = (kind: 'skills' | 'subagents', entries: Array<{ name: string; key: string }>): string[] | null => {
       const keys = selectForSystem(
@@ -1301,50 +1266,7 @@ export class AgentWorkspace {
       ),
     };
     const noScripts = placed.skills.filter((s) => s.fromFolder).map((s) => s.name);
-    return {
-      cwd,
-      outputDir,
-      attachmentsDir,
-      skills: skills.map((s) => s.name),
-      subagents,
-      hooks,
-      configHome,
-      harness,
-      ready,
-      picked,
-      noScripts,
-      refs: refs.map((b) => b.name),
-    };
-  }
-
-  /**
-   * この実行で AI に渡す、指示ファイル以外の共通の設定の内容を読む。
-   *
-   * @param skills - 渡す SKILL
-   * @param layout - AGENT 設定のディレクトリ構成
-   * @param runner - 実行方式
-   * @param system - 対象システム
-   * @returns SKILL・サブエージェント・フックの内容
-   */
-  private commonTexts(skills: SkillSummary[], layout: AgentConfigLayout, runner: string, system: string | null): string[] {
-    // サブエージェントとフックは、AI に渡すとき(placeExtras と同じ条件)だけ対象にする
-    const extras = runner === 'original-agent' || LAYOUTS[layout].runner === runner;
-    const files = skills.flatMap((s) => s.files.map((rel) => path.join(this.skillsDir, s.name, rel)));
-    const agents = extras ? this.listAgents().map((a) => path.join(this.agentsDir, a.file)) : [];
-    const texts = [...files, ...agents].map((file) => fs.readFileSync(file, 'utf8'));
-    return extras ? [...texts, ...this.hookContents(system)] : texts;
-  }
-
-  /**
-   * 共通の設定が指しているナレッジのうち、調べる対象ではなく、フォルダがあるもの。
-   *
-   * @param texts - 置き換える前の内容
-   * @param names - 調べるナレッジ
-   * @returns 参照用に置くナレッジ
-   */
-  private referencedBases(texts: string[], names: string[]): ReturnType<KnowledgeBases['list']> {
-    const referenced = this.referencedKnowledge(texts).filter((name) => !names.includes(name));
-    return this.selectedBases(referenced).filter((b) => fs.existsSync(b.dir));
+    return { cwd, outputDir, attachmentsDir, skills: skills.map((s) => s.name), subagents, hooks, configHome, harness, ready, picked, noScripts };
   }
 
   /**
@@ -1504,10 +1426,9 @@ export type RunShape = { kind: 'research'; name: string } | { kind: 'merge' };
  * 作業ディレクトリ基準で書いたパスを、起動する場所(`knowledge/<名前>/` か `knowledge/`)基準に直す関数を作る。
  *
  * @param shape - 調査かまとめか(なければ直さない)
- * @param refs - 調査で、参照用に隣へ置いたナレッジ
  * @returns 置き換える関数
  */
-export function pathLocalizer(shape?: RunShape, refs: string[] = []): (text: string) => string {
+export function pathLocalizer(shape?: RunShape): (text: string) => string {
   if (!shape) return (text) => text;
   const up = shape.kind === 'research' ? '../../' : '../';
   // ほかのパスの途中(`../outputs/` や URL)は直さない
@@ -1517,29 +1438,25 @@ export function pathLocalizer(shape?: RunShape, refs: string[] = []): (text: str
   const tail = shape.kind === 'research' ? '(/|(?![\\w-]))' : '(/)';
   const knowledge = new RegExp(`${head}${name}${tail}`, 'g');
   const shared = new RegExp(`${head}(outputs|attachments)/`, 'g');
-  const siblings = shape.kind === 'research' && refs.length ? new RegExp(`${head}knowledge/(${refs.join('|')})(?![\\w-])`, 'g') : null;
-  return (text) => {
-    const local = text.replace(shared, `${up}$1/`).replace(knowledge, (_m, slash: string) => (slash ? './' : '.'));
-    return siblings ? local.replace(siblings, '../$1') : local;
-  };
+  return (text) => text.replace(shared, `${up}$1/`).replace(knowledge, (_m, slash: string) => (slash ? './' : '.'));
 }
 
 /**
  * 起動する場所の説明(指示ファイルの末尾に加える)。
  *
  * @param shape - 調査かまとめか
- * @param refs - 参照用に置いたナレッジ
  * @returns Markdown の節(なければ空)
  */
-function shapeNote(shape: RunShape | undefined, refs: string[]): string {
+function shapeNote(shape?: RunShape): string {
   if (!shape) return '';
   const up = shape.kind === 'research' ? '../../' : '../';
   const here =
     shape.kind === 'research'
       ? `今いるディレクトリがナレッジ \`${shape.name}\` です。指示にある \`knowledge/${shape.name}/\`・\`knowledge/\` と、ナレッジの指示の相対パスは、ここが起点です。`
       : '今いるディレクトリに、すべてのナレッジが `<名前>/` で置いてあります。';
-  const note = refs.length
-    ? `\n- 参照用に ${refs.map((n) => `\`${shape.kind === 'research' ? '../' : './'}${n}/\``).join('、')} も置いてあります。指示で指定されたファイルを読むためのもので、調査の対象ではありません。`
-    : '';
-  return `\n## 作業する場所(システムが加える指示)\n- ${here}${note}\n- 作成するファイルは \`${up}outputs/\` に書き出してください。添付ファイルは \`${up}attachments/\` にあります。\n`;
+  const outside =
+    shape.kind === 'research'
+      ? `今回の調査の対象は \`${shape.name}\` だけです。ほかのナレッジ(\`knowledge/<ほかの名前>/\`)を指す指示は対象外なので、飛ばしてください。`
+      : 'ここに置いていないナレッジを指す指示は対象外なので、飛ばしてください。';
+  return `\n## 作業する場所(システムが加える指示)\n- ${here}\n- ${outside}\n- 作成するファイルは \`${up}outputs/\` に書き出してください。添付ファイルは \`${up}attachments/\` にあります。\n`;
 }

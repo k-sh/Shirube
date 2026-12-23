@@ -194,7 +194,6 @@ describe('AgentWorkspace', () => {
     expect(r).toEqual({
       picked: { skills: null, subagents: null },
       noScripts: [],
-      refs: [],
       cwd: run,
       outputDir: path.join(run, 'outputs'),
       attachmentsDir: path.join(run, 'attachments'),

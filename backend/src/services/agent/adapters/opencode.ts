@@ -77,7 +77,7 @@ export const opencodeAdapter: CliAdapter = {
         XDG_DATA_HOME: path.join(home, 'data'),
         XDG_CACHE_HOME: path.join(home, 'cache'),
         XDG_STATE_HOME: path.join(home, 'state'),
-        OPENCODE_CONFIG_CONTENT: opencodeConfig(llm.base, input.model, [...(input.extraDirs ?? []), ...(input.readDirs ?? [])]),
+        OPENCODE_CONFIG_CONTENT: opencodeConfig(llm.base, input.model, input.extraDirs),
         // 本物のキーではなく、実行ごとの使い捨てトークン(Knowledge Compass の中継が本物のキーに差し替える)
         QA_LLM_API_KEY: llm.key,
         OPENCODE_DISABLE_AUTOUPDATE: '1',

@@ -187,10 +187,8 @@ export class CitationService {
     const fromWorkdir = (rel: string): string | undefined => {
       const norm = path.posix.normalize(rel);
       if (norm.startsWith(KNOWLEDGE_MOUNT)) return norm.slice(KNOWLEDGE_MOUNT.length);
-      if (base === undefined || norm.startsWith('/')) return undefined;
-      // 調査の場所からは、参照用に隣へ置いたナレッジを `../<名前>/` で指す
-      const joined = path.posix.normalize(base ? `${base}/${norm}` : norm);
-      return joined === '.' || joined === '..' || joined.startsWith('../') ? undefined : joined;
+      if (base === undefined || norm === '..' || norm.startsWith('../') || norm.startsWith('/')) return undefined;
+      return base ? `${base}/${norm}` : norm;
     };
 
     /**

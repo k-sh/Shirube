@@ -45,7 +45,7 @@ export const geminiCliAdapter: CliAdapter = {
         '--approval-mode',
         'yolo',
         '--skip-trust',
-        ...[...(input.extraDirs ?? []), ...(input.readDirs ?? [])].flatMap((dir) => ['--include-directories', dir]),
+        ...(input.extraDirs ?? []).flatMap((dir) => ['--include-directories', dir]),
       ],
       env: {
         ...commonEnv(workspace),

@@ -277,7 +277,7 @@ export class Orchestrator {
       o.onStart();
       const { text } = await runner.run({
         prompt,
-        knowledge: [...o.knowledge, ...run.refs],
+        knowledge: o.knowledge,
         noScripts: run.noScripts,
         model: q.model,
         runDir: run.cwd,
@@ -285,7 +285,6 @@ export class Orchestrator {
         attachments,
         attachmentsDir: run.attachmentsDir,
         extraDirs: [run.outputDir, run.attachmentsDir],
-        readDirs: [...run.refs.map((n) => path.join(o.base, 'knowledge', n)), ...(run.refs.length ? workspace.knowledgeDirs(run.refs) : [])],
         ...(o.merge ? { merge: true } : {}),
         signal: q.signal,
         onProgress: o.onProgress,

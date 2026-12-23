@@ -333,27 +333,25 @@ describe('作業ディレクトリの部品', () => {
     expect(answer.content).not.toContain('outputs/');
   });
 
-  it('共通の設定の {{名前}} を置き換え、指しているナレッジを参照用に置く', async () => {
+  it('共通の設定の {{名前}} を置き換え、調べないナレッジは対象外と指示する', async () => {
     const t = await three();
     const w = t.c.workspace;
-    w.setAgentsMd('# 共通\n最初に {{beta}}/docs/index.md を読む。knowledge/gamma/ も。{{nothing}} {{alpha}}');
+    w.setAgentsMd('# 共通\n{{alpha}}/docs/index.md と {{beta}}/docs/index.md。{{nothing}}');
     fs.writeFileSync(path.join(w.knowledgeConfigDir, '..', 'agents', 'h.md'), '---\nname: h\ndescription: h\n---\n{{alpha}}/a.md');
     const run = w.prepareRun(path.join(t.base, 'x'), 'claude-code', 'claude-code', null, ['alpha'], { kind: 'research', name: 'alpha' });
     await run.ready;
     const md = fs.readFileSync(path.join(run.cwd, 'AGENTS.md'), 'utf8');
-    expect(run.refs).toEqual(['beta']);
-    expect(md).toContain('最初に ../beta/docs/index.md を読む。knowledge/gamma/ も。{{nothing}} .');
-    expect(md).toContain('参照用に `../beta/` も置いてあります');
-    expect(fs.existsSync(path.join(run.cwd, '..', 'beta'))).toBe(true);
-    expect(fs.existsSync(path.join(run.cwd, '..', 'gamma'))).toBe(false);
+    expect(md).toContain('./docs/index.md と knowledge/beta/docs/index.md。{{nothing}}');
+    expect(md).toContain('ほかのナレッジ(`knowledge/<ほかの名前>/`)を指す指示は対象外');
+    expect(fs.existsSync(path.join(run.cwd, '..', 'beta'))).toBe(false);
     expect(fs.readFileSync(path.join(run.cwd, '.claude', 'agents', 'h.md'), 'utf8')).toContain('./a.md');
     removeRunDir(path.join(t.base, 'x'));
 
-    const merge = w.prepareRun(path.join(t.base, 'm'), 'codex', 'codex', null, ['alpha', 'gamma'], { kind: 'merge' });
+    const merge = w.prepareRun(path.join(t.base, 'm'), 'codex', 'codex', null, ['alpha', 'beta'], { kind: 'merge' });
     await merge.ready;
-    expect(fs.readFileSync(path.join(merge.cwd, 'AGENTS.md'), 'utf8')).toContain('最初に ./beta/docs/index.md を読む');
-    expect(fs.existsSync(path.join(merge.cwd, 'beta'))).toBe(true);
-    expect(fs.readFileSync(path.join(merge.cwd, 'AGENTS.md'), 'utf8')).toContain('参照用に `./beta/` も置いてあります');
+    const merged = fs.readFileSync(path.join(merge.cwd, 'AGENTS.md'), 'utf8');
+    expect(merged).toContain('./alpha/docs/index.md と ./beta/docs/index.md');
+    expect(merged).toContain('ここに置いていないナレッジを指す指示は対象外');
     removeRunDir(path.join(t.base, 'm'));
 
     expect(w.preview('AGENTS.md', '{{beta}}/x {{zzz}}').content).toContain('knowledge/beta/x {{zzz}}');
@@ -380,41 +378,7 @@ describe('作業ディレクトリの部品', () => {
     const run = w.prepareRun(path.join(t.base, 'x'), 'codex', 'codex', null, ['alpha'], { kind: 'research', name: 'alpha' });
     await run.ready;
     expect(run.skills).not.toContain('toc');
-    expect(run.refs).toEqual([]);
     removeRunDir(path.join(t.base, 'x'));
-  });
-
-  it('既定の設定はほかのナレッジを置かず、参照用のナレッジは根拠のリンクになる', async () => {
-    const t = await three();
-    const w = t.c.workspace;
-    w.seedDefaults();
-    const run = w.prepareRun(path.join(t.base, 'x'), 'codex', 'codex', null, ['alpha'], { kind: 'research', name: 'alpha' });
-    await run.ready;
-    expect(run.refs).toEqual([]);
-    removeRunDir(path.join(t.base, 'x'));
-
-    // URL の途中や、AI に渡さないサブエージェントの指定では置かない
-    w.setAgentsMd('https://wiki.example.com/knowledge/beta/page');
-    fs.writeFileSync(path.join(w.knowledgeConfigDir, '..', 'agents', 'h.md'), '---\nname: h\ndescription: h\n---\n{{gamma}}/a.md');
-    const other = w.prepareRun(path.join(t.base, 'y'), 'claude-code', 'codex', null, ['alpha'], { kind: 'research', name: 'alpha' });
-    await other.ready;
-    expect(other.refs).toEqual([]);
-    removeRunDir(path.join(t.base, 'y'));
-    fs.rmSync(path.join(w.knowledgeConfigDir, '..', 'agents', 'h.md'));
-
-    fs.writeFileSync(path.join(t.c.workspace.knowledgeDirs(['beta'])[0], 'toc.md'), '目次');
-    w.setAgentsMd('{{beta}}/toc.md を読む');
-    let seen: string[] | undefined;
-    t.runner.impl = async (input) => {
-      seen = input.knowledge;
-      // 参照用のナレッジは、読み取りだけの指定で渡す(Codex の書き込みの許可には入れない)
-      expect(input.readDirs).toHaveLength(2);
-      expect(input.extraDirs).toHaveLength(2);
-      return { text: '[目次](../beta/toc.md) [外](../../secret.md) [絶対](/etc/passwd)' };
-    };
-    const { answer } = await chat(t, 'alpha');
-    expect(seen).toEqual(['alpha', 'beta']);
-    expect(answer.citations).toMatchObject([{ path: expect.stringContaining('beta/toc.md') }]);
   });
 
   it('パスの書き換えと、CLI への追加の許可', () => {

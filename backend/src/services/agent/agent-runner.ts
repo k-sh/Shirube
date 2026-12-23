@@ -31,8 +31,6 @@ export interface AgentRunInput {
   attachmentsDir?: string;
   /** 実行ディレクトリの外で、読み書きを許すディレクトリ(生成ファイルの出力先・添付) */
   extraDirs?: string[];
-  /** 起動する場所の外で読むディレクトリ(参照用のナレッジ)。書き込みを許可する指定には使わない */
-  readDirs?: string[];
   /** 調査の結果をまとめる実行 */
   merge?: boolean;
   signal: AbortSignal;
