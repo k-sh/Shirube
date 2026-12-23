@@ -273,7 +273,7 @@ describe('AgentWorkspace(複数構成)', () => {
     ws.createSkill('s1', 's1');
     ws.writeSkillFile('s1', 'SKILL.md', 'K=knowledge/b/');
     const before = [...ws.readConfigFiles()].join('|');
-    expect(ws.preview('AGENTS.md', 'A={{KNOWLEDGE_DIR1}} S={{SYSTEMS}}\n{{KNOWLEDGE_LIST}}')).toEqual({
+    expect({ content: instructionsBody(ws.preview('AGENTS.md', 'A={{KNOWLEDGE_DIR1}} S={{SYSTEMS}}\n{{KNOWLEDGE_LIST}}').content) }).toEqual({
       content:
         'A={{KNOWLEDGE_DIR1}} S=sys1\n- `knowledge/a/`(a、KNOWLEDGE_DIR1): 参照するスキルなし\n- `knowledge/b/`(b、KNOWLEDGE_DIR2): スキル s1 が参照する',
     });

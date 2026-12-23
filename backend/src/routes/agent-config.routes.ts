@@ -183,7 +183,7 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
   // AI に渡る内容のプレビュー。読み取りだけなので版・監査ログには残さない
   r.post('/agent-config/preview', (req, res) => {
     const body = parse(previewSchema, req.body);
-    res.json(c.workspace.preview(fromLayoutPath(layout(), body.path), body.content));
+    res.json(c.workspace.preview(fromLayoutPath(layout(), body.path), body.content, c.settings.get().agent.runner));
   });
   // AGENT 設定の点検。読み取りだけなので版・監査ログには残さない
   r.post('/agent-config/lint', (req, res) => {

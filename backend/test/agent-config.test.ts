@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fromLayoutPath, toLayoutPath } from '../src/services/agent/agent-layout';
-import { login, setup, type TestCtx } from './helpers';
+import { login, setup, type TestCtx, instructionsBody } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof login>>;
 
@@ -39,7 +39,9 @@ describe('AGENT 設定のファイルの API', () => {
     const versions = t.c.agentHistory.list(100, 0).total;
     const saved = t.c.workspace.getAgentsMd();
     const r = await preview({ path: 'AGENTS.md', content: 'K={{KNOWLEDGE_DIR}} {{KNOWLEDGE_LIST}}' }).expect(200);
-    expect(r.body).toEqual({
+    // 実行のときに加える「ナレッジの調べ方」も出る
+    expect(r.body.content).toContain('## ナレッジの調べ方');
+    expect({ content: instructionsBody(r.body.content) }).toEqual({
       content: 'K={{KNOWLEDGE_DIR}} - `knowledge/default/`(default、KNOWLEDGE_DIR1): スキル knowledge-search が参照する',
     });
     t.c.settings.update({ agent: { configLayout: 'claude-code' } });

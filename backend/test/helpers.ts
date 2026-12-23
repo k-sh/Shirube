@@ -189,5 +189,5 @@ export function parseSse(text: string): Array<{ event: string; data: Record<stri
 
 /** 指示ファイルから、実行のたびに加える「ナレッジの調べ方」の節を除く */
 export function instructionsBody(md: string): string {
-  return md.split('\n\n## ナレッジの調べ方(システムが加える指示)')[0];
+  return md.replace(/## ナレッジの調べ方\(システムが加える指示\)\n(- .*\n)+\n/, '');
 }

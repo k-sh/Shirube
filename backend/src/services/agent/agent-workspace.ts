@@ -334,11 +334,12 @@ export class AgentWorkspace {
    *
    * @param internal - 内部のパス(`AGENTS.md` か `skills/<名前>/<相対パス>`)
    * @param content - 編集中の内容
+   * @param runner - 今の実行方式(指示ファイルに加える「ナレッジの調べ方」に使う)
    * @returns 置換後の内容
    * @throws AppError(BAD_PATH) 指示ファイルでも SKILL の中のファイルでもないとき
    */
-  preview(internal: string, content: string): { content: string } {
-    if (internal === AGENTS_MD_PATH) return { content: this.renderInstructions(content, 'outputs/', this.listSkills()) };
+  preview(internal: string, content: string, runner: AgentRunnerKind = 'codex'): { content: string } {
+    if (internal === AGENTS_MD_PATH) return { content: this.withSearchNote(this.renderInstructions(content, 'outputs/', this.listSkills()), runner) };
     // サブエージェント・フックは、置き換えずにそのまま実行ディレクトリへ置く(フックは実行のときにまとめる)
     if (extraOf(internal)) return { content };
     const rest = internal.startsWith(SKILLS_PREFIX) ? internal.slice(SKILLS_PREFIX.length) : '';
@@ -750,6 +751,11 @@ export class AgentWorkspace {
   buildConfigToml(s: AppSettings): string {
     // OpenAI の API は Codex 組み込みの接続先(`openai`)を使う。API キーは環境変数 CODEX_API_KEY で渡し、ここには書かない
     const official = s.llm.provider === 'openai';
+    const extra = s.agent.extraConfigToml.trim();
+    const rgEnv = `RIPGREP_CONFIG_PATH = ${tomlString(this.ripgrepConfig)}`;
+    // 管理者が set の表を書いたときはその表に足し、set をほかの形で定義したときは何も足さない(TOML の二重定義を避ける)
+    const setTable = /^[ \t]*\[shell_environment_policy\.set\][^\n]*$/m;
+    const ownsSet = setTable.test(extra) || /^[ \t]*(shell_environment_policy\.)?set[ \t]*[.=]/m.test(extra);
     const lines = [
       '# このファイルは管理画面の設定から自動生成されます。直接編集しないでください。',
       `model = ${tomlString(s.llm.model)}`,
@@ -775,11 +781,11 @@ export class AgentWorkspace {
       '',
       '[shell_environment_policy]',
       'inherit = "core"',
-      // Codex はコマンドに一部の環境変数しか渡さない。管理者の追加設定に同じ表があるときは、重ねて定義しない
-      ...(s.agent.extraConfigToml.includes('shell_environment_policy') ? [] : [`set = { RIPGREP_CONFIG_PATH = ${tomlString(this.ripgrepConfig)} }`]),
+      // Codex はコマンドに一部の環境変数しか渡さない
+      ...(ownsSet ? [] : [`set = { ${rgEnv} }`]),
       '',
     ];
-    if (s.agent.extraConfigToml.trim()) lines.push('# --- 管理者追加設定 ---', s.agent.extraConfigToml.trim(), '');
+    if (extra) lines.push('# --- 管理者追加設定 ---', extra.replace(setTable, `$&\n${rgEnv}`), '');
     return lines.join('\n');
   }
 
@@ -922,7 +928,7 @@ export class AgentWorkspace {
     fs.mkdirSync(outputDir, { recursive: true });
     fs.mkdirSync(attachmentsDir, { recursive: true });
     const all = this.listSkills();
-    const instructions = `${this.renderAgentsMd('outputs/', all)}${this.searchNote(runner)}`;
+    const instructions = this.withSearchNote(this.renderAgentsMd('outputs/', all), runner);
     fs.writeFileSync(path.join(runDir, 'AGENTS.md'), instructions);
     const skillDirs = new Set(['.agents/skills', '.github/skills', LAYOUTS[layout].skillsDir]);
     if (info.skillsDir) skillDirs.add(info.skillsDir);
@@ -954,7 +960,19 @@ export class AgentWorkspace {
   }
 
   /**
-   * 指示ファイルの終わりに加える、ナレッジの調べ方。保存済みの AGENTS.md がスキルの利用に限っていても、
+   * 指示ファイルに「ナレッジの調べ方」を入れる。Codex は長い指示ファイルの後ろを切り捨てるため、先頭の見出しのすぐ後に置く。
+   *
+   * @param md - 置換後の指示ファイル
+   * @param runner - 実行方式
+   * @returns 節を入れた内容
+   */
+  private withSearchNote(md: string, runner: AgentRunnerKind): string {
+    const heading = /^# [^\n]*\n+/.exec(md)?.[0] ?? '';
+    return heading + this.searchNote(runner) + md.slice(heading.length);
+  }
+
+  /**
+   * 指示ファイルに加える、ナレッジの調べ方。保存済みの AGENTS.md がスキルの利用に限っていても、
    * スキルなしでナレッジを探せるようにする。
    *
    * @param runner - 実行方式(original-agent はシェルを使わないため、コマンドの説明は加えない)
@@ -968,7 +986,7 @@ export class AgentWorkspace {
     if (dirs.length === 0) return '';
     const lines = [
       '## ナレッジの調べ方(システムが加える指示)',
-      '- ふさわしいスキルがない・決められないときも、下のナレッジを検索して読み、回答の根拠にしてください。上の指示がスキルに限っていても、ナレッジの検索と読み取りは行えます。',
+      '- ふさわしいスキルがない・決められないときも、下のナレッジを検索して読み、回答の根拠にしてください。以降の指示がスキルに限っていても、ナレッジの検索と読み取りは行えます。',
       `- ナレッジの場所: ${dirs.map((d) => `\`${d}\``).join('、')}`,
     ];
     if (runner !== 'original-agent') {
@@ -976,7 +994,7 @@ export class AgentWorkspace {
         `- ナレッジはリンクで置かれています。検索は \`rg -L -n -i "<語>" ${dirs.join(' ')}\`(rg が無ければ \`grep -RniI\`)のように、リンクをたどる指定と場所を付けてください。付けないと、何もないように見えます。`,
       );
     }
-    return `\n\n${lines.join('\n')}\n`;
+    return `${lines.join('\n')}\n\n`;
   }
 
   /**

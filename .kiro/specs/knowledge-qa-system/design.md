@@ -1669,5 +1669,5 @@ erDiagram
 ## SKILL を使わないときのナレッジの検索(要件 51)
 
 - 原因: `knowledge/<名前>` はリンク(Windows はジャンクション)のため、`grep -r`・`rg`・`find` を `knowledge/` に向けても、たどらず何も見つからない
-- `prepareRun` が指示ファイルの終わりに「ナレッジの調べ方」の節を加える(`searchNote`)
+- `prepareRun` が指示ファイルの先頭(見出しのすぐ後)に「ナレッジの調べ方」の節を加える(プレビューにも出す)(`searchNote`)
 - `rg` は `RIPGREP_CONFIG_PATH`(`DATA_DIR/agent/ripgreprc` に `--follow`)。Codex はコマンドへ渡す環境変数を絞るため `shell_environment_policy.set` でも指定する

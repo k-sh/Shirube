@@ -687,6 +687,6 @@
 **Objective:** As a 利用者, I want ふさわしい SKILL が無い質問でも、ナレッジを調べて答えてほしい, so that ナレッジにある内容を取りこぼさない
 
 #### Acceptance Criteria
-1. The QA システム shall 実行のたびに指示ファイルへ、SKILL の利用の有無に関わらず `knowledge/` のすべてのナレッジを検索して読んでよいことと、その場所を加える(保存済みの AGENTS.md は変えない)
+1. The QA システム shall 実行のたびに指示ファイルの先頭(見出しのすぐ後)へ、SKILL の利用の有無に関わらず `knowledge/` のすべてのナレッジを検索して読んでよいことと、その場所を加える(保存済みの AGENTS.md は変えない)
 2. Where 実行方式が CLI, the QA システム shall リンクで置いたナレッジを検索できる指定(リンクをたどる指定と場所)を指示に加え、`rg` がリンクをたどる設定を実行の環境に渡す
 3. The QA システム shall 既定の AGENTS.md で、ふさわしい SKILL がないときは `knowledge/` を直接検索するよう指示する

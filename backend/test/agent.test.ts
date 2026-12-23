@@ -799,7 +799,7 @@ describe('ナレッジの調べ方(SKILL なし)', () => {
     const base = tmpDir();
     const ws = new AgentWorkspace(base, single(path.join(base, 'kb')), () => []);
     write(base, 'kb/手順.md', '障害対応');
-    ws.setAgentsMd('# 指示');
+    ws.setAgentsMd('# 指示\n\n本文');
     const dir = path.join(base, 'run');
     ws.prepareRun(dir, 'codex', runner);
     const s = defaultSettings();
@@ -820,9 +820,18 @@ describe('ナレッジの調べ方(SKILL なし)', () => {
   });
 
   it('original-agent にはコマンドの説明を加えず、管理者の追加設定に同じ表があれば Codex の設定には加えない', () => {
-    const { md, toml } = run('original-agent', '[shell_environment_policy.set]\nA = "1"');
-    expect(md).toContain('ふさわしいスキルがない');
+    const { md, toml } = run('original-agent', 'set.A = "1"');
+    // 見出しのすぐ後(長い指示ファイルでも切り捨てられない)
+    expect(md.startsWith('# 指示\n\n## ナレッジの調べ方')).toBe(true);
+    expect(md.endsWith('\n\n本文')).toBe(true);
     expect(md).not.toContain('rg -L');
     expect(toml).not.toContain('RIPGREP_CONFIG_PATH');
+  });
+
+  it('管理者の shell_environment_policy.set の表にも rg の設定を足し、コメントの記述には左右されない', () => {
+    const table = run('codex', '[shell_environment_policy.set]\nA = "1"').toml;
+    expect(table).toMatch(/\[shell_environment_policy\.set\]\nRIPGREP_CONFIG_PATH = ".*"\nA = "1"/);
+    expect(table).not.toContain('set = {');
+    expect(run('codex', '# shell_environment_policy はそのまま').toml).toContain('set = { RIPGREP_CONFIG_PATH');
   });
 });
