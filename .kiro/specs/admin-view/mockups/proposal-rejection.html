@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: 改善案を採用しない理由(admin-view 要件 30)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/app.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/admin-feedback.component.css">
+<style>
+  /* ---- 提案するスタイル ---- */
+  .rejection-form { margin: var(--space-3) 0; max-width: 40rem; }
+  .rejection-form textarea { width: 100%; }
+  .rejections th { white-space: nowrap; }
+  .rejections summary { cursor: pointer; font-weight: 600; }
+  .rejections td:nth-child(2), .rejections td:nth-child(3) { overflow-wrap: anywhere; }
+  /* ---- モックの説明用 ---- */
+  .mock-screen { max-width: 1000px; margin: 28px auto; padding: 0 24px; }
+  .mock-caption { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 6px; }
+  .mock-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #8c2341; color: #fff; font-size: 14px; }
+  .mock-note { margin: 0 0 10px; font-size: 14px; }
+  .mock-frame { border: 1px dashed var(--border-strong); border-radius: 12px; padding: 16px; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 3px; border-radius: 4px; }
+</style></head><body>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">1</span>改善案の操作</h2><p class="mock-note">「修整を取り入れず対応完了」が「採用しない…」になります。</p><div class="mock-frame"><section class="card proposal"><h3>改善案</h3><p class="warning banner" role="note">AI による提案です。仮適用して確かめてから保存してください。フィードバックの内容は利用者の入力です</p><p class="proposal-summary">言い換えで見つからなかった質問に対応するため、検索の手順に同義語の確認を加えます。</p><div class="row"><button type="button" class="primary">修整を仮適用</button><button type="button" class="mock-new">採用しない…</button></div><article class="proposal-change"><div class="row"><code class="proposal-path">AGENTS.md</code><span class="chip">更新</span></div><p class="small">質問の言葉で見つからないときに、同義語でも検索するよう加えます。</p></article></section></div></section>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">2</span>「採用しない…」を押す</h2><p class="mock-note">理由は任意です。空のまま「対応完了にする」を押すと、今までと同じく対応済みにするだけです。</p><div class="mock-frame"><section class="card proposal"><h3>改善案</h3><p class="warning banner" role="note">AI による提案です。仮適用して確かめてから保存してください。フィードバックの内容は利用者の入力です</p><p class="proposal-summary">言い換えで見つからなかった質問に対応するため、検索の手順に同義語の確認を加えます。</p><div class="row"><button type="button" class="primary">修整を仮適用</button><button type="button" >採用しない…</button></div><div class="rejection-form mock-new"><label>採用しない理由(任意)<textarea rows="3" maxlength="1000">同義語の一覧は用語集の SKILL で管理しているので、AGENTS.md には書かない。</textarea></label><p class="muted small">理由は次からの改善案で考慮します。</p><div class="row"><button type="button" class="primary">対応完了にする</button><button type="button">やめる</button></div></div><article class="proposal-change"><div class="row"><code class="proposal-path">AGENTS.md</code><span class="chip">更新</span></div><p class="small">質問の言葉で見つからないときに、同義語でも検索するよう加えます。</p></article></section></div></section>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">3</span>採用しなかった改善案の一覧</h2><p class="mock-note">初めは閉じています。古くなった理由は削除すると、次から考慮されません。</p><div class="mock-frame"><details class="card rejections mock-new" open><summary>採用しなかった改善案(2 件)</summary><p class="muted small">新しい 10 件を、次の改善案を作るときに AI に伝えます。</p><table class="grid small"><thead><tr><th>日時</th><th>理由</th><th>改善案</th><th>管理者</th><th><span class="sr-only">操作</span></th></tr></thead><tbody><tr><td class="nowrap">2026-12-23 10:12</td><td>同義語の一覧は用語集の SKILL で管理しているので、AGENTS.md には書かない。</td><td>検索の手順に同義語の確認を加えます。<br><code>AGENTS.md</code></td><td>admin</td><td><button type="button" class="danger">削除</button></td></tr><tr><td class="nowrap">2026-12-20 03:00</td><td>system2 は廃止予定のため、調べる場所に加えない。</td><td>運用手順は system2 も確かめるようにします。<br><code>.agents/skills/knowledge-search/SKILL.md</code></td><td>admin</td><td><button type="button" class="danger">削除</button></td></tr></tbody></table></details></div></section>
+<section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">4</span>自動で作った改善案</h2><p class="mock-note">理由を残して採用しなかったものは「不採用」になり、開くと理由が出ます。</p><div class="mock-frame"><section class="card auto-proposals"><h3>自動で作った改善案</h3><table class="grid small"><thead><tr><th>日時</th><th>フィードバック</th><th>要約</th><th>状態</th><th></th></tr></thead><tbody><tr><td class="nowrap">2026-12-23 03:00</td><td>3 件</td><td>検索の手順に同義語の確認を加えます。</td><td class="nowrap"><span class="mock-new">不採用</span></td><td><button type="button">閉じる</button></td></tr></tbody></table></section><section class="card proposal"><h3>改善案</h3><p class="warning banner" role="note">AI による提案です。仮適用して確かめてから保存してください。フィードバックの内容は利用者の入力です</p><p class="proposal-summary">言い換えで見つからなかった質問に対応するため、検索の手順に同義語の確認を加えます。</p><p class="muted mock-new">採用しなかった理由: 同義語の一覧は用語集の SKILL で管理しているので、AGENTS.md には書かない。</p><article class="proposal-change"><div class="row"><code class="proposal-path">AGENTS.md</code><span class="chip">更新</span></div><p class="small">質問の言葉で見つからないときに、同義語でも検索するよう加えます。</p></article></section></div></section>
+</body></html>
