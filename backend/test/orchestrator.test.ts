@@ -333,6 +333,54 @@ describe('作業ディレクトリの部品', () => {
     expect(answer.content).not.toContain('outputs/');
   });
 
+  it('共通の設定の {{名前}} を置き換え、調べないナレッジは対象外と指示する', async () => {
+    const t = await three();
+    const w = t.c.workspace;
+    w.setAgentsMd('# 共通\n{{alpha}}/docs/index.md と {{beta}}/docs/index.md。{{nothing}}');
+    fs.writeFileSync(path.join(w.knowledgeConfigDir, '..', 'agents', 'h.md'), '---\nname: h\ndescription: h\n---\n{{alpha}}/a.md');
+    const run = w.prepareRun(path.join(t.base, 'x'), 'claude-code', 'claude-code', null, ['alpha'], { kind: 'research', name: 'alpha' });
+    await run.ready;
+    const md = fs.readFileSync(path.join(run.cwd, 'AGENTS.md'), 'utf8');
+    expect(md).toContain('./docs/index.md と knowledge/beta/docs/index.md。{{nothing}}');
+    expect(md).toContain('ほかのナレッジ(`knowledge/<ほかの名前>/`)を指す指示は対象外');
+    expect(fs.existsSync(path.join(run.cwd, '..', 'beta'))).toBe(false);
+    expect(fs.readFileSync(path.join(run.cwd, '.claude', 'agents', 'h.md'), 'utf8')).toContain('./a.md');
+    removeRunDir(path.join(t.base, 'x'));
+
+    const merge = w.prepareRun(path.join(t.base, 'm'), 'codex', 'codex', null, ['alpha', 'beta'], { kind: 'merge' });
+    await merge.ready;
+    const merged = fs.readFileSync(path.join(merge.cwd, 'AGENTS.md'), 'utf8');
+    expect(merged).toContain('./alpha/docs/index.md と ./beta/docs/index.md');
+    expect(merged).toContain('ここに置いていないナレッジを指す指示は対象外');
+    removeRunDir(path.join(t.base, 'm'));
+
+    expect(w.preview('AGENTS.md', '{{beta}}/x {{zzz}}').content).toContain('knowledge/beta/x {{zzz}}');
+    expect(w.preview('agents/h.md', '{{beta}}').content).toBe('knowledge/beta');
+    expect(w.preview('skills/s/SKILL.md', '{{beta}}').content).toBe('knowledge/beta');
+    for (const file of ['AGENTS.md', 'skills/s/SKILL.md', 'agents/h.md']) {
+      const found = w.lint(file, 'a\n{{zzz}} {{beta}}', { layout: 'claude-code', runner: 'claude-code' }).findings;
+      expect(found.filter((f) => f.rule === 'unknown-knowledge')).toMatchObject([{ line: 2, level: 'warning' }]);
+    }
+  });
+
+  it('{{名前}} を書いた SKILL は、そのナレッジを参照する SKILL になる', async () => {
+    const t = await three();
+    const w = t.c.workspace;
+    const dir = path.join(w.knowledgeConfigDir, '..', 'skills', 'toc');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: toc\ndescription: d\n---\n{{beta}}/index.md');
+    expect(
+      w
+        .listSkills()
+        .find((s) => s.name === 'toc')!
+        .knowledge.map((k) => k.name),
+    ).toEqual(['beta']);
+    const run = w.prepareRun(path.join(t.base, 'x'), 'codex', 'codex', null, ['alpha'], { kind: 'research', name: 'alpha' });
+    await run.ready;
+    expect(run.skills).not.toContain('toc');
+    removeRunDir(path.join(t.base, 'x'));
+  });
+
   it('パスの書き換えと、CLI への追加の許可', () => {
     const research = pathLocalizer({ kind: 'research', name: 'a' });
     expect(research('knowledge/a/x ./knowledge/a `knowledge/a` knowledge/ab outputs/y attachments/z ../outputs/w')).toBe(
