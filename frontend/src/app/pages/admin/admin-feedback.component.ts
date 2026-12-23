@@ -12,6 +12,7 @@ import type {
   FeedbackRating,
   FeedbackStatus,
   FeedbackSummary,
+  ProposalRejection,
   ProposalResult,
 } from '../../core/models';
 import { errorMessage } from '../../core/util';
@@ -77,13 +78,19 @@ export class AdminFeedbackComponent {
   readonly autoOpen = signal<AutoProposalSummary | null>(null);
   /** 自動で作った改善案の表を読み直した(サブタブの数を読み直す) */
   readonly autoChanged = output<void>();
-  readonly autoStatusLabel = (s: AutoProposalSummary['status']): string => (s === 'open' ? '未確認' : s === 'done' ? '対応済み' : '失敗');
+  readonly autoStatusLabel = (s: AutoProposalSummary['status']): string => ({ open: '未確認', done: '対応済み', rejected: '不採用', failed: '失敗' })[s];
   readonly proposal = signal<ProposalResult | null>(null);
   /** 改善案に使ったフィードバックの ID */
   readonly proposalIds = signal<number[]>([]);
   /** 仮適用の失敗の説明 */
   readonly stageError = signal('');
   readonly staging = signal(false);
+  /** 理由を付けて採用しなかった改善案 */
+  readonly rejections = signal<ProposalRejection[]>([]);
+  /** 採用しない理由の欄を出している */
+  readonly rejecting = signal(false);
+  readonly rejectReason = signal('');
+  readonly rejectSaving = signal(false);
   readonly ratingLabel = (r: FeedbackRating): string => (r === 'good' ? '役に立った' : '役に立たなかった');
   /** 読み込みの連番(絞り込みを変えたとき、前の応答を捨てる) */
   private seq = 0;
@@ -96,6 +103,67 @@ export class AdminFeedbackComponent {
     void this.loadAuto();
     void this.loadModels();
     void this.loadLayout();
+    void this.loadRejections();
+  }
+
+  /** 採用しなかった改善案の一覧を読み直す */
+  async loadRejections(): Promise<void> {
+    try {
+      this.rejections.set(await this.admin.rejections());
+    } catch (e) {
+      this.proposalError.set(errorMessage(e));
+    }
+  }
+
+  /** 理由の欄を閉じて空にする */
+  closeRejection(): void {
+    this.rejecting.set(false);
+    this.rejectReason.set('');
+  }
+
+  /**
+   * 改善案を採用せず、使ったフィードバックを対応済みにする。理由があれば先に記録し、記録に失敗したら何も変えない。
+   */
+  async reject(): Promise<void> {
+    const p = this.proposal();
+    if (!p || this.rejectSaving()) return;
+    this.rejectSaving.set(true);
+    this.stageError.set('');
+    // 送っている間に別の改善案へ切り替わっても、押したときの改善案を扱う
+    const ids = this.proposalIds();
+    const autoId = this.autoOpen()?.id ?? null;
+    try {
+      const reason = this.rejectReason().trim();
+      if (reason) {
+        const changes = p.changes.map((c) => ({ path: c.path, reason: c.reason }));
+        await this.admin.addRejection({ reason, summary: p.summary, changes, autoId });
+        // 対応済みにするのに失敗してやり直しても、重ねて記録しない
+        this.rejectReason.set('');
+        await this.loadRejections();
+        await this.loadAuto();
+      }
+      await this.markDone(ids);
+    } catch (e) {
+      this.stageError.set(errorMessage(e));
+    } finally {
+      this.rejectSaving.set(false);
+    }
+  }
+
+  /**
+   * 確認のうえ、採用しなかった理由の記録を削除する。
+   *
+   * @param r - 記録
+   */
+  async removeRejection(r: ProposalRejection): Promise<void> {
+    if (!confirm(`この理由を削除すると、次からの改善案で考慮されなくなります。よろしいですか?\n${r.reason}`)) return;
+    try {
+      await this.admin.deleteRejection(r.id);
+      await this.loadRejections();
+      await this.loadAuto();
+    } catch (e) {
+      this.proposalError.set(errorMessage(e));
+    }
   }
 
   private async loadLayout(): Promise<void> {
@@ -149,6 +217,9 @@ export class AdminFeedbackComponent {
   async loadAuto(): Promise<void> {
     try {
       this.autoItems.set(await this.admin.autoProposals());
+      // 開いている改善案の状態と理由も新しくする
+      const open = this.autoOpen();
+      if (open) this.autoOpen.set(this.autoItems().find((a) => a.id === open.id) ?? open);
     } catch (e) {
       this.proposalError.set(errorMessage(e));
     }
@@ -161,6 +232,7 @@ export class AdminFeedbackComponent {
    * @param a - 一覧の行
    */
   async toggleAuto(a: AutoProposalSummary): Promise<void> {
+    this.closeRejection();
     if (this.autoOpen()?.id === a.id) {
       this.autoOpen.set(null);
       this.proposal.set(null);
@@ -268,6 +340,7 @@ export class AdminFeedbackComponent {
     try {
       const p = await this.admin.proposals(ids, this.model() || null);
       this.autoOpen.set(null);
+      this.closeRejection();
       this.proposal.set(p);
       this.proposalIds.set(ids);
       this.stageError.set('');
@@ -325,15 +398,23 @@ export class AdminFeedbackComponent {
     }
   }
 
-  /** 改善案に使ったフィードバックを対応済みにする */
-  async markDone(): Promise<void> {
-    await this.setStatus(this.proposalIds(), 'done');
+  /**
+   * 改善案に使ったフィードバックを対応済みにする。
+   *
+   * @param ids - フィードバックの ID(表示が別の改善案に切り替わっていたら、表示は変えない)
+   */
+  async markDone(ids: number[] = this.proposalIds()): Promise<void> {
+    await this.setStatus(ids, 'done');
     if (!this.error()) {
-      this.selected.set(new Set());
-      this.proposalIds.set([]);
-      if (this.autoOpen()) {
-        this.autoOpen.set(null);
-        this.proposal.set(null);
+      // ID の配列は改善案を開く・作るたびに入れ替わる
+      if (this.proposalIds() === ids) {
+        this.closeRejection();
+        this.selected.set(new Set());
+        this.proposalIds.set([]);
+        if (this.autoOpen()) {
+          this.autoOpen.set(null);
+          this.proposal.set(null);
+        }
       }
       await this.loadAuto();
     }

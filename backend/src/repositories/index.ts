@@ -6,6 +6,7 @@ import { EvalRepository } from './eval.repository';
 import { FeedbackRepository } from './feedback.repository';
 import { FileRepository } from './file.repository';
 import { ImprovementProposalRepository } from './improvement-proposal.repository';
+import { ProposalRejectionRepository } from './proposal-rejection.repository';
 import { MessageRepository } from './message.repository';
 import { SessionRepository } from './session.repository';
 import { SettingsRepository } from './settings.repository';
@@ -23,6 +24,7 @@ export interface Repositories {
   agentHistory: AgentHistoryRepository;
   evals: EvalRepository;
   proposals: ImprovementProposalRepository;
+  rejections: ProposalRejectionRepository;
 }
 
 export function createRepositories(db: Db): Repositories {
@@ -38,5 +40,6 @@ export function createRepositories(db: Db): Repositories {
     agentHistory: new AgentHistoryRepository(db),
     evals: new EvalRepository(db),
     proposals: new ImprovementProposalRepository(db),
+    rejections: new ProposalRejectionRepository(db),
   };
 }

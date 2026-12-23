@@ -53,6 +53,12 @@ const proposalSchema = z.object({
   ids: z.array(z.number().int().positive()).min(1).max(PROPOSAL_MAX_FEEDBACK),
   model: z.string().max(200).nullable().optional(),
 });
+const rejectionSchema = z.object({
+  reason: z.string().trim().min(1).max(1000),
+  summary: z.string().max(2000),
+  changes: z.array(z.object({ path: z.string().max(500), reason: z.string().max(1000) })).max(20),
+  autoId: z.number().int().positive().nullable().optional(),
+});
 const statsQuery = z.object({
   days: z.coerce
     .number()
@@ -236,6 +242,22 @@ export function adminRoutes(c: Container): Router {
   });
   r.get('/feedback/auto-proposals/:id', (req, res) => {
     res.json({ item: c.autoProposals.get(parse(idParam, req.params.id)) });
+  });
+  // 理由を付けて採用しなかった改善案(/feedback/:id より先に登録する)
+  r.get('/feedback/rejections', (_req, res) => {
+    res.json({ items: c.repos.rejections.list() });
+  });
+  r.post('/feedback/rejections', (req, res) => {
+    const body = parse(rejectionSchema, req.body);
+    const id = c.repos.rejections.add({ ...body, userId: actor(req), autoId: body.autoId ?? null });
+    c.repos.audit.log(actor(req), 'feedback_proposal_rejected', { id });
+    res.json({ id });
+  });
+  r.delete('/feedback/rejections/:id', (req, res) => {
+    const id = parse(idParam, req.params.id);
+    if (!c.repos.rejections.delete(id)) throw new AppError('NOT_FOUND', '記録が見つかりません');
+    c.repos.audit.log(actor(req), 'feedback_rejection_deleted', { id });
+    res.json({ ok: true });
   });
   r.get('/feedback/:id', (req, res) => {
     const row = c.repos.feedback.findById(parse(idParam, req.params.id));

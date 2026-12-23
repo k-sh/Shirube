@@ -117,7 +117,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   });
   const agentTrial = new AgentTrialService({ getSettings, workspace, citation, runners, semaphore, runsDir: fileStore.runsDir, audit: repos.audit });
   const feedback = new FeedbackService(repos);
-  const improvement = new ImprovementService({ getSettings, feedback: repos.feedback, workspace, llm, semaphore });
+  const improvement = new ImprovementService({ getSettings, rejections: repos.rejections, feedback: repos.feedback, workspace, llm, semaphore });
   const now = overrides.now ?? (() => new Date());
   const autoProposals = new AutoProposalService({ repos, improvement, getSettings, now });
   const stats = new StatsService({

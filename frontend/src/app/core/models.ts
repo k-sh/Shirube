@@ -503,7 +503,7 @@ export interface ProposalResult {
 }
 
 /** 自動で作った改善案の状態(未確認・対応済み・失敗) */
-export type AutoProposalStatus = 'open' | 'done' | 'failed';
+export type AutoProposalStatus = 'open' | 'done' | 'rejected' | 'failed';
 
 /** 自動で作った改善案の一覧の行 */
 export interface AutoProposalSummary {
@@ -519,6 +519,24 @@ export interface AutoProposalSummary {
   /** 失敗の理由(成功は null) */
   error: string | null;
   status: AutoProposalStatus;
+  /** 採用しなかった理由(不採用でなければ null) */
+  rejectionReason: string | null;
+}
+
+/** 採用しなかった改善案を記録する内容 */
+export interface NewProposalRejection {
+  reason: string;
+  summary: string;
+  changes: Array<{ path: string; reason: string }>;
+  /** 自動で作った改善案の ID(手で作ったものは null) */
+  autoId: number | null;
+}
+
+/** 記録した「採用しなかった改善案」 */
+export interface ProposalRejection extends NewProposalRejection {
+  id: number;
+  createdAt: string;
+  userName: string | null;
 }
 
 /** 自動で作った改善案(失敗は proposal が null) */
