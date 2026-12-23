@@ -333,6 +333,78 @@ describe('作業ディレクトリの部品', () => {
     expect(answer.content).not.toContain('outputs/');
   });
 
+  it('共通の設定の {{名前}} を置き換え、指しているナレッジを参照用に置く', async () => {
+    const t = await three();
+    const w = t.c.workspace;
+    w.setAgentsMd('# 共通\n最初に {{beta}}/docs/index.md を読む。knowledge/gamma/ も。{{nothing}} {{alpha}}');
+    fs.writeFileSync(path.join(w.knowledgeConfigDir, '..', 'agents', 'h.md'), '---\nname: h\ndescription: h\n---\n{{alpha}}/a.md');
+    const run = w.prepareRun(path.join(t.base, 'x'), 'claude-code', 'claude-code', null, ['alpha'], { kind: 'research', name: 'alpha' });
+    await run.ready;
+    const md = fs.readFileSync(path.join(run.cwd, 'AGENTS.md'), 'utf8');
+    expect(run.refs).toEqual(['beta']);
+    expect(md).toContain('最初に ../beta/docs/index.md を読む。knowledge/gamma/ も。{{nothing}} .');
+    expect(md).toContain('参照用に `../beta/` も置いてあります');
+    expect(fs.existsSync(path.join(run.cwd, '..', 'beta'))).toBe(true);
+    expect(fs.existsSync(path.join(run.cwd, '..', 'gamma'))).toBe(false);
+    expect(fs.readFileSync(path.join(run.cwd, '.claude', 'agents', 'h.md'), 'utf8')).toContain('./a.md');
+    removeRunDir(path.join(t.base, 'x'));
+
+    const merge = w.prepareRun(path.join(t.base, 'm'), 'codex', 'codex', null, ['alpha', 'gamma'], { kind: 'merge' });
+    await merge.ready;
+    expect(fs.readFileSync(path.join(merge.cwd, 'AGENTS.md'), 'utf8')).toContain('最初に ./beta/docs/index.md を読む');
+    expect(fs.existsSync(path.join(merge.cwd, 'beta'))).toBe(true);
+    expect(fs.readFileSync(path.join(merge.cwd, 'AGENTS.md'), 'utf8')).toContain('参照用に `./beta/` も置いてあります');
+    removeRunDir(path.join(t.base, 'm'));
+
+    expect(w.preview('AGENTS.md', '{{beta}}/x {{zzz}}').content).toContain('knowledge/beta/x {{zzz}}');
+    expect(w.preview('agents/h.md', '{{beta}}').content).toBe('knowledge/beta');
+    expect(w.preview('skills/s/SKILL.md', '{{beta}}').content).toBe('knowledge/beta');
+    for (const file of ['AGENTS.md', 'skills/s/SKILL.md', 'agents/h.md']) {
+      const found = w.lint(file, 'a\n{{zzz}} {{beta}}', { layout: 'claude-code', runner: 'claude-code' }).findings;
+      expect(found.filter((f) => f.rule === 'unknown-knowledge')).toMatchObject([{ line: 2, level: 'warning' }]);
+    }
+  });
+
+  it('{{名前}} を書いた SKILL は、そのナレッジを参照する SKILL になる', async () => {
+    const t = await three();
+    const w = t.c.workspace;
+    const dir = path.join(w.knowledgeConfigDir, '..', 'skills', 'toc');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: toc\ndescription: d\n---\n{{beta}}/index.md');
+    expect(
+      w
+        .listSkills()
+        .find((s) => s.name === 'toc')!
+        .knowledge.map((k) => k.name),
+    ).toEqual(['beta']);
+    const run = w.prepareRun(path.join(t.base, 'x'), 'codex', 'codex', null, ['alpha'], { kind: 'research', name: 'alpha' });
+    await run.ready;
+    expect(run.skills).not.toContain('toc');
+    expect(run.refs).toEqual([]);
+    removeRunDir(path.join(t.base, 'x'));
+  });
+
+  it('既定の設定はほかのナレッジを置かず、参照用のナレッジは根拠のリンクになる', async () => {
+    const t = await three();
+    const w = t.c.workspace;
+    w.seedDefaults();
+    const run = w.prepareRun(path.join(t.base, 'x'), 'codex', 'codex', null, ['alpha'], { kind: 'research', name: 'alpha' });
+    await run.ready;
+    expect(run.refs).toEqual([]);
+    removeRunDir(path.join(t.base, 'x'));
+
+    fs.writeFileSync(path.join(t.c.workspace.knowledgeDirs(['beta'])[0], 'toc.md'), '目次');
+    w.setAgentsMd('{{beta}}/toc.md を読む');
+    let seen: string[] | undefined;
+    t.runner.impl = async (input) => {
+      seen = input.knowledge;
+      return { text: '[目次](../beta/toc.md) [外](../../secret.md) [絶対](/etc/passwd)' };
+    };
+    const { answer } = await chat(t, 'alpha');
+    expect(seen).toEqual(['alpha', 'beta']);
+    expect(answer.citations).toMatchObject([{ path: expect.stringContaining('beta/toc.md') }]);
+  });
+
   it('パスの書き換えと、CLI への追加の許可', () => {
     const research = pathLocalizer({ kind: 'research', name: 'a' });
     expect(research('knowledge/a/x ./knowledge/a `knowledge/a` knowledge/ab outputs/y attachments/z ../outputs/w')).toBe(

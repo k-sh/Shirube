@@ -90,7 +90,8 @@
         <p class="muted small">
           エージェントへの共通指示です。ナレッジの場所は、<code>knowledge/&lt;名前&gt;/</code>(下の表)を直接書きます。
           <code>{{ '{{KNOWLEDGE_LIST}}' }}</code> はナレッジの一覧と、それぞれを参照するスキル、<code>{{ '{{SYSTEMS}}' }}</code> は案内できるシステム、
-          <code>{{ '{{OUTPUT_DIR}}' }}</code> は出力先に置換されます。
+          <code>{{ '{{OUTPUT_DIR}}' }}</code> は出力先、
+          <code>{{ '{{ナレッジ名}}' }}</code> はそのナレッジのディレクトリに置換されます。
         </p>
       } @else {
         <p class="muted small">

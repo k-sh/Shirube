@@ -277,7 +277,7 @@ export class Orchestrator {
       o.onStart();
       const { text } = await runner.run({
         prompt,
-        knowledge: o.knowledge,
+        knowledge: [...o.knowledge, ...run.refs],
         noScripts: run.noScripts,
         model: q.model,
         runDir: run.cwd,
