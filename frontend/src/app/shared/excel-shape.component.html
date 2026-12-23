@@ -9,8 +9,8 @@
 } @else {
   <div class="shape" data-testid="sheet-shape" [attr.data-kind]="s.kind" [style.transform]="s.rotation ? 'rotate(' + s.rotation + 'deg)' : null">
     <svg [attr.width]="s.width || 1" [attr.height]="s.height || 1" aria-hidden="true">
-      @if (geometry(); as g) {
-        <g [attr.transform]="mirror()">
+      <g [attr.transform]="mirror()">
+        @if (geometry(); as g) {
           @for (path of g.paths; track $index) {
             <path
               [attr.d]="path.d"
@@ -20,8 +20,7 @@
               [attr.stroke-dasharray]="p.dash"
             />
           }
-        </g>
-        @if (g.start) {
+          @if (g.start) {
           <polygon [attr.points]="g.start" [attr.fill]="p.stroke" />
         }
         @if (g.end) {
@@ -34,6 +33,7 @@
       } @else {
         <rect [attr.width]="s.width" [attr.height]="s.height" [attr.rx]="s.kind === 'roundRect' ? 8 : 0" [attr.fill]="p.fill" [attr.stroke]="p.stroke" [attr.stroke-width]="p.width" [attr.stroke-dasharray]="p.dash" />
       }
+      </g>
     </svg>
     @if (s.paragraphs) {
       <div class="shape-text" [class.middle]="s.vAlign === 'middle'" [class.bottom]="s.vAlign === 'bottom'">

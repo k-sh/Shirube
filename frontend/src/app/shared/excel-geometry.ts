@@ -364,7 +364,7 @@ export function geometry(shape: SheetShape): Geometry | null {
           ['M', 0, 0],
           ['L', w, h],
         ]
-      : preset.includes('Connector') && !preset.startsWith('flowChart')
+      : /^(bent|curved)Connector/.test(preset)
         ? connector(preset, shape.adj ?? {}, w, h)
         : null;
   if (line) return { paths: [{ d: line.map((s) => command(s, flip)).join(''), fill: false, stroke: true }], ...stroked(line, flip) };

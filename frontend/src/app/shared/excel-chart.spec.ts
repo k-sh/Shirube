@@ -406,6 +406,12 @@ describe('図形の道筋(要件 13.3)', () => {
     f.componentRef.setInput('shape', shape({ preset: 'flowChartDelay', flipV: true }));
     f.detectChanges();
     expect(el.querySelector('g')!.getAttribute('transform')).toBe('translate(0 40) scale(1 -1)');
+    f.componentRef.setInput('shape', shape({ kind: 'triangle', flipV: true }));
+    f.detectChanges();
+    expect(el.querySelector('g')!.getAttribute('transform')).toBe('translate(0 40) scale(1 -1)');
+    f.componentRef.setInput('shape', shape({ kind: 'freeform', flipH: true, paths: [] }));
+    f.detectChanges();
+    expect(el.querySelector('g')!.getAttribute('transform')).toBeNull();
     f.componentRef.setInput('shape', shape({ preset: 'bentConnector2', flipH: true, line: '#000000', headArrow: true, tailArrow: true }));
     f.detectChanges();
     expect(el.querySelector('g')!.getAttribute('transform')).toBeNull();

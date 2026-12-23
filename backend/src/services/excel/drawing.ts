@@ -252,7 +252,7 @@ function shapeLook(node: XmlNode, theme: string[]): ShapeLook {
     look.kind = 'freeform';
     look.paths = paths;
   }
-  const connector = look.kind === 'line' || !!look.preset?.includes('Connector');
+  const connector = look.kind === 'line' || /^(bent|curved)Connector/.test(look.preset ?? '');
   const fill = child(pr, 'noFill')
     ? undefined
     : (drawingColor(child(pr, 'solidFill') ?? child(pr, 'gradFill', 'gsLst', 'gs'), theme) ?? drawingColor(child(style, 'fillRef'), theme));

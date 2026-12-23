@@ -595,12 +595,14 @@ describe('星・フローチャート・コネクタ・フリーフォーム(要
     const list = await items([
       shape(prst('star5', '<a:gd name="adj" fmla="val 30000"/><a:gd name="hf" fmla="*/ 1 2 3"/><a:gd name="x"/>')),
       shape(prst('flowChartDocument')),
+      shape(prst('flowChartOffpageConnector')),
       shape(prst('bentConnector3', '<a:gd name="adj1" fmla="val -5000"/>')),
       shape('<a:prstGeom prst="curvedConnector4"/>'),
     ]);
     expect(list.map((i) => [i.shape!.kind, i.shape!.preset, i.shape!.adj, i.shape!.fill])).toEqual([
       ['preset', 'star5', { adj: 30000 }, '#ff0000'],
       ['preset', 'flowChartDocument', undefined, '#ff0000'],
+      ['preset', 'flowChartOffpageConnector', undefined, '#ff0000'],
       ['preset', 'bentConnector3', { adj1: -5000 }, undefined],
       ['preset', 'curvedConnector4', undefined, undefined],
     ]);
@@ -642,7 +644,26 @@ describe('星・フローチャート・コネクタ・フリーフォーム(要
         ['L', 1, 1],
       ],
     });
-    expect(rest.map((s) => s.kind)).toEqual(['rect', 'rect', 'rect', 'rect', 'rect', 'freeform', 'rect']);
+    expect(rest.map((s) => s.kind)).toEqual(['rect', 'rect', 'rect', 'rect', 'rect', 'rect', 'rect']);
+  });
+
+  it('弧は見た目の角度で読み、1 周までにする。多すぎる道筋は四角にする', async () => {
+    const arcTo = (rx: number, ry: number, sw: string): string =>
+      cust(`<a:path w="200" h="100"><a:moveTo>${pt(200, 50)}</a:moveTo><a:arcTo wR="${rx}" hR="${ry}" stAng="0" swAng="${sw}"/></a:path>`);
+    const half = `<a:path><a:moveTo>${pt(0, 0)}</a:moveTo>${`<a:lnTo>${pt(1, 1)}</a:lnTo>`.repeat(MAX_SEGMENTS / 2)}</a:path>`;
+    const list = await items([
+      shape(arcTo(100, 50, '2700000')),
+      shape(arcTo(100, 50, '1000000000000000')),
+      shape(arcTo(100, 50, '1e999')),
+      shape(cust(half + half)),
+    ]);
+    const [slant, round] = list.slice(0, 2).map((i) => i.shape!.paths![0].segments);
+    // 中心 (100,50) から 45 度の方向の点で終わる
+    const [x, y] = slant.at(-1)!.slice(-2) as number[];
+    expect(x * 200 - 100).toBeCloseTo((y * 100 - 50) * 1, 1);
+    expect(x * 200 - 100).toBeCloseTo(44.72, 1);
+    expect(round).toHaveLength(5);
+    expect(list.slice(2).map((i) => i.shape!.kind)).toEqual(['rect', 'rect']);
   });
 
   it('90 度前後に回転した図形は、固定位置の枠の縦横を戻す', async () => {

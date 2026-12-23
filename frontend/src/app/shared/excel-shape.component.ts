@@ -101,10 +101,11 @@ export class ExcelShapeComponent {
   /** 直線・コネクタ・星・フローチャート・フリーフォームの道筋 */
   readonly geometry = computed(() => geometry(this.shape()));
 
-  /** 反転した図形(フローチャートなど)は、絵だけを裏返す。線は道筋の側で反転する */
+  /** 反転した図形は、絵だけを裏返す(文字は裏返さない)。線とフリーフォームは道筋の側で反転する */
   readonly mirror = computed(() => {
     const s = this.shape();
-    if (s.kind !== 'preset' || s.preset?.includes('Connector') || (!s.flipH && !s.flipV)) return null;
+    if (s.kind === 'line' || s.kind === 'freeform' || /^(bent|curved)Connector/.test(s.preset ?? '')) return null;
+    if (!s.flipH && !s.flipV) return null;
     return `translate(${s.flipH ? s.width : 0} ${s.flipV ? s.height : 0}) scale(${s.flipH ? -1 : 1} ${s.flipV ? -1 : 1})`;
   });
 }

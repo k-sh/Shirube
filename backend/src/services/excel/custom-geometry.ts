@@ -49,12 +49,25 @@ function arc(x: number, y: number, rx: number, ry: number, start: number, sweep:
 }
 
 /**
+ * 見た目の角度を、楕円の媒介変数の角度にする(周回数は保つ)。
+ *
+ * @param angle - 見た目の角度(ラジアン)
+ * @param rx - 横の半径
+ * @param ry - 縦の半径
+ * @returns 媒介変数の角度
+ */
+function parameter(angle: number, rx: number, ry: number): number {
+  const t = Math.atan2(rx * Math.sin(angle), ry * Math.cos(angle));
+  return angle + Math.atan2(Math.sin(t - angle), Math.cos(t - angle));
+}
+
+/**
  * 1 本の道筋を読む。
  *
  * @param path - path の要素
  * @param width - 座標の幅(指定がなければ図形の幅)
  * @param height - 座標の高さ
- * @returns 命令の並び。数値でない座標(計算式の名前)があれば undefined
+ * @returns 命令の並び。数値でない座標(計算式の名前)があるか、命令が多すぎれば undefined
  */
 function segments(path: XmlNode, width: number, height: number): Segment[] | undefined {
   const out: Segment[] = [];
@@ -67,12 +80,20 @@ function segments(path: XmlNode, width: number, height: number): Segment[] | und
     return n;
   };
   const ratio = (list: number[]): number[] => list.map((v, i) => round(v / (i % 2 ? height : width)));
-  for (const command of path.children.slice(0, MAX_SEGMENTS)) {
+  // 途中で切ると別の形になるため、多すぎる道筋は読まない
+  if (path.children.length > MAX_SEGMENTS) return undefined;
+  for (const command of path.children) {
     const points = command.children.filter((c) => c.name === 'pt').flatMap((p) => [num(p.attrs.x), num(p.attrs.y)]);
     if (command.name === 'close') out.push(['Z']);
     else if (command.name === 'arcTo') {
       const angle = (value: string | undefined): number => ((num(value) / 60000) * Math.PI) / 180;
-      for (const c of arc(x, y, num(command.attrs.wR), num(command.attrs.hR), angle(command.attrs.stAng), angle(command.attrs.swAng))) {
+      const [rx, ry, from, turn] = [num(command.attrs.wR), num(command.attrs.hR), angle(command.attrs.stAng), angle(command.attrs.swAng)];
+      if (!valid) return undefined;
+      // 1 周を超える分は描かない(細工した角度で、大量の曲線を作らない)
+      const sweep = Math.max(-2 * Math.PI, Math.min(2 * Math.PI, turn));
+      const start = parameter(from, rx, ry);
+      const whole = Math.abs(sweep) >= 2 * Math.PI;
+      for (const c of arc(x, y, rx, ry, start, whole ? sweep : parameter(from + sweep, rx, ry) - start)) {
         out.push(['C', ...(ratio(c) as [number, number, number, number, number, number])]);
         [x, y] = c.slice(-2);
       }
@@ -103,7 +124,7 @@ export function freeform(geometry: XmlNode, size: { cx: number; cy: number }): F
     const list = segments(path, Number(path.attrs.w) || size.cx || 1, Number(path.attrs.h) || size.cy || 1);
     if (!list) return undefined;
     count += list.length;
-    if (count > MAX_SEGMENTS) break;
+    if (count > MAX_SEGMENTS) return undefined;
     out.push({
       segments: list,
       ...(path.attrs.fill === 'none' ? { noFill: true as const } : {}),
