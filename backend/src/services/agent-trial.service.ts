@@ -6,7 +6,7 @@ import { AppError } from '../errors';
 import { AgentError, type AgentRunner, type Semaphore, type ThoughtStep } from './agent/agent-runner';
 import { fromLayoutPath } from './agent/agent-layout';
 import type { AgentWorkspace, InternalChange } from './agent/agent-workspace';
-import { ThoughtCollector } from './agent/thoughts';
+import { Orchestrator, type ResearchState } from './agent/orchestrator';
 import type { CitationService } from './citation.service';
 import type { KnowledgeSelector } from './knowledge-selector.service';
 import type { PromptCommands } from './prompt-command';
@@ -37,7 +37,8 @@ export interface AgentTrialRequest {
 
 /** 試し実行の経過と結果 */
 export type AgentTrialEvent =
-  | { type: 'progress'; text: string }
+  | { type: 'progress'; text: string; knowledge?: string }
+  | { type: 'research'; knowledge: string; state: ResearchState; added?: boolean }
   | { type: 'route'; agent: string }
   | { type: 'thought'; step: ThoughtStep }
   | {
@@ -54,7 +55,7 @@ export type AgentTrialEvent =
   | { type: 'error'; message: string };
 
 /** 試し実行の経過 */
-export type TrialProgressEvent = Extract<AgentTrialEvent, { type: 'progress' | 'route' | 'thought' }>;
+export type TrialProgressEvent = Extract<AgentTrialEvent, { type: 'progress' | 'route' | 'thought' | 'research' }>;
 
 /** 1 回の実行の結果 */
 export type TrialOutcome = Omit<Extract<AgentTrialEvent, { type: 'trial_result' }>, 'type' | 'changes'>;
@@ -204,49 +205,36 @@ export class AgentTrialService {
       });
       const names = expanded.knowledge && !selection.names.includes(expanded.knowledge) ? [...selection.names, expanded.knowledge] : selection.names;
       if (selection.source !== 'single') emit({ type: 'progress', text: `調べるナレッジ: ${names.join('、')}` });
-      const run = this.d.workspace.prepareTrialRun(runDir, homeBase, s.agent.configLayout, s, plan, system, names);
-      await run.ready;
-      const thoughts = new ThoughtCollector(run.masks);
-      const prompt = renderPrompt({ summary: null, recent: [], compressed: false }, expanded.content, [], system, run.picked.skills, run.picked.subagents);
-      if (this.d.semaphore.running >= s.llm.maxConcurrent) {
-        emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' });
-      }
-      const release = await this.d.semaphore.acquire();
-      let text: string;
-      try {
-        ({ text } = await runner.run({
-          prompt,
-          knowledge: names,
-          noScripts: run.noScripts,
-          model,
+      const workspace = this.d.workspace.shadow(homeBase, s, plan);
+      const outcome = await new Orchestrator(
+        { workspace, runner, semaphore: this.d.semaphore, maxConcurrent: s.llm.maxConcurrent, citation: this.d.citation },
+        {
           runDir,
-          outputDir: run.outputDir,
-          attachments: [],
+          names,
+          others: this.d.workspace.knowledgeSummaries(s.agent.configLayout),
+          layout: s.agent.configLayout,
+          runnerKind: s.agent.runner,
+          system,
+          systems: s.app.systems,
+          model,
           signal,
-          onProgress: (x) => emit({ type: 'progress', text: x }),
-          onRoute: (agent) => emit({ type: 'route', agent }),
-          onThought: (step) => {
-            const added = thoughts.add(step);
-            if (added) emit({ type: 'thought', step: added });
-          },
-          skills: run.skills,
-          subagents: run.subagents,
-          hooks: run.hooks,
-          harness: run.harness,
-          configHome: run.configHome,
-        }));
-      } finally {
-        release();
-      }
-      const route = extractRoute(text, { skills: run.skills, systems: s.app.systems });
-      const { content } = this.d.citation.linkify(route.content, new Map());
+          codexHome: workspace.codexHome,
+          masks: [{ from: this.d.workspace.homeDir, to: '~' }],
+          attach: () => [],
+          prompt: (_attachments, _path, picked) =>
+            renderPrompt({ summary: null, recent: [], compressed: false }, expanded.content, [], system, picked.skills, picked.subagents),
+          emit,
+        },
+      ).run();
+      const route = extractRoute(outcome.text, { skills: outcome.skills, systems: s.app.systems });
+      const { content } = this.d.citation.linkify(route.content, new Map(), outcome.citationBase);
       return {
         content,
-        routes: route.routes,
+        routes: route.routes.length ? route.routes : outcome.routes,
         clarify: route.clarify ?? null,
         durationMs: Math.round(performance.now() - startedAt),
         model,
-        outputs: this.outputNames(run.outputDir),
+        outputs: this.outputNames(outcome.outputDir),
       };
     } finally {
       removeRunDir(runDir);

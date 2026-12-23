@@ -35,7 +35,18 @@ export const geminiCliAdapter: CliAdapter = {
     const home = input.configHome ?? path.join(input.runDir, AGENT_HOME);
     return {
       command: s.agent.geminiPath,
-      args: ['-p', '', '-o', 'stream-json', '-m', input.model, '--approval-mode', 'yolo', '--skip-trust'],
+      args: [
+        '-p',
+        '',
+        '-o',
+        'stream-json',
+        '-m',
+        input.model,
+        '--approval-mode',
+        'yolo',
+        '--skip-trust',
+        ...(input.extraDirs ?? []).flatMap((dir) => ['--include-directories', dir]),
+      ],
       env: {
         ...commonEnv(workspace),
         GEMINI_CLI_HOME: home,

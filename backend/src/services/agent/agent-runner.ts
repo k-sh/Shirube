@@ -4,6 +4,8 @@ import type { HookDef } from './original-agent/hooks';
 export interface ThoughtStep {
   kind: 'reasoning' | 'command';
   text: string;
+  /** どの調査のものか(ナレッジの名前か「まとめ」。実行が 1 つのときはなし) */
+  knowledge?: string;
 }
 
 /** original-agent が使うサブエージェントとフック */
@@ -25,6 +27,12 @@ export interface AgentRunInput {
   runDir: string;
   outputDir: string;
   attachments: string[];
+  /** 添付ファイルを置いた場所(省略時は実行ディレクトリの `attachments/`) */
+  attachmentsDir?: string;
+  /** 実行ディレクトリの外で、読み書きを許すディレクトリ(生成ファイルの出力先・添付) */
+  extraDirs?: string[];
+  /** 調査の結果をまとめる実行 */
+  merge?: boolean;
   signal: AbortSignal;
   onProgress: (text: string) => void;
   /** 登録済みスキルの SKILL.md を読んだとき(選んだエージェントの途中通知) */

@@ -80,6 +80,7 @@ function withSystem(content: string, system: string | null): string {
  * @param system - 利用者が指定した対象システム(null・省略は指定なし)
  * @param systemSkills - 対象システムで使うスキル(null・省略は、すべてのスキルから選べる)
  * @param systemSubagents - 対象システムで使うサブエージェント(null・省略は、すべてから選べる)
+ * @param attachmentsPath - 実行する場所から見た、添付ファイルの置き場所
  * @returns プロンプト本文
  */
 export function renderPrompt(
@@ -89,6 +90,7 @@ export function renderPrompt(
   system: string | null = null,
   systemSkills: string[] | null = null,
   systemSubagents: string[] | null = null,
+  attachmentsPath = 'attachments/',
 ): string {
   const parts: string[] = [];
   if (ctx.summary) parts.push(`## これまでの会話の要約\n${ctx.summary}`);
@@ -96,7 +98,7 @@ export function renderPrompt(
     parts.push('## 直近の会話履歴\n' + ctx.recent.map((m) => `### ${m.role === 'user' ? 'ユーザ' : 'アシスタント'}\n${m.content}`).join('\n\n'));
   }
   if (attachments.length) {
-    parts.push('## 添付ファイル(attachments/ ディレクトリ)\n' + attachments.map((a) => `- attachments/${a}`).join('\n'));
+    parts.push(`## 添付ファイル(${attachmentsPath} ディレクトリ)\n` + attachments.map((a) => `- ${attachmentsPath}${a}`).join('\n'));
   }
   if (system) {
     parts.push(

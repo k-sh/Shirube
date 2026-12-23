@@ -48,7 +48,7 @@ describe('チャットでの調べるナレッジとプロンプト', () => {
     const first = await ask('/report beta の障害');
     expect(first['knowledge']).toMatchObject({ names: ['beta', 'alpha'], source: 'ai' });
     expect(t.runner.inputs[0].prompt).toContain('beta の障害 を報告して');
-    expect(t.runner.inputs[0].knowledge).toEqual(['beta', 'alpha']);
+    expect(t.runner.inputs.map((i) => i.knowledge)).toEqual([['beta'], ['alpha'], ['beta', 'alpha']]);
     const second = await ask('続きを教えて');
     expect(second['knowledge']).toMatchObject({ source: 'all' });
     const history = (await agent.get(`/api/sessions/${session.id}/messages`)).body.messages;

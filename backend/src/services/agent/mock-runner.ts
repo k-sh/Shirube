@@ -52,6 +52,10 @@ export class MockRunner implements AgentRunner {
 
   async run(input: AgentRunInput): Promise<AgentRunResult> {
     const q = extractQuestion(input.prompt);
+    // 「追加調査:<名前>」はまとめで追加のナレッジを指定し、「調査失敗:<名前>」はそのナレッジの調査を失敗させる
+    const wanted = /追加調査:([a-z0-9-]+)/.exec(q)?.[1];
+    if (input.merge && wanted && input.prompt.includes(`\n  - ${wanted}: `)) return { text: `NEED_KNOWLEDGE: ${wanted}` };
+    if (!input.merge && input.knowledge?.some((k) => q.includes(`調査失敗:${k}`))) throw new AgentError('モック: 意図的な調査の失敗');
     const designated = designatedSystem(input.prompt);
     input.onProgress('モック: ナレッジを検索しています…');
     const agent = input.skills?.[0];
@@ -90,7 +94,7 @@ export class MockRunner implements AgentRunner {
     lines.push(`- 履歴メッセージ数: ${historyCount}`);
     if (input.attachments.length) {
       const first = input.attachments[0];
-      const head = fs.readFileSync(path.join(input.runDir, 'attachments', first), 'utf8').slice(0, 100);
+      const head = fs.readFileSync(path.join(input.attachmentsDir ?? path.join(input.runDir, 'attachments'), first), 'utf8').slice(0, 100);
       lines.push(`- 添付: ${input.attachments.join(', ')}(先頭: ${head.replace(/\s+/g, ' ')})`);
     }
     lines.push('', '```mermaid', 'graph TD', '  Q[質問] --> S[ナレッジ検索]', '  S --> A[回答]', '```', '');
@@ -112,7 +116,7 @@ export class MockRunner implements AgentRunner {
       fs.writeFileSync(path.join(input.outputDir, 'result.csv'), 'id,name\n1,テスト\n');
       lines.push('作成したファイル: outputs/result.csv', '');
     }
-    const cite = this.findMarkdown(q);
+    const cite = this.findMarkdown(q, input.knowledge);
     // 「章「名前」」を含む質問は、根拠を章付きのリンクにする
     const anchor = /章「([^」]+)」/.exec(q)?.[1];
     if (cite) lines.push('根拠:', `- [${path.basename(cite)}](knowledge/${cite}${anchor ? `#${encodeURIComponent(anchor)}` : ''})`);
@@ -146,9 +150,10 @@ export class MockRunner implements AgentRunner {
    * 回答の根拠にする Markdown を選ぶ。
    *
    * @param q - 質問の本文
+   * @param names - 調べるナレッジ(省略時はすべて)
    * @returns ファイル名(拡張子を除く)が質問に含まれる Markdown。なければ最初のナレッジの名前順で最初の Markdown(ナレッジパス)。Markdown がなければ undefined
    */
-  private findMarkdown(q: string): string | undefined {
+  private findMarkdown(q: string, names?: string[]): string | undefined {
     const files: string[] = [];
     const walk = (dir: string, prefix: string): void => {
       if (!fs.existsSync(dir)) return;
@@ -159,7 +164,7 @@ export class MockRunner implements AgentRunner {
         else if (d.isFile() && d.name.endsWith('.md')) files.push(rel);
       }
     };
-    for (const b of this.bases.list()) {
+    for (const b of this.bases.list().filter((x) => !names || names.includes(x.name))) {
       const start = files.length;
       walk(b.dir, '');
       for (let i = start; i < files.length; i++) files[i] = this.bases.toKpath(b, files[i]);

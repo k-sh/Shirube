@@ -10,6 +10,10 @@ const REASON_MAX = 200;
 export type SelectionSource = 'system' | 'ai' | 'all' | 'single';
 
 export interface KnowledgeSelection {
+  /** 追加で調べたナレッジ(`names` にも含む) */
+  added?: string[];
+  /** 調べられなかったナレッジ */
+  failed?: string[];
   names: string[];
   source: SelectionSource;
   /** 画面に出す理由 */

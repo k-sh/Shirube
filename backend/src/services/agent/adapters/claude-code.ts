@@ -63,7 +63,7 @@ export const claudeCodeAdapter: CliAdapter = {
         'WebFetch',
         'WebSearch',
         // 作業ディレクトリの knowledge/<名前> はリンクのため、実体のディレクトリも読めるようにする
-        ...workspace.knowledgeDirs(input.knowledge).flatMap((dir) => ['--add-dir', dir]),
+        ...[...workspace.knowledgeDirs(input.knowledge), ...(input.extraDirs ?? [])].flatMap((dir) => ['--add-dir', dir]),
         '--no-session-persistence',
       ],
       env: {

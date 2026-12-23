@@ -28,6 +28,8 @@ const TEXT_EXT = new Set(['.txt', '.md', '.csv', '.json', '.log', '.yaml', '.yml
 export interface ToolContext {
   /** 実行ディレクトリ(`.agents/skills`・`attachments/` を含む) */
   runDir: string;
+  /** 添付ファイルを置いた場所(省略時は実行ディレクトリの `attachments/`) */
+  attachmentsDir?: string;
   /** AI に渡した SKILL の名前 */
   skills: string[];
   /** 調べるナレッジ(省略時はすべて) */
@@ -236,7 +238,7 @@ const readAttachment: OriginalAgentTool = {
     const name = str(args, 'name', true);
     if (!ctx.attachments.includes(name)) throw new ToolError(`添付ファイル「${name}」はありません。添付: ${ctx.attachments.join('、') || '(なし)'}`);
     if (!TEXT_EXT.has(path.extname(name).toLowerCase())) throw new ToolError('この形式の添付ファイルは読めません(テキスト・CSV・JSON などだけ読めます)');
-    return clip(readText(resolveInside(path.join(ctx.runDir, 'attachments'), name)));
+    return clip(readText(resolveInside(ctx.attachmentsDir ?? path.join(ctx.runDir, 'attachments'), name)));
   },
 };
 

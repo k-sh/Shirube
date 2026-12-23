@@ -15,7 +15,7 @@ import {
   validExtraFile,
   type ExtraKind,
 } from './agent-extras';
-import { KNOWLEDGE_LINKS, placeKnowledge } from './knowledge-link';
+import { KNOWLEDGE_LINKS, placeEntries, placeKnowledge } from './knowledge-link';
 import { KNOWLEDGE_PREFIX, MAX_CONFIG_BYTES, readKnowledgeConfig, readRegistered, validKnowledgeRest, type KnowledgeConfig } from './knowledge-config';
 import {
   agentFile,
@@ -1028,7 +1028,7 @@ export class AgentWorkspace {
     return path.join(this.baseDir, `${runner}-home`);
   }
 
-  private copySkills(dest: string, skills: SkillSummary[] = this.listSkills()): void {
+  private copySkills(dest: string, skills: SkillSummary[] = this.listSkills(), render?: (text: string) => string): void {
     fs.mkdirSync(dest, { recursive: true });
     for (const s of skills) {
       fs.cpSync(path.join(this.skillsDir, s.name), path.join(dest, s.name), { recursive: true });
@@ -1037,7 +1037,7 @@ export class AgentWorkspace {
         const buf = fs.readFileSync(full);
         // 管理画面で編集するテキストだけを置換する(大きいファイル・バイナリはそのまま)
         if (buf.length > MAX_SKILL_FILE_BYTES || buf.includes(0)) continue;
-        fs.writeFileSync(full, this.renderPlaceholders(buf.toString('utf8'), 'outputs/'));
+        fs.writeFileSync(full, render ? render(buf.toString('utf8')) : this.renderPlaceholders(buf.toString('utf8'), 'outputs/'));
       }
     }
   }
@@ -1076,6 +1076,23 @@ export class AgentWorkspace {
   }
 
   /**
+   * 調査・まとめの実行の思考の過程から取り除くパス。起動する場所は `.`、その上は `..` にする。
+   *
+   * @param base - 作業ディレクトリ
+   * @param cwd - AI を起動する場所
+   * @param runner - 実行方式
+   * @param shape - 調査かまとめか
+   * @returns 置き換えるパスと代わりの表記
+   */
+  runMasks(base: string, cwd: string, runner: AgentRunnerKind, shape?: RunShape): PathMask[] {
+    const masks = this.pathMasks(cwd, runner).map((m) => ({ from: m.from, to: pathLocalizer(shape)(m.to) }));
+    if (!shape) return masks;
+    const up = shape.kind === 'research' ? '../..' : '..';
+    const real = fs.existsSync(base) ? fs.realpathSync(base) : base;
+    return [...masks, ...[...new Set([base, real])].map((from) => ({ from, to: up }))];
+  }
+
+  /**
    * 1 回の質問用の実行ディレクトリを準備する。
    * AGENTS.md、Copilot/Codex 両形式の skills、attachments/、outputs/、knowledge(読み取り用リンク `knowledge/<名前>`)を配置する。
    * スキルのファイルは 1 回だけ読む。
@@ -1085,7 +1102,8 @@ export class AgentWorkspace {
    * @param runner - 実行方式(その方式の指示ファイル・SKILL のディレクトリも置き、Codex 以外は設定の場所を実行ディレクトリへ写す)
    * @param system - 対象システム(フックのうち、そのシステムにチェックのあるものだけをまとめる。null は指定なしで、すべて)
    * @param knowledge - 調べるナレッジ(省略時はすべて)
-   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、置いたサブエージェントの名前、フックを置いたか、実行ごとの設定の場所(Codex・direct・mock は undefined)
+   * @param shape - 調査(ナレッジ 1 つ)か、まとめの実行。指定すると `runDir` の下の `knowledge/` の中で起動し、出力と添付は `runDir` の直下に置く
+   * @returns AI を起動する場所、生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、置いたサブエージェントの名前、フックを置いたか、実行ごとの設定の場所(Codex・direct・mock は undefined)
    */
   prepareRun(
     runDir: string,
@@ -1093,7 +1111,9 @@ export class AgentWorkspace {
     runner: AgentRunnerKind = 'codex',
     system: string | null = null,
     knowledge?: string[],
+    shape?: RunShape,
   ): {
+    cwd: string;
     outputDir: string;
     attachmentsDir: string;
     skills: string[];
@@ -1112,48 +1132,53 @@ export class AgentWorkspace {
     const attachmentsDir = path.join(runDir, 'attachments');
     fs.mkdirSync(outputDir, { recursive: true });
     fs.mkdirSync(attachmentsDir, { recursive: true });
+    const cwd = !shape ? runDir : path.join(runDir, KNOWLEDGE_LINKS, ...(shape.kind === 'research' ? [shape.name] : []));
+    fs.mkdirSync(cwd, { recursive: true });
     const bases = this.selectedBases(knowledge);
     const names = bases.map((b) => b.name);
-    const selected: SelectedKnowledge[] = bases.map((b) => ({ name: b.name, config: this.knowledgeConfig(b.name, layout) }));
+    // まとめの実行は、共通の設定だけを置く
+    const selected: SelectedKnowledge[] = shape?.kind === 'merge' ? [] : bases.map((b) => ({ name: b.name, config: this.knowledgeConfig(b.name, layout) }));
     const every = this.listSkills();
     // 共通の SKILL のうち、参照するナレッジがすべて対象外のものは渡さない
     const all = every.filter((s) => s.knowledge.length === 0 || s.knowledge.some((k) => names.includes(k.name)));
     const placed = placeNames(selected, { skills: every.map((s) => s.name), agents: this.listAgents().map((a) => a.name) });
-    const render = (text: string): string => this.renderPlaceholders(text, 'outputs/');
-    const common = this.withSearchNote(this.renderInstructions(this.getAgentsMd(), 'outputs/', all, names), runner, names);
-    const instructions = common + knowledgeInstructions(selected, render);
-    fs.writeFileSync(path.join(runDir, 'AGENTS.md'), instructions);
+    const localize = pathLocalizer(shape);
+    const render = (text: string): string => localize(this.renderPlaceholders(text, 'outputs/'));
+    const common = localize(this.withSearchNote(this.renderInstructions(this.getAgentsMd(), 'outputs/', all, names), runner, names));
+    const instructions = common + knowledgeInstructions(selected, render) + shapeNote(shape);
+    fs.writeFileSync(path.join(cwd, 'AGENTS.md'), instructions);
     const skillDirs = new Set(['.agents/skills', '.github/skills', LAYOUTS[layout].skillsDir]);
     if (info.skillsDir) skillDirs.add(info.skillsDir);
     for (const d of skillDirs) {
-      this.copySkills(path.join(runDir, ...d.split('/')), all);
-      copyKnowledgeSkills(path.join(runDir, ...d.split('/')), placed.skills, render);
+      this.copySkills(path.join(cwd, ...d.split('/')), all, render);
+      copyKnowledgeSkills(path.join(cwd, ...d.split('/')), placed.skills, render);
     }
     for (const extra of new Set([LAYOUTS[layout].instructions, info.instructions])) {
       if (!extra || extra === 'AGENTS.md') continue;
-      fs.mkdirSync(path.dirname(path.join(runDir, extra)), { recursive: true });
-      fs.writeFileSync(path.join(runDir, extra), instructions);
+      fs.mkdirSync(path.dirname(path.join(cwd, extra)), { recursive: true });
+      fs.writeFileSync(path.join(cwd, extra), instructions);
     }
-    const { subagents, hooks, harness } = this.placeExtras(runDir, layout, runner, system, placed.agents);
+    const { subagents, hooks, harness } = this.placeExtras(cwd, layout, runner, system, placed.agents);
     // Codex 以外の CLI は、設定のひな形を実行ごとの場所へ写す(同時に動く実行が状態を共有しない)
     let configHome: string | undefined;
     if (runner !== 'codex' && info.configEnv) {
-      configHome = path.join(runDir, AGENT_HOME);
+      configHome = path.join(cwd, AGENT_HOME);
       const shared = this.runnerHome(runner);
       if (fs.existsSync(shared)) fs.cpSync(shared, configHome, { recursive: true });
       else fs.mkdirSync(configHome, { recursive: true });
     } else if (runner === 'codex' && all.length < every.length) {
       // Codex は CODEX_HOME の SKILL も読むため、対象の SKILL だけを置いた場所を使う
-      configHome = path.join(runDir, AGENT_HOME);
+      configHome = path.join(cwd, AGENT_HOME);
       fs.mkdirSync(configHome, { recursive: true });
       const config = path.join(this.codexHome, 'config.toml');
       if (fs.existsSync(config)) fs.copyFileSync(config, path.join(configHome, 'config.toml'));
-      this.copySkills(path.join(configHome, 'skills'), all);
+      this.copySkills(path.join(configHome, 'skills'), all, render);
     }
     const link = path.join(runDir, KNOWLEDGE_LINKS);
-    fs.mkdirSync(link);
-    // リンクを張れないときは写すため、使う前に ready を待つ
-    const ready = Promise.all(bases.filter((b) => fs.existsSync(b.dir)).map((b) => placeKnowledge(b.dir, path.join(link, b.name))));
+    fs.mkdirSync(link, { recursive: true });
+    const present = bases.filter((b) => fs.existsSync(b.dir));
+    // リンクを張れないときは写すため、使う前に ready を待つ。調査は、直下の項目を 1 つずつ置く
+    const ready = Promise.all(present.map((b) => (shape?.kind === 'research' ? placeEntries(b.dir, cwd) : placeKnowledge(b.dir, path.join(link, b.name)))));
     // システムごとの構成での名前(共通は名前、ナレッジのものは `<ナレッジ>/<名前>`)で選び、置いた名前に戻す
     const pick = (kind: 'skills' | 'subagents', entries: Array<{ name: string; key: string }>): string[] | null => {
       const keys = selectForSystem(
@@ -1175,7 +1200,7 @@ export class AgentWorkspace {
       ),
     };
     const noScripts = placed.skills.filter((s) => s.fromFolder).map((s) => s.name);
-    return { outputDir, attachmentsDir, skills: skills.map((s) => s.name), subagents, hooks, configHome, harness, ready, picked, noScripts };
+    return { cwd, outputDir, attachmentsDir, skills: skills.map((s) => s.name), subagents, hooks, configHome, harness, ready, picked, noScripts };
   }
 
   /**
@@ -1301,31 +1326,17 @@ export class AgentWorkspace {
   }
 
   /**
-   * 試し実行用の実行ディレクトリを準備する。
-   * 保存済みの AGENTS.md と SKILL を `homeBase` の下に写し、編集中の変更を重ねてから、`prepareRun` と同じ配置を作る。
-   * 写しの設定の場所(Codex は CODEX_HOME に config.toml と置換した SKILL、ほかの CLI は写しのひな形から作る実行ごとの場所)を作る。保存済みの設定と共通の設定の場所は読むだけにする。
+   * 試し実行用の写しを作る。保存済みの AGENTS.md と SKILL などを `homeBase` の下に写し、編集中の変更を重ねる。
+   * 保存済みの設定と共通の設定の場所は読むだけにする。
    *
-   * @param runDir - 作る実行ディレクトリ
    * @param homeBase - 写しと試し実行用の CODEX_HOME を置くディレクトリ(終わったら呼び出し側で消す)
-   * @param layout - AGENT 設定のディレクトリ構成
    * @param settings - 現在の設定(config.toml に使う)
    * @param plan - 重ねる編集中の変更(書くファイルと消すファイル。内部のパス。`planConfigChanges` の結果)。null なら保存済みのまま
-   * @param system - 対象システム(フックの選択に使う。null は指定なし)
-   * @param knowledge - 調べるナレッジ(省略時はすべて)
-   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、試し実行用の設定の場所、思考の過程から取り除くパス
+   * @returns 写しの作業場所
    */
-  prepareTrialRun(
-    runDir: string,
-    homeBase: string,
-    layout: AgentConfigLayout,
-    settings: AppSettings,
-    plan: { writes: Map<string, string>; removes: string[] } | null,
-    system: string | null = null,
-    knowledge?: string[],
-  ): ReturnType<AgentWorkspace['prepareRun']> & { configHome: string; masks: PathMask[] } {
+  shadow(homeBase: string, settings: AppSettings, plan: { writes: Map<string, string>; removes: string[] } | null): AgentWorkspace {
     const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems, this.getSystemHarness);
     shadow.configFiles = new Map(this.configFiles);
-    const { runner } = settings.agent;
     if (fs.existsSync(this.agentsMdPath)) fs.copyFileSync(this.agentsMdPath, shadow.agentsMdPath);
     fs.cpSync(this.skillsDir, shadow.skillsDir, { recursive: true });
     fs.cpSync(this.agentsDir, shadow.agentsDir, { recursive: true });
@@ -1333,9 +1344,42 @@ export class AgentWorkspace {
     fs.cpSync(this.knowledgeConfigDir, shadow.knowledgeConfigDir, { recursive: true });
     if (plan) shadow.writeConfigFiles(plan.writes, plan.removes);
     shadow.sync(settings);
-    const run = shadow.prepareRun(runDir, layout, runner, system, knowledge);
-    const masks = shadow.pathMasks(runDir, runner);
-    masks.push({ from: this.homeDir, to: '~' });
-    return { ...run, configHome: run.configHome ?? shadow.codexHome, masks };
+    return shadow;
   }
+}
+
+/** 調査(ナレッジ 1 つ)か、調査の結果をまとめる実行か */
+export type RunShape = { kind: 'research'; name: string } | { kind: 'merge' };
+
+/**
+ * 作業ディレクトリ基準で書いたパスを、起動する場所(`knowledge/<名前>/` か `knowledge/`)基準に直す関数を作る。
+ *
+ * @param shape - 調査かまとめか(なければ直さない)
+ * @returns 置き換える関数
+ */
+export function pathLocalizer(shape?: RunShape): (text: string) => string {
+  if (!shape) return (text) => text;
+  const up = shape.kind === 'research' ? '../../' : '../';
+  // ほかのパスの途中(`../outputs/` や URL)は直さない
+  const head = '(?<![\\w./-])(?:\\./)?';
+  const name = shape.kind === 'research' ? `knowledge/${shape.name}` : 'knowledge';
+  const knowledge = new RegExp(`${head}${name}(/|(?![\\w-]))`, 'g');
+  const shared = new RegExp(`${head}(outputs|attachments)/`, 'g');
+  return (text) => text.replace(shared, `${up}$1/`).replace(knowledge, (_m, slash: string) => (slash ? './' : '.'));
+}
+
+/**
+ * 起動する場所の説明(指示ファイルの末尾に加える)。
+ *
+ * @param shape - 調査かまとめか
+ * @returns Markdown の節(なければ空)
+ */
+function shapeNote(shape?: RunShape): string {
+  if (!shape) return '';
+  const up = shape.kind === 'research' ? '../../' : '../';
+  const here =
+    shape.kind === 'research'
+      ? `今いるディレクトリがナレッジ \`${shape.name}\` です。指示にある \`knowledge/${shape.name}/\`・\`knowledge/\` と、ナレッジの指示の相対パスは、ここが起点です。`
+      : '今いるディレクトリに、すべてのナレッジが `<名前>/` で置いてあります。';
+  return `\n## 作業する場所(システムが加える指示)\n- ${here}\n- 作成するファイルは \`${up}outputs/\` に書き出してください。添付ファイルは \`${up}attachments/\` にあります。\n`;
 }

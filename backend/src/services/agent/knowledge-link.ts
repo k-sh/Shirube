@@ -36,6 +36,46 @@ export function placeKnowledge(target: string, link: string): Promise<void> {
   }
 }
 
+/** 調査の作業ディレクトリに置かない、ナレッジの直下の指示ファイル(組み立てたものに置き換える) */
+const REPLACED_FILES = new Set(['agents.md', 'claude.md', 'gemini.md']);
+
+/**
+ * ナレッジの直下の項目を、実体のディレクトリに 1 つずつ置く(起動する場所を作業ディレクトリの中にするため)。
+ * `.` で始まるもの、指示ファイル、外を指すリンク、すでにある名前は置かない。
+ *
+ * @param target - ナレッジのディレクトリ
+ * @param dest - 置き先(実体のディレクトリ)
+ * @returns 置き終わると解決する
+ */
+export async function placeEntries(target: string, dest: string): Promise<void> {
+  const root = fs.realpathSync(target);
+  for (const name of fs.readdirSync(root)) {
+    const to = path.join(dest, name);
+    if (name.startsWith('.') || REPLACED_FILES.has(name.toLowerCase()) || fs.lstatSync(to, { throwIfNoEntry: false })) continue;
+    try {
+      const real = resolveWithin(root, name);
+      if (fs.statSync(real).isDirectory()) await placeKnowledge(real, to);
+      else placeFile(real, to);
+    } catch (e) {
+      console.warn(`[knowledge-compass] ナレッジを置けませんでした(飛ばします): ${name}: ${(e as Error).message}`);
+    }
+  }
+}
+
+/**
+ * ファイルをリンクで置く。リンクを作れなければ写す。
+ *
+ * @param from - 元のファイル
+ * @param to - 置き先
+ */
+function placeFile(from: string, to: string): void {
+  try {
+    fs.symlinkSync(from, to, 'file');
+  } catch {
+    fs.copyFileSync(from, to);
+  }
+}
+
 /**
  * ナレッジのディレクトリを写す(サーバを止めないよう非同期)。
  * 隠しファイルと、外を指すリンクは写さない。読めないファイルは飛ばす(検索と同じ扱い)。
@@ -62,18 +102,31 @@ async function copyDir(root: string, rel: string, to: string, ancestors: Set<str
   }
 }
 
+/** 作業ディレクトリの中でリンクを探す深さ(`runs/<id>/k-<名前>/knowledge/<名前>/<項目>`) */
+const LINK_DEPTH = 5;
+
+/**
+ * ディレクトリの下のリンクを外す(リンクの先はたどらない)。
+ *
+ * @param dir - 起点
+ * @param depth - 残りの深さ
+ */
+function unlinkLinks(dir: string, depth: number): void {
+  if (depth === 0 || !fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return;
+  for (const name of fs.readdirSync(dir)) {
+    const full = path.join(dir, name);
+    const stat = fs.lstatSync(full);
+    if (stat.isSymbolicLink()) fs.unlinkSync(full);
+    else if (stat.isDirectory()) unlinkLinks(full, depth - 1);
+  }
+}
+
 /**
  * 作業ディレクトリを消す。ナレッジへのリンクを先に外し、リンク先のナレッジが消えないようにする。
  *
  * @param runDir - 作業ディレクトリ(`runs` に残ったファイルも渡せる)
  */
 export function removeRunDir(runDir: string): void {
-  const dir = path.join(runDir, KNOWLEDGE_LINKS);
-  if (fs.lstatSync(runDir, { throwIfNoEntry: false })?.isDirectory() && fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
-    for (const name of fs.readdirSync(dir)) {
-      const link = path.join(dir, name);
-      if (fs.lstatSync(link).isSymbolicLink()) fs.unlinkSync(link);
-    }
-  }
+  unlinkLinks(runDir, LINK_DEPTH);
   fs.rmSync(runDir, { recursive: true, force: true });
 }

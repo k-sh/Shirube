@@ -161,7 +161,13 @@ export class CitationService {
     private readonly absoluteMounts: AbsoluteMount[],
   ) {}
 
-  linkify(text: string, outputs: Map<string, string> = new Map()): LinkifyResult {
+  /**
+   * @param text - 回答の本文
+   * @param outputs - 生成ファイルの名前と、置き換える先
+   * @param base - AI を起動した場所(ナレッジの名前。`''` は `knowledge/` の中)。相対パスをここからも解決する
+   * @returns 本文と根拠
+   */
+  linkify(text: string, outputs: Map<string, string> = new Map(), base?: string): LinkifyResult {
     const found = new Map<string, Citation>();
     // 絶対パスのプレフィックス(末尾 /)→ ナレッジパスの先頭(`<名前>/`)。長いものから照合する
     const mounts = new Map<string, string>();
@@ -180,7 +186,9 @@ export class CitationService {
      */
     const fromWorkdir = (rel: string): string | undefined => {
       const norm = path.posix.normalize(rel);
-      return norm.startsWith(KNOWLEDGE_MOUNT) ? norm.slice(KNOWLEDGE_MOUNT.length) : undefined;
+      if (norm.startsWith(KNOWLEDGE_MOUNT)) return norm.slice(KNOWLEDGE_MOUNT.length);
+      if (base === undefined || norm === '..' || norm.startsWith('../') || norm.startsWith('/')) return undefined;
+      return base ? `${base}/${norm}` : norm;
     };
 
     /**

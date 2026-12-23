@@ -31,14 +31,22 @@ const PROGRESS: Record<string, string> = {
  * @param extras - 実行ディレクトリに置いたもの
  * @param extras.subagents - サブエージェントを置いたか
  * @param extras.hooks - フックを置いたか
+ * @param extras.dirs - 実行ディレクトリの外で、書き込みを許すディレクトリ
  * @returns 引数(プロンプトは標準入力)
  */
-export function codexArgs(s: AppSettings, runDir: string, lastFile: string, model: string, extras: { subagents?: boolean; hooks?: boolean } = {}): string[] {
+export function codexArgs(
+  s: AppSettings,
+  runDir: string,
+  lastFile: string,
+  model: string,
+  extras: { subagents?: boolean; hooks?: boolean; dirs?: string[] } = {},
+): string[] {
   const args = ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', s.agent.sandbox, '-C', runDir, '-m', model, '-o', lastFile];
   // `.codex/agents`・`.codex/hooks.json` は、信頼した(trusted)ディレクトリのものだけが読み込まれる。信頼するのは実行ごとに作る実行ディレクトリだけ
   if (extras.subagents || extras.hooks) args.push('-c', `projects={${JSON.stringify(realPath(runDir))}={trust_level="trusted"}}`);
   // フックは内容の確認(ハッシュの記録)がないと実行されない。書けるのは管理者だけで、実行ディレクトリは Knowledge Compass が作るため、確認を省く
   if (extras.hooks) args.push('--dangerously-bypass-hook-trust');
+  if (extras.dirs?.length) args.push('-c', `sandbox_workspace_write.writable_roots=${JSON.stringify(extras.dirs.map(realPath))}`);
   return [...args, '-'];
 }
 
@@ -75,7 +83,7 @@ export const codexAdapter: CliAdapter = {
     const lastFile = path.join(input.runDir, '.last-message.txt');
     return {
       command: s.agent.codexPath,
-      args: codexArgs(s, input.runDir, lastFile, input.model, { subagents: !!input.subagents?.length, hooks: !!input.hooks }),
+      args: codexArgs(s, input.runDir, lastFile, input.model, { subagents: !!input.subagents?.length, hooks: !!input.hooks, dirs: input.extraDirs }),
       env: codexEnv(s, workspace, input.configHome),
       stdin: input.prompt,
       cwd: input.runDir,

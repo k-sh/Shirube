@@ -3,6 +3,7 @@ import path from 'node:path';
 import { AgentError, Semaphore } from '../src/services/agent/agent-runner';
 import { AgentTrialService, type AgentTrialEvent } from '../src/services/agent-trial.service';
 import { defaultSettings } from '../src/services/settings.service';
+import { pathLocalizer } from '../src/services/agent/agent-workspace';
 import { login, parseSse, setup, type TestCtx, instructionsBody } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof login>>;
@@ -50,7 +51,7 @@ describe('AGENT 設定の試し実行 API', () => {
     };
     const r = await trial({ question: ' サーバでシェルコマンドを実行して ', changes: [{ path: 'AGENTS.md', content: 'DRAFT {{OUTPUT_DIR}}' }] });
     expect(r.status).toBe(200);
-    expect(seen!.md).toBe('DRAFT outputs/');
+    expect(seen!.md).toBe('DRAFT ../../outputs/');
     expect(seen!.codexHome).not.toBe(t.c.workspace.codexHome);
     expect(seen!.prompt).toBe('## 今回の質問\nサーバでシェルコマンドを実行して');
     expect(r.events.map((e) => e.event)).toEqual(['progress', 'progress', 'route', 'thought', 'trial_result', 'done']);
@@ -154,7 +155,7 @@ describe('AGENT 設定の試し実行 API', () => {
       return { text: 'ok' };
     };
     const r2 = await trial({ question: 'q', model: null });
-    expect(instructionsBody(skill)).toBe(t.c.workspace.renderAgentsMd());
+    expect(instructionsBody(skill)).toBe(pathLocalizer({ kind: 'research', name: 'default' })(t.c.workspace.renderAgentsMd()));
     expect(r2.events.find((e) => e.event === 'trial_result')!.data).toMatchObject({ model: 'base', changes: 0, outputs: [] });
   });
 
