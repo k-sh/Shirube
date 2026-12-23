@@ -8,8 +8,8 @@ const PATH_CHARS = '[^\\s)\\]>"\'`<|*]+';
 const TRAILING = /[。、,.:;!?!?)]+$/;
 /** パスの長さの上限(これより後ろは、パスの続きとして調べない) */
 const PATH_MAX = 500;
-/** 裸のパスの終わりの候補(拡張子と、続く章の指定) */
-const EXTENSION = /\.[A-Za-z0-9]{1,8}(?![A-Za-z0-9])(?:#[^\s)\]]*)?/g;
+/** 裸のパスの終わりの候補(拡張子と、続く章の指定)。`a.md.bak` のようにファイル名が続くところでは切らない */
+const EXTENSION = /\.[A-Za-z0-9]{1,8}(?![A-Za-z0-9_-]|\.[A-Za-z0-9])(?:#[^\s)\]]*)?/g;
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 /** 作業ディレクトリ内のナレッジの置き場所 */
 const KNOWLEDGE_MOUNT = 'knowledge/';
@@ -73,24 +73,25 @@ interface LinkTarget {
  */
 function linkTargets(s: string, start: number): LinkTarget[] {
   const rest = s.slice(start, start + PATH_MAX * 3).split(/\n|\]\(/)[0];
-  const angled = /^\s*<([^<>]*)>(?:\s+"[^"]*")?\s*\)/.exec(rest);
+  const angled = /^\s*<([^<>]*)>(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/.exec(rest);
   if (angled) return [{ target: angled[1].trim(), end: start + angled[0].length }];
   const all: LinkTarget[] = [];
   let depth = 0;
-  let balanced = -1;
+  let balanced: LinkTarget[] = [];
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === '(') depth++;
     if (rest[i] !== ')') continue;
-    if (depth === 0 && balanced < 0) balanced = all.length;
-    depth--;
-    const target = rest
-      .slice(0, i)
-      .replace(/\s+"[^"]*"\s*$/, '')
-      .trim();
-    all.push({ target, end: start + i + 1 });
+    const closing = depth-- === 0 && !balanced.length;
+    const body = rest.slice(0, i);
+    // `'…'` はファイル名の一部かもしれないため、そのままの読み方を先にし、タイトルとして除いた読み方も候補にする
+    const found = [...new Set([body.replace(/\s+"[^"]*"\s*$/, '').trim(), body.replace(/\s+'[^']*'\s*$/, '').trim()])].map((target) => ({
+      target,
+      end: start + i + 1,
+    }));
+    if (closing) balanced = found;
+    else all.push(...found);
   }
-  if (balanced > 0) all.unshift(...all.splice(balanced, 1));
-  return all;
+  return [...balanced, ...all];
 }
 
 function escapeRe(s: string): string {
@@ -222,12 +223,8 @@ export class CitationService {
         const file = target.slice(0, cut);
         const prefix = prefixes.find((x) => file.startsWith(x));
         for (const name of new Set([safeDecode(file), file])) {
-          // 互換形式(knowledge://・絶対パス・knowledge/)以外は、作業ディレクトリからの相対パス
-          const rel = register(
-            prefix && (compat.test(target) || prefix === KNOWLEDGE_MOUNT)
-              ? (mounts.get(prefix) ?? '') + name.slice(safeDecode(prefix).length)
-              : fromWorkdir(name),
-          );
+          // 互換形式(knowledge://・絶対パス)以外は、作業ディレクトリからの相対パス(`..`・`//` は正規化する)
+          const rel = register(prefix && compat.test(target) ? (mounts.get(prefix) ?? '') + name.slice(safeDecode(prefix).length) : fromWorkdir(name));
           if (rel) {
             const anchor = safeDecode(target.slice(cut + 1));
             return { rel, anchor: anchor ? `#${encodeURIComponent(anchor)}` : '' };
@@ -246,9 +243,57 @@ export class CitationService {
         s = s.replace(new RegExp(`\\]\\(${ref}\\)`, 'g'), `](${url})`);
         s = s.replace(new RegExp(`\`?${ref}\`?`, 'g'), `[${name}](${url})`);
       }
-      // 作ったリンクと元のリンクは退避して、後の置き換えの対象にしない
+      // 作ったリンク・元のリンク・コードは退避して、後の置き換えの対象にしない
       const kept: string[] = [];
       const keep = (v: string): string => `\uE000${kept.push(v) - 1}\uE000`;
+
+      /**
+       * 裸のパスを、ファイル名を表示名にしたリンクにする。
+       *
+       * @param hit - 見つかったファイル
+       * @returns 退避した Markdown リンク
+       */
+      const bareLink = (hit: { rel: string; anchor: string }): string => {
+        const name = hit.rel.split('/').pop() as string;
+        return keep(`[${safeLabel(name)}](knowledge://${encodeTarget(hit.rel)}${hit.anchor})`);
+      };
+
+      /**
+       * 裸のパスをリンクにする。空白などを含む名前もあるので、行の残りから、実在するいちばん長いパスを採る。
+       *
+       * @param text - 本文の一部
+       * @returns 置き換えた本文
+       */
+      const linkBare = (text: string): string => {
+        const start = new RegExp(`(?<![(\\[/\\w])(?=(?:${alt}))`, 'g');
+        const word = new RegExp(`^(?:${alt})${PATH_CHARS}`);
+        let out = '';
+        let used = 0;
+        for (const m of text.matchAll(start)) {
+          if (m.index < used) continue;
+          const rest = text.slice(m.index, m.index + PATH_MAX).split(/[\n`<>|"*\uE000]/)[0];
+          const short = word.exec(rest)?.[0] ?? '';
+          const candidates = new Set([short.replace(TRAILING, ''), ...[...rest.matchAll(EXTENSION)].map((x) => rest.slice(0, x.index + x[0].length))]);
+          for (const c of [...candidates].sort((a, b) => b.length - a.length)) {
+            const hit = c ? resolve(c) : undefined;
+            // 裸のパスの章の指定は空白を含まない(後ろの文を章と読まない)
+            if (!hit || /%20|%09|%E3%80%80/.test(hit.anchor)) continue;
+            out += text.slice(used, m.index) + bareLink(hit);
+            used = m.index + c.length;
+            break;
+          }
+        }
+        return out + text.slice(used);
+      };
+
+      // インラインコード。全体や中身がナレッジのパスならリンクにし、ほかは書き換えない
+      s = s.replace(/`([^`\n]+)`/g, (m, code: string) => {
+        if (!prefixed.test(code)) return keep(m);
+        const whole = resolve(code);
+        if (whole) return bareLink(whole);
+        const linked = linkBare(code);
+        return linked === code ? keep(m) : linked;
+      });
 
       // Markdown リンク/画像 [text](target)
       let out = '';
@@ -277,53 +322,20 @@ export class CitationService {
             link = bang
               ? `![${safeLabel(label)}](/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(hit.rel).replace(/\(/g, '%28').replace(/\)/g, '%29')})`
               : `[${safeLabel(label)}](knowledge://${encodeTarget(hit.rel)}${hit.anchor})`;
-          } else if (!bang) link = label; // 存在しない根拠はリンクにしない
+          } else if (!bang && (!/\s/.test(first.target) || prefixed.test(first.target) || s[at + 2] === '<')) {
+            link = label; // 存在しない根拠はリンクにしない(空白を含むだけのかっこ書きは、本文として残す)
+          }
         }
         out += s.slice(done, from) + keep(link);
         done = end;
       }
       s = out + s.slice(done);
 
-      /**
-       * 裸のパスを、ファイル名を表示名にしたリンクにする。
-       *
-       * @param hit - 見つかったファイル
-       * @returns 退避した Markdown リンク
-       */
-      const bareLink = (hit: { rel: string; anchor: string }): string => {
-        const name = hit.rel.split('/').pop() as string;
-        return keep(`[${safeLabel(name)}](knowledge://${encodeTarget(hit.rel)}${hit.anchor})`);
-      };
+      s = linkBare(s);
 
-      // バッククォートで囲んだパス(全体が 1 つのパス。空白などを含んでよい)
-      s = s.replace(/`([^`\n]+)`/g, (m, code: string) => {
-        const hit = prefixed.test(code) ? resolve(code) : undefined;
-        return hit ? bareLink(hit) : m;
-      });
-
-      // 裸のパス。空白などを含む名前もあるので、行の残りから、実在するいちばん長いパスを採る
-      const start = new RegExp(`(?<![(\\[/\\w])\`?(?=(?:${alt}))`, 'g');
-      const word = new RegExp(`^(?:${alt})${PATH_CHARS}`);
-      let bare = '';
-      let used = 0;
-      for (const m of s.matchAll(start)) {
-        const at = m.index + m[0].length;
-        if (m.index < used) continue;
-        const rest = s.slice(at, at + PATH_MAX).split(/[\n`<>|"*\uE000]/)[0];
-        const short = word.exec(rest)?.[0] ?? '';
-        const candidates = new Set([short.replace(TRAILING, ''), ...[...rest.matchAll(EXTENSION)].map((x) => rest.slice(0, x.index + x[0].length))]);
-        for (const c of [...candidates].sort((a, b) => b.length - a.length)) {
-          const hit = c ? resolve(c) : undefined;
-          // 裸のパスの章の指定は空白を含まない(後ろの文を章と読まない)
-          if (!hit || /%20|%09|%E3%80%80/.test(hit.anchor)) continue;
-          bare += s.slice(used, m.index) + bareLink(hit);
-          used = at + c.length;
-          break;
-        }
-      }
-      s = bare + s.slice(used);
-
-      return s.replace(/\uE000(\d+)\uE000/g, (_m, i: string) => kept[Number(i)]);
+      // 退避したものは入れ子になる(表示名の中のコードなど)
+      const restore = (v: string): string => v.replace(/\uE000(\d+)\uE000/g, (m, i: string) => (kept[Number(i)] === undefined ? m : restore(kept[Number(i)])));
+      return restore(s);
     };
 
     const parts = text.split(/(```[\s\S]*?```)/g);

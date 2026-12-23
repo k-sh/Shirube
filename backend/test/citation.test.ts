@@ -173,6 +173,25 @@ describe('CitationService', () => {
     expect(r.content).toBe(`[b.md](knowledge://${encodeURI('default/odd3/a knowledge/b.md')}) と knowledge/ の下`);
   });
 
+  it('コード・かっこ書き・別の名前のファイルを書き換えず、`..`・タイトル・句点つきのコードも扱う', () => {
+    write(kdir, 'odd4/a.md', '# x');
+    const link = `[x](knowledge://default/odd4/a.md)`;
+    const name = `[a.md](knowledge://default/odd4/a.md)`;
+    for (const same of [
+      '`handlers[name](req, res)` を呼ぶ',
+      '注意[重要](必ず 確認する)です',
+      'knowledge/default/odd4/a.md.bak と knowledge/default/odd4/a.md_old は無い',
+      '`cat knowledge/default/odd4/a.md` と `knowledge/default/none.md`',
+      '\uE0009\uE000',
+    ]) {
+      expect(svc.linkify(same).content).toBe(same);
+    }
+    expect(svc.linkify('[x](knowledge/default/d/../odd4/a.md) [x](knowledge//default/odd4/a.md)').content).toBe(`${link} ${link}`);
+    expect(svc.linkify("[x](knowledge/default/odd4/a.md 'タイトル') [x](<knowledge/default/odd4/a.md> 'タイトル')").content).toBe(`${link} ${link}`);
+    expect(svc.linkify('`knowledge/default/odd4/a.md.` と `knowledge/default/odd4/a.md を開く`').content).toBe(`${name}. と ${name} を開く`);
+    expect(svc.linkify('[`a.md`](knowledge/default/odd4/a.md) [無し](<none x.md>)').content).toBe('[`a.md`](knowledge://default/odd4/a.md) 無し');
+  });
+
   it('リンクの形でない ]( と、長い行はそのまま', () => {
     for (const text of [
       'x](knowledge/default/note.txt)',
