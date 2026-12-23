@@ -20,7 +20,7 @@ const AXIS = '#8c8c8c';
 const INK = '#404040';
 const LINE = 16;
 
-const safe = (color: string | undefined): string => (color && COLOR.test(color) ? color : '#808080');
+const safe = (color: string | undefined): string => (color && (color === 'none' || COLOR.test(color)) ? color : '#808080');
 const round = (v: number): number => Math.round(v * 10) / 10;
 /**
  * 文字の幅を見積もる(全角は半角の約 2 倍)。
@@ -96,9 +96,9 @@ function legend(chart: ChartView, area: Area, items: ChartItem[]): Area {
   if (!chart.legend) return area;
   const first = chart.series[0];
   // 点ごとに色が違う系列が 1 つだけなら、項目を凡例にする
-  const byPoint = chart.series.length === 1 && !!first.colors;
+  const byPoint = chart.series.length === 1 && !!first.varied;
   const entries = byPoint
-    ? chart.categories.map((name, i) => ({ name, color: safe(first.colors![i]) }))
+    ? chart.categories.map((name, i) => ({ name, color: safe(first.colors?.[i] ?? first.color) }))
     : chart.series.map((s) => ({ name: s.name, color: safe(s.color) }));
   const put = (x: number, y: number, e: { name: string; color: string }, width: number): void => {
     items.push({ t: 'rect', x: round(x), y: round(y - 8), w: 9, h: 9, fill: e.color });
@@ -245,6 +245,8 @@ interface Plotted {
   series: ChartSeries;
   base: number[];
   value: Array<number | null>;
+  /** 100% 積み上げで値に掛けた割合(誤差範囲にも掛ける) */
+  scale: number[];
 }
 
 /**
@@ -263,8 +265,9 @@ export function stacked(series: ChartSeries[]): Plotted[] {
   const sums = new Map<string, number>();
   return series.map((s) => {
     const base: number[] = [];
+    const scale = s.values.map((_, i) => (s.stack === 'percent' ? 1 / (totals.get(`${key(s)}:${i}`) || 1) : 1));
     const value = s.values.map((raw, i) => {
-      const v = raw === null || s.stack !== 'percent' ? raw : raw / (totals.get(`${key(s)}:${i}`) || 1);
+      const v = raw === null ? raw : raw * scale[i];
       if (!s.stack) return v;
       // 棒は正と負を別々に積み、折れ線と面はそのまま足し上げる
       const at = `${key(s)}:${i}:${s.type === 'bar' && (v ?? 0) < 0}`;
@@ -273,7 +276,7 @@ export function stacked(series: ChartSeries[]): Plotted[] {
       sums.set(at, before + (v ?? 0));
       return v === null ? null : before + v;
     });
-    return { series: s, base, value };
+    return { series: s, base, value, scale };
   });
 }
 
@@ -304,7 +307,11 @@ function cartesian(chart: ChartView, area: Area, items: ChartItem[]): void {
   const horizontal = !!chart.horizontal;
   const [primary, secondary] = [chart.axes[0] ?? chart.axes[1], chart.axes[0] ? chart.axes[1] : undefined];
   const xAxis = chart.xAxis;
-  const count = Math.max(1, chart.categories.length);
+  const categories = Math.max(1, chart.categories.length);
+  // 近似曲線が項目の前後に伸びる分は、Excel と同じく枠を足す
+  const trendXs = xAxis ? [] : chart.series.flatMap((s) => s.trends ?? []).flatMap((t) => t.points.map((p) => p[0]));
+  const before = Math.ceil(trendXs.reduce((m, x) => Math.max(m, 1 - x), 0));
+  const count = categories + before + Math.ceil(trendXs.reduce((m, x) => Math.max(m, x - categories), 0));
   const shown = (axis: ChartAxis | undefined): string[] => (axis && !axis.hidden ? axis.ticks.map((t) => t.label) : []);
   const categoryWidth = Math.min((area.right - area.left) * 0.3, longest(chart.categories));
   // 軸の目盛りと題の分を空ける
@@ -319,12 +326,20 @@ function cartesian(chart: ChartView, area: Area, items: ChartItem[]): void {
   const band = (horizontal ? height : width) / count;
   // 横棒は、Excel と同じく最初の項目を下に置く
   const flip = horizontal !== !!chart.categoryReverse;
-  const slot = (i: number): number => {
-    const at = (flip ? count - 1 - i : i) * band + band / 2;
+  /**
+   * 項目の番号から位置を決める。
+   *
+   * @param x - 項目の番号(1 始まり。小数は間)
+   * @returns 位置(px)
+   */
+  const position = (x: number): number => {
+    const from = (x - 1 + before) * band + band / 2;
+    const at = flip ? count * band - from : from;
     return horizontal ? plot.top + at : plot.left + at;
   };
+  const slot = (i: number): number => position(i + 1);
   const valueAt = (axis: ChartAxis, v: number): number => (horizontal ? plot.left + ratio(axis, v) * width : plot.bottom - ratio(axis, v) * height);
-  const xAt = (x: number): number => (xAxis ? plot.left + ratio(xAxis, x) * width : Math.max(plot.left, Math.min(plot.right, plot.left + (x - 0.5) * band)));
+  const xAt = (x: number): number => (xAxis ? plot.left + ratio(xAxis, x) * width : position(x));
 
   for (const tick of primary.ticks) {
     const at = valueAt(primary, tick.value);
@@ -416,7 +431,7 @@ function cartesian(chart: ChartView, area: Area, items: ChartItem[]): void {
   });
 
   const sizes = chart.series.flatMap((s) => s.sizes ?? []).reduce<number>((m, v) => Math.max(m, v ?? 0), 0);
-  for (const { series: s, base, value } of plotted) {
+  for (const { series: s, base, value, scale } of plotted) {
     const axis = axisOf(s);
     // 点の位置(横棒の上の線は扱わない)
     const xs = value.map((_, i) => (s.x ? (s.x[i] === null ? null : xAt(s.x[i]!)) : slot(i)));
@@ -487,7 +502,7 @@ function cartesian(chart: ChartView, area: Area, items: ChartItem[]): void {
         }
         if (center === null) return;
         const offset = s.stack ? (base[i] ?? 0) : 0;
-        const [a, b] = [valueAt(axis, offset + range[0]), valueAt(axis, offset + range[1])];
+        const [a, b] = [valueAt(axis, offset + range[0] * scale[i]), valueAt(axis, offset + range[1] * scale[i])];
         if (horizontal) {
           items.push(line(a, center, b, center, safe(bar.color)));
           cap(a, center, true);
@@ -500,7 +515,7 @@ function cartesian(chart: ChartView, area: Area, items: ChartItem[]): void {
       });
     }
     for (const trend of s.trends ?? []) {
-      const list = trend.points.map(([x, y]): [number, number] => (horizontal ? [valueAt(axis, y), slot(x - 1)] : [xAt(x), valueAt(axis, y)]));
+      const list = trend.points.map(([x, y]): [number, number] => (horizontal ? [valueAt(axis, y), position(x)] : [xAt(x), valueAt(axis, y)]));
       items.push({
         t: 'path',
         d: curve(list),

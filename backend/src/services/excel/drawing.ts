@@ -78,6 +78,8 @@ export interface DrawingItem {
   chart?: string;
   /** 枠の左上からの位置と大きさ(EMU)。SmartArt の中の図形に使う */
   offset?: { x: number; y: number; cx: number; cy: number };
+  /** グループの中の SmartArt の、枠そのものの大きさ(EMU)。グループの拡大・縮小の計算に使う */
+  frame?: { cx: number; cy: number };
 }
 
 /** 1 シートの図形の上限 */
@@ -319,7 +321,9 @@ export async function readDrawing(zip: JSZip, part: string, theme: string[]): Pr
       const label = uri.includes('chart') ? 'グラフ' : uri.includes('diagram') ? 'SmartArt' : 'オブジェクト';
       const chart = uri.endsWith('/chart') ? rels.get(child(data, 'chart')?.attrs.id ?? '')?.target : undefined;
       const parts = diagrams.get(child(data, 'relIds')?.attrs.dm ?? '');
-      if (parts?.length) for (const p of parts.slice(0, MAX_SHAPES - out.length)) out.push({ ...anchor, box, ...p });
+      const size = child(node, 'xfrm', 'ext');
+      const own = grouped && size ? { frame: { cx: Number(size.attrs.cx), cy: Number(size.attrs.cy) } } : {};
+      if (parts?.length) for (const p of parts.slice(0, MAX_SHAPES - out.length)) out.push({ ...anchor, box, ...own, ...p });
       else out.push({ ...anchor, box, shape: { kind: 'unsupported', label }, ...(chart ? { chart } : {}) });
     } else if (node.name === 'pic' && grouped) {
       const media = rels.get(child(node, 'blipFill', 'blip')?.attrs.embed ?? '')?.target;

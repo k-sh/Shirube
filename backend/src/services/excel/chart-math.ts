@@ -73,48 +73,81 @@ export function logScale(low: number, high: number, base: number): Scale {
 }
 
 /**
- * 数値を表示形式に沿った文字にする(桁区切り、小数の桁数、%、前後の固定の文字、日付)。
+ * 数値を表示形式に沿った文字にする(桁区切り、千単位、小数の桁数、%、指数、前後の固定の文字、日付と時刻)。
  *
  * @param value - 値
  * @param format - Excel の表示形式
  * @returns 文字
  */
 export function formatNumber(value: number, format = 'General'): string {
-  const section = format.split(';')[0].replace(/\[[^\]]*\]/g, '');
+  const first = format.split(';')[0];
+  // [h] などの経過時間は残し、色や条件の指定は除く
+  const section = first.replace(/\[(?![hms]+\])[^\]]*\]/gi, '');
   const bare = section.replace(/"[^"]*"|\\./g, '');
-  if (/[ymd]/i.test(bare) && !/[0#]/.test(bare)) return formatDate(value, section);
-  const digits = /[0#][0#,]*(\.[0#]+)?/.exec(section);
+  if (/[ymdhs]/i.test(bare) && !/[0#]/.test(bare.replace(/s\.0+/i, 's'))) return formatDate(value, section);
+  const digits = /[0#][0#,]*(\.[0#]+)?(E[+-]0+)?,*/i.exec(section);
   if (!digits) return String(clean(value));
-  const percent = bare.includes('%');
-  const decimals = digits[1] ? digits[1].length - 1 : 0;
-  const number = (percent ? value * 100 : value).toLocaleString('en-US', {
-    minimumFractionDigits: digits[1] ? [...digits[1]].filter((c) => c === '0').length : 0,
-    maximumFractionDigits: decimals,
-    useGrouping: digits[0].includes(','),
-  });
   const literal = (s: string): string => s.replace(/"([^"]*)"|\\(.)|_.|\*./g, (_, quoted?: string, escaped?: string) => quoted ?? escaped ?? '');
-  return literal(section.slice(0, digits.index)) + number + literal(section.slice(digits.index + digits[0].length));
+  const around = (number: string): string => literal(section.slice(0, digits.index)) + number + literal(section.slice(digits.index + digits[0].length));
+  const decimals = digits[1] ? digits[1].length - 1 : 0;
+  if (digits[2]) {
+    const [mantissa, exponent] = value.toExponential(decimals).split('e');
+    return around(`${mantissa}E${exponent[0]}${exponent.slice(1).padStart(digits[2].length - 2, '0')}`);
+  }
+  // 数字の後ろのカンマは、1 つごとに千単位にする
+  const thousands = /,*$/.exec(digits[0])![0].length;
+  const scaled = ((bare.includes('%') ? value * 100 : value) / 1000 ** thousands) as number;
+  return around(
+    scaled.toLocaleString('en-US', {
+      minimumFractionDigits: digits[1] ? [...digits[1]].filter((c) => c === '0').length : 0,
+      maximumFractionDigits: decimals,
+      useGrouping: digits[0].slice(0, digits[0].length - thousands).includes(','),
+    }),
+  );
 }
 
 /**
- * Excel の通し番号を日付の文字にする。
+ * Excel の通し番号を日付や時刻の文字にする。
  *
  * @param serial - 通し番号
  * @param format - 表示形式
  * @returns 文字
  */
 function formatDate(serial: number, format: string): string {
-  const date = new Date(Date.UTC(1899, 11, 30) + serial * 86_400_000);
+  // 秒の端数で 59 秒などにならないよう、秒で丸める
+  const seconds = Math.round(serial * 86_400);
+  const date = new Date(Date.UTC(1899, 11, 30) + seconds * 1000);
   if (Number.isNaN(date.getTime())) return String(serial);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const half = /AM\/PM/i.test(format);
+  const hour = half ? date.getUTCHours() % 12 || 12 : date.getUTCHours();
   const parts: Record<string, string> = {
     yyyy: String(date.getUTCFullYear()),
     yy: String(date.getUTCFullYear()).slice(-2),
-    mm: String(date.getUTCMonth() + 1).padStart(2, '0'),
+    mm: pad(date.getUTCMonth() + 1),
     m: String(date.getUTCMonth() + 1),
-    dd: String(date.getUTCDate()).padStart(2, '0'),
+    dd: pad(date.getUTCDate()),
     d: String(date.getUTCDate()),
+    hh: pad(hour),
+    h: String(hour),
+    ss: pad(date.getUTCSeconds()),
+    s: String(date.getUTCSeconds()),
+    'am/pm': date.getUTCHours() < 12 ? 'AM' : 'PM',
+    '[h]': String(Math.floor(seconds / 3600)),
+    '[m]': String(Math.floor(seconds / 60)),
+    '[s]': String(seconds),
   };
-  return format.replace(/"([^"]*)"|\\(.)|yyyy|yy|mm|m|dd|d/gi, (token, quoted?: string, escaped?: string) => quoted ?? escaped ?? parts[token.toLowerCase()]);
+  const tokens = /"([^"]*)"|\\(.)|\[h+\]|\[m+\]|\[s+\]|AM\/PM|yyyy|yy|mm|m|dd|d|hh|h|ss|s/gi;
+  let afterHour = false;
+  return format.replace(tokens, (token, quoted: string | undefined, escaped: string | undefined, at: number) => {
+    if (quoted !== undefined || escaped !== undefined) return quoted ?? escaped!;
+    const key = token.toLowerCase().replace(/^\[([hms])+\]$/, '[$1]');
+    // 時の後ろか、秒の前の m は分
+    const minute = (key === 'm' || key === 'mm') && (afterHour || /^[^ymdh]*s/i.test(format.slice(at + token.length)));
+    afterHour = key === 'h' || key === 'hh' || key === '[h]';
+    if (minute) return key === 'mm' ? pad(date.getUTCMinutes()) : String(date.getUTCMinutes());
+    return parts[key];
+  });
 }
 
 export type TrendType = 'linear' | 'exp' | 'log' | 'poly' | 'power' | 'movingAvg';
@@ -207,18 +240,15 @@ export function trend(data: Array<[number, number]>, spec: TrendSpec): Trend | u
   const order = spec.type === 'poly' ? Math.min(6, Math.max(2, spec.order ?? 2)) : 1;
   if (fitted.length < (spec.intercept === undefined ? order + 1 : order)) return undefined;
   const all = Array.from({ length: order + 1 }, (_, i) => i);
-  let coef: number[] | undefined;
-  if (spec.intercept !== undefined && !logX && (!logY || spec.intercept > 0)) {
-    const fixed = logY ? Math.log(spec.intercept) : spec.intercept;
-    const rest = leastSquares(
-      fitted.map(([x, y]) => [x, y - fixed]),
-      all.slice(1),
-    );
-    coef = rest && [fixed, ...rest];
-  } else coef = leastSquares(fitted, all);
-  if (!coef) return undefined;
-  const c = coef;
-  const predict = (x: number): number => c.reduce((s, k, p) => s + k * x ** p, 0);
+  const fixedAt = spec.intercept !== undefined && !logX && (!logY || spec.intercept > 0) ? (logY ? Math.log(spec.intercept) : spec.intercept) : undefined;
+  // 日付のような大きい x でも桁が落ちないよう、中心と幅をそろえてから解く(切片を指定したときは、幅だけ)
+  const center = fixedAt === undefined ? fitted.reduce((s, p) => s + p[0], 0) / fitted.length : 0;
+  const width = fitted.reduce((w, p) => Math.max(w, Math.abs(p[0] - center)), 0) || 1;
+  const scaled = fitted.map(([x, y]): [number, number] => [(x - center) / width, y - (fixedAt ?? 0)]);
+  const solved = leastSquares(scaled, fixedAt === undefined ? all : all.slice(1));
+  if (!solved) return undefined;
+  const c = fixedAt === undefined ? solved : [fixedAt, ...solved];
+  const predict = (x: number): number => c.reduce((s, k, p) => s + k * ((x - center) / width) ** p, 0);
   const value = (x: number): number => {
     const y = predict(logX ? Math.log(x) : x);
     return logY ? Math.exp(y) : y;
@@ -234,10 +264,22 @@ export function trend(data: Array<[number, number]>, spec: TrendSpec): Trend | u
   }).filter((p) => Number.isFinite(p[1]));
   const lines: string[] = [];
   if (spec.equation) {
-    if (spec.type === 'exp') lines.push(`y = ${num(Math.exp(c[0]))}e^${num(c[1])}x`);
-    else if (spec.type === 'power') lines.push(`y = ${num(Math.exp(c[0]))}x^${num(c[1])}`);
-    else if (spec.type === 'log') lines.push(`y = ${num(c[1])}ln(x) ${signed(c[0])}`);
-    else lines.push(polynomial(all.map((p): [number, number] => [p, c[p]]).reverse()));
+    const size = fitted.reduce((m, p) => Math.max(m, Math.abs(p[1])), 0);
+    const reach = fitted.reduce((m, p) => Math.max(m, Math.abs(p[0])), 0);
+    // 数式は、もとの x の係数に戻して書く(計算の誤差で残る小さい項は 0 にする)
+    const raw = all.map((j) => {
+      let sum = 0;
+      let choose = 1;
+      for (let k = j; k <= order; k++) {
+        sum += (c[k] / width ** k) * choose * (-center) ** (k - j);
+        choose = (choose * (k + 1)) / (k + 1 - j);
+      }
+      return Math.abs(sum) * reach ** j <= size * 1e-9 ? 0 : sum;
+    });
+    if (spec.type === 'exp') lines.push(`y = ${num(Math.exp(raw[0]))}e^${num(raw[1])}x`);
+    else if (spec.type === 'power') lines.push(`y = ${num(Math.exp(raw[0]))}x^${num(raw[1])}`);
+    else if (spec.type === 'log') lines.push(`y = ${num(raw[1])}ln(x) ${signed(raw[0])}`);
+    else lines.push(polynomial(all.map((p): [number, number] => [p, raw[p]]).reverse()));
   }
   if (spec.rSquared) {
     const mean = fitted.reduce((s, p) => s + p[1], 0) / fitted.length;

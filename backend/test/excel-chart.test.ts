@@ -106,6 +106,15 @@ describe('グラフの読み取り(要件 13.11)', () => {
     expect(lines.series[0].markers).toBeUndefined();
   });
 
+  it('塗りなしの系列と点、点ごとの色分けの指定', async () => {
+    const none = '<c:spPr><a:noFill/></c:spPr>';
+    const chart = (await read(space(group('barChart', ser(0, [1, 2, 3], none) + ser(1, [1, 2, 3], `<c:dPt>${v('idx', 1)}${none}</c:dPt>`)) + AXES)))!;
+    expect(chart.series[0].color).toBe('none');
+    expect([chart.series[1].colors![1], chart.series[1].varied]).toEqual(['none', undefined]);
+    expect((await read(space(group('pieChart', ser(0, [1, 2]), []))))!.series[0].varied).toBe(true);
+    expect((await read(space(group('lineChart', ser(0, [1], none)) + AXES)))!.series[0].color).not.toBe('none');
+  });
+
   it('散布図とバブル、軸の指定、近似曲線と誤差範囲', async () => {
     const xy = (i: number, x: string, y: number[], extra = '') =>
       `<c:ser>${v('idx', i)}<c:tx><c:v>s${i}</c:v></c:tx>${extra}<c:xVal>${x}</c:xVal><c:yVal>${numRef(y)}</c:yVal><c:bubbleSize>${numRef([1, 2, 3, 4])}</c:bubbleSize></c:ser>`;
@@ -275,6 +284,33 @@ describe('グラフの計算', () => {
     expect(formatNumber(45292, 'yyyy/mm/dd')).toBe('2024/01/01');
     expect(formatNumber(45292, 'yy"年"m\\月d')).toBe('24年1月1');
     expect(formatNumber(1e20, 'm/d')).toBe('100000000000000000000');
+  });
+
+  it('千単位・時刻・指数の表示形式', () => {
+    expect(formatNumber(1234000, '#,##0,"千円"')).toBe('1,234千円');
+    expect(formatNumber(1234567, '0.0,,"百万"')).toBe('1.2百万');
+    expect(formatNumber(12345, '0.00E+00')).toBe('1.23E+04');
+    expect(formatNumber(0.00012, '0.0E-00')).toBe('1.2E-04');
+    expect(formatNumber(0.5, 'h:mm')).toBe('12:00');
+    expect(formatNumber(45292 + 13.0875 / 24, 'yyyy/m/d h:mm:ss')).toBe('2024/1/1 13:05:15');
+    expect(formatNumber(0.75, 'hh:mm AM/PM')).toBe('06:00 PM');
+    expect(formatNumber(0.25, 'h AM/PM')).toBe('6 AM');
+    expect(formatNumber(1, 'h AM/PM')).toBe('12 AM');
+    expect(formatNumber(1.5, '[h]:mm')).toBe('36:00');
+    expect(formatNumber(1 / 1440, 'm:s')).toBe('1:0');
+    expect(formatNumber(1 / 1440, '[mm]:ss')).toBe('1:00');
+    expect(formatNumber(1 / 1440, '[ss]')).toBe('60');
+    expect(formatNumber(45292, '[$-411]m"月"d\\日')).toBe('1月1日');
+  });
+
+  it('大きい x の多項式も、点の上を通る', () => {
+    const data = Array.from({ length: 13 }, (_, i): [number, number] => [45658 + i, (i - 6) ** 2]);
+    for (const order of [2, 3, 6]) {
+      const line = trend(data, { type: 'poly', order, rSquared: true })!;
+      expect(line.label).toBe('R² = 1');
+      expect(line.points[0][1]).toBeCloseTo(36, 3);
+      expect(line.points.at(-1)![1]).toBeCloseTo(36, 3);
+    }
   });
 
   it('近似曲線の種類', () => {
@@ -481,6 +517,44 @@ describe('ブックの中のグラフと SmartArt(要件 13.11〜13.13)', () => 
     expect(charts[0].chart!.series[0].values).toEqual([7, null]);
   });
 
+  it('グループの中の SmartArt は、グループの拡大・縮小に合わせる', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('S');
+    ws.getCell('A1').value = 'a';
+    ws.addImage(wb.addImage({ buffer: PNG as unknown as ExcelJS.Buffer, extension: 'png' }), 'A1:B2');
+    const data: Buffer = Buffer.from(await wb.xlsx.writeBuffer()) as Buffer;
+    const zip = await JSZip.loadAsync(data);
+    const rels = 'xl/drawings/_rels/drawing1.xml.rels';
+    const rel = (id: string, target: string): string => `<Relationship Id="${id}" Type="t" Target="${target}"/>`;
+    zip.file(
+      rels,
+      (await zip.file(rels)!.async('string')).replace(
+        '</Relationships>',
+        `${rel('d1', '../diagrams/data1.xml')}${rel('dr', '../diagrams/drawing1.xml')}</Relationships>`,
+      ),
+    );
+    zip.file(
+      'xl/diagrams/data1.xml',
+      '<d:dataModel xmlns:d="d" xmlns:a="a" xmlns:s="s"><d:extLst><a:ext><s:dataModelExt relId="dr"/></a:ext></d:extLst></d:dataModel>',
+    );
+    zip.file(
+      'xl/diagrams/drawing1.xml',
+      '<d:drawing xmlns:d="s" xmlns:a="a"><d:spTree><d:sp><d:spPr><a:xfrm><a:off x="952500" y="0"/><a:ext cx="952500" cy="952500"/></a:xfrm></d:spPr></d:sp></d:spTree></d:drawing>',
+    );
+    // 中の座標で幅 200px の枠を、1 セル固定の幅 100px のグループに入れる
+    const xfrm = '<a:off x="0" y="0"/><a:ext cx="1905000" cy="1905000"/>';
+    const inner = `<xdr:graphicFrame><xdr:xfrm>${xfrm}</xdr:xfrm><a:graphic><a:graphicData uri="x/diagram"><d:relIds xmlns:d="d" r:dm="d1"/></a:graphicData></a:graphic></xdr:graphicFrame>`;
+    const anchor = `<xdr:oneCellAnchor><xdr:from>${pos(1, 1)}</xdr:from><xdr:ext cx="952500" cy="952500"/><xdr:grpSp><xdr:grpSpPr><a:xfrm>${xfrm}<a:chOff x="0" y="0"/><a:chExt cx="1905000" cy="1905000"/></a:xfrm></xdr:grpSpPr>${inner}</xdr:grpSp><xdr:clientData/></xdr:oneCellAnchor>`;
+    const drawing = 'xl/drawings/drawing1.xml';
+    zip.file(drawing, (await zip.file(drawing)!.async('string')).replace('</xdr:wsDr>', `${anchor}</xdr:wsDr>`));
+    const file = path.join(tmpDir(), 'g.xlsx');
+    fs.writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+    clearExcelCache();
+    const [sheet] = await readWorkbook(file);
+    expect(sheet.shapes[0]).toMatchObject({ width: 50, height: 50 });
+    expect(sheet.shapes[0].left - sheet.colWidths[0]).toBe(50);
+  });
+
   it('参照の読み取り', () => {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("a'b");
@@ -494,5 +568,10 @@ describe('ブックの中のグラフと SmartArt(要件 13.11〜13.13)', () => 
     expect(read('A1')).toBeUndefined();
     expect(read("'a''b'!x")).toBeUndefined();
     expect(read("'a''b'!A1:A99999")!.length).toBe(MAX_POINTS + 1);
+    // 逆向きはそろえて読み、シートを超える参照は読まない
+    expect(read("'a''b'!B1:A1")).toEqual([1, 'x']);
+    expect(read("'a''b'!B1:A999999999999")).toBeUndefined();
+    expect(read("'a''b'!A1:ZZZZ1")).toBeUndefined();
+    expect(read("'a''b'!A0")).toBeUndefined();
   });
 });

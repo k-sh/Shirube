@@ -105,6 +105,9 @@ const DEFAULT_FONT_SIZE = 11;
 export const MAX_IMAGES_PER_SHEET = 200;
 /** 1 シートで描くグラフの上限 */
 export const MAX_CHARTS_PER_SHEET = 50;
+/** Excel のシートの行数・列数 */
+const SHEET_ROWS = 1_048_576;
+const SHEET_COLS = 16_384;
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 export const CACHE_SIZE = 5;
 export const EMU_PER_PX = 9525;
@@ -449,8 +452,12 @@ export function refReader(wb: ExcelJS.Workbook): RefReader {
   return (ref) => {
     const m = /^(?:'((?:[^']|'')+)'|([^'!]+))!(.+)$/.exec(ref);
     const ws = m && wb.getWorksheet(m[1]?.replaceAll("''", "'") ?? m[2]);
-    const [from, to = from] = (m?.[3] ?? '').split(':').map(parseAddress);
-    if (!ws || !from || !to) return undefined;
+    const [a, b = a] = (m?.[3] ?? '').split(':').map(parseAddress);
+    if (!ws || !a || !b) return undefined;
+    // 逆向きの参照はそろえ、シートの大きさを超える参照は読まない(長い繰り返しでサーバを止めない)
+    const from = { row: Math.min(a.row, b.row), col: Math.min(a.col, b.col) };
+    const to = { row: Math.max(a.row, b.row), col: Math.max(a.col, b.col) };
+    if (from.row < 0 || to.row >= SHEET_ROWS || to.col >= SHEET_COLS) return undefined;
     const out: Array<number | string | null> = [];
     for (let r = from.row; r <= to.row && out.length <= MAX_POINTS; r++) {
       for (let c = from.col; c <= to.col && out.length <= MAX_POINTS; c++) {
@@ -682,12 +689,14 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
         const chart = await readChart(extras.zip!, item.chart, extras.theme, read).catch(() => undefined);
         if (chart) look = { kind: 'chart', chart };
       }
-      const { offset } = item;
+      const { offset, frame } = item;
       if (offset) {
-        rect.left += offset.x / EMU_PER_PX;
-        rect.top += offset.y / EMU_PER_PX;
-        rect.width = offset.cx / EMU_PER_PX;
-        rect.height = offset.cy / EMU_PER_PX;
+        const sx = frame?.cx ? rect.width / (frame.cx / EMU_PER_PX) : 1;
+        const sy = frame?.cy ? rect.height / (frame.cy / EMU_PER_PX) : 1;
+        rect.left += (offset.x / EMU_PER_PX) * sx;
+        rect.top += (offset.y / EMU_PER_PX) * sy;
+        rect.width = (offset.cx / EMU_PER_PX) * sx;
+        rect.height = (offset.cy / EMU_PER_PX) * sy;
       }
       shapes.push({
         ...look,

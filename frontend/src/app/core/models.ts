@@ -293,6 +293,7 @@ export interface ChartSeries {
   name: string;
   color: string;
   colors?: string[];
+  varied?: true;
   values: Array<number | null>;
   x?: Array<number | null>;
   sizes?: Array<number | null>;

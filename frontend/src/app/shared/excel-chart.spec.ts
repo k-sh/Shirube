@@ -171,9 +171,63 @@ describe('グラフの配置(要件 13.11)', () => {
     expect(paths(vertical).length).toBeGreaterThan(paths(none).length);
   });
 
+  it('予測の分の枠を足し、逆順は近似曲線も反転する。塗りなし、色分け、100% の誤差範囲', () => {
+    const trend = (extra: Partial<ChartView> = {}) =>
+      layoutChart(
+        chart(
+          [
+            series('bar', [1, 2, 3], {
+              trends: [
+                {
+                  points: [
+                    [0, 0],
+                    [5, 10],
+                  ],
+                  color: '#000000',
+                },
+              ],
+            }),
+          ],
+          extra,
+        ),
+        300,
+        200,
+      );
+    const curveOf = (items: ChartItem[]) => paths(items).find((p) => p.title?.startsWith('近似曲線'))!.d;
+    const ends = (items: ChartItem[]) =>
+      curveOf(items)
+        .match(/[\d.]+/g)!
+        .map(Number);
+    const forward = trend();
+    const [x1, , x2] = ends(forward);
+    // 端の点は、最初の項目より前と最後の項目より後ろの枠の中央にある
+    expect(x1).toBeLessThan(rects(forward)[0].x);
+    expect(x2).toBeGreaterThan(rects(forward)[2].x + rects(forward)[2].w);
+    const [r1, , r2] = ends(trend({ categoryReverse: true }));
+    expect(r1).toBeGreaterThan(r2);
+    const hidden = layoutChart(chart([series('bar', [1, 2, 3], { color: 'none' })]), 300, 200);
+    expect(rects(hidden)[0].fill).toBe('none');
+    const highlighted = layoutChart(chart([series('bar', [1, 2, 3], { colors: ['#112233', '#ff0000', '#112233'] })], { legend: 'b' }), 300, 200);
+    expect(texts(highlighted)).toContain('bar系列');
+    const bars = [{ dir: 'y' as const, color: '#000001', noCap: true as const, ranges: [[25, 35]] as Array<[number, number]> }];
+    const percent = layoutChart(
+      chart([series('bar', [30], { stack: 'percent', errorBars: bars }), series('bar', [70], { stack: 'percent' })], { categories: ['a'], axes: [axis(0, 1)] }),
+      300,
+      200,
+    );
+    const bar = rects(percent)[0];
+    const [, top, , bottom] = paths(percent)
+      .find((p) => p.stroke === '#000001')!
+      .d.match(/[\d.]+/g)!
+      .map(Number);
+    // 値 30% の上下 5% に引く
+    expect((top + bottom) / 2).toBeCloseTo(bar.y, 0);
+    expect(Math.abs(top - bottom)).toBeCloseTo(bar.h / 3, 0);
+  });
+
   it('円・ドーナツ・レーダー', () => {
     const pie = layoutChart(
-      chart([series('pie', [1, 0, 3], { colors: ['#000001', '#000002', '#000003'], labels: ['25%', null, '75%'] })], { axes: [], legend: 'r' }),
+      chart([series('pie', [1, 0, 3], { varied: true, colors: ['#000001', '#000002', '#000003'], labels: ['25%', null, '75%'] })], { axes: [], legend: 'r' }),
       300,
       200,
     );

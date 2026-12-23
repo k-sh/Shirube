@@ -21,8 +21,10 @@ export interface ChartSeries {
   type: ChartType;
   name: string;
   color: string;
-  /** 点ごとの色(円・ドーナツや、点の色の指定) */
+  /** 点ごとの色(円・ドーナツや、点の色の指定)。塗りなしは 'none' */
   colors?: string[];
+  /** 点ごとに色を変える(凡例は項目ごと) */
+  varied?: true;
   values: Array<number | null>;
   /** 散布図・バブルの x */
   x?: Array<number | null>;
@@ -277,17 +279,21 @@ export async function readChart(zip: JSZip, part: string, theme: string[], read:
       }
       const spPr = child(ser, 'spPr');
       const marker = val(ser, 'marker', 'symbol');
+      // 塗りなし(滝グラフの土台など)は、塗る形の系列では描かない
+      const painted = type === 'bar' || type === 'area' || type === 'pie' || type === 'doughnut';
+      const fillOf = (node: XmlNode | undefined): string | undefined => (painted && child(node, 'noFill') ? 'none' : colorOf(node));
       const series: ChartSeries = {
         type,
         name: text(child(ser, 'tx'), read) ?? `系列${index + 1}`,
-        color: colorOf(spPr) ?? colorOf(child(ser, 'marker', 'spPr')) ?? accent(index),
+        color: fillOf(spPr) ?? colorOf(child(ser, 'marker', 'spPr')) ?? accent(index),
         values,
         axis: 0,
         ...(stack ? { stack } : {}),
       };
       if (byPoint || all(ser, 'dPt').length) {
-        const own = new Map(all(ser, 'dPt').map((p) => [Number(val(p, 'idx')), colorOf(child(p, 'spPr'))]));
+        const own = new Map(all(ser, 'dPt').map((p) => [Number(val(p, 'idx')), fillOf(child(p, 'spPr'))]));
         series.colors = values.map((_, i) => own.get(i) ?? (byPoint ? accent(i) : series.color));
+        if (byPoint) series.varied = true;
       }
       if (xy) {
         // x が文字のときは、順番を x にする
