@@ -325,6 +325,18 @@ const MIGRATIONS: string[] = [
   ALTER TABLE answer_stats ADD COLUMN subagents TEXT;
   ALTER TABLE feedback ADD COLUMN subagents TEXT;
   `,
+  // v19: 理由を付けて採用しなかった改善案(changes は [{path, reason}] の JSON)
+  `
+  CREATE TABLE proposal_rejections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    auto_proposal_id INTEGER,
+    reason TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    changes TEXT NOT NULL
+  );
+  `,
 ];
 
 /**

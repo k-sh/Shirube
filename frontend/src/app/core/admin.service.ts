@@ -23,6 +23,8 @@ import type {
   AuditFilter,
   AuditSearchResult,
   AutoProposal,
+  NewProposalRejection,
+  ProposalRejection,
   AutoProposalSummary,
   FeedbackDetail,
   FeedbackFilter,
@@ -441,6 +443,33 @@ export class AdminService {
    */
   async autoProposal(id: number): Promise<AutoProposal> {
     return (await firstValueFrom(this.http.get<{ item: AutoProposal }>(`/api/admin/feedback/auto-proposals/${id}`))).item;
+  }
+
+  /**
+   * 理由を付けて採用しなかった改善案を新しい順に取得する。
+   *
+   * @returns 一覧
+   */
+  async rejections(): Promise<ProposalRejection[]> {
+    return (await firstValueFrom(this.http.get<{ items: ProposalRejection[] }>('/api/admin/feedback/rejections'))).items;
+  }
+
+  /**
+   * 改善案を採用しない理由を記録する。
+   *
+   * @param input - 理由と、改善案の要約・変更
+   */
+  async addRejection(input: NewProposalRejection): Promise<void> {
+    await firstValueFrom(this.http.post('/api/admin/feedback/rejections', input));
+  }
+
+  /**
+   * 記録を削除する(以後の改善案に使わない)。
+   *
+   * @param id - 記録の ID
+   */
+  async deleteRejection(id: number): Promise<void> {
+    await firstValueFrom(this.http.delete(`/api/admin/feedback/rejections/${id}`));
   }
 
   async auditLogs(filter: AuditFilter = {}, limit = 200): Promise<AuditSearchResult> {

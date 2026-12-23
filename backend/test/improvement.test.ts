@@ -1,3 +1,4 @@
+import request from 'supertest';
 import { clip, parseProposalJson, PROPOSAL_LIMITS } from '../src/services/improvement.service';
 import { login, parseSse, setup, type TestCtx } from './helpers';
 
@@ -46,6 +47,40 @@ describe('フィードバックからの改善案', () => {
     expect(t.c.workspace.getAgentsMd()).toBe(before);
     expect(t.c.workspace.listSkillFiles(skill())).not.toContain('references/feedback-notes.md');
     expect(t.c.repos.audit.list(10).find((l) => l.action === 'feedback_proposal')).toMatchObject({ detail: expect.stringContaining('"count":1') });
+  });
+
+  it('採用しなかった理由を保存・一覧・削除でき、次の改善案に新しい 10 件を渡す(監査ログに理由は残さない)', async () => {
+    const id = await feedback('手順は?', 'bad', 'm');
+    const post = (body: object) => a.agent.post('/api/admin/feedback/rejections').set('x-xsrf-token', a.xsrf).send(body);
+    const base = { summary: '要約', changes: [{ path: 'AGENTS.md', reason: '補足' }] };
+    await post({ ...base, reason: '  ' }).expect(400);
+    await post({ ...base, reason: 'x'.repeat(1001) }).expect(400);
+    for (let i = 1; i <= 11; i++) await post({ ...base, reason: `理由${i}番`, autoId: null }).expect(200);
+    const items = (await a.agent.get('/api/admin/feedback/rejections').expect(200)).body.items;
+    expect(items).toHaveLength(11);
+    expect(items[0]).toMatchObject({ reason: '理由11番', userName: 'admin', autoId: null, ...base });
+
+    const { text } = t.c.improvement.userPrompt([t.c.repos.feedback.findById(id)!], 'a');
+    expect(text).toContain('# 以前に採用しなかった改善案(新しい順に 10 件)');
+    expect(text).toContain('理由11番');
+    expect(text).toContain('- AGENTS.md: 補足');
+    expect(text).not.toContain('理由1番');
+    expect((await propose({ ids: [id] }).expect(200)).body.proposal.summary).toContain('採用しなかった改善案 10 件を考慮');
+
+    const del = (rid: number) => a.agent.delete(`/api/admin/feedback/rejections/${rid}`).set('x-xsrf-token', a.xsrf);
+    await del(items[0].id).expect(200);
+    await del(items[0].id).expect(404);
+    expect(t.c.repos.rejections.list()).toHaveLength(10);
+    const audit = t.c.repos.audit.list(50);
+    expect(audit.find((l) => l.action === 'feedback_rejection_deleted')).toBeDefined();
+    expect(audit.find((l) => l.action === 'feedback_proposal_rejected')!.detail).not.toContain('理由');
+  });
+
+  it('採用しなかった改善案は新しい 50 件だけ残し、管理者以外は使えない', async () => {
+    const userId = t.c.repos.users.list()[0].id;
+    for (let i = 0; i < 51; i++) t.c.repos.rejections.add({ userId, autoId: null, reason: `r${i}`, summary: 's', changes: [] });
+    expect(t.c.repos.rejections.list()).toHaveLength(50);
+    await request(t.app).get('/api/admin/feedback/rejections').expect(401);
   });
 
   it('スキルがなければモックは AGENTS.md だけを変える', async () => {

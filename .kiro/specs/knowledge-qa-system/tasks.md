@@ -772,4 +772,4 @@
 - 18.1: `EnvConfig.knowledgeDir` / `originalsDir` は移行の間だけ最初のナレッジを指して残す(18.2〜18.4 で使う側を `knowledgeBases` に移し、18.6 で除く)。テストの `makeEnv` は `knowledgeDir` / `originalsDir` から単一構成の `knowledgeBases` を作る
 - 18.2: `chore/tsdoc-comments` をこのブランチに取り込んだ(同じファイルのコメントの衝突を避けるため)。`SearchParams.kb` で検索するナレッジを決め、Worker には結果のパスの前に付ける `prefix` を渡す
 
-- [ ] 31. 改善案を採用しなかった理由の保存と利用(要件 50): DB v19、API、改善案のプロンプト、自動の改善案の状態
+- [x] 31. 改善案を採用しなかった理由の保存と利用(要件 50): DB v19、API、改善案のプロンプト、自動の改善案の状態

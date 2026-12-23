@@ -193,6 +193,7 @@ describe('管理画面', () => {
       settings: vi.fn().mockResolvedValue({ settings: settings(), allowMockAgent: true, runners: RUNNERS }),
       saveSettings: vi.fn(async (s: AppSettings) => s),
       autoProposals: vi.fn().mockResolvedValue([]),
+      rejections: vi.fn().mockResolvedValue([]),
       testConnection: vi.fn().mockResolvedValue({ ok: true, message: '接続成功' }),
       providerModels: vi.fn().mockResolvedValue({ ok: true, models: ['m', 'm2', 'llama3', 'Qwen2'], truncated: false }),
       agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS' }),

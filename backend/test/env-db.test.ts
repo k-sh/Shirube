@@ -7,6 +7,8 @@ import { tmpDir } from './helpers';
 
 /** 後の版の移行をもう一度動かすために、v18 で加えた列を消す */
 function dropSubagentColumns(db: ReturnType<typeof openDatabase>): void {
+  // v19 の表も消して、移行をやり直せるようにする
+  db.exec('DROP TABLE proposal_rejections');
   db.exec('ALTER TABLE answer_stats DROP COLUMN subagents');
   db.exec('ALTER TABLE feedback DROP COLUMN subagents');
 }
@@ -90,9 +92,9 @@ describe('database', () => {
     const file = path.join(tmpDir(), 'sub', 'a.db');
     const db = openDatabase(file);
     expect(fs.existsSync(file)).toBe(true);
-    expect(db.pragma('user_version')).toBe(18);
+    expect(db.pragma('user_version')).toBe(19);
     migrate(db);
-    expect(db.pragma('user_version')).toBe(18);
+    expect(db.pragma('user_version')).toBe(19);
     db.close();
   });
   it('トランザクション: 結果を返し、例外ならもとに戻し、入れ子は内側だけをもとに戻せる', () => {
@@ -226,13 +228,14 @@ describe('database', () => {
     db.exec('DROP TABLE eval_runs');
     db.exec('DROP TABLE eval_cases');
     db.exec('DROP TABLE improvement_proposals');
+    db.exec('DROP TABLE proposal_rejections');
     db.exec('DROP TABLE feedback');
     db.exec('DROP INDEX idx_sessions_user_pinned');
     db.exec('ALTER TABLE chat_sessions DROP COLUMN pinned_at');
     db.pragma('user_version = 4');
     db.exec("INSERT INTO messages (session_id, role, content, status, created_at) VALUES ('s', 'assistant', 'a', 'ok', 't')");
     migrate(db);
-    expect(db.pragma('user_version')).toBe(18);
+    expect(db.pragma('user_version')).toBe(19);
     expect(db.prepare('SELECT duration_ms, thoughts, system FROM messages').get()).toEqual({ duration_ms: null, thoughts: null, system: null });
     expect(db.prepare('SELECT system, pinned_at FROM chat_sessions').get()).toEqual({ system: null, pinned_at: null });
   });
@@ -247,6 +250,7 @@ describe('database', () => {
     db.exec('DROP TABLE eval_runs');
     db.exec('DROP TABLE eval_cases');
     db.exec('DROP TABLE improvement_proposals');
+    db.exec('DROP TABLE proposal_rejections');
     db.exec('ALTER TABLE feedback DROP COLUMN agent_version');
     db.exec('ALTER TABLE feedback DROP COLUMN subagents');
     db.pragma('user_version = 9');
@@ -259,7 +263,7 @@ describe('database', () => {
     add.run('s', 'assistant', 'a2', 'ok', 'm', null, '{"question":"どれ","options":["a","b"]}', null, null, '2026-01-01T00:00:03.000Z');
     add.run('s', 'assistant', 'a3', 'error', null, null, null, 5, null, '2026-01-01T00:00:04.000Z');
     migrate(db);
-    expect(db.pragma('user_version')).toBe(18);
+    expect(db.pragma('user_version')).toBe(19);
     expect(
       db
         .prepare('SELECT message_id, user_id, status, clarify, model, system, routes, duration_ms, agent_version, created_at FROM answer_stats ORDER BY id')

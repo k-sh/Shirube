@@ -48,6 +48,7 @@ describe('AdminFeedbackComponent', () => {
       proposals: vi.fn(),
       autoProposals: vi.fn().mockResolvedValue([]),
       autoProposal: vi.fn(),
+      rejections: vi.fn().mockResolvedValue([]),
       agentConfigTree: vi.fn().mockResolvedValue({ layout: 'codex' }),
       saveAgentsMd: vi.fn().mockResolvedValue(undefined),
       agentsMd: vi.fn().mockResolvedValue({ content: 'a\nb\n' }),
@@ -368,12 +369,15 @@ describe('AdminFeedbackComponent', () => {
     await c.markDone();
     expect(c.selected().size).toBe(2);
     admin['setFeedbackStatus'].mockResolvedValue(2);
+    el.querySelector<HTMLElement>('[data-testid=reject]')!.click();
+    await f.whenStable();
     el.querySelector<HTMLElement>('[data-testid=mark-done]')!.click();
     await tick();
     await f.whenStable();
     expect(admin['setFeedbackStatus']).toHaveBeenLastCalledWith([1, 2], 'done');
     expect(c.selected().size).toBe(0);
-    expect(el.querySelector<HTMLButtonElement>('[data-testid=mark-done]')!.disabled).toBe(true);
+    expect(el.querySelector('[data-testid=mark-done]')).toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('[data-testid=reject]')!.disabled).toBe(true);
   });
 });
 
@@ -388,6 +392,7 @@ describe('AdminFeedbackComponent の自動の改善案', () => {
     summary: `要約${id}`,
     error: null,
     status: 'open',
+    rejectionReason: null,
     ...extra,
   });
   const proposal: ProposalResult = { summary: 's', ignored: 0, changes: [{ path: 'AGENTS.md', action: 'update', reason: 'r', before: 'a\n', after: 'b\n' }] };
@@ -401,6 +406,9 @@ describe('AdminFeedbackComponent の自動の改善案', () => {
       proposals: vi.fn().mockResolvedValue(proposal),
       autoProposals: vi.fn().mockResolvedValue([sum(2), sum(1, { error: 'モデルが使えません', summary: null, status: 'failed' })]),
       autoProposal: vi.fn().mockResolvedValue({ ...sum(2), proposal }),
+      rejections: vi.fn().mockResolvedValue([]),
+      addRejection: vi.fn().mockResolvedValue(undefined),
+      deleteRejection: vi.fn().mockResolvedValue(undefined),
       agentConfigTree: vi.fn().mockResolvedValue({ layout: 'codex' }),
     };
     TestBed.configureTestingModule({
@@ -470,6 +478,75 @@ describe('AdminFeedbackComponent の自動の改善案', () => {
     await c.propose();
     expect(c.autoOpen()).toBeNull();
     expect(c.proposal()).not.toBeNull();
+  });
+
+  it('理由を付けて採用しない: 記録してから対応済みにする。記録に失敗したら理由を残し、対応済みにしない', async () => {
+    const { f, c, el } = await create();
+    await c.toggleAuto(sum(2));
+    await f.whenStable();
+    const q = <T extends HTMLElement = HTMLElement>(id: string) => el.querySelector<T>(`[data-testid=${id}]`)!;
+    q('reject').click();
+    await f.whenStable();
+    q('reject-cancel').click();
+    await f.whenStable();
+    expect(q('reject-reason')).toBeNull();
+    q('reject').click();
+    await f.whenStable();
+    const box = q<HTMLTextAreaElement>('reject-reason');
+    box.value = ' 合わない ';
+    box.dispatchEvent(new Event('input'));
+    admin['addRejection'].mockRejectedValueOnce(httpError('記録できません', 500));
+    await c.reject();
+    expect(c.stageError()).toBe('記録できません');
+    expect(c.rejectReason()).toBe(' 合わない ');
+    expect(admin['setFeedbackStatus']).not.toHaveBeenCalled();
+    q('mark-done').click();
+    await tick();
+    await f.whenStable();
+    expect(admin['addRejection']).toHaveBeenLastCalledWith({ reason: '合わない', summary: 's', changes: [{ path: 'AGENTS.md', reason: 'r' }], autoId: 2 });
+    expect(admin['setFeedbackStatus']).toHaveBeenCalledWith([1, 2], 'done');
+    expect(c.proposal()).toBeNull();
+  });
+
+  it('不採用の改善案は理由を出して「採用しない」を出さない。記録の一覧から確認して削除できる', async () => {
+    const record = {
+      id: 5,
+      createdAt: '2026-01-02T03:00:00Z',
+      userName: null,
+      autoId: 2,
+      reason: '合わない',
+      summary: '要約',
+      changes: [{ path: 'AGENTS.md', reason: 'r' }],
+    };
+    const rejected = sum(2, { status: 'rejected', rejectionReason: '合わない' });
+    admin['autoProposals'].mockResolvedValue([rejected]);
+    admin['rejections'].mockResolvedValue([record]);
+    const { f, c, el } = await create();
+    expect(el.querySelector('[data-testid=auto-status]')!.textContent).toContain('不採用');
+    await c.toggleAuto(rejected);
+    await f.whenStable();
+    expect(el.querySelector('[data-testid=rejection-reason]')!.textContent).toContain('合わない');
+    expect(el.querySelector('[data-testid=reject]')).toBeNull();
+    const row = el.querySelector('[data-testid=rejection-row]')!;
+    expect(row.textContent).toContain('削除されたアカウント');
+    expect(row.textContent).toContain('AGENTS.md');
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await c.removeRejection(record);
+    expect(admin['deleteRejection']).not.toHaveBeenCalled();
+    confirmSpy.mockReturnValue(true);
+    admin['deleteRejection'].mockRejectedValueOnce(httpError('削除できません', 500));
+    await c.removeRejection(record);
+    expect(c.proposalError()).toBe('削除できません');
+    admin['rejections'].mockResolvedValue([]);
+    el.querySelector<HTMLElement>('[data-testid=delete-rejection]')!.click();
+    await tick();
+    await f.whenStable();
+    expect(admin['deleteRejection']).toHaveBeenLastCalledWith(5);
+    expect(el.querySelector('[data-testid=rejections]')).toBeNull();
+    admin['rejections'].mockRejectedValueOnce(httpError('一覧が読めません', 500));
+    await c.loadRejections();
+    expect(c.proposalError()).toBe('一覧が読めません');
+    confirmSpy.mockRestore();
   });
 });
 

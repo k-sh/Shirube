@@ -133,9 +133,23 @@ test.describe('admin-view Requirement 6 / 7: フィードバックタブと改�
       await page.getByTestId('proposal-stage').click();
       await expect(page.getByTestId('proposal-error')).toContainText('AGENTS.md');
       await expect(page.getByTestId('proposal-stage')).toBeVisible();
-      // 取り入れずに対応完了
+      // 理由を付けて採用しない
+      const reason = `用語集で管理するため ${Date.now()}`;
+      await page.getByTestId('reject').click();
+      await page.getByTestId('reject-reason').fill(reason);
       await page.getByTestId('mark-done').click();
+      await page.getByTestId('rejections').locator('summary').click();
+      const rejection = page.getByTestId('rejection-row').filter({ hasText: reason });
+      await expect(rejection).toContainText('AGENTS.md');
       await expect(page.getByTestId('feedback-row').filter({ hasText: question })).toHaveCount(0);
+      // 次の改善案は、記録した理由を考慮する(モックは件数を要約に添える)
+      await page.getByTestId('filter-status').selectOption('all');
+      await page.getByTestId('feedback-row').filter({ hasText: question }).getByTestId('feedback-select').check();
+      await page.getByTestId('propose').click();
+      await expect(page.getByTestId('proposal-summary')).toContainText('採用しなかった改善案');
+      page.on('dialog', (d) => void d.accept());
+      await rejection.getByTestId('delete-rejection').click();
+      await expect(rejection).toHaveCount(0);
     } finally {
       await page.request.put('/api/admin/agents-md', { data: { content: original }, headers: { 'X-XSRF-TOKEN': xsrf } });
     }
@@ -183,6 +197,7 @@ test.describe('admin-view Requirement 21: 改善案の自動作成', () => {
     await row.getByTestId('auto-open').click();
     await expect(page.getByTestId('proposal-heading')).toContainText('に自動で作成・フィードバック');
     await expect(page.getByTestId('proposal-change').first()).toBeVisible();
+    await page.getByTestId('reject').click();
     await page.getByTestId('mark-done').click();
     await expect(page.getByTestId('auto-row').first().getByTestId('auto-status')).toHaveText('対応済み');
   });
