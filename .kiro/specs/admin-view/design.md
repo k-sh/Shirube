@@ -532,9 +532,10 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - 自動の改善案は、記録に自動の改善案の ID を持たせ、状態 `rejected` にする
 - モック: `.kiro/specs/admin-view/mockups/proposal-rejection.html`
 
-## 使い方の説明の「i」ボタン(要件 32)
+## ガイドの表示と「i」ボタン(要件 32)
 
-- 共通の部品 `shared/help-button.component`(`label`: 何の説明か。中身は内容の投影)を作り、各項目の見出しの横に置く。開閉は部品の中の signal で持ち、ほかの場所を押すと閉じる
-- 説明の文は、各画面のテンプレートに書く(サーバから取らない)。編集エリアの折りたたみ「プレースホルダの説明」はそのまま残す
+- サーバ: `GET /api/admin/docs/:id`(管理者のみ)。`id` は `harness`・`admin` の 2 つだけで、対応するリポジトリの `docs/` のファイルを返す。利用者の入力からパスを組み立てない
+- 画面: `/help/:id`(管理者のみ)。チャットと同じ Markdown の部品で描き、左に見出しの目次を出す
+- 「i」ボタン: 共通の部品 `shared/help-button.component`(何の説明か・説明の文・ガイドの見出し)
+- 文書は画面とリポジトリで同じファイルを使う。配置にはリポジトリの `docs/` が要る
 - モック: `.kiro/specs/admin-view/mockups/harness-help.html`
-
