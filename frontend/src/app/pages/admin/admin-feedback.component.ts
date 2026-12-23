@@ -142,7 +142,7 @@ export class AdminFeedbackComponent {
         await this.loadRejections();
         await this.loadAuto();
       }
-      await this.markDone(ids, p);
+      await this.markDone(ids);
     } catch (e) {
       this.stageError.set(errorMessage(e));
     } finally {
@@ -401,13 +401,13 @@ export class AdminFeedbackComponent {
   /**
    * 改善案に使ったフィードバックを対応済みにする。
    *
-   * @param ids - フィードバックの ID
-   * @param p - その改善案(表示が別の改善案に切り替わっていたら、表示は変えない)
+   * @param ids - フィードバックの ID(表示が別の改善案に切り替わっていたら、表示は変えない)
    */
-  async markDone(ids: number[] = this.proposalIds(), p: ProposalResult | null = this.proposal()): Promise<void> {
+  async markDone(ids: number[] = this.proposalIds()): Promise<void> {
     await this.setStatus(ids, 'done');
     if (!this.error()) {
-      if (this.proposal() === p) {
+      // ID の配列は改善案を開く・作るたびに入れ替わる
+      if (this.proposalIds() === ids) {
         this.closeRejection();
         this.selected.set(new Set());
         this.proposalIds.set([]);
