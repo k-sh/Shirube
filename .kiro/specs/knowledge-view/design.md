@@ -484,3 +484,14 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
 - 右の空のセルの背景が同じで罫線がないときは、文字の下の枠線を隠す
 - 右の端からはみ出す分は、文字の幅を見積もって空の列(64px、最大 30 列)を足す。列が表示上限(50 列)まであるシートには足さない
 - 対象外: 右寄せ・中央寄せのはみ出し(Excel は左や両側へ出す)
+
+## Excel 表示の改善(要件 13)
+- モック: `mockups/excel-viewer.html`
+- サーバ(`excel.service.ts`)
+  - 範囲: `ws.pageSetup.printArea` があれば、その外接する長方形を表示範囲にする(上限 2000 行・200 列)。`SheetView` に開始位置 `firstRow`・`firstCol` を加え、座標は表示範囲内の 0 始まりのままにする
+  - 図形: exceljs は図形を読まないため、`jszip` で drawing の XML を読む(`xdr:sp`・`xdr:cxnSp`・`xdr:grpSp`・`xdr:graphicFrame`)。`SheetView.shapes`(位置・大きさ・形・塗り・線・文字の並び)を加える。展開する大きさに上限を置き、読めないときは図形なしで表を表示する
+  - 書式: `CellStyle.size`(pt)、セルの一部の書式は `SheetView.runs`("行:列" → 文字と書式の並び)、横位置「選択範囲内で中央」は `centerAcross` のセルとして返す。テーマの色はファイルの `theme1.xml` を読む
+  - 行の高さ: 高さの指定がない行は、その行の最大の文字の大きさに合わせる
+- 画面
+  - 図形は、画像と同じ重ねるレイヤに SVG で描く。文字は Angular の補間で入れ、色は `#rrggbb` だけを使う(`innerHTML` は使わない)
+  - 選択は `excel-selection.ts`(範囲の計算と、TSV・HTML の組み立て)に分ける。結合セルに掛かる範囲は、結合全体まで広げる。コピーは `copy` イベントで `clipboardData` に入れる(HTTP でも動く)
