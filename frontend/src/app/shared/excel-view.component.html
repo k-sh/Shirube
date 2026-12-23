@@ -22,9 +22,7 @@
       data-testid="sheet-search"
       [value]="query()"
       (input)="search(searchBox.value)"
-      (keydown.enter)="next(1); $event.preventDefault()"
-      (keydown.shift.enter)="next(-1); $event.preventDefault()"
-      (keydown.escape)="focusGrid()"
+      (keydown)="searchKey($event)"
     />
     @if (query()) {
       <span class="muted small" data-testid="sheet-matches">{{ matches().length ? matchIndex() + 1 + ' / ' + matches().length + ' 件' : '見つかりません' }}</span>

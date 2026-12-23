@@ -1,5 +1,15 @@
 import type ExcelJS from 'exceljs';
-import { compareValues, evaluate, FormulaError, parseFormula, toSerial, type FormulaContext, type FormulaSheet, type FormulaValue } from './formula';
+import {
+  compareValues,
+  evaluate,
+  FormulaError,
+  parseFormula,
+  toSerial,
+  type FormulaContext,
+  type FormulaSheet,
+  type FormulaValue,
+  type Range,
+} from './formula';
 import type { CellStyle } from '../excel.service';
 
 /** データバーとアイコン */
@@ -178,6 +188,8 @@ function threshold(cfvo: Cfvo | undefined, sorted: number[], read: (formula: str
   if (!cfvo || cfvo.type === 'min') return min;
   if (cfvo.type === 'max') return max;
   const value = typeof cfvo.value === 'number' ? cfvo.value : read(String(cfvo.value ?? 0));
+  // exceljs はセル参照や数式のしきい値を NaN にする。誤った色にしないよう、規則を適用しない
+  if (!Number.isFinite(value)) throw new Error('しきい値を読めません');
   if (cfvo.type === 'percent') return min + ((max - min) * value) / 100;
   if (cfvo.type === 'percentile') {
     const at = ((sorted.length - 1) * value) / 100;
@@ -209,6 +221,16 @@ function ruleStyle(style: Partial<ExcelJS.Style>, toStyle: (s: Partial<ExcelJS.S
 }
 
 /**
+ * 条件付き書式の「今日」(サーバの時刻帯の日付)を Excel の通し番号にする。
+ *
+ * @param now - 今の日時
+ * @returns 通し番号
+ */
+export function todaySerial(now: Date): number {
+  return Math.floor(toSerial(now) - now.getTimezoneOffset() / 1440);
+}
+
+/**
  * シートの条件付き書式を評価する。解釈できない規則は適用しない。
  *
  * @param ws - シート
@@ -229,7 +251,8 @@ export function applyConditional(
   const formats = (ws as unknown as { conditionalFormattings?: Array<{ ref: string; rules: Rule[] }> }).conditionalFormattings ?? [];
   const sheet: FormulaSheet = { value: (r, c) => (r < 0 || c < 0 ? null : formulaValue(ws.findRow(r + 1)?.findCell(c + 1)?.value ?? null)) };
   const budget = { cells: MAX_REFERENCED_CELLS };
-  const today = Math.floor(toSerial(now));
+  const today = todaySerial(now);
+  const cache = new Map<string, Range>();
   // 優先度の高い(数の小さい)規則を後に当てて、上書きする
   const rules = formats
     .flatMap((f) => f.rules.map((rule) => ({ rule, areas: f.ref.split(/\s+/).flatMap((r) => toArea(r) ?? []) })))
@@ -258,8 +281,12 @@ export function applyConditional(
       colOffset: col - origin.left,
       today,
       budget,
+      cache,
     });
-    const put = (row: number, col: number, add: Conditional): void => {
+    // 最後まで評価できた規則だけを反映する(途中までの色付けをしない)
+    const pending: Array<[number, number, Conditional]> = [];
+    const put = (row: number, col: number, add: Conditional): void => void pending.push([row, col, add]);
+    const commit = ([row, col, add]: [number, number, Conditional]): void => {
       const r = row - view.firstRow;
       const c = col - view.firstCol;
       if (r < 0 || c < 0 || r >= view.rowCount || c >= view.colCount) return;
@@ -350,7 +377,9 @@ export function applyConditional(
         }
         case 'dataBar': {
           if (!sorted.length) break;
-          const low = Math.min(threshold(rule.cfvo?.[0], sorted, constant), 0);
+          const floor = threshold(rule.cfvo?.[0], sorted, constant);
+          // 下限が自動(最小値)のときは、0 から描く
+          const low = (rule.cfvo?.[0]?.type ?? 'min') === 'min' ? Math.min(floor, 0) : floor;
           const high = threshold(rule.cfvo?.[1] ?? { type: 'max' }, sorted, constant);
           const color = toColor(rule.color) ?? '#638ec6';
           for (const { row, col, value } of cells) {
@@ -376,6 +405,7 @@ export function applyConditional(
           break;
         }
       }
+      pending.forEach(commit);
     } catch {
       // 解釈できない数式の規則と、評価が大きすぎる規則は適用しない
     }

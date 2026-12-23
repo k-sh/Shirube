@@ -161,6 +161,24 @@ describe('ExcelViewComponent の操作(要件 13)', () => {
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
 
+  it('変換の確定の Enter は扱わず、離した後はドラッグを続けない。別のシートの一致は描き直してからスクロールする', async () => {
+    const t = create([sheet(), makeSheet('T', [['zz']])]);
+    const box = t.q<HTMLInputElement>('[data-testid=sheet-search]');
+    box.value = 'zz';
+    box.dispatchEvent(new Event('input'));
+    await t.f.whenStable();
+    expect(t.c.active()).toBe(1);
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true }));
+    expect(t.c.matchIndex()).toBe(0);
+    t.c.active.set(0);
+    t.f.detectChanges();
+    t.mouse('td[data-cell="0:0"]', 'mousedown');
+    document.dispatchEvent(new Event('pointerup'));
+    t.mouse('td[data-cell="2:2"]', 'pointerover');
+    expect(t.c.selected()!.rect.bottom).toBe(0);
+  });
+
   it('空のシートでは、選択とコピーをしない', () => {
     const t = create([makeSheet('E', [])]);
     expect(t.address()).toBe('');

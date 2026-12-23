@@ -126,3 +126,24 @@ export async function themeColors(zip: JSZip, fallback: string[]): Promise<strin
     return value && /^[0-9a-f]{6}$/i.test(value) ? value : fallback[i];
   });
 }
+
+/**
+ * 印刷範囲の指定を読む。exceljs は複数の範囲の先頭しか返さないため、ブックから直接読む。
+ *
+ * @param zip - ブックの zip
+ * @returns シートの名前 → 範囲(`A1:C10,H1:J10` の形)
+ */
+export async function printAreas(zip: JSZip): Promise<Map<string, string>> {
+  const workbook = await readPart(zip, 'xl/workbook.xml');
+  const sheets = child(workbook, 'sheets')?.children ?? [];
+  const out = new Map<string, string>();
+  for (const name of child(workbook, 'definedNames')?.children ?? []) {
+    const sheet = sheets[Number(name.attrs.localSheetId)]?.attrs.name;
+    if (name.attrs.name !== '_xlnm.Print_Area' || !sheet) continue;
+    // シート名の部分(引用符で囲んだ名前には、カンマなども入る)を除く
+    const area = name.text.replace(/'(?:[^']|'')*'!|[^,'!]+!/g, '');
+    const before = out.get(sheet);
+    out.set(sheet, before ? `${before},${area}` : area);
+  }
+  return out;
+}

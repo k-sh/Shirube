@@ -1,4 +1,4 @@
-import { Component, computed, ElementRef, input, linkedSignal, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { AppUrlPipe } from '../core/base-path';
 import type { SheetImage, SheetView } from '../core/models';
 import { buildGrid, COL_HEAD_HEIGHT, ROW_HEAD_WIDTH } from './excel-grid';
@@ -33,6 +33,7 @@ export function sheetIndex(sheets: SheetView[], sheet: string | null): number {
   imports: [AppUrlPipe, ExcelShapeComponent],
   templateUrl: './excel-view.component.html',
   styleUrl: './excel-view.component.css',
+  host: { '(document:pointerup)': 'release()' },
 })
 export class ExcelViewComponent {
   readonly sheets = input<SheetView[]>([]);
@@ -48,6 +49,7 @@ export class ExcelViewComponent {
   readonly headHeight = COL_HEAD_HEIGHT;
 
   private readonly wrap = viewChild<ElementRef<HTMLElement>>('wrap');
+  private readonly injector = inject(Injector);
   private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
   readonly map = computed(() => cellMap(this.grid()));
   /** 選択。シートを開くと左上のセルを選ぶ */
@@ -132,8 +134,9 @@ export class ExcelViewComponent {
   press(event: MouseEvent): void {
     const hit = event.button === 0 ? this.hit(event.target) : null;
     if (!hit) return;
-    // 文字の選択ではなく、セルの選択にする
+    // 文字の選択ではなく、セルの選択にする。ほかで選んだ文字が残ると、コピーがそちらになる
     event.preventDefault();
+    window.getSelection()?.removeAllRanges();
     this.wrap()!.nativeElement.focus({ preventScroll: true });
     this.dragging = { rows: hit.rows, cols: hit.cols };
     const anchor = event.shiftKey ? this.selection().anchor : hit.pos;
@@ -240,8 +243,25 @@ export class ExcelViewComponent {
     this.show(this.matches()[this.matchIndex()]);
   }
 
-  focusGrid(): void {
-    this.wrap()!.nativeElement.focus({ preventScroll: true });
+  /** ドラッグを終える */
+  release(): void {
+    this.dragging = null;
+  }
+
+  /**
+   * 検索欄のキー操作。Enter で次、Shift+Enter で前、Esc で表に戻る。
+   *
+   * @param event - キー操作のイベント
+   */
+  searchKey(event: KeyboardEvent): void {
+    // 日本語入力の変換を確定する Enter や、取り消す Esc は扱わない
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      this.next(event.shiftKey ? -1 : 1);
+    } else if (event.key === 'Escape') {
+      this.wrap()!.nativeElement.focus({ preventScroll: true });
+    }
   }
 
   /**
@@ -256,7 +276,8 @@ export class ExcelViewComponent {
     const r = grid.rows.findIndex((x) => x.index === match.row);
     const c = grid.cols.findIndex((x) => x.index === match.col);
     this.selection.set({ anchor: { r, c }, focus: { r, c } });
-    this.reveal({ r, c });
+    // 別のシートを開いた直後は前のシートの大きさのままのため、描き直してからスクロールする
+    afterNextRender(() => this.reveal({ r, c }), { injector: this.injector });
   }
 
   /**

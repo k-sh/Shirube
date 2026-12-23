@@ -29,6 +29,14 @@ export interface FormulaContext {
   today: number;
   /** 参照できる残りのセル数(使い切ると評価をやめる) */
   budget: { cells: number };
+  /** 読んだ範囲(同じ範囲は 1 回だけ読む) */
+  cache?: Map<string, Range>;
+}
+
+/** 読んだ範囲の値と、COUNTIF の一致の件数 */
+export interface Range {
+  values: FormulaValue[];
+  counts?: Map<string, number>;
 }
 
 interface Ref {
@@ -185,51 +193,142 @@ export function compareValues(a: FormulaValue, b: FormulaValue): number {
 }
 
 /**
- * 検索の書き方(`*`・`?` と、COUNTIF の比較の記号)に合うかを判定する関数を作る。
+ * 文字の並びの指定の位置が、`?` を含む区切りに合うか。
+ *
+ * @param text - 文字(小文字)
+ * @param part - 区切り(小文字)
+ * @param at - 位置
+ * @returns 合えば true
+ */
+function partAt(text: string, part: string, at: number): boolean {
+  for (let i = 0; i < part.length; i++) if (part[i] !== '?' && part[i] !== text[at + i]) return false;
+  return true;
+}
+
+/**
+ * `*` で区切った並びを順に探す。正規表現は、戻りながらの照合で止まらなくなることがあるため使わない。
+ *
+ * @param text - 文字(小文字)
+ * @param parts - 区切り(小文字)
+ * @param from - 探し始める位置
+ * @param end - ここより手前に収める
+ * @returns 最初の区切りが見つかった位置(区切りがなければ from)。見つからなければ -1
+ */
+function findParts(text: string, parts: string[], from: number, end: number): number {
+  let at = from;
+  let first = -1;
+  for (const part of parts) {
+    if (!part) continue;
+    while (at + part.length <= end && !partAt(text, part, at)) at++;
+    if (at + part.length > end) return -1;
+    if (first < 0) first = at;
+    at += part.length;
+  }
+  return first < 0 ? from : first;
+}
+
+/**
+ * 照合の手間を、参照できるセル数から引く。
+ *
+ * @param pattern - `*`・`?` を使った指定
+ * @param text - 調べる文字
+ * @param ctx - 評価する場所
+ * @throws Error 参照できるセル数を超えたとき
+ */
+function charge(pattern: string, text: string, ctx: FormulaContext): void {
+  ctx.budget.cells -= Math.floor((pattern.length * text.length) / 10);
+  if (ctx.budget.cells < 0) throw new Error('数式の評価が大きすぎます');
+}
+
+/**
+ * 文字の全体が、`*`・`?` を使った指定に合うか(大文字・小文字は区別しない)。
+ *
+ * @param pattern - 指定
+ * @param text - 文字
+ * @returns 合えば true
+ */
+function wholeMatch(pattern: string, text: string): boolean {
+  const parts = pattern.toLowerCase().split('*');
+  const value = text.toLowerCase();
+  const first = parts[0];
+  if (parts.length === 1) return value.length === first.length && partAt(value, first, 0);
+  const last = parts[parts.length - 1];
+  const end = value.length - last.length;
+  return end >= first.length && partAt(value, first, 0) && partAt(value, last, end) && findParts(value, parts.slice(1, -1), first.length, end) >= 0;
+}
+
+/**
+ * 検索の書き方(`*`・`?` と、COUNTIF の比較の記号)を読む。
  *
  * @param criteria - 条件
- * @returns 判定する関数
+ * @returns 比較の記号と、比べる値
  */
-function matcher(criteria: FormulaValue): (v: FormulaValue) => boolean {
+function criterion(criteria: FormulaValue): { op: string; wanted: FormulaValue } {
   const m = typeof criteria === 'string' ? /^(<>|<=|>=|=|<|>)(.*)$/s.exec(criteria) : null;
-  const op = m?.[1] ?? '=';
   const raw = m ? m[2] : criteria;
-  const wanted = typeof raw === 'string' && raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : raw;
-  const pattern = typeof wanted === 'string' ? new RegExp(`^${wildcard(wanted)}$`, 'i') : null;
-  return (v) => {
+  return { op: m?.[1] ?? '=', wanted: typeof raw === 'string' && raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : raw };
+}
+
+/**
+ * COUNTIF の件数を数える。一致の条件は、範囲の値ごとの件数を 1 回だけ作って引く。
+ *
+ * @param range - 読んだ範囲
+ * @param criteria - 条件
+ * @param ctx - 評価する場所
+ * @returns 件数
+ */
+function countIf(range: Range, criteria: FormulaValue, ctx: FormulaContext): number {
+  const { op, wanted } = criterion(criteria);
+  const pattern = typeof wanted === 'string' && /[*?]/.test(wanted) ? wanted : null;
+  if (op === '=' && !pattern && (typeof wanted === 'string' || typeof wanted === 'number')) {
+    if (!range.counts) {
+      range.counts = new Map();
+      const add = (key: string): void => void range.counts!.set(key, (range.counts!.get(key) ?? 0) + 1);
+      for (const v of range.values) {
+        if (v instanceof FormulaError) continue;
+        if (typeof v === 'number') add(`n:${v}`);
+        add(`s:${toText(v).toLowerCase()}`);
+      }
+    }
+    return range.counts.get(typeof wanted === 'number' ? `n:${wanted}` : `s:${wanted.toLowerCase()}`) ?? 0;
+  }
+  // 1 件ずつ比べる条件は、毎回の手間を数える
+  ctx.budget.cells -= range.values.length;
+  if (ctx.budget.cells < 0) throw new Error('数式の評価が大きすぎます');
+  return range.values.filter((v) => {
     if (v instanceof FormulaError) return false;
-    const same = pattern ? pattern.test(toText(v)) : v !== null && compareValues(v, wanted) === 0;
+    if (pattern) charge(pattern, toText(v), ctx);
+    const same = typeof wanted === 'string' ? wholeMatch(wanted, toText(v)) : v !== null && compareValues(v, wanted) === 0;
     if (op === '=') return same;
     if (op === '<>') return !same;
     if (v === null || typeof v !== typeof wanted) return false;
     const c = compareValues(v, wanted);
     return op === '<' ? c < 0 : op === '>' ? c > 0 : op === '<=' ? c <= 0 : c >= 0;
-  };
+  }).length;
 }
 
-const wildcard = (s: string): string =>
-  s
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replaceAll('*', '.*')
-    .replaceAll('?', '.');
-
 /**
- * 参照する範囲の値を返す。
+ * 参照する範囲を読む。同じ範囲は 1 回だけ読む。
  *
  * @param node - 参照
  * @param ctx - 評価する場所
- * @returns 値の並び
+ * @returns 範囲の値
  * @throws Error 参照できるセル数を超えたとき
  */
-function rangeValues(node: Extract<Node, { type: 'ref' }>, ctx: FormulaContext): FormulaValue[] {
+function readRange(node: Extract<Node, { type: 'ref' }>, ctx: FormulaContext): Range {
   const at = (r: Ref): [number, number] => [r.row + (r.absRow ? 0 : ctx.rowOffset), r.col + (r.absCol ? 0 : ctx.colOffset)];
   const [r1, c1] = at(node.from);
   const [r2, c2] = at(node.to ?? node.from);
+  const key = node.to ? `${r1}:${c1}:${r2}:${c2}` : '';
+  const hit = key ? ctx.cache?.get(key) : undefined;
+  if (hit) return hit;
   ctx.budget.cells -= (Math.abs(r2 - r1) + 1) * (Math.abs(c2 - c1) + 1);
   if (ctx.budget.cells < 0) throw new Error('数式の評価が大きすぎます');
-  const out: FormulaValue[] = [];
-  for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r++) for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) out.push(ctx.sheet.value(r, c));
-  return out;
+  const values: FormulaValue[] = [];
+  for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r++) for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) values.push(ctx.sheet.value(r, c));
+  const range = { values };
+  if (key) ctx.cache?.set(key, range);
+  return range;
 }
 
 /**
@@ -245,7 +344,7 @@ function call(name: string, args: Node[], ctx: FormulaContext): FormulaValue {
   const value = (i: number): FormulaValue => evaluate(args[i], ctx);
   const num = (i: number): number => toNumber(value(i));
   const text = (i: number): string => toText(value(i));
-  const all = (): FormulaValue[] => args.flatMap((a) => (a.type === 'ref' ? rangeValues(a, ctx) : [evaluate(a, ctx)]));
+  const all = (): FormulaValue[] => args.flatMap((a) => (a.type === 'ref' ? readRange(a, ctx).values : [evaluate(a, ctx)]));
   const numbers = (): number[] => all().filter((v): v is number => typeof v === 'number');
   const isError = (): boolean => {
     try {
@@ -271,9 +370,13 @@ function call(name: string, args: Node[], ctx: FormulaContext): FormulaValue {
     case 'ISERROR':
       return isError();
     case 'SEARCH': {
-      const found = new RegExp(wildcard(text(0)), 'i').exec(text(1));
-      if (!found) throw new FormulaError('#VALUE!');
-      return found.index + 1;
+      const pattern = text(0).toLowerCase();
+      const target = text(1).toLowerCase();
+      charge(pattern, target, ctx);
+      const found = findParts(target, pattern.split('*'), 0, target.length);
+      if (found < 0) throw new FormulaError('#VALUE!');
+      // `*` で始まる指定は、先頭から一致する
+      return pattern.startsWith('*') ? 1 : found + 1;
     }
     case 'LEN':
       return text(0).length;
@@ -319,7 +422,7 @@ function call(name: string, args: Node[], ctx: FormulaContext): FormulaValue {
     case 'COUNTIF': {
       const range = args[0];
       if (range.type !== 'ref') throw new Error('COUNTIF の範囲を読めません');
-      return rangeValues(range, ctx).filter(matcher(value(1))).length;
+      return countIf(readRange(range, ctx), value(1), ctx);
     }
     case 'SUM':
       return numbers().reduce((s, v) => s + v, 0);
@@ -351,7 +454,7 @@ export function evaluate(node: Node, ctx: FormulaContext): FormulaValue {
     case 'value':
       return node.value;
     case 'ref':
-      return rangeValues(node, ctx)[0];
+      return readRange(node, ctx).values[0];
     case 'negate':
       return -toNumber(evaluate(node.arg, ctx));
     case 'call':

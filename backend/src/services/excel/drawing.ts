@@ -145,10 +145,10 @@ function paragraphs(body: XmlNode | undefined, theme: string[], color: string | 
     .map((p): Paragraph => {
       const align = child(p, 'pPr')?.attrs.algn;
       const runs = p.children
-        .filter((c) => c.name === 'r' || c.name === 'fld')
+        .filter((c) => c.name === 'r' || c.name === 'fld' || c.name === 'br')
         .map((r): TextRun => {
           const pr = child(r, 'rPr');
-          const run: TextRun = { text: child(r, 't')?.text ?? '' };
+          const run: TextRun = { text: r.name === 'br' ? '\n' : (child(r, 't')?.text ?? '') };
           if (pr?.attrs.b === '1') run.bold = true;
           if (pr?.attrs.i === '1') run.italic = true;
           if (pr?.attrs.sz) run.size = Number(pr.attrs.sz) / 100;
@@ -248,6 +248,8 @@ export async function readDrawing(zip: JSZip, part: string, theme: string[]): Pr
   const out: DrawingItem[] = [];
   const visit = (node: XmlNode, anchor: Omit<DrawingItem, 'box'>, box: Box, grouped: boolean): void => {
     if (out.length >= MAX_SHAPES) return;
+    // Excel で非表示にした図形(名前などの要素 nv…Pr の cNvPr に指定がある)は描かない
+    if (node.children.some((c) => c.name.startsWith('nv') && child(c, 'cNvPr')?.attrs.hidden === '1')) return;
     if (node.name === 'sp' || node.name === 'cxnSp') out.push({ ...anchor, box, shape: shapeLook(node, theme) });
     else if (node.name === 'graphicFrame') {
       const uri = child(node, 'graphic', 'graphicData')?.attrs.uri ?? '';

@@ -3,11 +3,12 @@ import JSZip from 'jszip';
 import path from 'node:path';
 import fs from 'node:fs';
 import { drawingColor, readDrawing, MAX_SHAPES } from '../src/services/excel/drawing';
-import { applyConditional, formulaValue, MAX_REFERENCED_CELLS } from '../src/services/excel/conditional';
+import { applyConditional, formulaValue, todaySerial, MAX_REFERENCED_CELLS } from '../src/services/excel/conditional';
 import { compareValues, evaluate, FormulaError, parseFormula, toSerial, type FormulaContext, type FormulaValue } from '../src/services/excel/formula';
-import { drawingPaths, MAX_XML_BYTES, parseXml, readPart, readRels, themeColors } from '../src/services/excel/ooxml';
+import { drawingPaths, MAX_XML_BYTES, parseXml, printAreas, readPart, readRels, themeColors } from '../src/services/excel/ooxml';
 import {
   clearExcelCache,
+  MAX_IMAGES_PER_SHEET,
   MAX_PRINT_COLS,
   printBounds,
   readImage,
@@ -638,5 +639,129 @@ describe('数式の評価', () => {
     expect(compareValues('a', true)).toBeLessThan(0);
     expect(() => compareValues(new FormulaError('#N/A'), 1)).toThrow();
     expect(() => compareValues(1, new FormulaError('#N/A'))).toThrow();
+  });
+});
+
+describe('レビュー指摘の回帰(要件 13)', () => {
+  const view = { firstRow: 0, firstCol: 0, rowCount: 3000, colCount: 1 };
+  const red = { fill: { type: 'pattern' as const, pattern: 'solid' as const, bgColor: { argb: 'FFFF0000' } } };
+  const apply = (values: Array<number | string | boolean | null>, rules: object[]) => {
+    const ws = new ExcelJS.Workbook().addWorksheet('r');
+    values.forEach((v, i) => (ws.getCell(i + 1, 1).value = v));
+    (ws as unknown as { conditionalFormattings: unknown }).conditionalFormattings = [{ ref: `A1:A${values.length}`, rules }];
+    return applyConditional(
+      ws,
+      view,
+      (s) => toCellStyle(s),
+      (c) => toHexColor(c as ExcelJS.Color, THEME_COLORS),
+    );
+  };
+
+  it('列の中の重複を数える数式は、列の全体に適用する', () => {
+    const values = Array.from({ length: 3000 }, (_, i) => i % 1500);
+    expect(apply(values, [{ type: 'expression', formulae: ['COUNTIF($A$1:$A$3000,A1)>1'], style: red }]).size).toBe(3000);
+  });
+
+  it('評価が大きすぎる規則は、途中まで適用しない', () => {
+    const values = Array.from({ length: 3000 }, (_, i) => i);
+    expect(apply(values, [{ type: 'expression', formulae: ['SUM($A$1:A1)>=0'], style: red }]).size).toBe(3000);
+    expect(apply(values, [{ type: 'expression', formulae: ['COUNTIF($A$1:$A$3000,">"&A1)>=0'], style: red }]).size).toBe(0);
+  });
+
+  it('戻りながらの照合になる指定でも止まらない', () => {
+    const long = 'a'.repeat(30000);
+    const started = Date.now();
+    expect(apply([long], [{ type: 'expression', formulae: ['ISNUMBER(SEARCH("*a*a*a*a*a*a*a*a*b",A1))'], style: red }]).size).toBe(0);
+    expect(apply([long], [{ type: 'expression', formulae: ['COUNTIF(A1:A1,"*a*a*a*a*a*a*a*a*b")>0'], style: red }]).size).toBe(0);
+    const huge = `*${'a?'.repeat(2000)}b*`;
+    expect(apply([long], [{ type: 'expression', formulae: [`ISNUMBER(SEARCH("${huge}",A1))`], style: red }]).size).toBe(0);
+    expect(apply([long], [{ type: 'expression', formulae: [`COUNTIF(A1:A1,"${huge}")>0`], style: red }]).size).toBe(0);
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
+  it('ワイルドカードと件数の数え方', () => {
+    const run = (formula: string) =>
+      evaluate(parseFormula(formula), {
+        sheet: { value: (r) => ['apple', 'Banana', 5, '5', true, new FormulaError('#N/A'), null][r] ?? null },
+        row: 0,
+        col: 0,
+        rowOffset: 0,
+        colOffset: 0,
+        today: 0,
+        budget: { cells: 10000 },
+        cache: new Map(),
+      });
+    const count = (c: string) => run(`COUNTIF(A1:A7,${c})`);
+    expect([count('"a*"'), count('"*an*"'), count('"?pple"'), count('"b*na"'), count('"a*z"'), count('"apple*apple"')]).toEqual([1, 1, 1, 1, 0, 0]);
+    expect([count('"banana"'), count('5'), count('"5"'), count('TRUE'), count('"<>apple"'), count('">4"')]).toEqual([1, 1, 1, 1, 5, 1]);
+    expect([run('SEARCH("p?e","apple")'), run('SEARCH("*e","apple")'), run('SEARCH("","a")')]).toEqual([3, 1, 1]);
+    expect(() => run('SEARCH("z","apple")')).toThrow(FormulaError);
+    expect(count('"zzz"')).toBe(0);
+  });
+
+  it('セル参照のしきい値は適用せず、数値の下限はそのまま使う', () => {
+    expect(apply([1, 2], [{ type: 'dataBar', cfvo: [{ type: 'num', value: Number.NaN }, { type: 'max' }] }]).size).toBe(0);
+    const bar = apply([50, 100], [{ type: 'dataBar', cfvo: [{ type: 'num', value: 50 }, { type: 'max' }] }]);
+    expect([bar.get('0:0')!.mark!.bar!.ratio, bar.get('1:0')!.mark!.bar!.ratio]).toEqual([0, 1]);
+  });
+
+  it('今日は、サーバの時刻帯の日付にする', () => {
+    const now = new Date(2026, 0, 2, 3, 0);
+    expect(todaySerial(now)).toBe(toSerial(new Date(Date.UTC(2026, 0, 2))));
+  });
+
+  it('複数の印刷範囲を含む長方形を表示し、非表示の図形は描かず、図形の改行を残す', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('a,b');
+    ws.getCell('A1').value = 'a';
+    ws.getCell('J10').value = 'j';
+    ws.addImage(wb.addImage({ buffer: PNG as unknown as ExcelJS.Buffer, extension: 'png' }), 'A1:B2');
+    ws.pageSetup.printArea = 'A1:C10';
+    const file = await save(wb, async (zip) => {
+      const book = await zip.file('xl/workbook.xml')!.async('string');
+      zip.file(
+        'xl/workbook.xml',
+        book.replace(/(<definedName name="_xlnm.Print_Area"[^>]*>)[^<]*/, (_, tag: string) => `${tag}'a,b'!$A$1:$C$10,'a,b'!$H$1:$J$10`),
+      );
+      const drawing = 'xl/drawings/drawing1.xml';
+      const hidden = `<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="7" name="h" hidden="1"/></xdr:nvSpPr><xdr:spPr/></xdr:sp>`;
+      const broken = sp('', '<xdr:txBody><a:p><a:r><a:t>手順1</a:t></a:r><a:br/><a:r><a:t>手順2</a:t></a:r></a:p></xdr:txBody>');
+      zip.file(drawing, (await zip.file(drawing)!.async('string')).replace('</xdr:wsDr>', `${two(hidden)}${two(broken)}</xdr:wsDr>`));
+    });
+    const [s] = await readWorkbook(file);
+    expect(s.colWidths).toHaveLength(10);
+    expect(s.rows[9][9]).toBe('j');
+    expect(s.shapes).toHaveLength(1);
+    expect(s.shapes[0].paragraphs![0].runs.map((r) => r.text).join('')).toBe('手順1\n手順2');
+  });
+
+  it('グループの同じ画像は 1 回だけ展開し、枚数の上限を超える分は表示しない。離れた行の図は位置を見積もる', async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('g');
+    ws.getCell('A1').value = 'a';
+    ws.addImage(wb.addImage({ buffer: PNG as unknown as ExcelJS.Buffer, extension: 'png' }), 'A1:B2');
+    const file = await save(wb, async (zip) => {
+      const drawing = 'xl/drawings/drawing1.xml';
+      const xml = await zip.file(drawing)!.async('string');
+      const id = /r:embed="([^"]+)"/.exec(xml)![1];
+      const pic = `<xdr:pic><xdr:blipFill><a:blip r:embed="${id}"/></xdr:blipFill></xdr:pic>`;
+      const group = `<xdr:grpSp><xdr:grpSpPr/>${pic.repeat(MAX_IMAGES_PER_SHEET + 1)}</xdr:grpSp>`;
+      zip.file(drawing, xml.replace('</xdr:wsDr>', `${two(group)}${two(sp(''), [1, 900000], [2, 900001])}</xdr:wsDr>`));
+    });
+    const started = Date.now();
+    const [s] = await readWorkbook(file);
+    expect(s.images.filter((i) => i.supported)).toHaveLength(MAX_IMAGES_PER_SHEET);
+    expect(s.images.length).toBeGreaterThan(MAX_IMAGES_PER_SHEET);
+    expect(Date.now() - started).toBeLessThan(10000);
+  });
+
+  it('印刷範囲の指定がないブック', async () => {
+    expect((await printAreas(new JSZip())).size).toBe(0);
+    const zip = new JSZip();
+    zip.file(
+      'xl/workbook.xml',
+      '<workbook><sheets><sheet name="a"/></sheets><definedNames><definedName name="_xlnm.Print_Area">A1</definedName></definedNames></workbook>',
+    );
+    expect((await printAreas(zip)).size).toBe(0);
   });
 });

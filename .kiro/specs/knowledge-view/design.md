@@ -497,3 +497,11 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
   - 検索欄はシートの上に置き、番地の表示と並べる
   - 図形は、画像と同じ重ねるレイヤに SVG で描く。文字は Angular の補間で入れ、色は `#rrggbb` だけを使う(`innerHTML` は使わない)
   - 選択は `excel-selection.ts`(範囲の計算と、TSV・HTML の組み立て)に分ける。結合セルに掛かる範囲は、結合全体まで広げる。コピーは `copy` イベントで `clipboardData` に入れる(HTTP でも動く)
+
+### 実装で決めたこと
+
+- 印刷範囲は `xl/workbook.xml` の `_xlnm.Print_Area` から直接読む(exceljs は複数指定の先頭しか返さないため)
+- 条件付き書式の「今日」はサーバの時刻帯の日付。解析結果のキャッシュは日付が変わると読み直す
+- 条件付き書式のしきい値がセル参照・数式の規則は適用しない(exceljs が値を読めないため)。データバーの「値を表示しない」は読み取れないため、値も表示する
+- ワイルドカード(`SEARCH`・`COUNTIF`)は正規表現を使わずに照合し、手間を参照セル数の上限に含める。上限を超えた規則は、途中まで適用しない
+

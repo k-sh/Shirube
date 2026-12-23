@@ -2,9 +2,9 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import fs from 'node:fs';
 import { AppError } from '../errors';
-import { applyConditional, type CellMark, type ViewRange } from './excel/conditional';
+import { applyConditional, todaySerial, type CellMark, type ViewRange } from './excel/conditional';
 import { readDrawing, type DrawingItem, type ShapeLook } from './excel/drawing';
-import { drawingPaths, themeColors } from './excel/ooxml';
+import { drawingPaths, themeColors, printAreas } from './excel/ooxml';
 
 /** 結合範囲(表示範囲内の 0 始まり) */
 export interface MergeRange {
@@ -439,6 +439,8 @@ interface Extras {
   theme: string[];
   /** シート名 → 図形 */
   drawings: Map<string, DrawingItem[]>;
+  /** シート名 → 印刷範囲 */
+  areas: Map<string, string>;
   zip?: JSZip;
 }
 
@@ -454,9 +456,9 @@ async function readExtras(data: Buffer): Promise<Extras> {
     const theme = await themeColors(zip, THEME_COLORS);
     const drawings = new Map<string, DrawingItem[]>();
     for (const [name, part] of await drawingPaths(zip)) drawings.set(name, await readDrawing(zip, part, theme));
-    return { theme, drawings, zip };
+    return { theme, drawings, areas: await printAreas(zip), zip };
   } catch {
-    return { theme: THEME_COLORS, drawings: new Map() };
+    return { theme: THEME_COLORS, drawings: new Map(), areas: new Map() };
   }
 }
 
@@ -471,7 +473,9 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
     return col.hidden ? 0 : colWidthPx(col.width ?? defaultCol);
   };
   const rowPx = (r: number): number => {
-    const row = ws.getRow(r + 1);
+    // getRow は行を作るため、離れた位置の図の計算には findRow を使う
+    const row = ws.findRow(r + 1);
+    if (!row) return rowHeightPx(defaultRow);
     if (row.hidden) return 0;
     if (row.height) return rowHeightPx(row.height);
     // 高さの指定がない行は、大きな文字に合わせる
@@ -484,7 +488,7 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
 
   const placed = ws.getImages().map((im) => ({ id: Number(im.imageId), range: im.range as unknown as ImageRange }));
   const drawn = extras.drawings.get(ws.name) ?? [];
-  const print = printBounds(ws.pageSetup?.printArea);
+  const print = printBounds(extras.areas.get(ws.name) ?? ws.pageSetup?.printArea);
   // 画像や図形だけのシートも表示できるよう、その右下までを表示範囲に含める
   let wantRows = ws.actualRowCount === 0 ? 0 : ws.rowCount;
   let wantCols = ws.actualColumnCount === 0 ? 0 : ws.columnCount;
@@ -561,16 +565,22 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
     rows[range.row][range.col] = cellText(ws.getCell(ref.split(':')[0]).value);
   }
 
-  // 表示範囲の左上を原点にしたピクセル位置(範囲外の列・行の寸法も使う)
-  const sum = (size: (i: number) => number, from: number, to: number): number => {
-    let px = 0;
-    for (let i = from; i < to; i++) px += size(i);
-    return px;
+  // 列・行の先頭からの位置。1 度だけ積み上げ、表示範囲から遠い所は既定の寸法で見積もる
+  const offsets = (size: (i: number) => number, limit: number, rest: number): ((index: number) => number) => {
+    const list = [0];
+    return (index) => {
+      const last = Math.min(index, limit);
+      while (list.length <= last) list.push(list[list.length - 1] + size(list.length - 1));
+      return list[last] + (index - last) * rest;
+    };
   };
-  const x = (col: number, off: number): number => sum(colPx, firstCol, col) - sum(colPx, col, firstCol) + off / EMU_PER_PX;
-  const y = (row: number, off: number): number => sum(rowPx, firstRow, row) - sum(rowPx, row, firstRow) + off / EMU_PER_PX;
-  const totalWidth = sum(colPx, firstCol, firstCol + colCount);
-  const totalHeight = sum(rowPx, firstRow, firstRow + rowCount);
+  const left0 = offsets(colPx, firstCol + colCount + MAX_PRINT_COLS, colWidthPx(defaultCol));
+  const top0 = offsets(rowPx, firstRow + rowCount + MAX_PRINT_ROWS, rowHeightPx(defaultRow));
+  // 表示範囲の左上を原点にしたピクセル位置(範囲外の列・行の寸法も使う)
+  const x = (col: number, off: number): number => left0(col) - left0(firstCol) + off / EMU_PER_PX;
+  const y = (row: number, off: number): number => top0(row) - top0(firstRow) + off / EMU_PER_PX;
+  const totalWidth = x(firstCol + colCount, 0);
+  const totalHeight = y(firstRow + rowCount, 0);
   /**
    * 表示範囲に掛からないもの(左上が右下より外か、全体が左上より外)か。
    *
@@ -592,10 +602,10 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
 
   const images: SheetImage[] = [];
   const data: (ImageData | undefined)[] = [];
-  const addImage = (rect: { left: number; top: number; width: number; height: number }, extension: string, buffer: Buffer): void => {
+  const addImage = (rect: { left: number; top: number; width: number; height: number }, extension: string, buffer: Buffer | undefined): void => {
     const index = images.length;
     const mime = IMAGE_MIME[extension.toLowerCase()];
-    const supported = !!mime && buffer.length <= MAX_IMAGE_BYTES && index < MAX_IMAGES_PER_SHEET;
+    const supported = !!mime && !!buffer && buffer.length <= MAX_IMAGE_BYTES && index < MAX_IMAGES_PER_SHEET;
     images.push({
       index,
       left: Math.round(rect.left),
@@ -604,7 +614,7 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
       height: Math.round(Math.max(rect.height, 0)),
       supported,
     });
-    data.push(supported ? { mime, data: buffer } : undefined);
+    data.push(supported ? { mime, data: buffer! } : undefined);
   };
   for (const { id, range } of placed) {
     const { tl } = range;
@@ -622,14 +632,15 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
       height = ext.height;
     }
     if (outside(left, top, width, height, tl.nativeCol, tl.nativeRow)) continue;
-    const media = wb.getImage(id) as unknown as { extension: string; buffer: Buffer };
-    addImage({ left, top, width, height }, media.extension, media.buffer);
+    const image = wb.getImage(id) as unknown as { extension: string; buffer: Buffer };
+    addImage({ left, top, width, height }, image.extension, image.buffer);
   }
 
   const shapes: SheetShape[] = [];
+  const media = new Map<string, Buffer>();
   for (const item of drawn) {
-    const left = item.from ? x(item.from.col, item.from.colOff) : (item.pos?.x ?? 0) / EMU_PER_PX - sum(colPx, 0, firstCol);
-    const top = item.from ? y(item.from.row, item.from.rowOff) : (item.pos?.y ?? 0) / EMU_PER_PX - sum(rowPx, 0, firstRow);
+    const left = item.from ? x(item.from.col, item.from.colOff) : (item.pos?.x ?? 0) / EMU_PER_PX - left0(firstCol);
+    const top = item.from ? y(item.from.row, item.from.rowOff) : (item.pos?.y ?? 0) / EMU_PER_PX - top0(firstRow);
     const width = item.to ? x(item.to.col, item.to.colOff) - left : (item.ext?.cx ?? 0) / EMU_PER_PX;
     const height = item.to ? y(item.to.row, item.to.rowOff) - top : (item.ext?.cy ?? 0) / EMU_PER_PX;
     if (outside(left, top, width, height, item.from?.col ?? 0, item.from?.row ?? 0)) continue;
@@ -645,7 +656,15 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
     } else {
       // グループの中の画像
       const file = extras.zip!.file(item.media!);
-      if (file) addImage(rect, item.media!.slice(item.media!.lastIndexOf('.') + 1), await file.async('nodebuffer'));
+      if (!file) continue;
+      // 上限を超える画像は展開しない。同じ画像は 1 回だけ展開して使い回す
+      const size = (file as unknown as { _data: { uncompressedSize: number } })._data.uncompressedSize;
+      let buffer = media.get(item.media!);
+      if (!buffer && images.length < MAX_IMAGES_PER_SHEET && size <= MAX_IMAGE_BYTES) {
+        buffer = await file.async('nodebuffer');
+        media.set(item.media!, buffer);
+      }
+      addImage(rect, item.media!.slice(item.media!.lastIndexOf('.') + 1), buffer);
     }
   }
 
@@ -689,7 +708,8 @@ const cache = new Map<string, Parsed>();
 
 async function load(file: string): Promise<Parsed> {
   const st = fs.statSync(file);
-  const key = `${file}\0${st.mtimeMs}\0${st.size}`;
+  // 条件付き書式は今日の日付で変わるため、日付が変わったら読み直す
+  const key = `${file}\0${st.mtimeMs}\0${st.size}\0${todaySerial(new Date())}`;
   const hit = cache.get(key);
   if (hit) {
     cache.delete(key);
