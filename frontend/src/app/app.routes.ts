@@ -18,6 +18,7 @@ export const routes: Routes = [
     title: 'ナレッジ',
   },
   { path: 'admin', canActivate: [authGuard, adminGuard], loadComponent: () => import('./pages/admin/admin.page').then((m) => m.AdminPage), title: '管理' },
+  { path: 'help/:id', canActivate: [authGuard, adminGuard], loadComponent: () => import('./pages/help/help.page').then((m) => m.HelpPage), title: 'ガイド' },
   { path: 'account', canActivate: [authGuard], loadComponent: () => import('./pages/account/account.page').then((m) => m.AccountPage), title: 'アカウント' },
   { path: '**', redirectTo: 'chat' },
 ];

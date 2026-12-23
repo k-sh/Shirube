@@ -110,7 +110,7 @@ sudo npm --prefix backend prune --omit=dev   # 動かすのに要らない開発
 sudo rm -rf frontend/node_modules e2e/node_modules node_modules
 ```
 
-ビルドには開発用の依存が要るため、先にビルドしてから消します。動かすのに必要なのは、`backend/dist`・`backend/node_modules`(本番用の依存)・`frontend/dist` です。更新のときは `npm ci` から行い直します。
+ビルドには開発用の依存が要るため、先にビルドしてから消します。動かすのに必要なのは、`backend/dist`・`backend/node_modules`(本番用の依存)・`frontend/dist`・`docs/`(画面で読むガイド)です。更新のときは `npm ci` から行い直します。
 
 ### Linux(systemd)
 
@@ -513,6 +513,8 @@ AGENT 設定のファイルツリーには、「AGENTS.md」「SKILL」のほか
 リンクを作れない場所(ネットワーク共有など)のナレッジは、`DATA_DIR/agent/mirror/` に写しを作って使い回します。サーバの起動時に作り、ファイルの一覧・大きさ・更新時刻が変わると作り直します。
 
 ### 共通の設定からナレッジのファイルを指定する
+
+書き方の例と、ほかの置き換えは「[ハーネス設計ガイド](harness-guide.md)」にまとめています。
 
 共通の指示・SKILL・サブエージェント・フックでは、`{{system1}}` のように書くと、system1 のディレクトリを指すパスに置き換わります(例 `最初に {{system1}}/docs/index.md の目次を読む`)。AI を起動する場所がどこでも同じ書き方で届きます。プレビューには置き換えた後の形(`knowledge/system1/…`)を表示し、登録されていない名前は点検で警告します。ナレッジごとの設定では使いません(ナレッジのルートからの相対パスで書きます)。
 

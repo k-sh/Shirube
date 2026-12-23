@@ -8,6 +8,7 @@
     </button>
   }
 </nav>
+<p class="guide-link"><a [href]="harnessGuide" target="_blank" rel="noopener" data-testid="harness-guide-link">ハーネス設計ガイド</a></p>
 @switch (tab()) {
   @case ('config') {
     <app-agent-config (feedbackDone)="refreshAuto()" />

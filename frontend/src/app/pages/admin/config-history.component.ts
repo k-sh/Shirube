@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, input, output, signal } from '@angular/core';
 import type { AgentFileChange, AgentVersionSummary } from '../../core/models';
 
+import { HelpButtonComponent } from '../../shared/help-button.component';
 /** 開いた版と比べている版(changes は読み込み中は null) */
 export interface HistoryComparison {
   version: number;
@@ -17,7 +18,7 @@ import { actionLabel, CHANGE_KIND_LABEL, userLabel } from './agent-labels';
  */
 @Component({
   selector: 'app-config-history',
-  imports: [DatePipe],
+  imports: [HelpButtonComponent, DatePipe],
   templateUrl: './config-history.component.html',
   styleUrl: './config-history.component.css',
 })

@@ -23,6 +23,7 @@ import { ThoughtListComponent } from '../chat/thought-list.component';
 import { DiffViewComponent } from './diff-view.component';
 import { toLayoutPath } from './agent-labels';
 
+import { HelpButtonComponent } from '../../shared/help-button.component';
 /** 一覧の 1 回に読み込む件数 */
 export const FEEDBACK_PAGE = 50;
 /** 改善案に使えるフィードバックの件数の上限 */
@@ -44,7 +45,7 @@ function notFound(e: unknown): boolean {
  */
 @Component({
   selector: 'app-admin-feedback',
-  imports: [DatePipe, FormsModule, IconComponent, MarkdownComponent, RouteTrailComponent, ThoughtListComponent, DiffViewComponent],
+  imports: [HelpButtonComponent, DatePipe, FormsModule, IconComponent, MarkdownComponent, RouteTrailComponent, ThoughtListComponent, DiffViewComponent],
   templateUrl: './admin-feedback.component.html',
   styleUrl: './admin-feedback.component.css',
 })

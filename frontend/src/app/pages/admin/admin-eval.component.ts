@@ -9,6 +9,7 @@ import { IconComponent } from '../../shared/icon.component';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { RouteTrailComponent } from '../chat/route-trail.component';
 
+import { HelpButtonComponent } from '../../shared/help-button.component';
 /** 実行中の実行を読み直す間隔(ミリ秒) */
 export const EVAL_POLL_MS = 2000;
 
@@ -80,7 +81,7 @@ export function splitPhrases(text: string): string[] {
  */
 @Component({
   selector: 'app-admin-eval',
-  imports: [FormsModule, IconComponent, MarkdownComponent, RouteTrailComponent],
+  imports: [HelpButtonComponent, FormsModule, IconComponent, MarkdownComponent, RouteTrailComponent],
   templateUrl: './admin-eval.component.html',
   styleUrl: './admin-eval.component.css',
 })

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: ガイドの表示と「i」ボタン(admin-view 要件 32)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/agent-config.component.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/config-editor.component.css">
+<style>
+  /* ---- 提案するスタイル(実装で部品の .css に加える) ---- */
+  .help { position: relative; display: inline-block; vertical-align: middle; margin-left: 4px; }
+  .help-button { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 999px; border: 1px solid var(--color-border-strong, #b8aea8); background: #fff; color: #6b5f5a; font: italic 700 13px/1 Georgia, serif; cursor: pointer; }
+  .help-button[aria-expanded="true"] { border-color: #8C2341; color: #fff; background: #8C2341; }
+  .help-panel { position: absolute; z-index: 5; top: 28px; left: 0; width: 320px; background: #fff; border: 1px solid #ddd5d0; border-radius: 8px; box-shadow: 0 8px 24px rgba(38,32,30,.16); padding: 12px 14px; font-size: 13px; line-height: 1.7; font-weight: 400; text-align: left; white-space: normal; }
+  .help-panel.wide { width: 620px; }
+  .help-panel h4 { margin: 10px 0 4px; font-size: 13px; }
+  .help-panel h4:first-child { margin-top: 0; }
+  .help-panel p, .help-panel ul { margin: 4px 0; }
+  .help-panel ul { padding-left: 18px; }
+  .help-panel table { width: 100%; border-collapse: collapse; }
+  .help-panel th, .help-panel td { border: 1px solid #e6dfda; padding: 3px 8px; text-align: left; vertical-align: top; }
+  .help-panel pre { background: #f3efec; padding: 8px 10px; border-radius: 4px; margin: 6px 0; white-space: pre-wrap; }
+  .guide-link { margin-left: auto; font-size: 13px; }
+  .doc { display: grid; grid-template-columns: 220px 1fr; gap: 24px; background: #fff; border: 1px solid #ddd5d0; border-radius: 8px; padding: 20px 24px; }
+  .doc nav { font-size: 13px; line-height: 2; border-right: 1px solid #e6dfda; }
+  .doc h1 { font-size: 22px; margin-top: 0; }
+  .doc h3 { font-size: 17px; }
+  .doc table { border-collapse: collapse; } .doc th, .doc td { border: 1px solid #e6dfda; padding: 4px 10px; text-align: left; }
+  .doc pre { background: #f3efec; padding: 10px; border-radius: 4px; }
+  /* ---- モックの説明用 ---- */
+  body { padding: 24px; }
+  .mock-screen { max-width: 1120px; margin: 0 0 40px; }
+  .mock-screen > h2 { font-size: 15px; }
+  .mock-note { color: #6b5f5a; font-size: 13px; }
+  .mock-new { outline: 2px solid #e8b400; outline-offset: 2px; }
+  .mock-row { display: grid; grid-template-columns: 300px 1fr; gap: 12px; }
+  .card { padding: 12px; }
+  .mock-gap { height: var(--h, 0px); }
+  .bar { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+</style></head><body>
+
+<section class="mock-screen">
+  <h2>1. 「ハーネス設計」を開いたところ</h2>
+  <p class="mock-note">右上にガイドへのリンクを加えます(新しいタブで開きます)。各項目の「i」は、短い説明だけを出します。</p>
+  <div class="bar"><span>［AGENT 設定］システムごとの構成　フィードバック　確認用の質問集</span><a class="guide-link mock-new" href="#">ハーネス設計ガイド ↗</a></div>
+  <div class="mock-row">
+    <section class="card"><h3 class="config-pane-title">ファイル<span class="help"><button class="help-button mock-new" aria-expanded="true">i</button></span></h3>
+      <div class="help-panel mock-new" style="position:static;width:auto"><p>AI に渡す指示・SKILL・サブエージェント・フックです。右クリックで作成・削除できます。</p><a href="#">詳しく(ハーネス設計ガイド)↗</a></div>
+      <p class="small">📄 AGENTS.md<br>📁 SKILL<br>📁 サブエージェント<br>📁 フック</p></section>
+    <section class="card"><div class="bar"><strong>AGENTS.md</strong><span style="margin-left:auto">［編集｜AI に渡る内容］<span class="help"><button class="help-button mock-new">i</button></span></span></div><textarea rows="8" style="width:100%" readonly># Knowledge Compass</textarea></section>
+  </div>
+</section>
+
+<section class="mock-screen">
+  <h2>2. リンクを押して開くガイド(新しいタブ)</h2>
+  <p class="mock-note">docs/harness-guide.md をそのまま整形して表示します。左の目次で移動できます。</p>
+  <div class="doc mock-new">
+    <nav><strong>ハーネス設計ガイド</strong><br>共通の設定<br>何をどこに書くか<br>ナレッジのファイルを指す<br>そのほかの置き換え<br>確かめる<br><br><a href="#">運用・管理ガイド</a></nav>
+    <article>
+      <h1>ハーネス設計ガイド</h1>
+      <p>AI への指示(指示ファイル・SKILL・サブエージェント・フック)の書き方を、管理者向けに説明します。</p>
+      <h3>何をどこに書くか</h3>
+      <table><tr><th>種類</th><th>書くこと</th></tr><tr><td>指示ファイル</td><td>回答の書き方、守るルール</td></tr><tr><td>SKILL</td><td>システムや作業ごとの調べ方の手順</td></tr></table>
+      <h3>ナレッジのファイルを指す({{ナレッジ名}})</h3>
+      <pre>調べる前に、最初に {{system1}}/docs/index.md の目次を読んでください。</pre>
+    </article>
+  </div>
+</section>
+
+<section class="mock-screen">
+  <h2>3. 「設定」タブ</h2>
+  <p class="mock-note">同じ画面で運用・管理ガイドを読めます。</p>
+  <div class="bar"><span>アカウント　［設定］　ハーネス設計　統計　監査ログ</span><a class="guide-link mock-new" href="#">運用・管理ガイド ↗</a></div>
+</section>
+</body></html>

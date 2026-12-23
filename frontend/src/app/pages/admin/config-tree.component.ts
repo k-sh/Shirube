@@ -5,6 +5,7 @@ import type { AgentConfigTree } from '../../core/models';
 import { IconComponent } from '../../shared/icon.component';
 import type { ExtraKind } from './config-extras';
 
+import { HelpButtonComponent } from '../../shared/help-button.component';
 /** ツリーの節。パスは構成のパス */
 export interface TreeNode {
   name: string;
@@ -195,7 +196,7 @@ function isFolder(n: TreeNode): boolean {
  */
 @Component({
   selector: 'app-config-tree',
-  imports: [FormsModule, IconComponent],
+  imports: [HelpButtonComponent, FormsModule, IconComponent],
   templateUrl: './config-tree.component.html',
   styleUrl: './config-tree.component.css',
   host: { '(document:pointerdown)': 'onOutside($event)' },

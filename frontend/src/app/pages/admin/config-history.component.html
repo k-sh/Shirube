@@ -1,4 +1,7 @@
-<h3 class="config-pane-title">履歴</h3>
+<div class="config-title-row">
+  <h3 class="config-pane-title">履歴</h3>
+  <app-help-button label="履歴" anchor="履歴" text="保存のたびに版ができます。差分を確かめて、前の内容に戻せます。" />
+</div>
 <p class="muted small" data-testid="history-note">保存・作成・削除・名前の変更のたびに、全体を版として残します(改善案の適用を含む。最新の 100 個まで)。</p>
 <ul class="config-versions" data-testid="history-list">
   @for (v of items(); track v.id) {

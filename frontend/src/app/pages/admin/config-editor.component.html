@@ -49,6 +49,7 @@
         }
       </div>
       <div class="row">
+        <app-help-button label="AI に渡る内容" anchor="ai-に渡る内容" text="編集中の内容を、置き換えの後の形で表示します。保存はしません。" />
         <div class="view-switch" role="radiogroup" aria-label="表示">
           <label [class.active]="view() === 'edit'"
             ><input type="radio" name="configView" value="edit" [checked]="view() === 'edit'" (change)="changeView.emit('edit')" data-testid="view-edit" />編集</label

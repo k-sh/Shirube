@@ -3,6 +3,7 @@ import { AdminService } from '../../core/admin.service';
 import type { SystemHarnessEntry } from '../../core/models';
 import { errorMessage } from '../../core/util';
 
+import { HelpButtonComponent } from '../../shared/help-button.component';
 /** 対応づけの種類 */
 export type HarnessKind = 'skills' | 'subagents' | 'hooks';
 
@@ -32,6 +33,7 @@ export const HARNESS_KINDS: Array<{ id: HarnessKind; title: string; note: string
  * どのシステムで使うかを選ぶ。1 つの「保存」で、すべての種類の対応づけをまとめて保存する。
  */
 @Component({
+  imports: [HelpButtonComponent],
   selector: 'app-system-harness',
   templateUrl: './system-harness.component.html',
   styleUrl: './system-harness.component.css',

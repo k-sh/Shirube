@@ -1,4 +1,7 @@
-<h3 class="config-pane-title" id="config-tree-title">ファイル</h3>
+<div class="config-title-row">
+  <h3 class="config-pane-title" id="config-tree-title">ファイル</h3>
+  <app-help-button label="ファイル" anchor="ファイル" text="AI に渡す指示・SKILL・サブエージェント・フックです。右クリックで作成・名前の変更・削除ができます。" />
+</div>
 <ul class="config-tree-list" role="tree" aria-labelledby="config-tree-title" data-testid="config-tree">
   @for (n of visible(); track n.path) {
     <li

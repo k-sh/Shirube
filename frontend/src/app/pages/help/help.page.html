@@ -1,0 +1,19 @@
+<div class="page help">
+  <nav class="help-toc" aria-label="目次">
+    <strong>{{ title() }}</strong>
+    <ul>
+      @for (t of toc(); track t.anchor) {
+        <li [class.sub]="t.sub"><a [href]="t.href" (click)="jump($event, t.anchor)">{{ t.text }}</a></li>
+      }
+    </ul>
+    <a [href]="otherHref()" data-testid="guide-other">{{ otherTitle() }}</a>
+  </nav>
+  <article #article class="card help-body">
+    @if (error()) {
+      <p class="error" role="alert" data-testid="guide-error">{{ error() }}</p>
+    } @else if (!content()) {
+      <p class="muted" role="status">読み込み中…</p>
+    }
+    <app-markdown [content]="content()" (renderComplete)="onRendered()" data-testid="guide" />
+  </article>
+</div>

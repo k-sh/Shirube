@@ -37,6 +37,7 @@ import { ConfigImportComponent, type ImportRow } from './config-import.component
 import { ConfigTreeComponent, type TreeAction } from './config-tree.component';
 import { ConfigTrialComponent } from './config-trial.component';
 
+import { HelpButtonComponent } from '../../shared/help-button.component';
 /** 編集が止まってから点検するまでの時間(ミリ秒) */
 const LINT_DELAY_MS = 400;
 /** ほかの画面の保存を確かめる間隔(ミリ秒) */
@@ -48,7 +49,15 @@ const CHECK_INTERVAL_MS = 30_000;
  */
 @Component({
   selector: 'app-agent-config',
-  imports: [ConfigTreeComponent, ConfigHistoryComponent, ConfigEditorComponent, ConfigTrialComponent, ConfigDraftBarComponent, ConfigImportComponent],
+  imports: [
+    HelpButtonComponent,
+    ConfigTreeComponent,
+    ConfigHistoryComponent,
+    ConfigEditorComponent,
+    ConfigTrialComponent,
+    ConfigDraftBarComponent,
+    ConfigImportComponent,
+  ],
   templateUrl: './agent-config.component.html',
   styleUrl: './agent-config.component.css',
   encapsulation: ViewEncapsulation.None,
