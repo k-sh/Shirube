@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type request from 'supertest';
 import { KnowledgeSelector, parseSelection } from '../src/services/knowledge-selector.service';
 import { PromptCommands } from '../src/services/prompt-command';
-import { setup, tmpDir } from './helpers';
+import { login, setup, tmpDir } from './helpers';
 
 /** alpha・beta の 2 つのナレッジで組み立てる */
 async function two(): ReturnType<typeof setup> {
@@ -105,5 +106,71 @@ describe('ナレッジの AGENT 設定', () => {
 
     s.app.systemHarness = { A: { skills: ['beta/find'] } } as never;
     await expect(selector.select({ ...ask, system: 'A' })).resolves.toMatchObject({ names: ['beta'], source: 'system' });
+  });
+});
+
+describe('ナレッジの設定の管理 API', () => {
+  it('フォルダのものは一覧と読み取り、登録は版に残り、戻せる', async () => {
+    const t = await two();
+    const alpha = t.c.knowledge.bases.get('alpha')!.dir;
+    put(alpha, {
+      '.claude/skills/find/SKILL.md': '---\nname: find\ndescription: 探す\n---\n手順',
+      '.claude/agents/checker.md': '確認する',
+      '.claude/rules/BadName x.md': 'x',
+    });
+    const { agent, xsrf } = await login(t.app);
+    const api = '/api/admin';
+    const info = (await agent.get(`${api}/knowledge-config/alpha`)).body;
+    expect(info.instructions).toBe('knowledge/alpha/AGENTS.md');
+    expect(info.folderFiles).toEqual(['knowledge/alpha/.codex/agents/checker.md', 'knowledge/alpha/.agents/skills/find/SKILL.md']);
+    expect(info.autoDescription).toBe('探す');
+    expect(info.description).toBeNull();
+    expect(info.problems).toHaveLength(1);
+    await agent.get(`${api}/knowledge-config/none`).expect(404);
+
+    const commit = async (changes: unknown[]): Promise<number> => {
+      const base = (await agent.get(`${api}/agent-history`)).body.items[0].id;
+      const res = await agent.post(`${api}/agent-config/commit`).set('x-xsrf-token', xsrf).send({ base, changes });
+      expect(res.status).toBe(200);
+      return res.body.version;
+    };
+    const first = (await agent.get(`${api}/agent-history`)).body.items[0].id;
+    const added = [
+      'knowledge/alpha/AGENTS.md',
+      'knowledge/alpha/.codex/instructions/db.md',
+      'knowledge/alpha/.codex/prompts/ask.md',
+      'knowledge/alpha/description.txt',
+    ];
+    const version = await commit(added.map((path) => ({ path, content: '中身' })));
+    const tree = (await agent.get(`${api}/agent-config/tree`)).body;
+    expect(tree.files.map((f: { path: string }) => f.path)).toEqual(expect.arrayContaining(added));
+    expect(tree.knowledge).toEqual(['alpha', 'beta']);
+    expect(tree.knowledgeItems.skills).toEqual([{ name: 'alpha/find', description: '探す' }]);
+    expect(tree.knowledgeItems.agents.map((a: { name: string }) => a.name)).toEqual(['alpha/checker']);
+    const file = async (path: string): Promise<request.Response> => agent.get(`${api}/agent-config/file`).query({ path });
+    expect((await file(added[1])).body.content).toBe('中身');
+    expect((await file('knowledge/alpha/.agents/skills/find/SKILL.md')).body.content).toContain('手順');
+    expect((await file('knowledge/alpha/.codex/prompts/none.md')).status).toBe(404);
+    expect((await file('knowledge/alpha/other.md')).status).toBe(400);
+    expect((await agent.get(`${api}/knowledge-config/alpha`)).body.description).toBe('中身');
+    await agent.post(`${api}/agent-config/preview`).set('x-xsrf-token', xsrf).send({ path: added[0], content: 'x' }).expect(200);
+    await agent.post(`${api}/agent-config/lint`).set('x-xsrf-token', xsrf).send({ path: added[0], content: 'x' }).expect(200);
+    await agent.put(`${api}/agent-config/file`).query({ path: added[0] }).set('x-xsrf-token', xsrf).send({ content: 'x' }).expect(400);
+    await agent
+      .post(`${api}/agent-config/commit`)
+      .set('x-xsrf-token', xsrf)
+      .send({ base: version, changes: [{ path: 'knowledge/none/AGENTS.md', content: 'x' }] })
+      .expect(400);
+
+    await commit([{ path: added[1], deleted: true }]);
+    expect(fs.existsSync(path.join(t.c.workspace.knowledgeConfigDir, 'alpha', 'rules'))).toBe(false);
+    const restore = async (id: number): Promise<void> => {
+      const base = (await agent.get(`${api}/agent-history`)).body.items[0].id;
+      await agent.post(`${api}/agent-history/${id}/restore`).set('x-xsrf-token', xsrf).send({ base }).expect(200);
+    };
+    await restore(version);
+    expect((await file(added[1])).body.content).toBe('中身');
+    await restore(first);
+    expect(t.c.workspace.listKnowledgeFiles()).toEqual([]);
   });
 });

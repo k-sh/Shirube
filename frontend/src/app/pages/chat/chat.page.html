@@ -161,6 +161,17 @@
                   <app-thought-list [steps]="m.thoughts ?? []" />
                 </details>
               }
+              @if (m.knowledge; as k) {
+                <div class="answer-knowledge" data-testid="answer-knowledge">
+                  調べたナレッジ
+                  @for (n of k.names; track n) {
+                    <span class="answer-knowledge-chip">{{ n }}</span>
+                  }
+                  @if (k.reason) {
+                    <span>{{ k.source === 'ai' ? 'AI が選択: ' : '' }}{{ k.reason }}</span>
+                  }
+                </div>
+              }
               @if (m.routes?.length) {
                 <app-route-trail [routes]="m.routes ?? []" />
               }
@@ -279,6 +290,17 @@
           }
         </ul>
       }
+      @if (promptMatches().length) {
+        <ul class="prompt-list" role="listbox" aria-label="プロンプト" data-testid="prompt-list">
+          @for (p of promptMatches(); track p.command; let i = $index) {
+            <li role="option" [attr.aria-selected]="i === promptIndex()">
+              <button type="button" tabindex="-1" (mousedown)="$event.preventDefault()" (click)="choosePrompt(p)" data-testid="prompt-item">
+                <code>{{ p.command }}</code><span class="prompt-description">{{ p.description }}</span><span class="prompt-knowledge">{{ p.knowledge }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
       <div class="composer-row">
         <label class="attach" title="ファイルを添付" aria-label="ファイルを添付">
           <app-icon name="paperclip" [size]="20" />
@@ -287,6 +309,7 @@
         <textarea
           name="input"
           [(ngModel)]="input"
+          (ngModelChange)="onInput($event)"
           (keydown)="onKeydown($event)"
           rows="1"
           aria-label="質問"

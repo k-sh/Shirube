@@ -5,7 +5,7 @@ import { AuthService } from '../../core/auth.service';
 import { AppUrlPipe } from '../../core/base-path';
 import { ChatService } from '../../core/chat.service';
 import { createSidebarState, toggleSidebarWithFocus } from '../../core/sidebar-state';
-import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices, RouteStep, ThoughtStep } from '../../core/models';
+import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices, RouteStep, ThoughtStep, PromptInfo } from '../../core/models';
 import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery, originalKind } from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { IconComponent } from '../../shared/icon.component';
@@ -152,6 +152,19 @@ export class ChatPage {
   readonly liveThoughts = signal<ThoughtStep[]>([]);
   /** この画面で生成中の質問のセッション(生成中の思考の過程は、このセッションを表示しているときだけ出す) */
   readonly liveSession = signal<string | null>(null);
+  /** 呼び出せるプロンプト(`/` を入力したときに読み込む) */
+  private readonly prompts = signal<PromptInfo[]>([]);
+  /** 入力中の内容(一覧の絞り込みに使う) */
+  private readonly typed = signal('');
+  /** 一覧で選んでいる位置 */
+  readonly promptIndex = signal(0);
+  /** 一覧を読み込んだ対象システム(読み直しの判定に使う。未読込は undefined) */
+  private promptsFor: string | undefined;
+  /** 先頭が `/` で、まだ空白を入れていないときに出すプロンプトの一覧 */
+  readonly promptMatches = computed(() => {
+    const m = /^\/(\S*)$/.exec(this.typed());
+    return m ? this.prompts().filter((p) => p.command.slice(1).includes(m[1]) || p.name.includes(m[1])) : [];
+  });
   /** 読み上げ用の領域に入れる文言(経路が決まったとき・確認を受けたとき) */
   readonly announce = signal('');
   /** 確認のメッセージ ID → 直後の利用者の質問が選択肢と一致したらその文言 */
@@ -494,7 +507,63 @@ export class ChatPage {
     this.pendingFiles.update((l) => l.filter((x) => x.id !== f.id));
   }
 
+  /**
+   * 入力欄が変わったとき。`/` で始まるときは、プロンプトの一覧を読み込む。
+   *
+   * @param value - 入力欄の内容
+   */
+  async onInput(value: string): Promise<void> {
+    this.typed.set(value);
+    this.promptIndex.set(0);
+    if (!value.startsWith('/')) {
+      // 次に `/` を入力したときに読み直す(管理者の変更を反映する)
+      this.promptsFor = undefined;
+      return;
+    }
+    const system = this.selectedSystem();
+    if (this.promptsFor === system) return;
+    this.promptsFor = system;
+    try {
+      this.prompts.set(await this.chat.prompts(system || null));
+    } catch {
+      // 一覧が出せなくても、質問はそのまま送れる
+      this.prompts.set([]);
+    }
+  }
+
+  /**
+   * 選んだプロンプトを入力欄に入れる(後ろに内容を書いて送る)。
+   *
+   * @param p - プロンプト
+   */
+  choosePrompt(p: PromptInfo): void {
+    this.input = `${p.command} `;
+    this.typed.set(this.input);
+  }
+
+  /**
+   * プロンプトの一覧を開いているときのキー操作。
+   *
+   * @param ev - キーの入力
+   * @returns 扱ったら true
+   */
+  private promptKey(ev: KeyboardEvent): boolean {
+    const list = this.promptMatches();
+    if (!list.length || this.typed() !== this.input || ev.isComposing) return false;
+    const i = Math.min(this.promptIndex(), list.length - 1);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') this.promptIndex.set((i + (ev.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length);
+    else if (ev.key === 'Escape') this.typed.set('');
+    else if ((ev.key === 'Enter' && !ev.shiftKey) || ev.key === 'Tab') {
+      // 入力しきった呼び出しは、Enter でそのまま送る
+      if (ev.key === 'Enter' && list[i].command === this.input) return false;
+      this.choosePrompt(list[i]);
+    } else return false;
+    ev.preventDefault();
+    return true;
+  }
+
   onKeydown(ev: KeyboardEvent): void {
+    if (this.promptKey(ev)) return;
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
       ev.preventDefault();
       void this.send();

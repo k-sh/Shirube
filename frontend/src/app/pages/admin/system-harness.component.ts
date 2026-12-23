@@ -47,6 +47,10 @@ export class SystemHarnessComponent {
   /** チェックを入れたもの(種類 → システム名 → 名前) */
   readonly checked = signal<Record<HarnessKind, Record<string, string[]>>>({ skills: {}, subagents: {}, hooks: {} });
   readonly dirty = signal(false);
+  /** 登録しているナレッジの名前 */
+  readonly knowledge = signal<string[]>([]);
+  /** 共通のスキルが参照するナレッジ */
+  private skillKnowledge = new Map<string, string[]>();
   readonly saving = signal(false);
   readonly message = signal('');
   readonly error = signal('');
@@ -60,10 +64,12 @@ export class SystemHarnessComponent {
     try {
       const [{ settings }, tree] = await Promise.all([this.admin.settings(), this.admin.agentConfigTree()]);
       const items: Record<HarnessKind, HarnessItem[]> = {
-        skills: tree.skills.map((s) => ({ name: s.name, description: s.description })),
-        subagents: tree.agents.map((a) => ({ name: a.name, description: a.description })),
+        skills: [...tree.skills.map((s) => ({ name: s.name, description: s.description })), ...(tree.knowledgeItems?.skills ?? [])],
+        subagents: [...tree.agents.map((a) => ({ name: a.name, description: a.description })), ...(tree.knowledgeItems?.agents ?? [])],
         hooks: tree.hooks.map((h) => ({ name: h.name, description: h.description })),
       };
+      this.knowledge.set(tree.knowledge ?? []);
+      this.skillKnowledge = new Map(tree.skills.map((s) => [s.name, s.knowledge.flatMap((k) => k.name ?? [])]));
       this.systems.set(settings.app.systems);
       this.items.set(items);
       const checked: Record<HarnessKind, Record<string, string[]>> = { skills: {}, subagents: {}, hooks: {} };
@@ -102,6 +108,22 @@ export class SystemHarnessComponent {
    */
   isChecked(kind: HarnessKind, system: string, name: string): boolean {
     return this.checked()[kind][system]?.includes(name) ?? false;
+  }
+
+  /**
+   * 対象システムを選んだ質問で調べるナレッジ(サーバの `knowledgeForSystem` と同じ決め方。未保存のチェックを含む)。
+   *
+   * @param system - システム名
+   * @returns ナレッジの名前
+   */
+  searched(system: string): string[] {
+    const skills = this.checked().skills[system] ?? [];
+    const subagents = this.checked().subagents[system] ?? [];
+    const found = new Set([
+      ...skills.flatMap((n) => this.skillKnowledge.get(n) ?? []),
+      ...[...skills, ...subagents].filter((n) => n.includes('/')).map((n) => n.split('/')[0]),
+    ]);
+    return this.knowledge().filter((k) => found.has(k));
   }
 
   /**

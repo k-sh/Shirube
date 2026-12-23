@@ -10,6 +10,7 @@ import type {
   AgentVersionComparison,
   AgentVersionFileComparison,
   AgentConfigTree,
+  KnowledgeConfigInfo,
   AgentPreview,
   AgentLint,
   AgentTrialEvent,
@@ -316,6 +317,16 @@ export class AdminService {
   async agentConfigTree(): Promise<AgentConfigTree> {
     return firstValueFrom(this.http.get<AgentConfigTree>('/api/admin/agent-config/tree'));
   }
+  /**
+   * 1 つのナレッジの設定の一覧。
+   *
+   * @param name - ナレッジの名前
+   * @returns 設定の一覧
+   */
+  async knowledgeConfig(name: string): Promise<KnowledgeConfigInfo> {
+    return firstValueFrom(this.http.get<KnowledgeConfigInfo>(`/api/admin/knowledge-config/${encodeURIComponent(name)}`));
+  }
+
   /**
    * AGENT 設定のファイルを読む。
    *

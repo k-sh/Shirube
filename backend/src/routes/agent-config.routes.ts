@@ -7,8 +7,10 @@ import { parse } from '../middleware/validate';
 import { shownDetail, type AgentVersionSummary } from '../services/agent-history.service';
 import type { AgentTrialEvent } from '../services/agent-trial.service';
 import { fromLayoutPath, LAYOUTS, toLayoutPath, type AgentConfigLayout } from '../services/agent/agent-layout';
-import { AGENTS_PREFIX, HOOKS_PREFIX } from '../services/agent/agent-layout';
+import { AGENTS_PREFIX, HOOKS_PREFIX, KNOWLEDGE_DOC_PATHS } from '../services/agent/agent-layout';
 import { extraOf, type ExtraKind } from '../services/agent/agent-extras';
+import { KNOWLEDGE_PREFIX } from '../services/agent/knowledge-config';
+import { knowledgeDescription } from '../services/agent/knowledge-assembly';
 import { AGENTS_MD_PATH, SKILLS_PREFIX, type InternalChange } from '../services/agent/agent-workspace';
 import { ARCHIVE_MAX_BYTES, exportSkills, readSkillArchive } from '../services/agent/skill-archive';
 
@@ -62,7 +64,11 @@ const restoreSchema = z
   .refine((b) => b.path === undefined || b.skill === undefined, { message: 'path と skill は同時に指定できません' });
 
 /** 内部のパスを分けたもの */
-type ConfigTarget = { kind: 'instructions' } | { kind: 'skill'; name: string; rel: string } | { kind: ExtraKind; file: string };
+type ConfigTarget =
+  | { kind: 'instructions' }
+  | { kind: 'knowledge'; name: string; rest: string }
+  | { kind: 'skill'; name: string; rel: string }
+  | { kind: ExtraKind; file: string };
 
 /**
  * 内部のパスを、指示ファイルか SKILL のフォルダ・その中のパスに分ける。
@@ -72,6 +78,10 @@ type ConfigTarget = { kind: 'instructions' } | { kind: 'skill'; name: string; re
  */
 function split(internal: string): ConfigTarget {
   if (internal === AGENTS_MD_PATH) return { kind: 'instructions' };
+  if (internal.startsWith(KNOWLEDGE_PREFIX)) {
+    const [name, ...tail] = internal.slice(KNOWLEDGE_PREFIX.length).split('/');
+    return { kind: 'knowledge', name, rest: tail.join('/') };
+  }
   const extra = extraOf(internal);
   if (extra) return extra;
   const rest = internal.slice(SKILLS_PREFIX.length);
@@ -115,7 +125,11 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     for (const s of skills) for (const f of s.files) files.push({ path: toLayoutPath(l, `${SKILLS_PREFIX}${s.name}/${f}`), skill: s.name });
     for (const a of agents) files.push({ path: toLayoutPath(l, `${AGENTS_PREFIX}${a.file}`), skill: null });
     for (const h of hooks) files.push({ path: toLayoutPath(l, `${HOOKS_PREFIX}${h.file}`), skill: null });
+    // ナレッジに登録した設定(編集の対象)。ナレッジのフォルダのものは /knowledge-config で返す
+    for (const f of c.workspace.listKnowledgeFiles()) files.push({ path: toLayoutPath(l, f), skill: null });
     res.json({
+      knowledge: c.knowledge.bases.list().map((b) => b.name),
+      knowledgeItems: c.workspace.knowledgeItems(l),
       layout: l,
       instructions: LAYOUTS[l].instructions,
       skillsDir: LAYOUTS[l].skillsDir,
@@ -130,9 +144,40 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
       hooks,
     });
   });
+  // 1 つのナレッジの設定の一覧(読み取りだけ)
+  r.get('/knowledge-config/:name', (req, res) => {
+    const l = layout();
+    const name = parse(z.string().min(1).max(64), req.params.name);
+    const config = c.workspace.knowledgeConfig(name, l);
+    const prefix = `${KNOWLEDGE_PREFIX}${name}/`;
+    const shown = (rest: string): string => toLayoutPath(l, `${prefix}${rest}`);
+    const own = config.files.get('description.txt');
+    config.files.delete('description.txt');
+    res.json({
+      name,
+      prefix,
+      instructions: shown('instructions.md'),
+      skillsDir: `${prefix}${LAYOUTS[l].skillsDir}`,
+      agentsDir: `${prefix}${LAYOUTS[l].agentsDir}`,
+      rulesDir: `${prefix}${KNOWLEDGE_DOC_PATHS[l].rulesDir}`,
+      promptsDir: `${prefix}${KNOWLEDGE_DOC_PATHS[l].promptsDir}`,
+      ruleExt: KNOWLEDGE_DOC_PATHS[l].ruleExt,
+      promptExt: KNOWLEDGE_DOC_PATHS[l].promptExt,
+      descriptionPath: `${prefix}description.txt`,
+      description: own ? c.workspace.readKnowledgeFile(name, 'description.txt', l) : null,
+      // 説明を入力していないときに使う説明
+      autoDescription: knowledgeDescription(config),
+      folderFiles: [...config.files.values()].filter((f) => f.origin === 'folder').map((f) => shown(f.rest)),
+      problems: config.problems,
+    });
+  });
   r.get('/agent-config/file', (req, res) => {
     const { path } = parse(pathQuery, req.query);
     const t = split(fromLayoutPath(layout(), path));
+    if (t.kind === 'knowledge') {
+      res.json({ path, content: c.workspace.readKnowledgeFile(t.name, t.rest, layout()) });
+      return;
+    }
     if (t.kind === 'instructions') {
       const content = c.workspace.getAgentsMd();
       res.json({ path, content });

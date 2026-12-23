@@ -62,6 +62,12 @@
         }
       </div>
     </div>
+    @if (readonly()) {
+      <p class="small config-readonly" data-testid="config-readonly">
+        ナレッジのフォルダのファイルのため、読み取り専用です。
+        <button type="button" (click)="copyFile.emit()" data-testid="config-copy">管理画面で上書き用の写しを作る</button>
+      </p>
+    }
     @if (skill(); as s) {
       <p class="skill-knowledge small" data-testid="skill-knowledge">SKILL「{{ s.name }}」の参照するナレッジ: {{ knowledgeLabel() }}</p>
     }
@@ -116,6 +122,7 @@
       [ngModel]="content()"
       (ngModelChange)="content.set($event)"
       name="configContent"
+      [readOnly]="readonly()"
       [disabled]="!loaded() || generating()"
       spellcheck="false"
       data-testid="config-content"

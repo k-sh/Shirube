@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from './auth.service';
 import { appUrl } from './base-path';
-import type { ChatEvent, ChatSession, Feedback, FileInfo, HistorySearchResult, Message, ModelChoices } from './models';
+import type { ChatEvent, ChatSession, Feedback, FileInfo, HistorySearchResult, Message, ModelChoices, PromptInfo } from './models';
 import { readSse } from './sse';
 import { readCookie } from './util';
 
@@ -57,6 +57,17 @@ export class ChatService {
    */
   async setSystem(id: string, system: string | null): Promise<ChatSession> {
     return (await firstValueFrom(this.http.patch<{ session: ChatSession }>(`/api/sessions/${id}`, { system }))).session;
+  }
+
+  /**
+   * 呼び出せるプロンプト。
+   *
+   * @param system - 対象システム(指定すると、そのシステムのものだけ)
+   * @returns プロンプト
+   */
+  async prompts(system: string | null): Promise<PromptInfo[]> {
+    const q = system ? `?system=${encodeURIComponent(system)}` : '';
+    return (await firstValueFrom(this.http.get<{ prompts: PromptInfo[] }>(`/api/prompts${q}`))).prompts;
   }
 
   async setModel(id: string, model: string | null): Promise<ChatSession> {

@@ -108,6 +108,21 @@ export interface ThoughtStep {
   text: string;
 }
 
+export interface KnowledgeSelection {
+  names: string[];
+  /** 対象システムの紐付け・AI の選択・すべて */
+  source: 'system' | 'ai' | 'all';
+  reason: string;
+}
+
+/** ナレッジのプロンプト(入力欄の先頭の `/` で呼び出す) */
+export interface PromptInfo {
+  command: string;
+  name: string;
+  knowledge: string;
+  description: string;
+}
+
 export interface Message {
   id: number;
   role: 'user' | 'assistant';
@@ -126,6 +141,8 @@ export interface Message {
   thoughts?: ThoughtStep[];
   /** 対象システム(指定した質問のみ) */
   system?: string;
+  /** 回答で調べたナレッジ(ナレッジが複数ある回答のみ) */
+  knowledge?: KnowledgeSelection;
   /** 自分のフィードバック(ある回答のみ) */
   feedback?: Feedback;
   createdAt: string;
@@ -728,6 +745,43 @@ export interface AgentConfigTree {
   skills: Skill[];
   agents: ExtraSummary[];
   hooks: ExtraSummary[];
+  /** 登録しているナレッジの名前 */
+  knowledge?: string[];
+  /** ナレッジの SKILL とサブエージェント(`<ナレッジ>/<名前>`) */
+  knowledgeItems?: { skills: KnowledgeItem[]; agents: KnowledgeItem[] };
+  // ここから下は、画面で「対象」にナレッジを選んだときのツリーだけが持つ
+  /** パスの前置き(`knowledge/<名前>/`)。ツリーの根の名前では省く */
+  prefix?: string;
+  rulesDir?: string;
+  promptsDir?: string;
+  ruleExt?: string;
+  promptExt?: string;
+  /** ナレッジのフォルダのファイル(読み取り専用) */
+  readonly?: ReadonlySet<string>;
+}
+
+export interface KnowledgeItem {
+  name: string;
+  description: string;
+}
+
+/** 1 つのナレッジの設定(`GET /api/admin/knowledge-config/:name`。パスは `knowledge/<名前>/` から) */
+export interface KnowledgeConfigInfo {
+  name: string;
+  prefix: string;
+  instructions: string;
+  skillsDir: string;
+  agentsDir: string;
+  rulesDir: string;
+  promptsDir: string;
+  ruleExt: string;
+  promptExt: string;
+  descriptionPath: string;
+  /** 登録した説明(なければ null) */
+  description: string | null;
+  autoDescription: string;
+  folderFiles: string[];
+  problems: Array<{ path: string; reason: string }>;
 }
 
 /** サブエージェント・フックの 1 つ分 */

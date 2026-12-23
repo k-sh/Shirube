@@ -20,9 +20,11 @@ import { KNOWLEDGE_PREFIX, readKnowledgeConfig, readRegistered, validKnowledgeRe
 import {
   agentFile,
   copyKnowledgeSkills,
+  knowledgeAgents,
   knowledgeDescription,
   knowledgeInstructions,
   placeNames,
+  skillNames,
   type PlacedAgent,
   type SelectedKnowledge,
 } from './knowledge-assembly';
@@ -245,6 +247,60 @@ export class AgentWorkspace {
     const base = this.bases.get(name);
     if (!base) throw new AppError('NOT_FOUND', 'ナレッジが見つかりません');
     return readKnowledgeConfig(base.dir, path.join(this.knowledgeConfigDir, name), layout);
+  }
+
+  /**
+   * ナレッジの設定のファイルを読む(登録したもの。なければフォルダのもの)。
+   *
+   * @param name - ナレッジの名前
+   * @param rest - 共通のパス
+   * @param layout - 選んでいるディレクトリ構成
+   * @returns 内容
+   * @throws AppError(NOT_FOUND) ないとき
+   */
+  readKnowledgeFile(name: string, rest: string, layout: AgentConfigLayout): string {
+    const file = this.knowledgeConfig(name, layout).files.get(rest);
+    if (!file) throw new AppError('NOT_FOUND', 'ファイルが見つかりません');
+    return fs.readFileSync(file.full, 'utf8');
+  }
+
+  /**
+   * 登録しているナレッジの設定のファイル(内部のパス。テキストのもの)。
+   *
+   * @returns 内部のパス
+   */
+  listKnowledgeFiles(): string[] {
+    return this.bases.list().flatMap((b) => readRegistered(path.join(this.knowledgeConfigDir, b.name)).map((f) => `${KNOWLEDGE_PREFIX}${b.name}/${f.rest}`));
+  }
+
+  /**
+   * 版を戻すときに書けるパスか(登録をやめたナレッジの設定は戻さない)。
+   *
+   * @param internal - 内部のパス
+   * @returns 書ければ true
+   */
+  isWritablePath(internal: string): boolean {
+    return !internal.startsWith(KNOWLEDGE_PREFIX) || this.bases.get(internal.split('/')[1]) !== undefined;
+  }
+
+  /**
+   * ナレッジのサブエージェントと SKILL(システムごとの構成に出す)。
+   *
+   * @param layout - 選んでいるディレクトリ構成
+   * @returns `<ナレッジ>/<名前>` と説明
+   */
+  knowledgeItems(layout: AgentConfigLayout): { skills: Array<{ name: string; description: string }>; agents: Array<{ name: string; description: string }> } {
+    const skills: Array<{ name: string; description: string }> = [];
+    const agents: Array<{ name: string; description: string }> = [];
+    for (const b of this.bases.list()) {
+      const config = this.knowledgeConfig(b.name, layout);
+      for (const n of skillNames(config)) {
+        const md = fs.readFileSync(config.files.get(`skills/${n}/SKILL.md`)!.full, 'utf8');
+        skills.push({ name: `${b.name}/${n}`, description: frontMatterField(md, 'description') });
+      }
+      for (const a of knowledgeAgents(config)) agents.push({ name: `${b.name}/${a.name}`, description: a.description });
+    }
+    return { skills, agents };
   }
 
   /**
