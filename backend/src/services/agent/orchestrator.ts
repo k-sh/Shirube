@@ -285,6 +285,7 @@ export class Orchestrator {
         attachments,
         attachmentsDir: run.attachmentsDir,
         extraDirs: [run.outputDir, run.attachmentsDir],
+        readDirs: [...run.refs.map((n) => path.join(o.base, 'knowledge', n)), ...(run.refs.length ? workspace.knowledgeDirs(run.refs) : [])],
         ...(o.merge ? { merge: true } : {}),
         signal: q.signal,
         onProgress: o.onProgress,

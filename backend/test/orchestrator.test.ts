@@ -393,11 +393,23 @@ describe('作業ディレクトリの部品', () => {
     expect(run.refs).toEqual([]);
     removeRunDir(path.join(t.base, 'x'));
 
+    // URL の途中や、AI に渡さないサブエージェントの指定では置かない
+    w.setAgentsMd('https://wiki.example.com/knowledge/beta/page');
+    fs.writeFileSync(path.join(w.knowledgeConfigDir, '..', 'agents', 'h.md'), '---\nname: h\ndescription: h\n---\n{{gamma}}/a.md');
+    const other = w.prepareRun(path.join(t.base, 'y'), 'claude-code', 'codex', null, ['alpha'], { kind: 'research', name: 'alpha' });
+    await other.ready;
+    expect(other.refs).toEqual([]);
+    removeRunDir(path.join(t.base, 'y'));
+    fs.rmSync(path.join(w.knowledgeConfigDir, '..', 'agents', 'h.md'));
+
     fs.writeFileSync(path.join(t.c.workspace.knowledgeDirs(['beta'])[0], 'toc.md'), '目次');
     w.setAgentsMd('{{beta}}/toc.md を読む');
     let seen: string[] | undefined;
     t.runner.impl = async (input) => {
       seen = input.knowledge;
+      // 参照用のナレッジは、読み取りだけの指定で渡す(Codex の書き込みの許可には入れない)
+      expect(input.readDirs).toHaveLength(2);
+      expect(input.extraDirs).toHaveLength(2);
       return { text: '[目次](../beta/toc.md) [外](../../secret.md) [絶対](/etc/passwd)' };
     };
     const { answer } = await chat(t, 'alpha');

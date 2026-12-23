@@ -511,7 +511,7 @@ export class AgentWorkspace {
       .list()
       .map((b) => b.name)
       .filter((name) => {
-        const re = new RegExp(`\\{\\{${name}\\}\\}|(?<![\\w.-])knowledge/${name}/[^\\s\`'"()<>*]`);
+        const re = new RegExp(`\\{\\{${name}\\}\\}|(?<![\\w./-])(?:\\./)?knowledge/${name}/[^\\s\`'"()<>*]`);
         return texts.some((t) => re.test(t));
       });
   }
@@ -574,7 +574,7 @@ export class AgentWorkspace {
         .map((m) => ({
           level: 'warning' as const,
           rule: 'unknown-knowledge',
-          message: `ナレッジ「${m[1]}」は登録されていません。\`${m[0]}\` は置き換わりません`,
+          message: `ナレッジ「${m[1]}」は登録されていません。\`${m[0]}\` は置き換わりません(テンプレートの記号なら、そのままで構いません)`,
           line: i + 1,
         })),
     );
@@ -1223,7 +1223,7 @@ export class AgentWorkspace {
     const placed = placeNames(selected, { skills: every.map((s) => s.name), agents: this.listAgents().map((a) => a.name) });
     const md = this.getAgentsMd();
     // 調べないナレッジでも、共通の設定が指していれば、参照用に隣へ置く
-    const refs = shape ? this.referencedBases([md, ...this.commonTexts(all, runner, system)], names) : [];
+    const refs = shape ? this.referencedBases([md, ...this.commonTexts(all, layout, runner, system)], names) : [];
     const localize = pathLocalizer(
       shape,
       refs.map((b) => b.name),
@@ -1321,15 +1321,18 @@ export class AgentWorkspace {
    * この実行で AI に渡す、指示ファイル以外の共通の設定の内容を読む。
    *
    * @param skills - 渡す SKILL
+   * @param layout - AGENT 設定のディレクトリ構成
    * @param runner - 実行方式
    * @param system - 対象システム
    * @returns SKILL・サブエージェント・フックの内容
    */
-  private commonTexts(skills: SkillSummary[], runner: string, system: string | null): string[] {
+  private commonTexts(skills: SkillSummary[], layout: AgentConfigLayout, runner: string, system: string | null): string[] {
+    // サブエージェントとフックは、AI に渡すとき(placeExtras と同じ条件)だけ対象にする
+    const extras = runner === 'original-agent' || LAYOUTS[layout].runner === runner;
     const files = skills.flatMap((s) => s.files.map((rel) => path.join(this.skillsDir, s.name, rel)));
-    const agents = this.listAgents().map((a) => path.join(this.agentsDir, a.file));
+    const agents = extras ? this.listAgents().map((a) => path.join(this.agentsDir, a.file)) : [];
     const texts = [...files, ...agents].map((file) => fs.readFileSync(file, 'utf8'));
-    return runner === 'mock' ? texts : [...texts, ...this.hookContents(system)];
+    return extras ? [...texts, ...this.hookContents(system)] : texts;
   }
 
   /**
