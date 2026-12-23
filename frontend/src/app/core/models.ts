@@ -251,6 +251,9 @@ export interface SheetParagraph {
   runs: Array<{ text: string; bold?: true; italic?: true; size?: number; color?: string }>;
 }
 
+/** 描く命令。座標は図形の枠に対する比率 */
+export type PathSegment = ['M' | 'L', number, number] | ['Q', number, number, number, number] | ['C', number, number, number, number, number, number] | ['Z'];
+
 /** シートの図形。位置は表の左上(見出しを除く)からのピクセル */
 export interface SheetShape {
   kind:
@@ -267,6 +270,8 @@ export interface SheetShape {
     | 'chevron'
     | 'homePlate'
     | 'chart'
+    | 'preset'
+    | 'freeform'
     | 'unsupported';
   left: number;
   top: number;
@@ -284,6 +289,9 @@ export interface SheetShape {
   label?: string;
   vAlign?: 'top' | 'middle' | 'bottom';
   paragraphs?: SheetParagraph[];
+  preset?: string;
+  adj?: Record<string, number>;
+  paths?: Array<{ segments: PathSegment[]; noFill?: true; noStroke?: true }>;
   /** kind が 'chart' のときのグラフ */
   chart?: ChartView;
 }

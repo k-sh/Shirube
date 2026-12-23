@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import type { ChartAxis, ChartSeries, ChartView } from '../core/models';
+import type { ChartAxis, ChartSeries, ChartView, SheetShape } from '../core/models';
+import { geometry } from './excel-geometry';
 import { layoutChart, ratio, stacked, type ChartItem } from './excel-chart-layout';
 import { ExcelShapeComponent } from './excel-shape.component';
 
@@ -299,5 +300,115 @@ describe('グラフの配置(要件 13.11)', () => {
     f.componentRef.setInput('shape', { kind: 'homePlate', left: 0, top: 0, width: 30, height: 20 });
     f.detectChanges();
     expect(el.querySelector('polygon')).not.toBeNull();
+  });
+});
+
+describe('図形の道筋(要件 13.3)', () => {
+  const shape = (extra: Partial<SheetShape>): SheetShape => ({ kind: 'preset', left: 0, top: 0, width: 100, height: 40, ...extra });
+  const d = (extra: Partial<SheetShape>): string =>
+    geometry(shape(extra))!
+      .paths.map((p) => p.d)
+      .join('|');
+
+  it('星は角の数の頂点で、枠いっぱいに描く', () => {
+    for (const n of [4, 5, 6, 7, 8, 10, 12, 16, 24, 32]) {
+      const numbers = d({ preset: `star${n}` })
+        .match(/-?[\d.]+/g)!
+        .map(Number);
+      const xs = numbers.filter((_, i) => !(i % 2));
+      const ys = numbers.filter((_, i) => i % 2);
+      expect([xs.length, Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]).toEqual([n * 2, 0, 100, 0, 40]);
+    }
+    expect(d({ preset: 'star5', adj: { adj: 90000 } })).not.toBe(d({ preset: 'star5' }));
+  });
+
+  it('フローチャートは種類ごとに違う形になる', () => {
+    const names = [
+      'InputOutput',
+      'PredefinedProcess',
+      'InternalStorage',
+      'Document',
+      'Multidocument',
+      'Terminator',
+      'Preparation',
+      'ManualInput',
+      'ManualOperation',
+      'OffpageConnector',
+      'PunchedCard',
+      'PunchedTape',
+      'SummingJunction',
+      'Or',
+      'Collate',
+      'Sort',
+      'Extract',
+      'Merge',
+      'OfflineStorage',
+      'OnlineStorage',
+      'Delay',
+      'MagneticTape',
+      'MagneticDisk',
+      'MagneticDrum',
+      'Display',
+    ];
+    const shapes = names.map((n) => d({ preset: `flowChart${n}` }));
+    expect(new Set(shapes).size).toBe(names.length);
+    expect(shapes.join('')).not.toContain('NaN');
+    expect(d({ preset: 'flowChartUnknown' })).toBe('M0 0L100 0L100 40L0 40Z');
+  });
+
+  it('直線とコネクタは、調整値と反転を反映し、端の向きに矢じりを付ける', () => {
+    expect(d({ preset: 'bentConnector2' })).toBe('M0 0L100 0L100 40');
+    expect(d({ preset: 'bentConnector3', adj: { adj1: 25000 } })).toBe('M0 0L25 0L25 40L100 40');
+    expect(d({ preset: 'bentConnector4' })).toBe('M0 0L50 0L50 20L100 20L100 40');
+    expect(d({ preset: 'bentConnector5', adj: { adj3: 75000 } })).toBe('M0 0L50 0L50 20L75 20L75 40L100 40');
+    expect(d({ preset: 'bentConnector3', flipH: true, flipV: true })).toBe('M100 40L50 40L50 0L0 0');
+    expect(d({ preset: 'curvedConnector2' })).toBe('M0 0C50 0 100 20 100 40');
+    expect(d({ preset: 'curvedConnector3' })).toBe('M0 0C25 0 50 10 50 20C50 30 75 40 100 40');
+    expect(d({ preset: 'curvedConnector4' })).toBe('M0 0Q50 0 50 10Q50 20 75 20Q100 20 100 40');
+    expect(d({ preset: 'curvedConnector5' })).toContain('Q');
+    const arrows = geometry(shape({ preset: 'bentConnector3', headArrow: true, tailArrow: true }))!;
+    // 終点は右向き、始点は左向き
+    expect(arrows.end!.startsWith('100,40 92.8,')).toBe(true);
+    expect(arrows.start!.startsWith('0,0 7.2,')).toBe(true);
+    expect(geometry(shape({ kind: 'line', width: 0, height: 0, tailArrow: true }))!.end).toBeNull();
+  });
+
+  it('フリーフォームは比率の座標を大きさに合わせ、開いた道筋に矢じりを付ける', () => {
+    const paths: SheetShape['paths'] = [
+      { segments: [['M', 0, 0], ['L', 1, 1], ['Z']], noStroke: true },
+      {
+        segments: [
+          ['M', 0, 0],
+          ['Q', 0.5, 0, 0.5, 0.5],
+          ['C', 0.5, 1, 1, 1, 1, 1],
+        ],
+        noFill: true,
+      },
+    ];
+    const g = geometry(shape({ kind: 'freeform', paths, tailArrow: true }))!;
+    expect(g.paths).toEqual([
+      { d: 'M0 0L100 40Z', fill: true, stroke: false },
+      { d: 'M0 0Q50 0 50 20C50 40 100 40 100 40', fill: false, stroke: true },
+    ]);
+    expect(g.end).not.toBeNull();
+    expect(geometry(shape({ kind: 'freeform', paths: [paths![0]], tailArrow: true }))!.end).toBeNull();
+    expect(geometry(shape({ kind: 'freeform' }))!.paths).toEqual([]);
+    expect(geometry(shape({ kind: 'rect' }))).toBeNull();
+  });
+
+  it('部品は道筋を描き、反転した図形は裏返す', () => {
+    const f = TestBed.createComponent(ExcelShapeComponent);
+    const el = f.nativeElement as HTMLElement;
+    f.componentRef.setInput('shape', shape({ preset: 'flowChartMagneticDisk', flipH: true, fill: '#ff0000', line: '#000000' }));
+    f.detectChanges();
+    expect(el.querySelector('g')!.getAttribute('transform')).toBe('translate(100 0) scale(-1 1)');
+    expect([...el.querySelectorAll('path')].map((p) => p.getAttribute('fill'))).toEqual(['#ff0000', 'none']);
+    f.componentRef.setInput('shape', shape({ preset: 'flowChartDelay', flipV: true }));
+    f.detectChanges();
+    expect(el.querySelector('g')!.getAttribute('transform')).toBe('translate(0 40) scale(1 -1)');
+    f.componentRef.setInput('shape', shape({ preset: 'bentConnector2', flipH: true, line: '#000000', headArrow: true, tailArrow: true }));
+    f.detectChanges();
+    expect(el.querySelector('g')!.getAttribute('transform')).toBeNull();
+    expect(el.querySelectorAll('polygon')).toHaveLength(2);
   });
 });

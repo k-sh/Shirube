@@ -1,4 +1,5 @@
 import type JSZip from 'jszip';
+import { freeform, type FreeformPath } from './custom-geometry';
 import { child, readPart, readRels, type XmlNode } from './ooxml';
 
 /** 図形を固定するセルの位置(0 始まり。ずれは EMU) */
@@ -44,11 +45,18 @@ export type ShapeKind =
   | 'chevron'
   | 'homePlate'
   | 'chart'
+  | 'preset'
+  | 'freeform'
   | 'unsupported';
 
 /** 図形の見た目 */
 export interface ShapeLook {
   kind: ShapeKind;
+  /** kind が 'preset' のときの図形の名前と調整値 */
+  preset?: string;
+  adj?: Record<string, number>;
+  /** kind が 'freeform' のときの道筋 */
+  paths?: FreeformPath[];
   fill?: string;
   line?: string;
   lineWidth?: number;
@@ -72,6 +80,8 @@ export interface DrawingItem {
   pos?: { x: number; y: number };
   box: Box;
   shape?: ShapeLook;
+  /** 90 度前後の回転で、固定位置の枠の縦横が入れ替わっている */
+  swap?: true;
   /** グループの中の画像(zip の中のパス) */
   media?: string;
   /** グラフの部品(zip の中のパス) */
@@ -93,9 +103,6 @@ const KINDS: Record<string, ShapeKind> = {
   ellipse: 'ellipse',
   line: 'line',
   straightConnector1: 'line',
-  bentConnector2: 'line',
-  bentConnector3: 'line',
-  curvedConnector3: 'line',
   diamond: 'diamond',
   triangle: 'triangle',
   rightArrow: 'rightArrow',
@@ -107,10 +114,42 @@ const KINDS: Record<string, ShapeKind> = {
   wedgeRoundRectCallout: 'roundRect',
   wedgeEllipseCallout: 'ellipse',
   flowChartDecision: 'diamond',
-  flowChartTerminator: 'roundRect',
   flowChartAlternateProcess: 'roundRect',
   flowChartConnector: 'ellipse',
 };
+
+/** 画面の側で形を組み立てる図形(カギ線・曲線のコネクタ、星、フローチャート) */
+const PRESETS = new Set([
+  ...[2, 3, 4, 5].flatMap((n) => [`bentConnector${n}`, `curvedConnector${n}`]),
+  ...[4, 5, 6, 7, 8, 10, 12, 16, 24, 32].map((n) => `star${n}`),
+  ...[
+    'InputOutput',
+    'PredefinedProcess',
+    'InternalStorage',
+    'Document',
+    'Multidocument',
+    'Terminator',
+    'Preparation',
+    'ManualInput',
+    'ManualOperation',
+    'OffpageConnector',
+    'PunchedCard',
+    'PunchedTape',
+    'SummingJunction',
+    'Or',
+    'Collate',
+    'Sort',
+    'Extract',
+    'Merge',
+    'OfflineStorage',
+    'OnlineStorage',
+    'Delay',
+    'MagneticTape',
+    'MagneticDisk',
+    'MagneticDrum',
+    'Display',
+  ].map((n) => `flowChart${n}`),
+]);
 
 /** 配色の名前 → テーマ番号 */
 const SCHEME: Record<string, number> = {
@@ -194,11 +233,30 @@ function paragraphs(body: XmlNode | undefined, theme: string[], color: string | 
 function shapeLook(node: XmlNode, theme: string[]): ShapeLook {
   const pr = child(node, 'spPr');
   const style = child(node, 'style');
-  const look: ShapeLook = { kind: KINDS[child(pr, 'prstGeom')?.attrs.prst ?? 'rect'] ?? 'rect' };
+  const geometry = child(pr, 'prstGeom');
+  const prst = geometry?.attrs.prst ?? 'rect';
+  const look: ShapeLook = { kind: KINDS[prst] ?? 'rect' };
+  if (PRESETS.has(prst)) {
+    look.kind = 'preset';
+    look.preset = prst;
+    const adj = (child(geometry, 'avLst')?.children ?? []).flatMap((gd) => {
+      const value = /^val (-?\d+)$/.exec(gd.attrs.fmla ?? '');
+      return value ? [[gd.attrs.name, Number(value[1])] as const] : [];
+    });
+    if (adj.length) look.adj = Object.fromEntries(adj);
+  }
+  const custom = child(pr, 'custGeom');
+  const ext = child(pr, 'xfrm', 'ext');
+  const paths = custom && freeform(custom, { cx: Number(ext?.attrs.cx ?? 0), cy: Number(ext?.attrs.cy ?? 0) });
+  if (paths) {
+    look.kind = 'freeform';
+    look.paths = paths;
+  }
+  const connector = look.kind === 'line' || !!look.preset?.includes('Connector');
   const fill = child(pr, 'noFill')
     ? undefined
     : (drawingColor(child(pr, 'solidFill') ?? child(pr, 'gradFill', 'gsLst', 'gs'), theme) ?? drawingColor(child(style, 'fillRef'), theme));
-  if (fill && look.kind !== 'line') look.fill = fill;
+  if (fill && !connector) look.fill = fill;
   const ln = child(pr, 'ln');
   const line = child(ln, 'noFill') ? undefined : (drawingColor(child(ln, 'solidFill'), theme) ?? drawingColor(child(style, 'lnRef'), theme));
   if (line) {
@@ -314,8 +372,11 @@ export async function readDrawing(zip: JSZip, part: string, theme: string[]): Pr
     if (out.length >= MAX_SHAPES) return;
     // Excel で非表示にした図形(名前などの要素 nv…Pr の cNvPr に指定がある)は描かない
     if (node.children.some((c) => c.name.startsWith('nv') && child(c, 'cNvPr')?.attrs.hidden === '1')) return;
-    if (node.name === 'sp' || node.name === 'cxnSp') out.push({ ...anchor, box, shape: shapeLook(node, theme) });
-    else if (node.name === 'graphicFrame') {
+    if (node.name === 'sp' || node.name === 'cxnSp') {
+      const shape = shapeLook(node, theme);
+      const turn = (((shape.rotation ?? 0) % 180) + 180) % 180;
+      out.push({ ...anchor, box, shape, ...(!grouped && turn >= 45 && turn < 135 ? { swap: true as const } : {}) });
+    } else if (node.name === 'graphicFrame') {
       const data = child(node, 'graphic', 'graphicData');
       const uri = data?.attrs.uri ?? '';
       const label = uri.includes('chart') ? 'グラフ' : uri.includes('diagram') ? 'SmartArt' : 'オブジェクト';

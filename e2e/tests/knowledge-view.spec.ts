@@ -1017,19 +1017,42 @@ test.describe('knowledge-view Requirement 13: Excel のグラフと SmartArt', (
         '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds xmlns:dgm="d" r:dm="d1"/></a:graphicData>',
       ),
     ].join('');
+    // 星・フローチャート・コネクタ・フリーフォーム
+    const shape = (from: [number, number], to: [number, number], geometry: string, text = '', xfrm = '', connector = false): string => {
+      const look = connector
+        ? '<a:ln w="19050"><a:solidFill><a:srgbClr val="1F3864"/></a:solidFill><a:tailEnd type="triangle"/></a:ln>'
+        : '<a:solidFill><a:srgbClr val="DDEBF7"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="2F5597"/></a:solidFill></a:ln>';
+      const body = text ? `<xdr:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:t>${text}</a:t></a:r></a:p></xdr:txBody>` : '';
+      return `<xdr:twoCellAnchor><xdr:from>${pos(...from)}</xdr:from><xdr:to>${pos(...to)}</xdr:to><xdr:sp><xdr:spPr><a:xfrm ${xfrm}/>${geometry}${look}</xdr:spPr>${body}</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>`;
+    };
+    const prst = (name: string): string => `<a:prstGeom prst="${name}"><a:avLst/></a:prstGeom>`;
+    const flow = ['Process', 'Decision', 'InputOutput', 'Document', 'MagneticDisk', 'PredefinedProcess'];
+    const pt = (x: number, y: number): string => `<a:pt x="${x}" y="${y}"/>`;
+    const shapes = [
+      ...flow.map((name, i) => shape([i * 2, 39], [i * 2 + 1, 42], prst(`flowChart${name}`), i ? '' : '処理')),
+      shape([0, 44], [1, 49], prst('star5')),
+      shape([2, 44], [3, 49], prst('star8')),
+      shape([4, 44], [6, 48], prst('bentConnector3'), '', '', true),
+      shape([7, 44], [9, 48], prst('curvedConnector3'), '', 'flipV="1"', true),
+      shape(
+        [10, 44],
+        [11, 49],
+        `<a:custGeom><a:pathLst><a:path w="100" h="100"><a:moveTo>${pt(0, 50)}</a:moveTo><a:cubicBezTo>${pt(0, 0)}${pt(100, 0)}${pt(100, 50)}</a:cubicBezTo><a:lnTo>${pt(50, 100)}</a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>`,
+      ),
+    ].join('');
     const rel = (id: string, target: string): string => `<Relationship Id="${id}" Type="t" Target="${target}"/>`;
     const rels = 'xl/drawings/_rels/drawing1.xml.rels';
     const added =
       [1, 2, 3, 4].map((i) => rel(`c${i}`, `../charts/chart${i}.xml`)).join('') + rel('d1', '../diagrams/data1.xml') + rel('dd', '../diagrams/drawing1.xml');
     zip.file(rels, (await zip.file(rels).async('string')).replace('</Relationships>', `${added}</Relationships>`));
     const drawing = 'xl/drawings/drawing1.xml';
-    zip.file(drawing, (await zip.file(drawing).async('string')).replace('</xdr:wsDr>', `${frames}</xdr:wsDr>`));
+    zip.file(drawing, (await zip.file(drawing).async('string')).replace('</xdr:wsDr>', `${frames}${shapes}</xdr:wsDr>`));
     fs.writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
   });
   test.afterAll(() => fs.rmSync(file, { force: true }));
 
-  test('13.11・13.12 グラフと SmartArt の中身を描く', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 1100 });
+  test('13.3・13.11・13.12 図形・グラフ・SmartArt の中身を描く', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1500 });
     const u = await createUser();
     await loginUi(page, u.username, u.password);
     await page.goto('/knowledge?path=' + encodeURIComponent('default/manual/グラフの確認.xlsx'));
@@ -1041,7 +1064,8 @@ test.describe('knowledge-view Requirement 13: Excel のグラフと SmartArt', (
     await expect(charts.nth(1)).toContainText('45%');
     await expect(charts.nth(2)).toContainText('R² =');
     await expect(charts.nth(3)).toContainText('本番');
-    await expect(page.getByTestId('sheet-shape')).toHaveCount(3);
+    // SmartArt の 3 つと、図形の 11 個
+    await expect(page.getByTestId('sheet-shape')).toHaveCount(14);
     await expect(page.getByTestId('sheet-object')).toHaveCount(0);
     // Excel と同じく、グラフの上のクリックはセルの選択を変えない
     const box = (await charts.nth(0).boundingBox())!;

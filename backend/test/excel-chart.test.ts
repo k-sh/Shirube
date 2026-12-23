@@ -3,6 +3,8 @@ import JSZip from 'jszip';
 import path from 'node:path';
 import fs from 'node:fs';
 import { readChart, MAX_POINTS, MAX_SERIES, type ChartView } from '../src/services/excel/chart';
+import { MAX_SEGMENTS } from '../src/services/excel/custom-geometry';
+import { readDrawing, type DrawingItem } from '../src/services/excel/drawing';
 import { axisScale, errorRanges, formatNumber, logScale, trend } from '../src/services/excel/chart-math';
 import { clearExcelCache, MAX_CHARTS_PER_SHEET, readWorkbook, refReader, THEME_COLORS } from '../src/services/excel.service';
 import { tmpDir } from './helpers';
@@ -573,5 +575,97 @@ describe('ブックの中のグラフと SmartArt(要件 13.11〜13.13)', () => 
     expect(read("'a''b'!B1:A999999999999")).toBeUndefined();
     expect(read("'a''b'!A1:ZZZZ1")).toBeUndefined();
     expect(read("'a''b'!A0")).toBeUndefined();
+  });
+});
+
+describe('星・フローチャート・コネクタ・フリーフォーム(要件 13.3)', () => {
+  const shape = (geom: string, extra = '', size = '<a:ext cx="200" cy="100"/>'): string =>
+    `<xdr:sp><xdr:nvSpPr/><xdr:spPr><a:xfrm ${extra}>${size}</a:xfrm>${geom}<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></xdr:spPr></xdr:sp>`;
+  const prst = (name: string, av = ''): string => `<a:prstGeom prst="${name}"><a:avLst>${av}</a:avLst></a:prstGeom>`;
+  const cust = (paths: string): string => `<a:custGeom><a:pathLst>${paths}</a:pathLst></a:custGeom>`;
+  const pt = (x: number | string, y: number): string => `<a:pt x="${x}" y="${y}"/>`;
+  const items = async (bodies: string[]): Promise<DrawingItem[]> => {
+    const zip = new JSZip();
+    const anchors = bodies.map((b) => `<xdr:twoCellAnchor>${b}</xdr:twoCellAnchor>`).join('');
+    zip.file('xl/drawings/d.xml', `<xdr:wsDr xmlns:xdr="x" xmlns:a="a">${anchors}</xdr:wsDr>`);
+    return readDrawing(zip, 'xl/drawings/d.xml', THEME_COLORS);
+  };
+
+  it('図形の名前と調整値を返し、コネクタは塗らない', async () => {
+    const list = await items([
+      shape(prst('star5', '<a:gd name="adj" fmla="val 30000"/><a:gd name="hf" fmla="*/ 1 2 3"/><a:gd name="x"/>')),
+      shape(prst('flowChartDocument')),
+      shape(prst('bentConnector3', '<a:gd name="adj1" fmla="val -5000"/>')),
+      shape('<a:prstGeom prst="curvedConnector4"/>'),
+    ]);
+    expect(list.map((i) => [i.shape!.kind, i.shape!.preset, i.shape!.adj, i.shape!.fill])).toEqual([
+      ['preset', 'star5', { adj: 30000 }, '#ff0000'],
+      ['preset', 'flowChartDocument', undefined, '#ff0000'],
+      ['preset', 'bentConnector3', { adj1: -5000 }, undefined],
+      ['preset', 'curvedConnector4', undefined, undefined],
+    ]);
+  });
+
+  it('フリーフォームは枠に対する比率の命令にする。読めないものは四角にする', async () => {
+    const path =
+      `<a:path w="100" h="100" stroke="0"><a:moveTo>${pt(0, 0)}</a:moveTo><a:lnTo>${pt(100, 50)}</a:lnTo>` +
+      `<a:quadBezTo>${pt(50, 50)}${pt(0, 100)}</a:quadBezTo><a:cubicBezTo>${pt(1, 1)}${pt(2, 2)}${pt(50, 50)}</a:cubicBezTo>` +
+      `<a:arcTo wR="50" hR="50" stAng="10800000" swAng="10800000"/><a:close/></a:path>`;
+    const open = `<a:path fill="none"><a:moveTo>${pt(0, 0)}</a:moveTo><a:lnTo>${pt(200, 100)}</a:lnTo></a:path>`;
+    const long = `<a:path><a:moveTo>${pt(0, 0)}</a:moveTo>${`<a:lnTo>${pt(1, 1)}</a:lnTo>`.repeat(MAX_SEGMENTS)}</a:path>`;
+    const list = await items([
+      shape(cust(path + open)),
+      shape(cust(`<a:path><a:moveTo>${pt('x1', 0)}</a:moveTo></a:path>`)),
+      shape(cust('<a:path><a:unknown/></a:path>')),
+      shape(cust('<a:path><a:lnTo/></a:path>')),
+      shape(cust('<a:path><a:arcTo wR="a" hR="1" stAng="0" swAng="0"/></a:path>')),
+      shape(cust('')),
+      shape(cust(long + long), '', ''),
+      shape('<a:custGeom/>'),
+    ]);
+    const [first, ...rest] = list.map((i) => i.shape!);
+    expect(first.kind).toBe('freeform');
+    expect(first.paths![0]).toMatchObject({ noStroke: true });
+    expect(first.paths![0].segments.slice(0, 4)).toEqual([
+      ['M', 0, 0],
+      ['L', 1, 0.5],
+      ['Q', 0.5, 0.5, 0, 1],
+      ['C', 0.01, 0.01, 0.02, 0.02, 0.5, 0.5],
+    ]);
+    // 半円は 2 つの曲線になり、直径の分だけ右へ進む
+    expect(first.paths![0].segments.slice(4).map((s) => s[0])).toEqual(['C', 'C', 'Z']);
+    expect(first.paths![0].segments[5].slice(-2)).toEqual([1.5, 0.5]);
+    expect(first.paths![1]).toEqual({
+      noFill: true,
+      segments: [
+        ['M', 0, 0],
+        ['L', 1, 1],
+      ],
+    });
+    expect(rest.map((s) => s.kind)).toEqual(['rect', 'rect', 'rect', 'rect', 'rect', 'freeform', 'rect']);
+  });
+
+  it('90 度前後に回転した図形は、固定位置の枠の縦横を戻す', async () => {
+    const list = await items([shape(prst('rect'), 'rot="5400000"'), shape(prst('rect'), 'rot="-5400000"'), shape(prst('rect'), 'rot="10800000"')]);
+    expect(list.map((i) => i.swap)).toEqual([true, true, undefined]);
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('S');
+    ws.getCell('A1').value = 'a';
+    ws.addImage(wb.addImage({ buffer: Buffer.from('x') as unknown as ExcelJS.Buffer, extension: 'png' }), 'A1:B2');
+    const data: Buffer = Buffer.from(await wb.xlsx.writeBuffer()) as Buffer;
+    const zip = await JSZip.loadAsync(data);
+    const pos = (col: number, row: number): string => `<xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff>`;
+    const anchor = (rot: string): string =>
+      `<xdr:twoCellAnchor><xdr:from>${pos(1, 1)}</xdr:from><xdr:to>${pos(2, 11)}</xdr:to>${shape(prst('rect'), rot)}<xdr:clientData/></xdr:twoCellAnchor>`;
+    const drawing = 'xl/drawings/drawing1.xml';
+    zip.file(drawing, (await zip.file(drawing)!.async('string')).replace('</xdr:wsDr>', `${anchor('')}${anchor('rot="5400000"')}</xdr:wsDr>`));
+    const file = path.join(tmpDir(), 'r.xlsx');
+    fs.writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+    clearExcelCache();
+    const [sheet] = await readWorkbook(file);
+    const [plain, turned] = sheet.shapes;
+    expect([turned.width, turned.height]).toEqual([plain.height, plain.width]);
+    expect(turned.left + turned.width / 2).toBeCloseTo(plain.left + plain.width / 2, 0);
+    expect(turned.top + turned.height / 2).toBeCloseTo(plain.top + plain.height / 2, 0);
   });
 });

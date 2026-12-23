@@ -689,6 +689,11 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
         const chart = await readChart(extras.zip!, item.chart, extras.theme, read).catch(() => undefined);
         if (chart) look = { kind: 'chart', chart };
       }
+      // 固定位置は回転した後の枠を表すため、回転する前の縦横に戻す(中心は変えない)
+      if (item.swap) {
+        const { left, top, width, height } = rect;
+        Object.assign(rect, { left: left + (width - height) / 2, top: top + (height - width) / 2, width: height, height: width });
+      }
       const { offset, frame } = item;
       if (offset) {
         const sx = frame?.cx ? rect.width / (frame.cx / EMU_PER_PX) : 1;

@@ -571,7 +571,7 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 127 | knowledge-view.spec.ts | knowledge-view Requirement 13: Excel 表示の改善 › 13.1・13.3・13.6・13.7・13.9 印刷範囲、図形、書式、条件付き書式を表示する | 合格 |
 | 128 | knowledge-view.spec.ts | knowledge-view Requirement 13: Excel 表示の改善 › 13.4・13.5 マウスとキーボードでセルを選び、コピーする | 合格 |
 | 129 | knowledge-view.spec.ts | knowledge-view Requirement 13: Excel 表示の改善 › 13.10 シート内を検索して、一致したセルを選ぶ | 合格 |
-| 130 | knowledge-view.spec.ts | knowledge-view Requirement 13: Excel のグラフと SmartArt › 13.11・13.12 グラフと SmartArt の中身を描く | 合格 |
+| 130 | knowledge-view.spec.ts | knowledge-view Requirement 13: Excel のグラフと SmartArt › 13.3・13.11・13.12 図形・グラフ・SmartArt の中身を描く | 合格 |
 | 131 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 › 11.1〜11.3 / 12.1 作業ディレクトリからの相対パスの Markdown リンクの根拠はリンク化され、内容と原本 Excel(フロントマター指定)をシート指定で表示できる | 合格 |
 | 132 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 › 11.3 原本ディレクトリ内の同名 Excel も原本として見つかる | 合格 |
 | 133 | knowledge.spec.ts | Requirement 11: 根拠ファイルのリンクと原本 › 11.3 / 12.3 フロントマターの source で指した原本 PDF を、種類の名前の付いたリンクとボタンから開ける | 合格 |
