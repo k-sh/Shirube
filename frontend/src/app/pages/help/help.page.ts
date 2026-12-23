@@ -91,6 +91,9 @@ export class HelpPage {
    * @param anchor - 章の名前
    */
   jump(event: Event, anchor: string): void {
+    // 新しいタブで開く操作は、ブラウザに任せる
+    const { ctrlKey, metaKey, shiftKey } = event as MouseEvent;
+    if (ctrlKey || metaKey || shiftKey) return;
     event.preventDefault();
     this.scrollTo(anchor);
   }

@@ -67,6 +67,10 @@ describe('ガイドの画面(admin-view 要件 32.1・32.2)', () => {
       const click = new MouseEvent('click', { bubbles: true, cancelable: true });
       a.dispatchEvent(click);
       expect(click.defaultPrevented).toBe(true);
+      // 新しいタブで開く操作は、そのまま通す(ここでは移動だけを止める)
+      const ctrl = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+      a.addEventListener('click', (e) => e.preventDefault(), { once: true });
+      a.dispatchEvent(ctrl);
     }
     expect(scrolled.slice(1)).toEqual(['章 B', '章 B']);
     f.componentRef.setInput('id', 'admin');
@@ -112,12 +116,20 @@ describe('「i」ボタン(admin-view 要件 32.4・32.5)', () => {
       () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
       () => click(document.body),
       () => window.dispatchEvent(new Event('resize')),
+      () => document.body.dispatchEvent(new Event('scroll')),
     ]) {
       click(button);
       close();
       f.detectChanges();
       expect(panel()).toBeNull();
     }
+    // 説明の中で Escape を押すと、ボタンへ戻る
+    click(button);
+    panel()!.querySelector('a')!.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    f.detectChanges();
+    expect(document.activeElement).toBe(button);
+    f.destroy();
     el.remove();
     expect(guideUrl('admin')).toMatch(/\/help\/admin$/);
   });

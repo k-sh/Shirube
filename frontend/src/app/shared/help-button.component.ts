@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, inject, input, signal } from '@angular/core';
 import { basePath } from '../core/base-path';
 import { IconComponent } from './icon.component';
 
@@ -24,7 +24,7 @@ export function guideUrl(id: GuideId, anchor = ''): string {
   styleUrl: './help-button.component.css',
   host: {
     '(document:click)': 'onOutside($event)',
-    '(document:keydown.escape)': 'close()',
+    '(document:keydown.escape)': 'onEscape()',
     '(window:resize)': 'close()',
   },
 })
@@ -39,6 +39,19 @@ export class HelpButtonComponent {
   readonly position = signal<{ top: number; left: number } | null>(null);
 
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    // 説明は画面に対して置くため、どこかがスクロールしたらボタンから離れないように閉じる
+    const close = (): void => this.close();
+    document.addEventListener('scroll', close, true);
+    inject(DestroyRef).onDestroy(() => document.removeEventListener('scroll', close, true));
+  }
+
+  /** Escape で閉じる。説明の中にいたときは、ボタンへ戻す */
+  onEscape(): void {
+    if (this.position() && this.el.nativeElement.contains(document.activeElement)) this.el.nativeElement.querySelector('button')!.focus();
+    this.close();
+  }
 
   /**
    * 説明の「詳しく」の行き先。

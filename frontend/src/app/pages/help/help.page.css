@@ -10,7 +10,8 @@
 .help-toc {
   position: sticky;
   top: 0;
-  max-height: 100vh;
+  /* 上部バーと余白を引いた、画面に見えている高さまで */
+  max-height: calc(100vh - var(--header-height) - var(--page-pad) * 2);
   overflow-y: auto;
   font-size: var(--text-xs);
 }

@@ -1516,6 +1516,11 @@ app-config-editor {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.config-title-row h3 {
+  margin: 0;
 }
 
 /* ガイドへのリンク(右寄せ) */
