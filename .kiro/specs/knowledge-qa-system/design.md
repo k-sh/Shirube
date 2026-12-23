@@ -1671,3 +1671,39 @@ erDiagram
 - 原因: `knowledge/<名前>` はリンク(Windows はジャンクション)のため、`grep -r`・`rg`・`find` を `knowledge/` に向けても、たどらず何も見つからない
 - `prepareRun` が指示ファイルの先頭(見出しのすぐ後)に「ナレッジの調べ方」の節を加える(プレビューにも出す)(`searchNote`)
 - `rg` は `RIPGREP_CONFIG_PATH`(`DATA_DIR/agent/ripgreprc` に `--follow`)。Codex はコマンドへ渡す環境変数を絞るため `shell_environment_policy.set` でも指定する
+
+## ナレッジごとの AGENT 設定と、調べるナレッジの選択(要件 52・53)
+
+モック: `.kiro/specs/admin-view/mockups/knowledge-agent-config.html`、`.kiro/specs/chat-view/mockups/knowledge-selection.html`
+
+### 方針
+- CLI ごとの自動読み込みに頼らず、サーバが集めて実行ディレクトリに組み立てる。どの形式で置いても、どの実行方式でも同じように効く
+- 調べないナレッジは、設定だけでなく中身のリンクも置かない
+
+### 部品
+| 部品 | 役割 |
+|---|---|
+| `knowledge-config.ts`(新) | 1 つのナレッジの、フォルダと管理画面の設定を読み、共通の形 `KnowledgeConfig { instructions, rules[], prompts[], agents[], skills[], problems[] }` にまとめる。読み出しは `resolveWithin` を通し、外を指すリンクは `problems` に入れる |
+| `knowledge-selector.service.ts`(新) | 要件 53 の順で調べるナレッジを決める。`{ names, source: 'system' \| 'ai' \| 'all' \| 'single', reason }` |
+| `agent-workspace.prepareRun` | 引数に調べるナレッジを加え、指示の節・SKILL・サブエージェント・`knowledge/` のリンクをその分だけ置く。名前の重なりは `<ナレッジ>-<名前>`(SKILL.md の `name` も直す) |
+| `prompt-command.ts`(新) | `/<名前>`・`/<ナレッジ>:<名前>` の解決と展開 |
+| `chat.service` / `agent-trial.service` | 展開 → 選択 → `prepareRun` の順に呼ぶ |
+
+### 保存
+- 管理画面の登録: `DATA_DIR/agent/knowledge/<名前>/{instructions.md, description.txt, rules/, prompts/, agents/, skills/}`。版の内部パスは `knowledge/<名前>/…`
+- DB v20: `messages` と `answer_stats` に `knowledge`(`{"names":[],"source":"","reason":""}`)の列
+- 設定の `app.systemHarness` の名前は、ナレッジのものを `<ナレッジ>/<名前>` で持つ(名前の検証を広げる)
+
+### 指示の組み立て
+共通の指示ファイル(見出しのすぐ後に「ナレッジの調べ方」)の後ろに、調べるナレッジごとの節 `## ナレッジ <名前> の指示` を足し、指示ファイル、適用条件を添えた指示の順に入れる。長い指示が切り捨てられないよう、Codex の `project_doc_max_bytes` を組み立て後の大きさに合わせる。
+
+### 選択の呼び出し
+- 軽量モデルの接続先(要約用のモデルがなければ回答のモデル)に、ナレッジの名前と説明の一覧と質問を渡し、`{"knowledge":["…"],"reason":"…"}` を返させる。時間切れは 20 秒
+- 会話の続き(「それの手順は?」)のため、直前の回答で調べたナレッジと要約も渡す
+
+### API
+- `GET /api/prompts?system=`: 使えるプロンプトの一覧
+- `GET /api/admin/knowledge-config/:name`(ツリー・説明・問題)、ファイルの読み書きは今の `agent-config` の API に `knowledge` の指定を加える
+
+### 安全
+- ナレッジのフォルダに書き込める人は、AI への指示と SKILL も変えられる(管理者ガイドに明記する)。フックは読まず、フォルダの SKILL のスクリプトは `run_script` で実行しない。Codex などの CLI はサンドボックスの中で今までどおり動く
