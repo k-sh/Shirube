@@ -15,7 +15,7 @@
 - PDF をページの体裁で表示し、文字を選択でき、リンクで移動できる(10.1〜10.8)
 
 ### Non-Goals
-- Excel のグラフ・図形・SmartArt・コメント・条件付き書式、編集・再計算
+- Excel のコメント、編集・再計算(図形・条件付き書式・グラフ・SmartArt は要件 13)
 - Excel のセルからはみ出す文字の隣接セルへの表示(Excel 固有の描画)
 - PDF の拡大・縮小の操作、ページ内の検索、しおり(目次)の一覧、印刷、ページを指定した URL
 
@@ -484,3 +484,39 @@ function cellCss(style: CellStyle | undefined): Record<string, string>;
 - 右の空のセルの背景が同じで罫線がないときは、文字の下の枠線を隠す
 - 右の端からはみ出す分は、文字の幅を見積もって空の列(64px、最大 30 列)を足す。列が表示上限(50 列)まであるシートには足さない
 - 対象外: 右寄せ・中央寄せのはみ出し(Excel は左や両側へ出す)
+
+## Excel 表示の改善(要件 13)
+- モック: `mockups/excel-viewer.html`
+- サーバ(`excel.service.ts`)
+  - 範囲: `ws.pageSetup.printArea` があれば、その外接する長方形を表示範囲にする(上限 2000 行・200 列)。`SheetView` に開始位置 `firstRow`・`firstCol` を加え、座標は表示範囲内の 0 始まりのままにする
+  - 図形: exceljs は図形を読まないため、`jszip` で drawing の XML を読む(`xdr:sp`・`xdr:cxnSp`・`xdr:grpSp`・`xdr:graphicFrame`)。`SheetView.shapes`(位置・大きさ・形・塗り・線・文字の並び)を加える。展開する大きさに上限を置き、読めないときは図形なしで表を表示する
+  - 書式: `CellStyle.size`(pt)、セルの一部の書式は `SheetView.runs`("行:列" → 文字と書式の並び)、横位置「選択範囲内で中央」は `centerAcross` のセルとして返す。テーマの色はファイルの `theme1.xml` を読む
+  - 行の高さ: 高さの指定がない行は、その行の最大の文字の大きさに合わせる
+- 条件付き書式: `excel-conditional.ts` が exceljs の `conditionalFormattings` を評価する。数式は `excel-formula.ts`(比較・四則・文字の連結、AND/OR/NOT/IF、ISBLANK/ISNUMBER/ISERROR、SEARCH/LEN/TRIM/LEFT/RIGHT、MOD/ROW/COLUMN、TODAY/DATE/YEAR/MONTH/DAY/WEEKDAY/EDATE/ROUNDDOWN/FLOOR、COUNTIF/SUM/AVERAGE/MAX/MIN)。相対参照は範囲の左上からのずれで解決する
+- 画面
+  - 検索欄はシートの上に置き、番地の表示と並べる
+  - 図形は、画像と同じ重ねるレイヤに SVG で描く。文字は Angular の補間で入れ、色は `#rrggbb` だけを使う(`innerHTML` は使わない)
+  - 選択は `excel-selection.ts`(範囲の計算と、TSV・HTML の組み立て)に分ける。結合セルに掛かる範囲は、結合全体まで広げる。コピーは `copy` イベントで `clipboardData` に入れる(HTTP でも動く)
+
+### 実装で決めたこと
+
+- 印刷範囲は `xl/workbook.xml` の `_xlnm.Print_Area` から直接読む(exceljs は複数指定の先頭しか返さないため)
+- 条件付き書式の「今日」はサーバの時刻帯の日付。解析結果のキャッシュは日付が変わると読み直す
+- 条件付き書式のしきい値がセル参照・数式の規則は適用しない(exceljs が値を読めないため)。データバーの「値を表示しない」は読み取れないため、値も表示する
+- ワイルドカード(`SEARCH`・`COUNTIF`)は正規表現を使わずに照合し、手間を参照セル数の上限に含める。上限を超えた規則は、途中まで適用しない
+
+### グラフと SmartArt(要件 13.11〜13.13)
+
+モック: `mockups/excel-charts.html`
+
+- **SmartArt**: Excel が保存する描画の部品(`xl/diagrams/drawing*.xml`)の図形と位置・文字を読み、図形(13.3)と同じ形で返して描く。配置の計算はしない。部品がないファイルは 13.13
+- **グラフ**: `xl/charts/chart*.xml` を読み、サーバで表示用のデータ(種類、系列の名前・項目・値・色、軸の範囲と表示形式、凡例、ラベル)にする。値はファイルに保存された値(`numCache`・`strCache`)を使い、ないときは参照先のセルから読む
+- **描画**: 画面の `ExcelChartComponent` が SVG で描く(外部のライブラリは使わない。文字は補間だけで入れる)。重ね合わせの説明は SVG の `title`
+- **近似曲線と誤差範囲**: サーバで計算し、曲線は点の並び、誤差範囲は点ごとの下端と上端にして返す。標準偏差の誤差範囲は、Excel と同じく系列の平均を中心にする
+- **上限**: 1 シート 50 グラフ、1 グラフ 50 系列、1 系列 2000 点。超えた分は省き、グラフに「一部を省略」と出す
+
+### 星・フローチャート・コネクタ・フリーフォーム(要件 13.3)
+
+- サーバは、図形の名前と調整値(`preset`・`adj`)、フリーフォームは枠に対する比率の命令の並び(`paths`)を返す。形の組み立ては画面の `excel-geometry.ts` で行う
+- 90 度前後に回転した図形は、固定位置の枠の縦横が入れ替わって保存されるため、サーバで中心を変えずに戻す
+

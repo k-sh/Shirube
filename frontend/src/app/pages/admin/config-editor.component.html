@@ -62,6 +62,12 @@
         }
       </div>
     </div>
+    @if (readonly()) {
+      <p class="small config-readonly" data-testid="config-readonly">
+        ナレッジのフォルダのファイルのため、読み取り専用です。
+        <button type="button" (click)="copyFile.emit()" data-testid="config-copy">管理画面で上書き用の写しを作る</button>
+      </p>
+    }
     @if (skill(); as s) {
       <p class="skill-knowledge small" data-testid="skill-knowledge">SKILL「{{ s.name }}」の参照するナレッジ: {{ knowledgeLabel() }}</p>
     }
@@ -84,12 +90,14 @@
         <p class="muted small">
           エージェントへの共通指示です。ナレッジの場所は、<code>knowledge/&lt;名前&gt;/</code>(下の表)を直接書きます。
           <code>{{ '{{KNOWLEDGE_LIST}}' }}</code> はナレッジの一覧と、それぞれを参照するスキル、<code>{{ '{{SYSTEMS}}' }}</code> は案内できるシステム、
-          <code>{{ '{{OUTPUT_DIR}}' }}</code> は出力先に置換されます。
+          <code>{{ '{{OUTPUT_DIR}}' }}</code> は出力先、
+          <code>{{ '{{ナレッジ名}}' }}</code> はそのナレッジのディレクトリに置換されます。
         </p>
       } @else {
         <p class="muted small">
           ナレッジの場所は、<code>knowledge/&lt;名前&gt;/</code>(下の表)を直接書きます。
           ファイルに書いた場所のナレッジが、そのスキルの参照するナレッジになります。
+          <code>{{ '{{ナレッジ名}}' }}</code> はそのナレッジのディレクトリに置換され、そのナレッジを参照するスキルになります。
         </p>
       }
       @if (bases().length) {
@@ -116,6 +124,7 @@
       [ngModel]="content()"
       (ngModelChange)="content.set($event)"
       name="configContent"
+      [readOnly]="readonly()"
       [disabled]="!loaded() || generating()"
       spellcheck="false"
       data-testid="config-content"

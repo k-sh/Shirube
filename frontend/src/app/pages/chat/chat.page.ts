@@ -5,8 +5,30 @@ import { AuthService } from '../../core/auth.service';
 import { AppUrlPipe } from '../../core/base-path';
 import { ChatService } from '../../core/chat.service';
 import { createSidebarState, toggleSidebarWithFocus } from '../../core/sidebar-state';
-import type { ChatEvent, ChatSession, Feedback, FileInfo, Message, ModelChoices, RouteStep, ThoughtStep } from '../../core/models';
-import { copyText, errorMessage, formatBytes, formatDateTime, formatDuration, knowledgeQuery, originalKind } from '../../core/util';
+import type {
+  ChatEvent,
+  ChatSession,
+  Feedback,
+  FileInfo,
+  Message,
+  ModelChoices,
+  PromptInfo,
+  ResearchState,
+  ResearchStatus,
+  RouteStep,
+  ThoughtStep,
+} from '../../core/models';
+import {
+  copyText,
+  errorMessage,
+  formatBytes,
+  formatDateTime,
+  formatDuration,
+  knowledgeChips,
+  knowledgeQuery,
+  originalKind,
+  thoughtGroups,
+} from '../../core/util';
 import { MarkdownComponent } from '../../shared/markdown.component';
 import { IconComponent } from '../../shared/icon.component';
 import { ClarifyCardComponent } from './clarify-card.component';
@@ -150,8 +172,30 @@ export class ChatPage {
   readonly pendingAgents = signal<string[]>([]);
   /** 生成中に thought で受け取った思考の過程(送信ごと・回答の受信で空にする) */
   readonly liveThoughts = signal<ThoughtStep[]>([]);
+  /** 生成中の、ナレッジごとの調査の状態(複数のナレッジを調べるときだけ) */
+  readonly research = signal<ResearchStatus[]>([]);
+  readonly researchLabels: Record<ResearchState, string> = { waiting: '順番待ち', running: '調査中', done: '完了', failed: '失敗' };
   /** この画面で生成中の質問のセッション(生成中の思考の過程は、このセッションを表示しているときだけ出す) */
   readonly liveSession = signal<string | null>(null);
+  /** 呼び出せるプロンプト(`/` を入力したときに読み込む) */
+  private readonly prompts = signal<PromptInfo[]>([]);
+  /** 入力欄の内容(`input` の実体。一覧の絞り込みに使う) */
+  private readonly typed = signal('');
+  /** Esc で一覧を閉じたときの内容(同じ内容の間は出さない) */
+  private readonly dismissed = signal('');
+  /** 一覧で選んでいる位置 */
+  readonly promptIndex = signal(0);
+  /** 一覧を読み込んだ対象システム(読み直しの判定に使う。未読込は undefined) */
+  private promptsFor: string | undefined;
+  /** 先頭が `/` で、まだ空白を入れていないときに出すプロンプトの一覧 */
+  readonly promptMatches = computed(() => {
+    const text = this.typed();
+    const m = /^\/(\S*)$/.exec(text);
+    if (!m || text === this.dismissed()) return [];
+    const found = this.prompts().filter((p) => p.command.slice(1).includes(m[1]) || p.name.includes(m[1]));
+    // 入力しきった呼び出しは先頭にする(Enter でそのまま送る)
+    return found.sort((a, b) => Number(b.command === text) - Number(a.command === text));
+  });
   /** 読み上げ用の領域に入れる文言(経路が決まったとき・確認を受けたとき) */
   readonly announce = signal('');
   /** 確認のメッセージ ID → 直後の利用者の質問が選択肢と一致したらその文言 */
@@ -165,7 +209,12 @@ export class ChatPage {
     return map;
   });
   readonly currentTitle = computed(() => this.sessions().find((s) => s.id === this.currentId())?.title ?? '新しいチャット');
-  input = '';
+  get input(): string {
+    return this.typed();
+  }
+  set input(value: string) {
+    this.typed.set(value);
+  }
   editTitle = '';
   /** 送信時に作成したセッションへの遷移では履歴を再読込しない */
   private skipLoadFor: string | null = null;
@@ -181,6 +230,8 @@ export class ChatPage {
   readonly formatDateTime = formatDateTime;
   readonly formatDuration = formatDuration;
   readonly knowledgeQuery = knowledgeQuery;
+  readonly knowledgeChips = knowledgeChips;
+  readonly thoughtGroups = thoughtGroups;
   readonly originalKind = originalKind;
 
   /** サイドバーを開く・閉じる。描画が終わってから、もう一方のボタンにフォーカスを移す */
@@ -302,7 +353,10 @@ export class ChatPage {
     this.progress.set(id !== null && id === this.streamingId ? '回答を生成しています…' : '');
     this.pendingAgents.set([]);
     // 思考の過程は生成中の質問のもの。生成中は画面を移っても消さず、戻ったときに離れていた間の分も含めて出す(表示は生成中のセッションだけ)
-    if (this.streamingId === null) this.liveThoughts.set([]);
+    if (this.streamingId === null) {
+      this.liveThoughts.set([]);
+      this.research.set([]);
+    }
     if (!id) return;
     await this.refreshMessages(id);
   }
@@ -494,7 +548,62 @@ export class ChatPage {
     this.pendingFiles.update((l) => l.filter((x) => x.id !== f.id));
   }
 
+  /**
+   * 入力欄が変わったとき。`/` で始まるときは、プロンプトの一覧を読み込む。
+   *
+   * @param value - 入力欄の内容
+   */
+  async onInput(value: string): Promise<void> {
+    this.dismissed.set('');
+    this.promptIndex.set(0);
+    if (!value.startsWith('/')) {
+      // 次に `/` を入力したときに読み直す(管理者の変更を反映する)
+      this.promptsFor = undefined;
+      return;
+    }
+    const system = this.selectedSystem();
+    if (this.promptsFor === system) return;
+    this.promptsFor = system;
+    try {
+      this.prompts.set(await this.chat.prompts(system || null));
+    } catch {
+      // 一覧が出せなくても、質問はそのまま送れる
+      this.prompts.set([]);
+    }
+  }
+
+  /**
+   * 選んだプロンプトを入力欄に入れる(後ろに内容を書いて送る)。
+   *
+   * @param p - プロンプト
+   */
+  choosePrompt(p: PromptInfo): void {
+    this.input = `${p.command} `;
+  }
+
+  /**
+   * プロンプトの一覧を開いているときのキー操作。
+   *
+   * @param ev - キーの入力
+   * @returns 扱ったら true
+   */
+  private promptKey(ev: KeyboardEvent): boolean {
+    const list = this.promptMatches();
+    if (!list.length || ev.isComposing) return false;
+    const i = Math.min(this.promptIndex(), list.length - 1);
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') this.promptIndex.set((i + (ev.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length);
+    else if (ev.key === 'Escape') this.dismissed.set(this.input);
+    else if ((ev.key === 'Enter' && !ev.shiftKey) || ev.key === 'Tab') {
+      // 入力しきった呼び出しは、Enter でそのまま送る
+      if (ev.key === 'Enter' && list[i].command === this.input) return false;
+      this.choosePrompt(list[i]);
+    } else return false;
+    ev.preventDefault();
+    return true;
+  }
+
   onKeydown(ev: KeyboardEvent): void {
+    if (this.promptKey(ev)) return;
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
       ev.preventDefault();
       void this.send();
@@ -630,6 +739,7 @@ export class ChatPage {
     this.error.set('');
     this.pendingAgents.set([]);
     this.liveThoughts.set([]);
+    this.research.set([]);
     this.progress.set('送信しています…');
     clearTimeout(this.pollTimer);
     const files = this.pendingFiles();
@@ -667,6 +777,7 @@ export class ChatPage {
       this.streamingId = null;
       this.liveSession.set(null);
       this.liveThoughts.set([]);
+      this.research.set([]);
       this.busy.set(false);
       if (id === null || this.currentId() === id) this.progress.set('');
     }
@@ -706,8 +817,17 @@ export class ChatPage {
         });
         break;
       case 'progress':
-        if (visible) this.progress.set(e.text);
+        // ナレッジごとの進捗は、そのナレッジの行に出す(戻ったときのために、画面を離れている間も集める)
+        if (e.knowledge && this.research().some((r) => r.knowledge === e.knowledge)) {
+          this.research.update((l) => l.map((r) => (r.knowledge === e.knowledge ? { ...r, text: e.text } : r)));
+        } else if (visible) this.progress.set(e.text);
         break;
+      case 'research': {
+        const next: ResearchStatus = { knowledge: e.knowledge, state: e.state, added: e.added, text: '' };
+        this.research.update((l) => (l.some((r) => r.knowledge === e.knowledge) ? l.map((r) => (r.knowledge === e.knowledge ? next : r)) : [...l, next]));
+        if (visible) this.progress.set(e.added ? '追加で調べています…' : 'ナレッジごとに調べています…');
+        break;
+      }
       case 'route':
         if (visible && !this.pendingAgents().includes(e.agent)) {
           this.pendingAgents.update((l) => [...l, e.agent]);

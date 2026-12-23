@@ -78,6 +78,11 @@ export function createApp(c: Container): Express {
     const s = c.settings.get();
     res.json({ models: availableModels(s), defaultModel: s.llm.model });
   });
+  // ナレッジのプロンプト(ログイン済みのみ。対象システムを指定すると、そのシステムのものだけ)
+  api.get('/prompts', requireUser, (req, res) => {
+    const system = typeof req.query['system'] === 'string' && req.query['system'] !== '' ? req.query['system'] : null;
+    res.json({ prompts: c.prompts.list(system) });
+  });
   api.use('/auth', authRoutes(c));
   api.use('/sessions', sessionRoutes(c));
   api.use('/files', fileRoutes(c));

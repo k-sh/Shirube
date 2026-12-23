@@ -1,4 +1,4 @@
-import type { BorderSide, CellStyle, SheetView } from '../core/models';
+import type { BorderSide, CellMark, CellRun, CellStyle, SheetView } from '../core/models';
 
 /** 行見出しの幅と列見出しの高さ(px)。画像の位置はこの分だけずらす */
 export const ROW_HEAD_WIDTH = 40;
@@ -17,10 +17,17 @@ export interface GridCell {
   spill?: number;
   /** はみ出した文字の下の枠線を隠すときの、文字を入れる高さ(px)。右の空のセルの色が違う・罫線があるときは持たない */
   cover?: number;
+  /** 一部の文字の書式(文字ごとの CSS) */
+  runs?: Array<{ text: string; style: Record<string, string> }>;
+  mark?: CellMark;
+  /** 「選択範囲内で中央」で、まとめた幅の中央に置く */
+  centered?: true;
 }
 
 export interface GridRow {
   index: number;
+  /** 行番号(Excel の表示) */
+  label: number;
   height: number;
   cells: GridCell[];
 }
@@ -68,6 +75,32 @@ const BORDER_CSS: Record<string, string> = {
 const SIDES: BorderSide[] = ['top', 'right', 'bottom', 'left'];
 
 /**
+ * 文字の大きさを CSS にする。既定の文字の大きさ(11pt)に対する比で指定し、表の文字の大きさに合わせる。
+ *
+ * @param pt - 文字の大きさ(pt)
+ * @returns CSS の値
+ */
+const fontSize = (pt: number): string => `${Math.round((pt / 11) * 1000) / 1000}em`;
+
+/**
+ * 一部の文字の書式を CSS にする。セルの書式を打ち消せるよう、指定のないものも書く。
+ *
+ * @param run - 文字と書式
+ * @returns CSS のプロパティ名と値の組
+ */
+export function runCss(run: CellRun): Record<string, string> {
+  const deco = [run.underline ? 'underline' : '', run.strike ? 'line-through' : ''].filter(Boolean);
+  return {
+    'font-weight': run.bold ? 'bold' : 'normal',
+    'font-style': run.italic ? 'italic' : 'normal',
+    ...(deco.length ? { 'text-decoration': deco.join(' ') } : {}),
+    ...(run.color && COLOR.test(run.color) ? { color: run.color } : {}),
+    // セルの大きさの指定(em)を打ち消して、この区切りの大きさにする
+    ...(run.size ? { 'font-size': fontSize(run.size) } : {}),
+  };
+}
+
+/**
  * セルの書式を CSS にする。色は '#rrggbb' の形のものだけを使う。
  *
  * @param style - セルの書式。書式なしは undefined
@@ -85,6 +118,7 @@ export function cellCss(style: CellStyle | undefined): Record<string, string> {
   if (style.hAlign) css['text-align'] = style.hAlign;
   if (style.vAlign) css['vertical-align'] = style.vAlign;
   if (style.wrap) css['white-space'] = 'pre-wrap';
+  if (style.size) css['font-size'] = fontSize(style.size);
   for (const side of SIDES) {
     const b = style.border?.[side];
     const line = b && BORDER_CSS[b.style];
@@ -125,10 +159,23 @@ export function textWidth(text: string, bold: boolean): number {
  * @returns はみ出させるか
  */
 function canSpill(sheet: SheetView, cell: GridCell): boolean {
-  if (!cell.text || cell.rowSpan > 1 || cell.colSpan > 1) return false;
+  if (!cell.text || cell.rowSpan > 1 || cell.colSpan > 1 || cell.mark) return false;
+  if (across(sheet, cell)) return true;
   if (sheet.noSpill?.includes(`${cell.row}:${cell.col}`)) return false;
   const align = cell.style['text-align'];
   return cell.style['white-space'] === undefined && (align === undefined || align === 'left');
+}
+
+/**
+ * 横位置が「選択範囲内で中央」のセルか。
+ *
+ * @param sheet - シートの表示用データ
+ * @param cell - セル
+ * @returns そうなら true
+ */
+function across(sheet: SheetView, cell: GridCell): boolean {
+  const id = sheet.styleIds[cell.row]?.[cell.col] ?? -1;
+  return !!sheet.styles[id]?.across;
 }
 
 /**
@@ -160,12 +207,15 @@ function applySpill(sheet: SheetView, rows: GridRow[]): void {
         // (非表示の列は飛ばして続ける)
         const hidden = sheet.colWidths.slice(row.cells[j - 1].col + 1, next.col).every((w) => w === 0);
         if (!blank(next) || next.rowSpan > 1 || next.colSpan > 1 || !hidden) break;
+        // 「選択範囲内で中央」は、同じ指定の空のセルまでをまとめる
+        if (across(sheet, cell) && !across(sheet, next)) break;
         width += next.width;
         // 背景の色が違う・罫線があるときは、塗りを重ねない(色と罫線を残す)
         cover &&= next.style['background-color'] === cell.style['background-color'] && !Object.keys(next.style).some((k) => k.startsWith('border-'));
       }
       if (width > cell.width) {
         cell.spill = width;
+        if (across(sheet, cell)) cell.centered = true;
         // 下の 1px(枠線)と、セル自身の上下の罫線の分を除いた高さにする(行の高さを変えない)
         if (cover) cell.cover = cell.height - 1 - borderPx(cell.style['border-top']) - borderPx(cell.style['border-bottom']);
       }
@@ -197,13 +247,13 @@ function addSpillColumns(sheet: SheetView, cols: GridCol[], rows: GridRow[]): vo
       break;
     }
   }
-  // 列が表示の上限まであるシートには足さない(その右には、省略した列がありうる)
-  if (sheet.colWidths.length >= MAX_SHEET_COLS) return;
+  // 印刷範囲の外と、列が表示の上限まであるシートには足さない(その右には、省略した列がありうる)
+  if (sheet.printArea || sheet.colWidths.length >= MAX_SHEET_COLS) return;
   const extra = Math.min(Math.ceil(lack / EXTRA_COL_WIDTH), MAX_EXTRA_COLS);
   const start = sheet.colWidths.length;
   for (let n = 0; n < extra; n++) {
     const col = start + n;
-    cols.push({ index: col, letter: colLetter(col), width: EXTRA_COL_WIDTH });
+    cols.push({ index: col, letter: colLetter((sheet.firstCol ?? 0) + col), width: EXTRA_COL_WIDTH });
     for (const row of rows) {
       row.cells.push({ row: row.index, col, text: '', rowSpan: 1, colSpan: 1, width: EXTRA_COL_WIDTH, height: row.height, style: {} });
     }
@@ -228,6 +278,22 @@ export function buildGrid(sheet: SheetView): Grid {
     return cellCss(id >= 0 ? sheet.styles[id] : undefined);
   };
 
+  /**
+   * セルの中身(文字・書式・一部の書式・条件付き書式の印)を作る。
+   *
+   * @param r - 行
+   * @param c - 列
+   * @returns セルの中身
+   */
+  const content = (r: number, c: number): Pick<GridCell, 'text' | 'style' | 'runs' | 'mark'> => {
+    const style = styleOf(r, c);
+    const runs = sheet.runs?.[`${r}:${c}`]?.map((run) => ({ text: run.text, style: runCss(run) }));
+    // 下線と取り消し線は子の文字で打ち消せないため、一部の書式があるセルでは文字ごとに付ける
+    if (runs) delete style['text-decoration'];
+    const mark = sheet.marks?.[`${r}:${c}`];
+    return { text: sheet.rows[r][c], style, ...(runs ? { runs } : {}), ...(mark ? { mark } : {}) };
+  };
+
   // 結合: 可視の行・列だけで数え、起点は最初の可視セル。文字と書式は結合範囲の左上のもの
   const covered = new Set<string>();
   const origins = new Map<string, GridCell>();
@@ -239,12 +305,11 @@ export function buildGrid(sheet: SheetView): Grid {
     origins.set(`${rows[0]}:${cols[0]}`, {
       row: rows[0],
       col: cols[0],
-      text: sheet.rows[m.row][m.col],
       rowSpan: rows.length,
       colSpan: cols.length,
       width: cols.reduce((s, c) => s + colWidth(c), 0),
       height: rows.reduce((s, r) => s + rowHeight(r), 0),
-      style: styleOf(m.row, m.col),
+      ...content(m.row, m.col),
     });
   }
 
@@ -258,19 +323,18 @@ export function buildGrid(sheet: SheetView): Grid {
         cells.push({
           row: r,
           col: c,
-          text: sheet.rows[r][c],
           rowSpan: 1,
           colSpan: 1,
           width: colWidth(c),
           height: rowHeight(r),
-          style: styleOf(r, c),
+          ...content(r, c),
         });
       }
     }
-    return { index: r, height: rowHeight(r), cells };
+    return { index: r, label: (sheet.firstRow ?? 0) + r + 1, height: rowHeight(r), cells };
   });
 
-  const cols = visibleCols.map((c) => ({ index: c, letter: colLetter(c), width: colWidth(c) }));
+  const cols = visibleCols.map((c) => ({ index: c, letter: colLetter((sheet.firstCol ?? 0) + c), width: colWidth(c) }));
   addSpillColumns(sheet, cols, rows);
   applySpill(sheet, rows);
 

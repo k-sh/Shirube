@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: ナレッジごとの調査の表示(chat-view 要件 18)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/app.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/chat/chat.page.css">
+<style>
+  /* ---- 提案するスタイル(実装でコンポーネントの .css に加える) ---- */
+  .kc-target { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+  .kc-badge { margin-left: auto; font-size: var(--text-xs); padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--fg-secondary); }
+  .kc-knowledge { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--fg-secondary); margin-bottom: var(--space-2); }
+  .kc-chip { padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--fg); }
+  .kc-prompts { border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--panel); padding: 4px; margin-bottom: var(--space-2); }
+  .kc-prompt { display: flex; gap: var(--space-3); padding: 6px 8px; border-radius: var(--radius-sm); }
+  .kc-prompt.active { background: var(--border); }
+  .kc-prompt code { min-width: 14em; }
+  .kc-runs { display: grid; grid-template-columns: max-content max-content minmax(0,1fr); gap: 4px var(--space-3); font-size: var(--text-sm); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-3); }
+  .kc-state { color: var(--fg-secondary); }
+  .kc-thought { font-size: var(--text-sm); color: var(--fg-secondary); margin-bottom: var(--space-2); }
+  /* ---- モックの説明用(実装しない) ---- */
+  body { overflow: auto; height: auto; }
+  .mock-banner { background: #fff8db; border-bottom: 1px solid #ecd98a; padding: 12px 24px; font-size: 14px; }
+  .mock-screen { max-width: 1100px; margin: 28px auto; padding: 0 24px; }
+  .mock-caption { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+  .mock-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #8c2341; color: #fff; font-size: 14px; flex: none; }
+  .mock-notes { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
+  .mock-frame { border: 1px dashed var(--border-strong); border-radius: 12px; padding: 16px; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 2px; border-radius: 4px; }
+  .mock-cols { display: grid; grid-template-columns: 330px minmax(0,1fr); gap: 16px; }
+  .mock-frame textarea { width: 100%; }
+</style></head>
+<body><div class="mock-banner"><strong>画面イメージ案(モック)</strong>: チャット画面。黄色の枠が新しく加わる部分です。ナレッジが 1 つのときは、今の表示のままです。</div><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">1</span>調査中</h2><ul class="mock-notes"><li>ナレッジごとに状態と最新の進捗を出します。同時実行数の上限を超える分は順番待ちです。</li></ul><div class="mock-frame"><p><strong>受注データが夜間バッチで連携されないときの対応は?</strong></p><div class="kc-runs mock-new"><strong>sales</strong><span class="kc-state">調査中</span><span>docs/batch.md を読んでいます</span><strong>ops</strong><span class="kc-state">完了</span><span>回答ができました</span><strong>manual</strong><span class="kc-state">順番待ち</span><span></span></div></div></section><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">2</span>まとめ中と追加の調査</h2><ul class="mock-notes"><li>まとめる AI が不足と判断すると、ナレッジを 1 つだけ追加で調べます。</li></ul><div class="mock-frame"><div class="kc-runs mock-new"><strong>sales</strong><span class="kc-state">完了</span><span></span><strong>ops</strong><span class="kc-state">完了</span><span></span><strong>network</strong><span class="kc-state">追加で調査中</span><span>「接続エラー」を検索しています</span><strong>まとめ</strong><span class="kc-state">待機</span><span>追加の調査の後にまとめ直します</span></div></div></section><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">3</span>回答</h2><ul class="mock-notes"><li>追加で調べたナレッジと、調べられなかったナレッジが分かるようにします。思考の過程はナレッジごとに開けます。</li></ul><div class="mock-frame"><div class="kc-knowledge mock-new">調べたナレッジ: <span class="kc-chip">sales</span><span class="kc-chip">ops</span><span class="kc-chip">network(追加で調査)</span><span class="kc-chip">manual(調べられませんでした)</span><span>AI が選択: 夜間バッチと受注に関係します</span></div><details class="kc-thought mock-new"><summary>思考の過程: sales</summary></details><details class="kc-thought mock-new"><summary>思考の過程: ops</summary></details><details class="kc-thought mock-new"><summary>思考の過程: network</summary></details><details class="kc-thought mock-new"><summary>思考の過程: まとめ</summary></details><p>受注連携バッチは 2 時に実行されます。失敗した場合は、次の手順で再実行します…</p></div></section></body></html>

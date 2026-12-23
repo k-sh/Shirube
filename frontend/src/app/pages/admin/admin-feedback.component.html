@@ -202,7 +202,7 @@
                 }
                 <h4>思考の過程({{ d.thoughts.length }} 件)</h4>
                 @if (d.thoughts.length) {
-                  <app-thought-list [steps]="d.thoughts" />
+                  <app-thought-list [steps]="d.thoughts" [tagged]="true" />
                 } @else {
                   <p class="muted">なし</p>
                 }

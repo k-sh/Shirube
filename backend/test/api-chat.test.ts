@@ -432,7 +432,7 @@ describe('ファイル添付・ダウンロード', () => {
     expect(up.body.file.name).toBe('資料.txt');
     const up2 = await a.agent.post(`/api/sessions/${sid}/files`).set('x-xsrf-token', a.xsrf).attach('file', Buffer.from('DATA2'), '資料.txt');
     t.runner.impl = async (input) => {
-      expect(fs.readFileSync(path.join(input.runDir, 'attachments', input.attachments[0]), 'utf8')).toBe('DATA');
+      expect(fs.readFileSync(path.join(input.attachmentsDir!, input.attachments[0]), 'utf8')).toBe('DATA');
       fs.writeFileSync(path.join(input.outputDir, 'out.csv'), 'a,b');
       fs.writeFileSync(path.join(input.outputDir, '.hidden'), 'x');
       fs.mkdirSync(path.join(input.outputDir, 'sub'));
@@ -440,7 +440,7 @@ describe('ファイル添付・ダウンロード', () => {
     };
     const r = await ask(a, sid, '集計して', [fileId, up2.body.file.id]);
     expect(t.runner.inputs[0].attachments).toEqual(['資料.txt', '資料_2.txt']);
-    expect(t.runner.inputs[0].prompt).toContain('- attachments/資料.txt');
+    expect(t.runner.inputs[0].prompt).toContain('- ../../attachments/資料.txt');
     const userMsg = r.events[0].data.message as { files: Array<{ id: string }> };
     expect(userMsg.files.map((f) => f.id)).toEqual([fileId, up2.body.file.id]);
     const ans = r.events.find((e) => e.event === 'assistant_message')!.data.message as { content: string; files: Array<{ url: string; name: string }> };

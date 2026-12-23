@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { ask, createUser, loginUi, newChat, uniqueName, updateSettings, WORK_DIR } from './helpers';
 
 const EXCEL = '/knowledge?path=' + encodeURIComponent('default/manual/図入り手順書.xlsx');
@@ -771,5 +772,305 @@ test.describe('knowledge-view Requirement 12: サイドバーの開閉', () => {
     await expect(page.getByTestId('search-q')).toBeVisible();
     await expect(page.locator('[data-testid=tree-file].active')).toHaveText(/運用マニュアル\.pdf/);
     expect(page.url()).toBe(url);
+  });
+});
+
+test.describe('knowledge-view Requirement 13: Excel 表示の改善', () => {
+  const file = path.resolve(__dirname, '..', '.work', 'samples', 'knowledge', 'manual', '表示の確認.xlsx');
+
+  test.beforeAll(async () => {
+    const req = createRequire(path.resolve(__dirname, '..', '..', 'backend', 'package.json'));
+    const ExcelJS = req('exceljs');
+    const JSZip = req('jszip');
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('手順');
+    ws.columns = Array.from({ length: 56 }, () => ({ width: 14 }));
+    ws.getCell('A1').value = '範囲の外';
+    ws.getCell('B2').value = '運用手順書';
+    ws.getCell('B2').font = { size: 18, bold: true };
+    for (const c of ['B2', 'C2', 'D2', 'E2']) ws.getCell(c).alignment = { horizontal: 'centerContinuous', vertical: 'middle' };
+    ['区分', '内容', '担当', '件数'].forEach((v, i) => (ws.getCell(3, 2 + i).value = v));
+    ws.getCell('B4').value = '確認';
+    ws.getCell('C4').value = { richText: [{ text: 'ログを' }, { text: '必ず', font: { bold: true, color: { argb: 'FFC00000' } } }, { text: '見る' }] };
+    ws.getCell('D4').value = '旧担当';
+    ws.getCell('D4').font = { strike: true };
+    ws.getCell('E4').value = 10;
+    ws.getCell('B5').value = '復旧';
+    ws.getCell('C5').value = '再起動';
+    ws.getCell('E5').value = 40;
+    ws.getCell('BA4').value = 'AXより右';
+    ws.addConditionalFormatting({
+      ref: 'E4:E5',
+      rules: [
+        {
+          type: 'dataBar',
+          cfvo: [
+            { type: 'num', value: 0 },
+            { type: 'num', value: 50 },
+          ],
+          color: { argb: 'FF5B9BD5' },
+          priority: 1,
+        },
+      ],
+    });
+    ws.addConditionalFormatting({
+      ref: 'B5:B5',
+      rules: [
+        { type: 'expression', formulae: ['$B5="復旧"'], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFF2CC' } } }, priority: 2 },
+      ],
+    });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    ws.addImage(wb.addImage({ buffer: png, extension: 'png' }), 'B14:B15');
+    ws.pageSetup.printArea = 'B2:BA30';
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer());
+    const pos = (col: number, row: number): string => `<xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff>`;
+    const shape = (from: [number, number], to: [number, number], geom: string, fill: string, text: string, ln = ''): string =>
+      `<xdr:twoCellAnchor><xdr:from>${pos(...from)}</xdr:from><xdr:to>${pos(...to)}</xdr:to><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="9" name="s"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="2F5597"/></a:solidFill>${ln}</a:ln></xdr:spPr><xdr:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:t>${text}</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>`;
+    const shapes = [
+      shape([1, 6], [2, 9], 'roundRect', 'DAE3F3', '受付'),
+      shape([2, 7], [3, 8], 'line', 'FFFFFF', '', '<a:tailEnd type="triangle"/>'),
+      shape([3, 6], [4, 9], 'ellipse', 'E2F0D9', '対応'),
+      `<xdr:twoCellAnchor><xdr:from>${pos(1, 10)}</xdr:from><xdr:to>${pos(3, 13)}</xdr:to><xdr:graphicFrame><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"/></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`,
+    ].join('');
+    const drawing = 'xl/drawings/drawing1.xml';
+    zip.file(drawing, (await zip.file(drawing).async('string')).replace('</xdr:wsDr>', `${shapes}</xdr:wsDr>`));
+    fs.writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+  });
+  test.afterAll(() => fs.rmSync(file, { force: true }));
+
+  test.beforeEach(async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await page.goto('/knowledge?path=' + encodeURIComponent('default/manual/表示の確認.xlsx'));
+    await expect(page.getByTestId('sheet-grid')).toBeVisible();
+  });
+
+  const cell = (page: Page, ref: [number, number]) => page.locator(`td[data-cell="${ref[0]}:${ref[1]}"]`);
+
+  test('13.1・13.3・13.6・13.7・13.9 印刷範囲、図形、書式、条件付き書式を表示する', async ({ page }) => {
+    await expect(page.locator('th.col-head').first()).toHaveText('B');
+    await expect(page.locator('th.col-head').last()).toHaveText('BA');
+    await expect(page.locator('th.row-head').first()).toHaveText('2');
+    await expect(page.locator('.sheet-table')).not.toContainText('範囲の外');
+    await expect(page.locator('.sheet-table')).toContainText('AXより右');
+    await expect(page.getByTestId('sheet-shape')).toHaveCount(3);
+    await expect(page.getByTestId('sheet-object')).toHaveText('表示できないグラフ');
+    await expect(page.getByTestId('sheet-image')).toHaveCount(1);
+    await expect(cell(page, [2, 1]).locator('b', { hasText: '必ず' })).toHaveCSS('color', 'rgb(192, 0, 0)');
+    await expect(cell(page, [2, 2])).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(cell(page, [3, 0])).toHaveCSS('background-color', 'rgb(255, 242, 204)');
+    await expect(cell(page, [2, 3]).locator('.xl-bar')).toBeVisible();
+    // 選択範囲内で中央: 4 列分の中央に表示する
+    const title = (await cell(page, [0, 0]).locator('span').boundingBox())!;
+    const left = (await cell(page, [0, 0]).boundingBox())!;
+    const right = (await cell(page, [0, 3]).boundingBox())!;
+    expect(Math.abs(title.x + title.width / 2 - (left.x + right.x + right.width) / 2)).toBeLessThanOrEqual(3);
+    await page.screenshot({ path: test.info().outputPath('excel.png') });
+  });
+
+  test('13.4・13.5 マウスとキーボードでセルを選び、コピーする', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const address = page.getByTestId('sheet-address');
+    await expect(address).toHaveText('B2');
+    await cell(page, [1, 0]).click();
+    await expect(address).toHaveText('B3');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    await expect(address).toHaveText('C4');
+    await page.keyboard.press('Enter');
+    await expect(address).toHaveText('C5');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.press('Tab');
+    await expect(address).toHaveText('D4');
+    // ドラッグで範囲
+    await cell(page, [1, 0]).hover();
+    await page.mouse.down();
+    await cell(page, [2, 1]).hover();
+    await page.mouse.up();
+    const box = (await page.getByTestId('sheet-selection').boundingBox())!;
+    const from = (await cell(page, [1, 0]).boundingBox())!;
+    const to = (await cell(page, [2, 1]).boundingBox())!;
+    expect(Math.abs(box.width - (to.x + to.width - from.x))).toBeLessThanOrEqual(3);
+    expect(Math.abs(box.height - (to.y + to.height - from.y))).toBeLessThanOrEqual(3);
+    await page.screenshot({ path: test.info().outputPath('selection.png') });
+    await page.keyboard.press('ControlOrMeta+c');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('区分\t内容\n確認\tログを必ず見る');
+    // Shift+矢印で広げる
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('ControlOrMeta+c');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('区分\t内容\t担当\n確認\tログを必ず見る\t旧担当');
+    // 図形の上のクリックは、下のセルを選ぶ
+    const shape = (await page.getByTestId('sheet-shape').first().boundingBox())!;
+    await page.mouse.click(shape.x + shape.width / 2, shape.y + shape.height / 2);
+    await expect(address).toHaveText('B8');
+    await page.locator('th.col-head', { hasText: /^C$/ }).click();
+    await expect(address).toHaveText('C2');
+  });
+
+  test('13.10 シート内を検索して、一致したセルを選ぶ', async ({ page }) => {
+    await cell(page, [1, 0]).click();
+    await page.keyboard.press('ControlOrMeta+f');
+    const search = page.getByTestId('sheet-search');
+    await expect(search).toBeFocused();
+    await search.fill('axより');
+    await expect(page.getByTestId('sheet-address')).toHaveText('BA4');
+    await expect(page.getByTestId('sheet-matches')).toHaveText('1 / 1 件');
+    await expect(page.getByTestId('sheet-selection')).toBeInViewport();
+    await search.fill('ない言葉');
+    await expect(page.getByTestId('sheet-matches')).toHaveText('見つかりません');
+  });
+});
+
+test.describe('knowledge-view Requirement 13: Excel のグラフと SmartArt', () => {
+  const file = path.resolve(__dirname, '..', '.work', 'samples', 'knowledge', 'manual', 'グラフの確認.xlsx');
+
+  test.beforeAll(async () => {
+    const req = createRequire(path.resolve(__dirname, '..', '..', 'backend', 'package.json'));
+    const ExcelJS = req('exceljs');
+    const JSZip = req('jszip');
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('集計');
+    ws.columns = Array.from({ length: 14 }, () => ({ width: 10 }));
+    ws.getCell('A1').value = '対応の集計';
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    ws.addImage(wb.addImage({ buffer: png, extension: 'png' }), 'N40:N41');
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer());
+
+    const val = (name: string, v: string | number): string => `<c:${name} val="${v}"/>`;
+    const cache = (kind: 'str' | 'num', list: Array<string | number>): string =>
+      `<c:${kind}Ref><c:f>x</c:f><c:${kind}Cache>${val('ptCount', list.length)}${list.map((v, i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:${kind}Cache></c:${kind}Ref>`;
+    const months = ['1月', '2月', '3月', '4月', '5月', '6月'];
+    const ser = (i: number, name: string, values: number[], extra = '', cat = months): string =>
+      `<c:ser>${val('idx', i)}${val('order', i)}<c:tx>${cache('str', [name])}</c:tx>${extra}<c:cat>${cache('str', cat)}</c:cat><c:val>${cache('num', values)}</c:val></c:ser>`;
+    const title = (t: string): string => `<c:title><c:tx><c:rich><a:p><a:r><a:t>${t}</a:t></a:r></a:p></c:rich></c:tx></c:title>`;
+    const axis = (name: string, id: number, extra = ''): string => `<c:${name}>${val('axId', id)}<c:scaling/>${extra}</c:${name}>`;
+    const group = (name: string, body: string, ids = [1, 2]): string => `<c:${name}>${body}${ids.map((i) => val('axId', i)).join('')}</c:${name}>`;
+    const space = (heading: string, plot: string, legend = 'b'): string =>
+      `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart>${title(heading)}<c:plotArea>${plot}</c:plotArea><c:legend>${val('legendPos', legend)}</c:legend></c:chart></c:chartSpace>`;
+    const errors = `<c:errBars>${val('errBarType', 'both')}${val('errValType', 'fixedVal')}${val('val', 12)}</c:errBars>`;
+    const trendline = `<c:trendline>${val('trendlineType', 'linear')}${val('dispRSqr', 1)}${val('dispEq', 1)}</c:trendline>`;
+    const charts = [
+      space(
+        '月ごとの対応件数',
+        group(
+          'barChart',
+          val('barDir', 'col') +
+            val('grouping', 'clustered') +
+            ser(0, '受付', [120, 150, 90, 180, 160, 200], errors) +
+            ser(1, '完了', [90, 110, 130, 140, 150, 170]),
+        ) +
+          group('lineChart', ser(2, '完了率', [0.75, 0.73, 0.92, 0.78, 0.94, 0.85]) + val('marker', 1), [3, 4]) +
+          axis('catAx', 1) +
+          axis('valAx', 2, '<c:majorGridlines/>') +
+          axis('catAx', 3, val('delete', 1)) +
+          axis('valAx', 4, '<c:numFmt formatCode="0%" sourceLinked="0"/>'),
+      ),
+      space(
+        '内訳',
+        group('doughnutChart', ser(0, '内訳', [45, 35, 20], `<c:dLbls>${val('showPercent', 1)}</c:dLbls>`, ['障害', '問い合わせ', '依頼']), []),
+        'r',
+      ),
+      space(
+        '処理時間(近似曲線)',
+        group(
+          'scatterChart',
+          `<c:ser>${val('idx', 0)}<c:tx>${cache('str', ['分'])}</c:tx><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:xVal>${cache('num', [1, 2, 3, 4, 5, 6])}</c:xVal><c:yVal>${cache('num', [42, 55, 61, 78, 82, 97])}</c:yVal>${trendline}${errors.replace('val="12"', 'val="6"')}</c:ser>`,
+        ) +
+          axis('valAx', 1) +
+          axis('valAx', 2, '<c:majorGridlines/>'),
+      ),
+      space(
+        '積み上げ横棒',
+        group(
+          'barChart',
+          val('barDir', 'bar') + val('grouping', 'stacked') + ser(0, '本番', [5, 8, 6], '', ['A', 'B', 'C']) + ser(1, '開発', [3, 2, 7], '', ['A', 'B', 'C']),
+        ) +
+          axis('catAx', 1) +
+          axis('valAx', 2, '<c:majorGridlines/>'),
+      ),
+    ];
+    charts.forEach((xml, i) => zip.file(`xl/charts/chart${i + 1}.xml`, xml));
+    const step = (x: number, text: string, prst: string, fill: string): string =>
+      `<dsp:sp><dsp:spPr><a:xfrm><a:off x="${x}" y="0"/><a:ext cx="1600000" cy="600000"/></a:xfrm><a:prstGeom prst="${prst}"/><a:solidFill><a:schemeClr val="${fill}"/></a:solidFill></dsp:spPr><dsp:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:rPr sz="1400"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>${text}</a:t></a:r></a:p></dsp:txBody></dsp:sp>`;
+    zip.file(
+      'xl/diagrams/data1.xml',
+      '<dgm:dataModel xmlns:dgm="d" xmlns:a="a" xmlns:dsp="s"><dgm:extLst><a:ext><dsp:dataModelExt relId="dd"/></a:ext></dgm:extLst></dgm:dataModel>',
+    );
+    zip.file(
+      'xl/diagrams/drawing1.xml',
+      `<dsp:drawing xmlns:dsp="s" xmlns:a="a"><dsp:spTree>${step(0, '受付', 'homePlate', 'accent1')}${step(1600000, '調査', 'chevron', 'accent1')}${step(3200000, '回答', 'chevron', 'accent1')}</dsp:spTree></dsp:drawing>`,
+    );
+
+    const pos = (col: number, row: number): string => `<xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff>`;
+    const frame = (from: [number, number], to: [number, number], data: string): string =>
+      `<xdr:twoCellAnchor><xdr:from>${pos(...from)}</xdr:from><xdr:to>${pos(...to)}</xdr:to><xdr:graphicFrame><a:graphic>${data}</a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
+    const chart = (id: string): string =>
+      `<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${id}"/></a:graphicData>`;
+    const frames = [
+      frame([0, 1], [6, 16], chart('c1')),
+      frame([6, 1], [11, 16], chart('c2')),
+      frame([0, 17], [6, 32], chart('c3')),
+      frame([6, 17], [11, 32], chart('c4')),
+      frame(
+        [0, 33],
+        [8, 37],
+        '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds xmlns:dgm="d" r:dm="d1"/></a:graphicData>',
+      ),
+    ].join('');
+    // 星・フローチャート・コネクタ・フリーフォーム
+    const shape = (from: [number, number], to: [number, number], geometry: string, text = '', xfrm = '', connector = false): string => {
+      const look = connector
+        ? '<a:ln w="19050"><a:solidFill><a:srgbClr val="1F3864"/></a:solidFill><a:tailEnd type="triangle"/></a:ln>'
+        : '<a:solidFill><a:srgbClr val="DDEBF7"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="2F5597"/></a:solidFill></a:ln>';
+      const body = text ? `<xdr:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:t>${text}</a:t></a:r></a:p></xdr:txBody>` : '';
+      return `<xdr:twoCellAnchor><xdr:from>${pos(...from)}</xdr:from><xdr:to>${pos(...to)}</xdr:to><xdr:sp><xdr:spPr><a:xfrm ${xfrm}/>${geometry}${look}</xdr:spPr>${body}</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>`;
+    };
+    const prst = (name: string): string => `<a:prstGeom prst="${name}"><a:avLst/></a:prstGeom>`;
+    const flow = ['Process', 'Decision', 'InputOutput', 'Document', 'MagneticDisk', 'PredefinedProcess'];
+    const pt = (x: number, y: number): string => `<a:pt x="${x}" y="${y}"/>`;
+    const shapes = [
+      ...flow.map((name, i) => shape([i * 2, 39], [i * 2 + 1, 42], prst(`flowChart${name}`), i ? '' : '処理')),
+      shape([0, 44], [1, 49], prst('star5')),
+      shape([2, 44], [3, 49], prst('star8')),
+      shape([4, 44], [6, 48], prst('bentConnector3'), '', '', true),
+      shape([7, 44], [9, 48], prst('curvedConnector3'), '', 'flipV="1"', true),
+      shape(
+        [10, 44],
+        [11, 49],
+        `<a:custGeom><a:pathLst><a:path w="100" h="100"><a:moveTo>${pt(0, 50)}</a:moveTo><a:cubicBezTo>${pt(0, 0)}${pt(100, 0)}${pt(100, 50)}</a:cubicBezTo><a:lnTo>${pt(50, 100)}</a:lnTo><a:close/></a:path></a:pathLst></a:custGeom>`,
+      ),
+    ].join('');
+    const rel = (id: string, target: string): string => `<Relationship Id="${id}" Type="t" Target="${target}"/>`;
+    const rels = 'xl/drawings/_rels/drawing1.xml.rels';
+    const added =
+      [1, 2, 3, 4].map((i) => rel(`c${i}`, `../charts/chart${i}.xml`)).join('') + rel('d1', '../diagrams/data1.xml') + rel('dd', '../diagrams/drawing1.xml');
+    zip.file(rels, (await zip.file(rels).async('string')).replace('</Relationships>', `${added}</Relationships>`));
+    const drawing = 'xl/drawings/drawing1.xml';
+    zip.file(drawing, (await zip.file(drawing).async('string')).replace('</xdr:wsDr>', `${frames}${shapes}</xdr:wsDr>`));
+    fs.writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+  });
+  test.afterAll(() => fs.rmSync(file, { force: true }));
+
+  test('13.3・13.11・13.12 図形・グラフ・SmartArt の中身を描く', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1500 });
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await page.goto('/knowledge?path=' + encodeURIComponent('default/manual/グラフの確認.xlsx'));
+    const charts = page.getByTestId('sheet-chart');
+    await expect(charts).toHaveCount(4);
+    await expect(charts.nth(0)).toContainText('月ごとの対応件数');
+    await expect(charts.nth(0)).toContainText('100%');
+    await expect(charts.nth(0).locator('rect title', { hasText: '完了 / 2月: 110' })).toHaveCount(1);
+    await expect(charts.nth(1)).toContainText('45%');
+    await expect(charts.nth(2)).toContainText('R² =');
+    await expect(charts.nth(3)).toContainText('本番');
+    // SmartArt の 3 つと、図形の 11 個
+    await expect(page.getByTestId('sheet-shape')).toHaveCount(14);
+    await expect(page.getByTestId('sheet-object')).toHaveCount(0);
+    // Excel と同じく、グラフの上のクリックはセルの選択を変えない
+    const box = (await charts.nth(0).boundingBox())!;
+    await page.mouse.click(box.x + 5, box.y + 5);
+    await expect(page.getByTestId('sheet-address')).toHaveText('A1');
+    await page.getByTestId('sheet-grid').screenshot({ path: test.info().outputPath('charts.png') });
   });
 });

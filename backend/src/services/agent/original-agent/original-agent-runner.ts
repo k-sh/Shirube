@@ -100,7 +100,10 @@ export class OriginalAgentRunner implements AgentRunner {
       input,
       ctx: {
         runDir: input.runDir,
+        attachmentsDir: input.attachmentsDir,
         skills: input.skills ?? [],
+        allowed: input.knowledge,
+        noScripts: input.noScripts,
         attachments: input.attachments,
         outputDir: input.outputDir,
         knowledge: this.knowledge,

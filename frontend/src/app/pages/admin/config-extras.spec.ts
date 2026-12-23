@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkMoveExtra, checkNewExtra } from './config-draft-rules';
-import { agentTemplate, extraKindOf, hookTemplate } from './config-extras';
+import { agentTemplate, extraKindOf, hookTemplate, promptTemplate, ruleTemplate } from './config-extras';
 
 describe('サブエージェント・フックの補助', () => {
   const t = { agentsDir: '.codex/agents', hooksDir: '.codex/hooks' };
@@ -37,5 +37,17 @@ describe('サブエージェント・フックの補助', () => {
     expect(m('.codex/hooks/b.json')).toBe('b.json は既にあります');
     expect(m('.codex/hooks/a.json')).toBeNull();
     expect(m('.codex/hooks/c.json')).toBeNull();
+  });
+
+  it('ナレッジの指示の雛形: Claude Code は paths、ほかは applyTo に適用条件を書く', () => {
+    expect(ruleTemplate('.md', 'knowledge/a/.claude/rules')).toContain('paths: "**"');
+    expect(ruleTemplate('.md', 'knowledge/a/.codex/instructions')).toContain('applyTo: "**"');
+    expect(ruleTemplate('.instructions.md', 'knowledge/a/.github/instructions')).toContain('applyTo');
+  });
+
+  it('プロンプトの雛形: 説明(なければ名前)と引数の置き場所を書く', () => {
+    expect(promptTemplate('ask', ' 聞く\n内容 ')).toContain('description: 聞く 内容');
+    expect(promptTemplate('ask', '')).toContain('description: ask');
+    expect(promptTemplate('ask', '')).toContain('$ARGUMENTS');
   });
 });

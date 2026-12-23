@@ -23,12 +23,13 @@ import type {
   AgentVersionSummary,
   ArchiveSkill,
   ArchiveSkipped,
+  KnowledgeConfigInfo,
   KnowledgeBaseInfo,
 } from '../../core/models';
 import { errorMessage } from '../../core/util';
 import { actionLabel, HISTORY_PAGE } from './agent-labels';
 import { checkMove, checkMoveExtra, checkNewExtra, checkNewFile, checkNewSkill } from './config-draft-rules';
-import { agentTemplate, extraKindOf, hookTemplate } from './config-extras';
+import { agentTemplate, extraKindOf, hookTemplate, promptTemplate, ruleTemplate } from './config-extras';
 import { ConfigDraftBarComponent, type EditConflict } from './config-draft-bar.component';
 import { ConfigEditorComponent, DRAFT_VERSION, type ConfigDiff } from './config-editor.component';
 import { ConfigHistoryComponent, type HistoryComparison } from './config-history.component';
@@ -112,6 +113,54 @@ export class AgentConfigComponent {
   private openSeq = 0;
   private diffSeq = 0;
 
+  /** 編集の対象('' は共通、ほかはナレッジの名前) */
+  readonly target = signal('');
+  /** 選んだナレッジの設定(読み込み中・共通は null) */
+  readonly info = signal<KnowledgeConfigInfo | null>(null);
+  private infoSeq = 0;
+  /** ツリーに出す、対象のファイルだけの作業中のツリー */
+  readonly viewTree = computed<AgentConfigTree | null>(() => {
+    const t = this.workTree();
+    const info = this.info();
+    if (!t) return null;
+    if (!this.target()) return { ...t, files: t.files.filter((f) => !f.path.startsWith('knowledge/')) };
+    if (info?.name !== this.target()) return null;
+    const own = t.files.map((f) => f.path).filter((p) => p.startsWith(info.prefix) && p !== info.descriptionPath);
+    const folder = info.folderFiles.filter((p) => !own.includes(p));
+    const files = [...own, ...folder].map((path) => ({
+      path,
+      skill: path.startsWith(`${info.skillsDir}/`) ? path.slice(info.skillsDir.length + 1).split('/')[0] : null,
+    }));
+    const { instructions, skillsDir, agentsDir, rulesDir, promptsDir, ruleExt, promptExt, prefix } = info;
+    return {
+      ...t,
+      instructions,
+      skillsDir,
+      agentsDir,
+      rulesDir,
+      promptsDir,
+      ruleExt,
+      promptExt,
+      prefix,
+      hooksDir: '',
+      files,
+      skills: [],
+      readonly: new Set(folder),
+    };
+  });
+  /** 開いているのがナレッジのフォルダのファイル(読み取り専用) */
+  readonly readonlyFile = computed(() => {
+    const p = this.open();
+    this.draft.marks();
+    return p !== null && !this.draft.entry(p) && !!this.info()?.folderFiles.includes(p);
+  });
+  /** 説明の欄の内容(未保存の変更があればそれ) */
+  readonly description = computed(() => {
+    const info = this.info();
+    if (!info) return '';
+    this.draft.marks();
+    return this.draft.entry(info.descriptionPath)?.content ?? info.description ?? '';
+  });
   readonly instructionsPath = computed(() => this.tree()?.instructions ?? 'AGENTS.md');
   readonly isInstructions = computed(() => this.open() !== null && this.open() === this.tree()?.instructions);
   /** 開いているファイルに未保存の変更があるか */
@@ -270,7 +319,58 @@ export class AgentConfigComponent {
    * @returns 読み込みの完了
    */
   async reload(): Promise<void> {
-    await Promise.all([this.loadTree(), this.loadHistory()]);
+    await Promise.all([this.loadTree(), this.loadHistory(), this.loadInfo()]);
+  }
+
+  /** 選んでいるナレッジの設定を読む(共通なら何もしない)。遅れて返った前の応答は捨てる */
+  private async loadInfo(): Promise<void> {
+    const name = this.target();
+    const seq = ++this.infoSeq;
+    if (!name) {
+      this.info.set(null);
+      return;
+    }
+    try {
+      const info = await this.admin.knowledgeConfig(name);
+      if (seq === this.infoSeq) this.info.set(info);
+    } catch (e) {
+      if (seq === this.infoSeq) this.error.set(errorMessage(e));
+    }
+  }
+
+  /**
+   * 編集の対象を切り替える(開いているファイルは閉じる。未保存の変更は保つ)。
+   *
+   * @param name - ナレッジの名前('' は共通)
+   * @returns 読み込みの完了
+   */
+  async selectTarget(name: string): Promise<void> {
+    if (name === this.target()) return;
+    this.target.set(name);
+    this.info.set(null);
+    this.closeDiff();
+    this.close();
+    await this.loadInfo();
+  }
+
+  /**
+   * ナレッジの説明の変更を、未保存の変更にする。
+   *
+   * @param value - 説明
+   */
+  onDescription(value: string): void {
+    const info = this.info();
+    if (!info) return;
+    const path = info.descriptionPath;
+    if (!this.draft.entry(path)) this.draft.add(path, value);
+    else if (value === '' && info.description === null) this.draft.remove(path);
+    else this.draft.edit(path, value, info.description);
+  }
+
+  /** 開いているフォルダのファイルを、管理画面の登録(上書き用の写し)にする */
+  copyToRegistered(): void {
+    const p = this.open();
+    if (p !== null && this.readonlyFile()) this.draft.add(p, this.content());
   }
 
   private async loadTree(): Promise<void> {
@@ -401,6 +501,9 @@ export class AgentConfigComponent {
    * @returns 読み込みの完了
    */
   async openFile(path: string): Promise<void> {
+    // 変更の一覧などから、別の対象のファイルを開くときは対象を切り替える
+    const target = path.startsWith('knowledge/') ? path.split('/')[1] : '';
+    await this.selectTarget(target);
     if (path === this.open() && !this.diff()) return;
     this.diff.set(null);
     await this.load(path);
@@ -413,7 +516,7 @@ export class AgentConfigComponent {
    * @returns 読み込みの完了
    */
   private async load(path: string): Promise<void> {
-    const entry = this.draft.entry(path);
+    const entry = this.draft.entry(path) ?? (this.info()?.folderFiles.includes(path) ? { from: path, content: null } : undefined);
     if (!entry) return;
     const seq = ++this.openSeq;
     try {
@@ -477,12 +580,15 @@ export class AgentConfigComponent {
    * @returns 誤りの説明(正しければ null)
    */
   readonly checkAction = (a: TreeAction): string | null => {
-    const t = this.tree() as AgentConfigTree;
-    const files = this.draft.files();
+    const t = this.viewTree() as AgentConfigTree;
+    // ナレッジのフォルダのファイルも「ある」とする(雛形で気づかずに上書きしない)
+    const files = [...this.draft.files(), ...(this.info()?.folderFiles ?? [])];
     const skillOf = (p: string): string => p.slice(t.skillsDir.length + 1).split('/')[0];
     switch (a.type) {
-      case 'create-extra':
-        return a.kind === 'agent' ? checkNewExtra(a.name, t.agentsDir, t.agentExt, files) : checkNewExtra(a.name, t.hooksDir, '.json', files);
+      case 'create-extra': {
+        const [dir, ext] = this.extraPlace(t, a.kind);
+        return checkNewExtra(a.name, dir, ext, files);
+      }
       case 'create-skill':
         return checkNewSkill(a.name, t.skillsDir, files);
       case 'create-file': {
@@ -490,6 +596,11 @@ export class AgentConfigComponent {
         return checkNewFile(folder, a.path.slice(folder.length + 1), files);
       }
       case 'rename': {
+        const doc = [
+          [t.rulesDir, t.ruleExt],
+          [t.promptsDir, t.promptExt],
+        ].find(([dir]) => dir && a.from.startsWith(`${dir}/`));
+        if (doc) return checkMoveExtra(a.from, a.to, doc[0]!, [doc[1]!], files);
         const kind = extraKindOf(t, a.from);
         if (kind) return checkMoveExtra(a.from, a.to, kind === 'agent' ? t.agentsDir : t.hooksDir, kind === 'agent' ? ['.md', '.toml'] : ['.json'], files);
         return checkMove(a.from, a.to, a.from === `${t.skillsDir}/${skillOf(a.from)}` ? 'skill' : 'file', t.skillsDir, skillOf(a.from), files);
@@ -511,16 +622,31 @@ export class AgentConfigComponent {
     this.draftError.set('');
     switch (a.type) {
       case 'create-skill': {
-        const t = this.tree() as AgentConfigTree;
+        const t = this.viewTree() as AgentConfigTree;
         const path = `${t.skillsDir}/${a.name}/SKILL.md`;
         this.draft.add(path, `---\nname: ${a.name}\ndescription: ${a.description}\n---\n\n# ${a.name}\n\n手順を記述してください。\n`);
         await this.openFile(path);
         break;
       }
       case 'create-extra': {
-        const t = this.tree() as AgentConfigTree;
-        const path = a.kind === 'agent' ? `${t.agentsDir}/${a.name}${t.agentExt}` : `${t.hooksDir}/${a.name}.json`;
-        this.draft.add(path, a.kind === 'agent' ? agentTemplate(t.agentExt, a.name, a.description) : hookTemplate(t.runner));
+        const t = this.viewTree() as AgentConfigTree;
+        const [dir, ext] = this.extraPlace(t, a.kind);
+        const path = `${dir}/${a.name}${ext}`;
+        const content =
+          a.kind === 'agent'
+            ? agentTemplate(t.agentExt, a.name, a.description)
+            : a.kind === 'hook'
+              ? hookTemplate(t.runner)
+              : a.kind === 'rule'
+                ? ruleTemplate(ext, dir)
+                : promptTemplate(a.name, a.description);
+        this.draft.add(path, content);
+        await this.openFile(path);
+        break;
+      }
+      case 'create-instructions': {
+        const path = (this.viewTree() as AgentConfigTree).instructions;
+        this.draft.add(path, '# 指示\n\nこのナレッジの調べ方を書いてください。\n');
         await this.openFile(path);
         break;
       }
@@ -558,6 +684,19 @@ export class AgentConfigComponent {
   }
 
   /**
+   * サブエージェント・フック・指示・プロンプトを置くディレクトリと拡張子。
+   *
+   * @param t - 対象のツリー
+   * @param kind - 種類
+   * @returns ディレクトリと拡張子
+   */
+  private extraPlace(t: AgentConfigTree, kind: 'agent' | 'hook' | 'rule' | 'prompt'): [string, string] {
+    if (kind === 'agent') return [t.agentsDir, t.agentExt];
+    if (kind === 'hook') return [t.hooksDir, '.json'];
+    return kind === 'rule' ? [t.rulesDir!, t.ruleExt!] : [t.promptsDir!, t.promptExt!];
+  }
+
+  /**
    * SKILL を zip でダウンロードする(保存済みの内容)。未保存の変更があれば、含まれないことを確かめる。
    *
    * @param skill - SKILL の名前(null ですべて)
@@ -587,7 +726,7 @@ export class AgentConfigComponent {
     this.message.set('');
     try {
       const r = await this.admin.importSkills(file);
-      const dir = (this.tree() as AgentConfigTree).skillsDir;
+      const dir = (this.viewTree() as AgentConfigTree).skillsDir;
       const files = this.draft.files();
       this.importing.set({
         fileName: file.name,
@@ -609,7 +748,7 @@ export class AgentConfigComponent {
    */
   async applyImport(): Promise<void> {
     const im = this.importing() as NonNullable<ReturnType<typeof this.importing>>;
-    const dir = (this.tree() as AgentConfigTree).skillsDir;
+    const dir = (this.viewTree() as AgentConfigTree).skillsDir;
     const touched = im.rows.filter((r) => r.replace && [...this.draft.marks().keys()].some((p) => p.startsWith(`${dir}/${r.name}/`))).map((r) => r.name);
     if (touched.length && !confirm(`次の SKILL には未保存の変更があります。取り込む内容で置き換えますか?\n${touched.map((n) => `・${n}`).join('\n')}`)) return;
     this.importing.set(null);
@@ -653,7 +792,7 @@ export class AgentConfigComponent {
    */
   private exists(path: string): boolean {
     const t = this.tree();
-    return !!t && (path === t.instructions || t.files.some((f) => f.path === path));
+    return !!t && (path === t.instructions || t.files.some((f) => f.path === path) || !!this.info()?.folderFiles.includes(path));
   }
 
   /**

@@ -24,6 +24,21 @@ function workspace() {
 
 const proxy = new LlmProxy('http://127.0.0.1:3000');
 
+/** 保存済みの設定の写しで、1 回分の実行ディレクトリを作る(試し実行と同じ手順) */
+function trialRun(
+  ws: AgentWorkspace,
+  run: string,
+  home: string,
+  layout: Parameters<AgentWorkspace['prepareRun']>[1],
+  settings: Parameters<AgentWorkspace['shadow']>[1],
+  plan: Parameters<AgentWorkspace['shadow']>[2],
+  system: string | null = null,
+) {
+  const shadow = ws.shadow(home, settings, plan);
+  const r = shadow.prepareRun(run, layout, settings.agent.runner, system);
+  return { ...r, configHome: r.configHome ?? shadow.codexHome, masks: [...shadow.pathMasks(run, settings.agent.runner), { from: ws.homeDir, to: '~' }] };
+}
+
 describe('AgentWorkspace', () => {
   it('既定の AGENTS.md とサンプルスキルを配置する(既存なら上書きしない)', () => {
     const { ws } = workspace();
@@ -177,6 +192,9 @@ describe('AgentWorkspace', () => {
     const run = path.join(base, 'run');
     const r = ws.prepareRun(run);
     expect(r).toEqual({
+      picked: { skills: null, subagents: null },
+      noScripts: [],
+      cwd: run,
       outputDir: path.join(run, 'outputs'),
       attachmentsDir: path.join(run, 'attachments'),
       ready: expect.any(Promise),
@@ -302,7 +320,7 @@ describe('AgentWorkspace', () => {
     const s = defaultSettings('claude-code');
     s.llm.model = 'draft';
     const run = path.join(base, 'trial-cc');
-    const r = ws.prepareTrialRun(run, path.join(base, 'trial-cc-home'), 'codex', s, null);
+    const r = trialRun(ws, run, path.join(base, 'trial-cc-home'), 'codex', s, null);
     expect(r.configHome).toBe(path.join(run, '.agent-home'));
     expect(fs.readFileSync(path.join(r.configHome, 'settings.json'), 'utf8')).toBe('draft');
     expect(fs.readFileSync(path.join(ws.runnerHome('claude-code'), 'settings.json'), 'utf8')).toBe('saved');
@@ -328,7 +346,7 @@ describe('AgentWorkspace', () => {
       const { ws, run, home, base } = trial();
       const before = snapshot(ws);
       const s = defaultSettings('codex');
-      const r = ws.prepareTrialRun(run, home, 'claude-code', s, { writes: new Map([['AGENTS.md', 'draft {{OUTPUT_DIR}}']]), removes: [] });
+      const r = trialRun(ws, run, home, 'claude-code', s, { writes: new Map([['AGENTS.md', 'draft {{OUTPUT_DIR}}']]), removes: [] });
       expect(r.outputDir).toBe(path.join(run, 'outputs'));
       expect(r.attachmentsDir).toBe(path.join(run, 'attachments'));
       expect(r.skills).toEqual(['extra', 'knowledge-search']);
@@ -354,7 +372,7 @@ describe('AgentWorkspace', () => {
 
     it('編集中の SKILL のファイル(既存・新しいパス)を重ね、共通の CODEX_HOME の SKILL は変えない', () => {
       const { ws, run, home } = trial();
-      const r = ws.prepareTrialRun(run, home, 'codex', defaultSettings(), {
+      const r = trialRun(ws, run, home, 'codex', defaultSettings(), {
         writes: new Map([['skills/extra/SKILL.md', 'draft {{KNOWLEDGE_DIR}}']]),
         removes: [],
       });
@@ -364,7 +382,7 @@ describe('AgentWorkspace', () => {
       expect(fs.readFileSync(path.join(ws.codexHome, 'skills/extra/SKILL.md'), 'utf8')).not.toContain('draft');
       expect(instructionsBody(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8'))).toBe('saved {{KNOWLEDGE_DIR}}');
       const run2 = path.join(home, '..', 'trial2');
-      ws.prepareTrialRun(run2, `${home}2`, 'codex', defaultSettings(), {
+      trialRun(ws, run2, `${home}2`, 'codex', defaultSettings(), {
         writes: new Map([['skills/extra/references/new.md', 'N']]),
         removes: ['skills/extra/bin.dat'],
       });
@@ -372,13 +390,13 @@ describe('AgentWorkspace', () => {
       expect(fs.existsSync(path.join(ws.skillsDir, 'extra/references/new.md'))).toBe(false);
       // 重ねない場合は保存済みのまま
       const run3 = path.join(home, '..', 'trial3');
-      ws.prepareTrialRun(run3, `${home}3`, 'codex', defaultSettings(), null);
+      trialRun(ws, run3, `${home}3`, 'codex', defaultSettings(), null);
       expect(instructionsBody(fs.readFileSync(path.join(run3, 'AGENTS.md'), 'utf8'))).toBe('saved {{KNOWLEDGE_DIR}}');
     });
 
     it('AGENTS.md がなくても作れる', () => {
       const { ws, base } = workspace();
-      const r = ws.prepareTrialRun(path.join(base, 't'), path.join(base, 'h'), 'codex', defaultSettings(), null);
+      const r = trialRun(ws, path.join(base, 't'), path.join(base, 'h'), 'codex', defaultSettings(), null);
       expect(r.skills).toEqual([]);
       expect(instructionsBody(fs.readFileSync(path.join(base, 't', 'AGENTS.md'), 'utf8'))).toBe('');
     });
@@ -624,6 +642,14 @@ describe('CodexRunner', () => {
     m.child.emit('close', null);
     expect(thoughts).toEqual([]);
     expect(input.progress).toEqual(['AI を起動しています…']);
+  });
+
+  it('始める前に中止されていれば起動しない', async () => {
+    const m = make();
+    const ac = new AbortController();
+    ac.abort();
+    await expect(m.runner.run(runInput(m.runDir, { signal: ac.signal }))).rejects.toThrow('処理が中断されました');
+    expect(m.child.killed).toEqual([]);
   });
 
   it('中断シグナルで停止', async () => {

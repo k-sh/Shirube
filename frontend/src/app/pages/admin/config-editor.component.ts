@@ -56,6 +56,9 @@ export class ConfigEditorComponent {
   readonly dirty = input(false);
   readonly busy = input(false);
   /** 開いているファイルの SKILL */
+  /** ナレッジのフォルダのファイル(読み取り専用) */
+  readonly readonly = input(false);
+  readonly copyFile = output<void>();
   readonly skill = input<Skill | null>(null);
   /** 開いているファイルがサブエージェント・フックのとき、その種類と構成の情報 */
   readonly extra = input<{ kind: 'agent' | 'hook'; layout: string; runner: string; hooksTarget: string; ext: string } | null>(null);

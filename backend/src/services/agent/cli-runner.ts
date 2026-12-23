@@ -126,6 +126,8 @@ export class CliRunner implements AgentRunner {
     if (format === null) {
       return Promise.reject(new AgentError(`この実行方式では使えない接続先です: ${adapter.id} / ${s.llm.provider}`));
     }
+    // 始める前に中止されていた実行には、後から中止の合図が届かないため、起動しない
+    if (input.signal.aborted) return Promise.reject(new AgentError('処理が中断されました'));
     return new Promise<AgentRunResult>((resolve, reject) => {
       let child: ChildProcessWithoutNullStreams;
       let inv: CliInvocation;

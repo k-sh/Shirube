@@ -106,6 +106,38 @@ export interface Clarify {
 export interface ThoughtStep {
   kind: 'reasoning' | 'command';
   text: string;
+  /** どの調査のものか(ナレッジの名前か「まとめ」。実行が 1 つのときはなし) */
+  knowledge?: string;
+}
+
+export type ResearchState = 'waiting' | 'running' | 'done' | 'failed';
+
+/** 生成中の、ナレッジごとの調査の状態 */
+export interface ResearchStatus {
+  knowledge: string;
+  state: ResearchState;
+  added?: boolean;
+  /** 最新の進捗 */
+  text: string;
+}
+
+export interface KnowledgeSelection {
+  names: string[];
+  /** 対象システムの紐付け・AI の選択・すべて */
+  source: 'system' | 'ai' | 'all';
+  reason: string;
+  /** 追加で調べたナレッジ(`names` にも含む) */
+  added?: string[];
+  /** 調べられなかったナレッジ */
+  failed?: string[];
+}
+
+/** ナレッジのプロンプト(入力欄の先頭の `/` で呼び出す) */
+export interface PromptInfo {
+  command: string;
+  name: string;
+  knowledge: string;
+  description: string;
 }
 
 export interface Message {
@@ -126,6 +158,8 @@ export interface Message {
   thoughts?: ThoughtStep[];
   /** 対象システム(指定した質問のみ) */
   system?: string;
+  /** 回答で調べたナレッジ(ナレッジが複数ある回答のみ) */
+  knowledge?: KnowledgeSelection;
   /** 自分のフィードバック(ある回答のみ) */
   feedback?: Feedback;
   createdAt: string;
@@ -134,7 +168,8 @@ export interface Message {
 
 export type ChatEvent =
   | { type: 'user_message'; message: Message; session: { id: string; title: string } }
-  | { type: 'progress'; text: string }
+  | { type: 'progress'; text: string; knowledge?: string }
+  | { type: 'research'; knowledge: string; state: ResearchState; added?: boolean }
   | { type: 'route'; agent: string }
   | { type: 'thought'; step: ThoughtStep }
   | { type: 'assistant_message'; message: Message }
@@ -186,7 +221,126 @@ export interface CellStyle {
   hAlign?: 'left' | 'center' | 'right' | 'justify';
   vAlign?: 'top' | 'middle' | 'bottom';
   wrap?: true;
+  /** 文字の大きさ(pt)。既定の 11pt のときは持たない */
+  size?: number;
+  /** 横位置が「選択範囲内で中央」 */
+  across?: true;
   border?: Partial<Record<BorderSide, { style: BorderStyle; color?: string }>>;
+}
+
+/** セルの中の文字の 1 区切りと、その書式 */
+export interface CellRun {
+  text: string;
+  bold?: true;
+  italic?: true;
+  underline?: true;
+  strike?: true;
+  color?: string;
+  size?: number;
+}
+
+/** 条件付き書式のデータバーとアイコン */
+export interface CellMark {
+  bar?: { ratio: number; color: string };
+  icon?: { char: string; color: string };
+  hideValue?: true;
+}
+
+export interface SheetParagraph {
+  align: 'left' | 'center' | 'right';
+  runs: Array<{ text: string; bold?: true; italic?: true; size?: number; color?: string }>;
+}
+
+/** 描く命令。座標は図形の枠に対する比率 */
+export type PathSegment = ['M' | 'L', number, number] | ['Q', number, number, number, number] | ['C', number, number, number, number, number, number] | ['Z'];
+
+/** シートの図形。位置は表の左上(見出しを除く)からのピクセル */
+export interface SheetShape {
+  kind:
+    | 'rect'
+    | 'roundRect'
+    | 'ellipse'
+    | 'line'
+    | 'diamond'
+    | 'triangle'
+    | 'rightArrow'
+    | 'leftArrow'
+    | 'upArrow'
+    | 'downArrow'
+    | 'chevron'
+    | 'homePlate'
+    | 'chart'
+    | 'preset'
+    | 'freeform'
+    | 'unsupported';
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  fill?: string;
+  line?: string;
+  lineWidth?: number;
+  dashed?: true;
+  flipH?: true;
+  flipV?: true;
+  headArrow?: true;
+  tailArrow?: true;
+  rotation?: number;
+  label?: string;
+  vAlign?: 'top' | 'middle' | 'bottom';
+  paragraphs?: SheetParagraph[];
+  preset?: string;
+  adj?: Record<string, number>;
+  paths?: Array<{ segments: PathSegment[]; noFill?: true; noStroke?: true }>;
+  /** kind が 'chart' のときのグラフ */
+  chart?: ChartView;
+}
+
+export interface ChartSeries {
+  type: 'bar' | 'line' | 'area' | 'pie' | 'doughnut' | 'scatter' | 'bubble' | 'radar';
+  name: string;
+  color: string;
+  colors?: string[];
+  varied?: true;
+  values: Array<number | null>;
+  x?: Array<number | null>;
+  sizes?: Array<number | null>;
+  axis: 0 | 1;
+  stack?: 'stacked' | 'percent';
+  markers?: true;
+  noLine?: true;
+  smooth?: true;
+  filled?: true;
+  labels?: Array<string | null>;
+  trends?: Array<{ points: Array<[number, number]>; label?: string; color: string; dashed?: true }>;
+  errorBars?: Array<{ dir: 'x' | 'y'; color: string; noCap?: true; ranges: Array<[number, number] | null> }>;
+}
+
+export interface ChartAxis {
+  min: number;
+  max: number;
+  ticks: Array<{ value: number; label: string }>;
+  title?: string;
+  hidden?: true;
+  reverse?: true;
+  grid?: true;
+  log?: true;
+}
+
+export interface ChartView {
+  title?: string;
+  horizontal?: true;
+  categories: string[];
+  categoryTitle?: string;
+  categoryReverse?: true;
+  axes: ChartAxis[];
+  xAxis?: ChartAxis;
+  series: ChartSeries[];
+  legend?: 'r' | 'l' | 't' | 'b';
+  gap: number;
+  overlap: number;
+  hole?: number;
+  truncated?: true;
 }
 
 /** シートの画像。位置と大きさは表の左上(見出しを除く)からのピクセル */
@@ -219,6 +373,15 @@ export interface SheetView {
   noSpill?: string[];
   /** 文字は空だが値や数式のあるセル("行:列")。左の文字をここへはみ出させない */
   blankValues?: string[];
+  /** 表示範囲の左上の行・列(0 始まり) */
+  firstRow?: number;
+  firstCol?: number;
+  /** 印刷範囲で表示範囲を決めたか */
+  printArea?: boolean;
+  /** 一部の文字の書式が違うセル("行:列") */
+  runs?: Record<string, CellRun[]>;
+  marks?: Record<string, CellMark>;
+  shapes?: SheetShape[];
 }
 
 export interface KnowledgeFile {
@@ -728,6 +891,43 @@ export interface AgentConfigTree {
   skills: Skill[];
   agents: ExtraSummary[];
   hooks: ExtraSummary[];
+  /** 登録しているナレッジの名前 */
+  knowledge?: string[];
+  /** ナレッジの SKILL とサブエージェント(`<ナレッジ>/<名前>`) */
+  knowledgeItems?: { skills: KnowledgeItem[]; agents: KnowledgeItem[] };
+  // ここから下は、画面で「対象」にナレッジを選んだときのツリーだけが持つ
+  /** パスの前置き(`knowledge/<名前>/`)。ツリーの根の名前では省く */
+  prefix?: string;
+  rulesDir?: string;
+  promptsDir?: string;
+  ruleExt?: string;
+  promptExt?: string;
+  /** ナレッジのフォルダのファイル(読み取り専用) */
+  readonly?: ReadonlySet<string>;
+}
+
+export interface KnowledgeItem {
+  name: string;
+  description: string;
+}
+
+/** 1 つのナレッジの設定(`GET /api/admin/knowledge-config/:name`。パスは `knowledge/<名前>/` から) */
+export interface KnowledgeConfigInfo {
+  name: string;
+  prefix: string;
+  instructions: string;
+  skillsDir: string;
+  agentsDir: string;
+  rulesDir: string;
+  promptsDir: string;
+  ruleExt: string;
+  promptExt: string;
+  descriptionPath: string;
+  /** 登録した説明(なければ null) */
+  description: string | null;
+  autoDescription: string;
+  folderFiles: string[];
+  problems: Array<{ path: string; reason: string }>;
 }
 
 /** サブエージェント・フックの 1 つ分 */
@@ -763,7 +963,8 @@ export interface AgentTrialResult {
 
 /** 試し実行の SSE のイベント */
 export type AgentTrialEvent =
-  | { type: 'progress'; text: string }
+  | { type: 'progress'; text: string; knowledge?: string }
+  | { type: 'research'; knowledge: string; state: ResearchState; added?: boolean }
   | { type: 'route'; agent: string }
   | { type: 'thought'; step: ThoughtStep }
   | ({ type: 'trial_result' } & AgentTrialResult)

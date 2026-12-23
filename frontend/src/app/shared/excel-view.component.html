@@ -10,8 +10,35 @@
   </div>
   @let sheet = current();
   @let g = grid();
-  <div class="sheet-table-wrap">
-    <div class="sheet-canvas" [style.width.px]="headWidth + g.width" [style.height.px]="headHeight + g.height" data-testid="sheet-canvas">
+  @let sel = selected();
+  <div class="sheet-toolbar">
+    <output class="sheet-address" aria-label="選択しているセル" data-testid="sheet-address">{{ sel?.address }}</output>
+    <input
+      #searchBox
+      type="search"
+      class="sheet-search"
+      placeholder="シート内を検索"
+      aria-label="シート内を検索"
+      data-testid="sheet-search"
+      [value]="query()"
+      (input)="search(searchBox.value)"
+      (keydown)="searchKey($event)"
+    />
+    @if (query()) {
+      <span class="muted small" data-testid="sheet-matches">{{ matches().length ? matchIndex() + 1 + ' / ' + matches().length + ' 件' : '見つかりません' }}</span>
+      <button type="button" class="btn small" [disabled]="!matches().length" (click)="next(-1)">前へ</button>
+      <button type="button" class="btn small" [disabled]="!matches().length" (click)="next(1)">次へ</button>
+    }
+  </div>
+  <div class="sheet-table-wrap" #wrap tabindex="0" role="group" aria-label="シートの表" (keydown)="key($event)" (copy)="copy($event)" data-testid="sheet-grid">
+    <div
+      class="sheet-canvas"
+      [style.width.px]="headWidth + g.width"
+      [style.height.px]="headHeight + g.height"
+      data-testid="sheet-canvas"
+      (mousedown)="press($event)"
+      (pointerover)="drag($event)"
+    >
       <table class="sheet-table" [style.width.px]="headWidth + g.width">
         <colgroup>
           <col [style.width.px]="headWidth" />
@@ -22,15 +49,15 @@
         <thead>
           <tr [style.height.px]="headHeight">
             <th class="corner"></th>
-            @for (c of g.cols; track c.index) {
-              <th class="col-head" scope="col">{{ c.letter }}</th>
+            @for (c of g.cols; track c.index; let i = $index) {
+              <th class="col-head" scope="col" [attr.data-col]="i" [class.selected]="sel && i >= sel.rect.left && i <= sel.rect.right">{{ c.letter }}</th>
             }
           </tr>
         </thead>
         <tbody>
-          @for (row of g.rows; track row.index) {
+          @for (row of g.rows; track row.index; let i = $index) {
             <tr [style.height.px]="row.height">
-              <th class="row-head" scope="row">{{ row.index + 1 }}</th>
+              <th class="row-head" scope="row" [attr.data-row]="i" [class.selected]="sel && i >= sel.rect.top && i <= sel.rect.bottom">{{ row.label }}</th>
               @for (cell of row.cells; track cell.col) {
                 <td
                   [attr.rowspan]="cell.rowSpan > 1 ? cell.rowSpan : null"
@@ -42,11 +69,30 @@
                   <div
                     class="xl-cell"
                     [class.xl-covered]="cell.cover !== undefined"
+                    [class.xl-marked]="!!cell.mark"
+                    [class.xl-centered]="cell.centered"
                     [style.max-height.px]="cell.height"
                     [style.height.px]="cell.cover ?? null"
                     [style.width.px]="cell.spill ?? null"
                   >
-                    <span [style.--xl-bg]="cell.style['background-color'] ?? null" [textContent]="cell.text"></span>
+                    @if (cell.mark; as mark) {
+                      @if (mark.bar) {
+                        <i class="xl-bar" [style.width.%]="mark.bar.ratio * 100" [style.background-color]="mark.bar.color"></i>
+                      }
+                      @if (mark.icon) {
+                        <i class="xl-icon" [style.color]="mark.icon.color" [textContent]="mark.icon.char"></i>
+                      }
+                    }
+                    @if (cell.mark?.hideValue) {
+                    } @else if (cell.runs) {
+                      <span [style.--xl-bg]="cell.style['background-color'] ?? null">
+                        @for (run of cell.runs; track $index) {
+                          <b [style]="run.style" [textContent]="run.text"></b>
+                        }
+                      </span>
+                    } @else {
+                      <span [style.--xl-bg]="cell.style['background-color'] ?? null" [textContent]="cell.text"></span>
+                    }
                   </div>
                 </td>
               }
@@ -54,6 +100,19 @@
           }
         </tbody>
       </table>
+      @if (sel) {
+        @for (t of sel.tints; track $index) {
+          <div class="sheet-tint" [style.left.px]="t.left" [style.top.px]="t.top" [style.width.px]="t.width" [style.height.px]="t.height"></div>
+        }
+        <div
+          class="sheet-selection"
+          data-testid="sheet-selection"
+          [style.left.px]="sel.box.left"
+          [style.top.px]="sel.box.top"
+          [style.width.px]="sel.box.width"
+          [style.height.px]="sel.box.height"
+        ></div>
+      }
       @for (img of sheet.images; track img.index) {
         @if (img.supported && img.url && !failed().has(imageKey(img))) {
           <img
@@ -81,6 +140,16 @@
             <span>表示できない画像</span>
           </div>
         }
+      }
+      @for (shape of sheet.shapes ?? []; track $index) {
+        <app-excel-shape
+          class="sheet-shape"
+          [shape]="shape"
+          [style.left.px]="headWidth + shape.left"
+          [style.top.px]="headHeight + shape.top"
+          [style.width.px]="shape.width"
+          [style.height.px]="shape.height"
+        />
       }
     </div>
   </div>

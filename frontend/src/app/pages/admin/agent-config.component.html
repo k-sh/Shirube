@@ -23,12 +23,53 @@
 @if (importing(); as im) {
   <app-config-import [fileName]="im.fileName" [rows]="im.rows" [skipped]="im.skipped" [x]="im.x" [y]="im.y" (confirm)="applyImport()" (dismiss)="importing.set(null)" />
 }
+<div class="config-scope">
+  @if (tree()?.knowledge; as names) {
+    @if (names.length) {
+      <label class="config-target">
+        対象
+        <select #targetSelect (change)="selectTarget(targetSelect.value)" data-testid="config-target">
+          <option value="" [selected]="target() === ''">共通</option>
+          @for (n of names; track n) {
+            <option [value]="n" [selected]="target() === n">ナレッジ: {{ n }}</option>
+          }
+        </select>
+      </label>
+    }
+  }
+  @if (info(); as k) {
+    <label class="config-description">
+      このナレッジの説明(AI が調べるナレッジを選ぶときに使う)
+      <textarea
+        #descriptionInput
+        rows="2"
+        maxlength="500"
+        [value]="description()"
+        [placeholder]="k.autoDescription || '未入力'"
+        (input)="onDescription(descriptionInput.value)"
+        data-testid="config-description"
+      ></textarea>
+    </label>
+  }
+</div>
 <div class="config-layout" [class.trial-open]="trialOpen()" data-testid="agent-config">
   <section class="config-tree card" aria-label="ファイルツリー">
-    @if (workTree(); as t) {
+    @if (viewTree(); as t) {
       <app-config-tree [tree]="t" [open]="open()" [draft]="draft.marks()" [check]="checkAction" (openFile)="openFile($event)" (action)="onAction($event)" />
     } @else {
       <p class="muted small" role="status">読み込み中…</p>
+    }
+    @if (info()?.problems; as problems) {
+      @if (problems.length) {
+        <div class="config-problems" data-testid="config-problems">
+          <strong>使えないファイル</strong>
+          <ul class="small">
+            @for (x of problems; track $index) {
+              <li><code>{{ x.path }}</code>: {{ x.reason }}</li>
+            }
+          </ul>
+        </div>
+      }
     }
   </section>
   <section class="config-history card" aria-label="履歴">
@@ -72,6 +113,8 @@
       [generating]="generating()"
       [dirty]="openChanged()"
       [busy]="busy()"
+      [readonly]="readonlyFile()"
+      (copyFile)="copyToRegistered()"
       [skill]="openSkill()"
       [extra]="openExtra()"
       [bases]="bases()"

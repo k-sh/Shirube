@@ -15,7 +15,19 @@ import {
   validExtraFile,
   type ExtraKind,
 } from './agent-extras';
-import { KNOWLEDGE_LINKS, placeKnowledge } from './knowledge-link';
+import { KNOWLEDGE_LINKS, mirrorOf, placeEntries, placeKnowledge, removeRunDir } from './knowledge-link';
+import { KNOWLEDGE_PREFIX, MAX_CONFIG_BYTES, readKnowledgeConfig, readRegistered, validKnowledgeRest, type KnowledgeConfig } from './knowledge-config';
+import {
+  agentFile,
+  copyKnowledgeSkills,
+  knowledgeAgents,
+  knowledgeDescription,
+  knowledgeInstructions,
+  placeNames,
+  skillNames,
+  type PlacedAgent,
+  type SelectedKnowledge,
+} from './knowledge-assembly';
 import { subagentRecorder } from './codex-subagent-log';
 import type { AgentHarness } from './agent-runner';
 import { normalizeHooks } from './original-agent/hooks';
@@ -146,8 +158,12 @@ export class AgentWorkspace {
   readonly agentsDir: string;
   /** フックのファイル(`<名前>.json`)の置き場所 */
   readonly hooksDir: string;
+  /** 管理画面で登録したナレッジの設定の置き場所(`<名前>/…`) */
+  readonly knowledgeConfigDir: string;
   readonly agentsMdPath: string;
   readonly codexHome: string;
+  /** リンクを作れない環境で使い回す、ナレッジの写しの場所 */
+  private readonly mirrorDir: string;
   readonly homeDir: string;
   /** `rg` にシンボリックリンクをたどらせる設定ファイル(ナレッジはリンクで置くため) */
   readonly ripgrepConfig: string;
@@ -166,10 +182,13 @@ export class AgentWorkspace {
     this.skillsDir = path.join(this.baseDir, 'skills');
     this.agentsDir = path.join(this.baseDir, 'agents');
     this.hooksDir = path.join(this.baseDir, 'hooks');
+    this.knowledgeConfigDir = path.join(this.baseDir, 'knowledge');
     this.agentsMdPath = path.join(this.baseDir, 'AGENTS.md');
     this.codexHome = path.join(this.baseDir, 'codex-home');
+    this.mirrorDir = path.join(this.baseDir, 'mirror');
     this.homeDir = path.join(this.baseDir, 'home');
-    for (const d of [this.skillsDir, this.agentsDir, this.hooksDir, this.codexHome, this.homeDir]) fs.mkdirSync(d, { recursive: true });
+    for (const d of [this.skillsDir, this.agentsDir, this.hooksDir, this.knowledgeConfigDir, this.codexHome, this.homeDir])
+      fs.mkdirSync(d, { recursive: true });
     this.ripgrepConfig = path.join(this.baseDir, 'ripgreprc');
     fs.writeFileSync(this.ripgrepConfig, '--follow\n');
   }
@@ -217,6 +236,110 @@ export class AgentWorkspace {
    */
   private harnessApp(): { systems: string[]; systemHarness: Record<string, HarnessEntry> } {
     return { systems: this.getSystems(), systemHarness: this.getSystemHarness() };
+  }
+
+  /**
+   * 1 つのナレッジの設定(フォルダと登録)を読む。
+   *
+   * @param name - ナレッジの名前
+   * @param layout - 選んでいるディレクトリ構成
+   * @returns 設定
+   * @throws AppError(NOT_FOUND) 登録されていないナレッジのとき
+   */
+  knowledgeConfig(name: string, layout: AgentConfigLayout): KnowledgeConfig {
+    const base = this.bases.get(name);
+    if (!base) throw new AppError('NOT_FOUND', 'ナレッジが見つかりません');
+    return readKnowledgeConfig(base.dir, path.join(this.knowledgeConfigDir, name), layout);
+  }
+
+  /**
+   * ナレッジの設定のファイルを読む(登録したもの。なければフォルダのもの)。
+   *
+   * @param name - ナレッジの名前
+   * @param rest - 共通のパス
+   * @param layout - 選んでいるディレクトリ構成
+   * @returns 内容
+   * @throws AppError(NOT_FOUND) ないとき
+   */
+  readKnowledgeFile(name: string, rest: string, layout: AgentConfigLayout): string {
+    const file = this.knowledgeConfig(name, layout).files.get(rest);
+    if (!file) throw new AppError('NOT_FOUND', 'ファイルが見つかりません');
+    return fs.readFileSync(file.full, 'utf8');
+  }
+
+  /**
+   * 登録しているナレッジの設定のファイル(内部のパス。テキストのもの)。
+   *
+   * @returns 内部のパス
+   */
+  listKnowledgeFiles(): string[] {
+    return this.bases.list().flatMap((b) => readRegistered(path.join(this.knowledgeConfigDir, b.name)).map((f) => `${KNOWLEDGE_PREFIX}${b.name}/${f.rest}`));
+  }
+
+  /**
+   * 版を戻すときに書けるパスか(登録をやめたナレッジの設定は戻さない)。
+   *
+   * @param internal - 内部のパス
+   * @returns 書ければ true
+   */
+  isWritablePath(internal: string): boolean {
+    return !internal.startsWith(KNOWLEDGE_PREFIX) || this.bases.get(internal.split('/')[1]) !== undefined;
+  }
+
+  /**
+   * ナレッジのサブエージェントと SKILL(システムごとの構成に出す)。
+   *
+   * @param layout - 選んでいるディレクトリ構成
+   * @returns `<ナレッジ>/<名前>` と説明
+   */
+  knowledgeItems(layout: AgentConfigLayout): { skills: Array<{ name: string; description: string }>; agents: Array<{ name: string; description: string }> } {
+    const skills: Array<{ name: string; description: string }> = [];
+    const agents: Array<{ name: string; description: string }> = [];
+    for (const b of this.bases.list()) {
+      const config = this.knowledgeConfig(b.name, layout);
+      for (const n of skillNames(config)) {
+        const md = fs.readFileSync(config.files.get(`skills/${n}/SKILL.md`)!.full, 'utf8');
+        skills.push({ name: `${b.name}/${n}`, description: frontMatterField(md, 'description') });
+      }
+      for (const a of knowledgeAgents(config)) agents.push({ name: `${b.name}/${a.name}`, description: a.description });
+    }
+    return { skills, agents };
+  }
+
+  /**
+   * 調べるナレッジを選ぶときに使う、ナレッジの名前と説明。
+   *
+   * @param layout - 選んでいるディレクトリ構成
+   * @returns 登録順のナレッジ
+   */
+  knowledgeSummaries(layout: AgentConfigLayout): Array<{ name: string; description: string }> {
+    const skills = this.listSkills();
+    return this.bases.list().map((b) => {
+      const own = knowledgeDescription(this.knowledgeConfig(b.name, layout));
+      // 設定に説明がないときは、そのナレッジを参照する共通の SKILL の説明を使う
+      const shared = skills.filter((s) => s.knowledge.some((k) => k.name === b.name)).map((s) => s.description);
+      return { name: b.name, description: own || shared.join(' / ').slice(0, 500) };
+    });
+  }
+
+  /**
+   * 対象システムに紐づくナレッジ。そのシステムにチェックのある共通の SKILL が参照するものと、
+   * チェックのあるナレッジの SKILL・サブエージェントのナレッジ。
+   *
+   * @param system - 対象システム
+   * @returns ナレッジの名前(登録順)
+   */
+  knowledgeForSystem(system: string): string[] {
+    const app = this.harnessApp();
+    const skills = this.listSkills();
+    const out = new Set<string>();
+    for (const s of skills) if (systemsFor(app, 'skills', s.name).includes(system)) for (const k of s.knowledge) out.add(k.name);
+    const entry = Object.hasOwn(app.systemHarness, system) ? app.systemHarness[system] : undefined;
+    for (const key of [...(entry?.skills ?? []), ...(entry?.subagents ?? [])]) if (key.includes('/')) out.add(key.split('/')[0]);
+    return this.bases
+      .list()
+      .map((b) => b.name)
+      .filter((n) => out.has(n));
   }
 
   /**
@@ -323,10 +446,21 @@ export class AgentWorkspace {
    * @param md - 指示ファイルの内容
    * @param outputDir - `{{OUTPUT_DIR}}` に入れる生成ファイルの出力先
    * @param skills - `{{KNOWLEDGE_LIST}}` に使うスキルの一覧
+   * @param names - `{{KNOWLEDGE_LIST}}` に出すナレッジ(省略時はすべて)
    * @returns 置換後の内容
    */
-  private renderInstructions(md: string, outputDir: string, skills: SkillSummary[]): string {
-    return this.renderPlaceholders(md, outputDir).replaceAll('{{KNOWLEDGE_LIST}}', this.knowledgeList(skills));
+  private renderInstructions(md: string, outputDir: string, skills: SkillSummary[], names?: string[]): string {
+    return this.renderPlaceholders(md, outputDir).replaceAll('{{KNOWLEDGE_LIST}}', this.knowledgeList(skills, names));
+  }
+
+  /**
+   * 指定のナレッジ(省略時はすべて)を登録順に返す。
+   *
+   * @param names - ナレッジの名前
+   * @returns ナレッジ
+   */
+  private selectedBases(names?: string[]): ReturnType<KnowledgeBases['list']> {
+    return this.bases.list().filter((b) => !names || names.includes(b.name));
   }
 
   /**
@@ -339,13 +473,31 @@ export class AgentWorkspace {
    * @throws AppError(BAD_PATH) 指示ファイルでも SKILL の中のファイルでもないとき
    */
   preview(internal: string, content: string, runner: AgentRunnerKind = 'codex'): { content: string } {
-    if (internal === AGENTS_MD_PATH) return { content: this.withSearchNote(this.renderInstructions(content, 'outputs/', this.listSkills()), runner) };
-    // サブエージェント・フックは、置き換えずにそのまま実行ディレクトリへ置く(フックは実行のときにまとめる)
-    if (extraOf(internal)) return { content };
+    if (internal.startsWith(KNOWLEDGE_PREFIX)) {
+      this.knowledgeTarget(internal);
+      return { content: this.renderPlaceholders(content, 'outputs/') };
+    }
+    if (internal === AGENTS_MD_PATH) {
+      const md = this.expandKnowledge(content);
+      return { content: this.withSearchNote(this.renderInstructions(md, 'outputs/', this.listSkills()), runner) };
+    }
+    // サブエージェント・フックは、ナレッジの指定だけを置き換える(フックは実行のときにまとめる)
+    if (extraOf(internal)) return { content: this.expandKnowledge(content) };
     const rest = internal.startsWith(SKILLS_PREFIX) ? internal.slice(SKILLS_PREFIX.length) : '';
     const slash = rest.indexOf('/');
     if (slash < 1 || !SKILL_NAME_RE.test(rest.slice(0, slash)) || !rest.slice(slash + 1)) throw new AppError('BAD_PATH', `不正なパスです: ${internal}`);
-    return { content: this.renderPlaceholders(content, 'outputs/') };
+    return { content: this.renderPlaceholders(this.expandKnowledge(content), 'outputs/') };
+  }
+
+  /**
+   * 共通の設定の `{{<ナレッジ名>}}` を、作業ディレクトリ基準の場所(`knowledge/<名前>`)に置き換える。
+   *
+   * @param text - 共通の指示・SKILL・サブエージェント・フック
+   * @returns 置き換えた内容(登録されていない名前は、そのまま)
+   */
+  private expandKnowledge(text: string): string {
+    const names = new Set(this.bases.list().map((b) => b.name));
+    return text.replace(KNOWLEDGE_PLACEHOLDER_RE, (all, name: string) => (names.has(name) ? `knowledge/${name}` : all));
   }
 
   /**
@@ -362,13 +514,18 @@ export class AgentWorkspace {
     content: string,
     ctx: { layout: AgentConfigLayout; runner: string } = { layout: 'codex', runner: 'codex' },
   ): { findings: LintFinding[] } {
+    if (internal.startsWith(KNOWLEDGE_PREFIX)) {
+      this.knowledgeTarget(internal);
+      return { findings: [] };
+    }
     const ex = extraOf(internal);
     if (ex) {
       if (!validExtraFile(ex.kind, ex.file)) throw new AppError('BAD_PATH', `不正なパスです: ${internal}`);
-      return { findings: lintExtra(ex.kind, ex.file, content, ctx.layout, ctx.runner) };
+      return { findings: [...lintExtra(ex.kind, ex.file, content, ctx.layout, ctx.runner), ...this.lintKnowledgeRefs(content)] };
     }
     if (internal === AGENTS_MD_PATH) {
-      return { findings: lintConfigFile({ kind: 'instructions', content, skillFiles: [], otherDescriptions: [] }) };
+      const found = lintConfigFile({ kind: 'instructions', content, skillFiles: [], otherDescriptions: [] });
+      return { findings: [...found, ...this.lintKnowledgeRefs(content)] };
     }
     const rest = internal.startsWith(SKILLS_PREFIX) ? internal.slice(SKILLS_PREFIX.length) : '';
     const slash = rest.indexOf('/');
@@ -384,7 +541,27 @@ export class AgentWorkspace {
             .map((s) => s.description)
         : [];
     const kind = rel === 'SKILL.md' ? 'skill-md' : 'skill-file';
-    return { findings: lintConfigFile({ kind, skill, rel, content, skillFiles, otherDescriptions }) };
+    return { findings: [...lintConfigFile({ kind, skill, rel, content, skillFiles, otherDescriptions }), ...this.lintKnowledgeRefs(content)] };
+  }
+
+  /**
+   * 登録されていないナレッジの `{{<名前>}}` を警告する。
+   *
+   * @param content - 共通の設定の内容
+   * @returns 指摘
+   */
+  private lintKnowledgeRefs(content: string): LintFinding[] {
+    const names = new Set(this.bases.list().map((b) => b.name));
+    return content.split(/\r?\n/).flatMap((text, i) =>
+      [...text.matchAll(KNOWLEDGE_PLACEHOLDER_RE)]
+        .filter((m) => !names.has(m[1]))
+        .map((m) => ({
+          level: 'warning' as const,
+          rule: 'unknown-knowledge',
+          message: `ナレッジ「${m[1]}」は登録されていません。\`${m[0]}\` は置き換わりません(テンプレートの記号なら、そのままで構いません)`,
+          line: i + 1,
+        })),
+    );
   }
 
   /**
@@ -405,11 +582,11 @@ export class AgentWorkspace {
    * 参照するスキルは、ファイルにそのナレッジの場所(`knowledge/<名前>/`)が書かれているもの。
    *
    * @param all - スキルの一覧
+   * @param names - 調べるナレッジ(省略時はすべて)
    * @returns ナレッジの場所と、それを参照するスキル
    */
-  private knowledgeList(all: SkillSummary[]): string {
-    return this.bases
-      .list()
+  private knowledgeList(all: SkillSummary[], names?: string[]): string {
+    return this.selectedBases(names)
       .map((b) => {
         const variable = `KNOWLEDGE_DIR${b.index}`;
         const users = all.filter((s) => s.knowledge.some((k) => k.variable === variable)).map((s) => s.name);
@@ -436,7 +613,7 @@ export class AgentWorkspace {
     return this.bases
       .list()
       .filter((b) => {
-        const re = new RegExp(`(?<![\\w./-])knowledge/${b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[/\\s\`'")\\]。、,:;])`);
+        const re = new RegExp(`\\{\\{${b.name}\\}\\}|(?<![\\w./-])knowledge/${b.name}(?=$|[/\\s\`'")\\]。、,:;])`);
         return texts.some((t) => re.test(t));
       })
       .map((b) => ({ variable: `KNOWLEDGE_DIR${b.index}`, name: b.name }));
@@ -465,6 +642,12 @@ export class AgentWorkspace {
           out.set(`${kind === 'agent' ? AGENTS_PREFIX : HOOKS_PREFIX}${f.file}`, buf.toString('utf8'));
       }
     }
+    for (const b of this.bases.list()) {
+      for (const f of readRegistered(path.join(this.knowledgeConfigDir, b.name))) {
+        const buf = fs.readFileSync(f.full);
+        if (!buf.includes(0)) out.set(`${KNOWLEDGE_PREFIX}${b.name}/${f.rest}`, buf.toString('utf8'));
+      }
+    }
     return out;
   }
 
@@ -484,6 +667,10 @@ export class AgentWorkspace {
     // 形だけを見る(SKILL の名前の規則は後で VALIDATION として示す)
     const shape = (p: string): void => {
       if (p === AGENTS_MD_PATH) return;
+      if (p.startsWith(KNOWLEDGE_PREFIX)) {
+        this.knowledgeTarget(p);
+        return;
+      }
       const ex = extraOf(p);
       if (ex) {
         if (ex.file === '' || ex.file.includes('/') || ex.file.startsWith('.') || /[\\\0]/.test(ex.file))
@@ -503,6 +690,9 @@ export class AgentWorkspace {
       shape(ch.path);
       if ('from' in ch) shape(ch.from);
       if (seen.has(ch.path)) throw problem(i, 'path', '同じパスの変更が重複しています');
+      // ナレッジの設定は、読み取りの上限(バイト数)を超えると使われないため、保存させない
+      if (ch.path.startsWith(KNOWLEDGE_PREFIX) && 'content' in ch && Buffer.byteLength(ch.content) > MAX_CONFIG_BYTES)
+        throw problem(i, 'content', '1MB を超える内容は保存できません');
       seen.add(ch.path);
       const isFolder = (p: string): boolean => p.startsWith(SKILLS_PREFIX) && !p.slice(SKILLS_PREFIX.length).includes('/');
       if (isFolder(ch.path) || [...current.keys()].some((k) => k.startsWith(`${ch.path}/`)))
@@ -578,6 +768,7 @@ export class AgentWorkspace {
   writeConfigFiles(writes: Map<string, string>, removes: string[]): void {
     const target = (p: string): { full: string; skill: string | null } => {
       if (p === AGENTS_MD_PATH) return { full: this.agentsMdPath, skill: null };
+      if (p.startsWith(KNOWLEDGE_PREFIX)) return { full: resolveWithin(this.knowledgeConfigDir, this.knowledgeTarget(p), { mustExist: false }), skill: null };
       const ex = extraOf(p);
       if (ex) return { full: resolveWithin(ex.kind === 'agent' ? this.agentsDir : this.hooksDir, ex.file, { mustExist: false }), skill: null };
       const rest = p.startsWith(SKILLS_PREFIX) ? p.slice(SKILLS_PREFIX.length) : '';
@@ -591,6 +782,7 @@ export class AgentWorkspace {
       const t = target(p);
       fs.rmSync(t.full, { force: true });
       if (t.skill) touched.add(t.skill);
+      if (p.startsWith(KNOWLEDGE_PREFIX)) this.pruneEmpty(path.dirname(t.full));
     }
     for (const [p, content] of writes) {
       const t = target(p);
@@ -601,6 +793,29 @@ export class AgentWorkspace {
       const dir = path.join(this.skillsDir, name);
       if (this.listSkillFiles(name).length === 0) fs.rmSync(dir, { recursive: true, force: true });
     }
+  }
+
+  /**
+   * ナレッジの設定の内部のパス(`knowledge/<名前>/<共通のパス>`)を確かめ、登録先からの相対パスにする。
+   *
+   * @param internal - 内部のパス
+   * @returns `<名前>/<共通のパス>`
+   * @throws AppError(BAD_PATH) 登録されていないナレッジか、設定のファイルの形でないとき
+   */
+  private knowledgeTarget(internal: string): string {
+    const [name, ...rest] = internal.slice(KNOWLEDGE_PREFIX.length).split('/');
+    if (!this.bases.get(name) || !validKnowledgeRest(rest.join('/'))) throw new AppError('BAD_PATH', `不正なパスです: ${internal}`);
+    return `${name}/${rest.join('/')}`;
+  }
+
+  /**
+   * 中身のなくなった登録先のディレクトリを、上に向かって消す。
+   *
+   * @param dir - 消し始めるディレクトリ
+   */
+  private pruneEmpty(dir: string): void {
+    const root = fs.realpathSync(this.knowledgeConfigDir);
+    for (let d = dir; d !== root && d.startsWith(root) && fs.existsSync(d) && fs.readdirSync(d).length === 0; d = path.dirname(d)) fs.rmdirSync(d);
   }
 
   listSkills(): SkillSummary[] {
@@ -765,6 +980,8 @@ export class AgentWorkspace {
       `sandbox_mode = ${tomlString(s.agent.sandbox)}`,
       'web_search = "disabled"',
       'check_for_update_on_startup = false',
+      // ナレッジごとの指示で長くなっても、指示ファイルが切り捨てられないようにする
+      ...(extra.includes('project_doc_max_bytes') ? [] : ['project_doc_max_bytes = 1048576']),
       '',
       ...(official
         ? []
@@ -830,11 +1047,11 @@ export class AgentWorkspace {
    * ナレッジの実体のディレクトリ(実パス)を返す。作業ディレクトリの `knowledge/<名前>` はリンクのため、
    * リンク先を読む許可が要る CLI(Claude Code の `--add-dir`)に渡す。
    *
+   * @param names - 調べるナレッジ(省略時はすべて)
    * @returns 存在するナレッジの実パス
    */
-  knowledgeDirs(): string[] {
-    return this.bases
-      .list()
+  knowledgeDirs(names?: string[]): string[] {
+    return this.selectedBases(names)
       .filter((b) => fs.existsSync(b.dir))
       .map((b) => fs.realpathSync(b.dir));
   }
@@ -849,7 +1066,7 @@ export class AgentWorkspace {
     return path.join(this.baseDir, `${runner}-home`);
   }
 
-  private copySkills(dest: string, skills: SkillSummary[] = this.listSkills()): void {
+  private copySkills(dest: string, skills: SkillSummary[] = this.listSkills(), render?: (text: string) => string): void {
     fs.mkdirSync(dest, { recursive: true });
     for (const s of skills) {
       fs.cpSync(path.join(this.skillsDir, s.name), path.join(dest, s.name), { recursive: true });
@@ -858,7 +1075,7 @@ export class AgentWorkspace {
         const buf = fs.readFileSync(full);
         // 管理画面で編集するテキストだけを置換する(大きいファイル・バイナリはそのまま)
         if (buf.length > MAX_SKILL_FILE_BYTES || buf.includes(0)) continue;
-        fs.writeFileSync(full, this.renderPlaceholders(buf.toString('utf8'), 'outputs/'));
+        fs.writeFileSync(full, render ? render(buf.toString('utf8')) : this.renderPlaceholders(buf.toString('utf8'), 'outputs/'));
       }
     }
   }
@@ -893,7 +1110,47 @@ export class AgentWorkspace {
       for (const from of [...real(path.join(runDir, AGENT_HOME)), ...real(this.runnerHome(runner))]) masks.push({ from, to: `$${configEnv}` });
     }
     for (const from of real(this.homeDir)) masks.push({ from, to: '~' });
+    // リンクを作れない環境の写しの場所(サーバの絶対パス)も隠す
+    if (fs.existsSync(this.mirrorDir)) for (const from of real(this.mirrorDir)) masks.push({ from, to: '$MIRROR' });
     return masks;
+  }
+
+  /**
+   * サーバの起動時に、前の写しを消し、リンクを作れないナレッジの写しを作っておく(要件 54.14)。
+   *
+   * @returns 作り終わると解決する
+   */
+  async prepareMirrors(): Promise<void> {
+    fs.rmSync(this.mirrorDir, { recursive: true, force: true });
+    const probe = fs.mkdtempSync(path.join(this.baseDir, 'link-check-'));
+    try {
+      for (const b of this.bases.list().filter((x) => fs.existsSync(x.dir))) {
+        try {
+          fs.symlinkSync(path.resolve(b.dir), path.join(probe, b.name), 'junction');
+          fs.readdirSync(path.join(probe, b.name));
+        } catch {
+          await mirrorOf(b.dir, this.mirrorDir);
+        }
+      }
+    } finally {
+      removeRunDir(probe);
+    }
+  }
+
+  /**
+   * 調査・まとめの実行の思考の過程から取り除くパス。起動する場所は `.`、その上は `..` にする。
+   *
+   * @param base - 作業ディレクトリ
+   * @param cwd - AI を起動する場所
+   * @param runner - 実行方式
+   * @param shape - 調査かまとめか
+   * @returns 置き換えるパスと代わりの表記
+   */
+  runMasks(base: string, cwd: string, runner: AgentRunnerKind, shape: RunShape): PathMask[] {
+    const masks = this.pathMasks(cwd, runner).map((m) => ({ from: m.from, to: pathLocalizer(shape)(m.to) }));
+    const up = shape.kind === 'research' ? '../..' : '..';
+    const real = fs.existsSync(base) ? fs.realpathSync(base) : base;
+    return [...masks, ...[...new Set([base, real])].map((from) => ({ from, to: up }))];
   }
 
   /**
@@ -905,14 +1162,19 @@ export class AgentWorkspace {
    * @param layout - AGENT 設定のディレクトリ構成(その配置でも指示ファイルと SKILL を置く)
    * @param runner - 実行方式(その方式の指示ファイル・SKILL のディレクトリも置き、Codex 以外は設定の場所を実行ディレクトリへ写す)
    * @param system - 対象システム(フックのうち、そのシステムにチェックのあるものだけをまとめる。null は指定なしで、すべて)
-   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、置いたサブエージェントの名前、フックを置いたか、実行ごとの設定の場所(Codex・direct・mock は undefined)
+   * @param knowledge - 調べるナレッジ(省略時はすべて)
+   * @param shape - 調査(ナレッジ 1 つ)か、まとめの実行。指定すると `runDir` の下の `knowledge/` の中で起動し、出力と添付は `runDir` の直下に置く
+   * @returns AI を起動する場所、生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、置いたサブエージェントの名前、フックを置いたか、実行ごとの設定の場所(Codex・direct・mock は undefined)
    */
   prepareRun(
     runDir: string,
     layout: AgentConfigLayout = 'codex',
     runner: AgentRunnerKind = 'codex',
     system: string | null = null,
+    knowledge?: string[],
+    shape?: RunShape,
   ): {
+    cwd: string;
     outputDir: string;
     attachmentsDir: string;
     skills: string[];
@@ -921,42 +1183,90 @@ export class AgentWorkspace {
     configHome: string | undefined;
     harness?: AgentHarness;
     ready: Promise<unknown>;
+    /** 対象システムで使う SKILL・サブエージェント(置いた名前。紐付けがなければ null) */
+    picked: { skills: string[] | null; subagents: string[] | null };
+    /** ナレッジのフォルダから読んだ SKILL(スクリプトを実行させない) */
+    noScripts: string[];
   } {
     const info = runnerInfo(runner);
     const outputDir = path.join(runDir, 'outputs');
     const attachmentsDir = path.join(runDir, 'attachments');
     fs.mkdirSync(outputDir, { recursive: true });
     fs.mkdirSync(attachmentsDir, { recursive: true });
-    const all = this.listSkills();
-    const instructions = this.withSearchNote(this.renderAgentsMd('outputs/', all), runner);
-    fs.writeFileSync(path.join(runDir, 'AGENTS.md'), instructions);
+    const cwd = !shape ? runDir : path.join(runDir, KNOWLEDGE_LINKS, ...(shape.kind === 'research' ? [shape.name] : []));
+    fs.mkdirSync(cwd, { recursive: true });
+    const bases = this.selectedBases(knowledge);
+    const names = bases.map((b) => b.name);
+    // まとめの実行は、共通の設定だけを置く
+    const selected: SelectedKnowledge[] = shape?.kind === 'merge' ? [] : bases.map((b) => ({ name: b.name, config: this.knowledgeConfig(b.name, layout) }));
+    const every = this.listSkills();
+    // 共通の SKILL のうち、参照するナレッジがすべて対象外のものは渡さない
+    const all = every.filter((s) => s.knowledge.length === 0 || s.knowledge.some((k) => names.includes(k.name)));
+    const placed = placeNames(selected, { skills: every.map((s) => s.name), agents: this.listAgents().map((a) => a.name) });
+    const localize = pathLocalizer(shape);
+    const render = (text: string): string => localize(this.renderPlaceholders(text, 'outputs/'));
+    const renderCommon = (text: string): string => render(this.expandKnowledge(text));
+    const common = localize(this.withSearchNote(this.renderInstructions(this.expandKnowledge(this.getAgentsMd()), 'outputs/', all, names), runner, names));
+    const instructions = common + knowledgeInstructions(selected, render) + shapeNote(shape);
+    fs.writeFileSync(path.join(cwd, 'AGENTS.md'), instructions);
     const skillDirs = new Set(['.agents/skills', '.github/skills', LAYOUTS[layout].skillsDir]);
     if (info.skillsDir) skillDirs.add(info.skillsDir);
-    for (const d of skillDirs) this.copySkills(path.join(runDir, ...d.split('/')), all);
+    for (const d of skillDirs) {
+      this.copySkills(path.join(cwd, ...d.split('/')), all, renderCommon);
+      copyKnowledgeSkills(path.join(cwd, ...d.split('/')), placed.skills, render);
+    }
     for (const extra of new Set([LAYOUTS[layout].instructions, info.instructions])) {
       if (!extra || extra === 'AGENTS.md') continue;
-      fs.mkdirSync(path.dirname(path.join(runDir, extra)), { recursive: true });
-      fs.writeFileSync(path.join(runDir, extra), instructions);
+      fs.mkdirSync(path.dirname(path.join(cwd, extra)), { recursive: true });
+      fs.writeFileSync(path.join(cwd, extra), instructions);
     }
-    const { subagents, hooks, harness } = this.placeExtras(runDir, layout, runner, system);
+    const { subagents, hooks, harness } = this.placeExtras(cwd, layout, runner, system, placed.agents, localize);
     // Codex 以外の CLI は、設定のひな形を実行ごとの場所へ写す(同時に動く実行が状態を共有しない)
     let configHome: string | undefined;
     if (runner !== 'codex' && info.configEnv) {
-      configHome = path.join(runDir, AGENT_HOME);
+      configHome = path.join(cwd, AGENT_HOME);
       const shared = this.runnerHome(runner);
       if (fs.existsSync(shared)) fs.cpSync(shared, configHome, { recursive: true });
       else fs.mkdirSync(configHome, { recursive: true });
+    } else if (runner === 'codex' && all.length < every.length) {
+      // Codex は CODEX_HOME の SKILL も読むため、対象の SKILL だけを置いた場所を使う
+      configHome = path.join(cwd, AGENT_HOME);
+      fs.mkdirSync(configHome, { recursive: true });
+      const config = path.join(this.codexHome, 'config.toml');
+      if (fs.existsSync(config)) fs.copyFileSync(config, path.join(configHome, 'config.toml'));
+      this.copySkills(path.join(configHome, 'skills'), all, renderCommon);
     }
     const link = path.join(runDir, KNOWLEDGE_LINKS);
-    fs.mkdirSync(link);
-    // リンクを張れないときは写すため、使う前に ready を待つ
+    fs.mkdirSync(link, { recursive: true });
+    const present = bases.filter((b) => fs.existsSync(b.dir));
+    // リンクを張れないときは写すため、使う前に ready を待つ。調査は、直下の項目を 1 つずつ置く
     const ready = Promise.all(
-      this.bases
-        .list()
-        .filter((b) => fs.existsSync(b.dir))
-        .map((b) => placeKnowledge(b.dir, path.join(link, b.name))),
+      present.map((b) =>
+        shape?.kind === 'research' ? placeEntries(b.dir, cwd, this.mirrorDir) : placeKnowledge(b.dir, path.join(link, b.name), this.mirrorDir),
+      ),
     );
-    return { outputDir, attachmentsDir, skills: all.map((s) => s.name), subagents, hooks, configHome, harness, ready };
+    // システムごとの構成での名前(共通は名前、ナレッジのものは `<ナレッジ>/<名前>`)で選び、置いた名前に戻す
+    const pick = (kind: 'skills' | 'subagents', entries: Array<{ name: string; key: string }>): string[] | null => {
+      const keys = selectForSystem(
+        this.harnessApp(),
+        system,
+        kind,
+        entries.map((e) => e.key),
+      );
+      return keys && entries.filter((e) => keys.includes(e.key)).map((e) => e.name);
+    };
+    const self = (name: string): { name: string; key: string } => ({ name, key: name });
+    const skills = [...all.map((s) => self(s.name)), ...placed.skills];
+    const agentKeys = new Map(placed.agents.map((a) => [a.name, a.key]));
+    const picked = {
+      skills: pick('skills', skills),
+      subagents: pick(
+        'subagents',
+        subagents.map((name) => ({ name, key: agentKeys.get(name) ?? name })),
+      ),
+    };
+    const noScripts = placed.skills.filter((s) => s.fromFolder).map((s) => s.name);
+    return { cwd, outputDir, attachmentsDir, skills: skills.map((s) => s.name), subagents, hooks, configHome, harness, ready, picked, noScripts };
   }
 
   /**
@@ -964,11 +1274,12 @@ export class AgentWorkspace {
    *
    * @param md - 置換後の指示ファイル
    * @param runner - 実行方式
+   * @param names - 調べるナレッジ(省略時はすべて)
    * @returns 節を入れた内容
    */
-  private withSearchNote(md: string, runner: AgentRunnerKind): string {
+  private withSearchNote(md: string, runner: AgentRunnerKind, names?: string[]): string {
     const heading = /^# [^\n]*\n+/.exec(md)?.[0] ?? '';
-    return heading + this.searchNote(runner) + md.slice(heading.length);
+    return heading + this.searchNote(runner, names) + md.slice(heading.length);
   }
 
   /**
@@ -976,11 +1287,11 @@ export class AgentWorkspace {
    * スキルなしでナレッジを探せるようにする。
    *
    * @param runner - 実行方式(original-agent はシェルを使わないため、コマンドの説明は加えない)
+   * @param names - 調べるナレッジ(省略時はすべて)
    * @returns Markdown の節(ナレッジがなければ空)
    */
-  private searchNote(runner: AgentRunnerKind): string {
-    const dirs = this.bases
-      .list()
+  private searchNote(runner: AgentRunnerKind, names?: string[]): string {
+    const dirs = this.selectedBases(names)
       .filter((b) => fs.existsSync(b.dir))
       .map((b) => this.bases.workspacePath(b));
     if (dirs.length === 0) return '';
@@ -991,7 +1302,7 @@ export class AgentWorkspace {
     ];
     if (runner !== 'original-agent') {
       lines.push(
-        `- ナレッジはリンクで置かれています。検索は \`rg -L -n -i "<語>" ${dirs.join(' ')}\`(rg が無ければ \`grep -RniI\`)のように、リンクをたどる指定と場所を付けてください。付けないと、何もないように見えます。`,
+        `- ナレッジはリンクで置かれています。検索は \`rg -L -n -i "<語>" ${dirs.join(' ')}\`(rg が無ければ \`grep -RniI\`、\`find\` は \`-L\`)のように、リンクをたどる指定と場所を付けてください。付けないと、何もないように見えます。`,
       );
     }
     return `${lines.join('\n')}\n\n`;
@@ -1004,6 +1315,8 @@ export class AgentWorkspace {
    * @param layout - AGENT 設定のディレクトリ構成
    * @param runner - 今の実行方式(構成の CLI と違えば、その CLI は読まないので何も置かない)
    * @param system - 対象システム(null は指定なし)
+   * @param own - 調べるナレッジのサブエージェント
+   * @param localize - 指示やコマンドのパスを、起動する場所に合わせる関数
    * @returns 置いたサブエージェントの名前と、フックを置いたか
    */
   private placeExtras(
@@ -1011,27 +1324,41 @@ export class AgentWorkspace {
     layout: AgentConfigLayout,
     runner: string,
     system: string | null,
+    own: PlacedAgent[],
+    localize: (text: string) => string,
   ): { subagents: string[]; hooks: boolean; harness?: AgentHarness } {
     const l = LAYOUTS[layout];
     // original-agent はファイルを置かず、どの構成のものも内容を読み取って渡す
-    if (runner === 'original-agent') return this.readHarness(system);
-    if (l.runner !== runner) return { subagents: [], hooks: false };
-    const agents = this.listAgents();
-    if (agents.length > 0) {
-      const dir = path.join(runDir, ...l.agentsDir.split('/'));
-      fs.mkdirSync(dir, { recursive: true });
-      for (const a of agents) fs.copyFileSync(path.join(this.agentsDir, a.file), path.join(dir, a.file));
+    if (runner === 'original-agent') {
+      const read = this.readHarness(system);
+      const added = own.map((a) => ({ name: a.name, description: a.description, instructions: a.instructions }));
+      const common = read.harness.subagents.map((a) => ({ ...a, instructions: this.expandKnowledge(a.instructions) }));
+      const agents = [...common, ...added].map((a) => ({ ...a, instructions: localize(a.instructions) }));
+      const hooks = read.harness.hooks.map((h) => ({ ...h, command: localize(this.expandKnowledge(h.command)) }));
+      return { ...read, subagents: [...read.subagents, ...added.map((a) => a.name)], harness: { subagents: agents, hooks } };
     }
-    const contents = this.hookContents(system);
+    // ナレッジのサブエージェントは、選んでいる構成に関わらず、今の実行方式の形式で置く
+    const format = Object.values(LAYOUTS).find((x) => x.runner === runner);
+    if (!format) return { subagents: [], hooks: false };
+    const agents = l.runner === runner ? this.listAgents() : [];
+    if (agents.length + own.length > 0) {
+      const dir = path.join(runDir, ...format.agentsDir.split('/'));
+      fs.mkdirSync(dir, { recursive: true });
+      for (const a of agents)
+        fs.writeFileSync(path.join(dir, a.file), localize(this.expandKnowledge(fs.readFileSync(path.join(this.agentsDir, a.file), 'utf8'))));
+      for (const a of own) fs.writeFileSync(path.join(dir, `${a.name}${format.agentExt}`), localize(agentFile(a, format.agentExt)));
+    }
+    const subagents = [...agents.map((a) => a.name), ...own.map((a) => a.name)];
+    const contents = l.runner === runner ? this.hookContents(system).map((c) => localize(this.expandKnowledge(c))) : [];
     // Codex の出力には呼び出したサブエージェントの名前がないため、記録するフックを加える
-    if (runner === 'codex' && agents.length > 0) contents.push(subagentRecorder(runDir));
+    if (runner === 'codex' && subagents.length > 0) contents.push(subagentRecorder(runDir));
     const merged = mergeHooks(contents);
     if (merged !== null) {
-      const target = path.join(runDir, ...l.hooksTarget.split('/'));
+      const target = path.join(runDir, ...format.hooksTarget.split('/'));
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, merged);
     }
-    return { subagents: agents.map((a) => a.name), hooks: merged !== null };
+    return { subagents, hooks: merged !== null };
   }
 
   /**
@@ -1067,48 +1394,69 @@ export class AgentWorkspace {
   }
 
   /**
-   * 試し実行用の実行ディレクトリを準備する。
-   * 保存済みの AGENTS.md と SKILL を `homeBase` の下に写し、編集中の変更を重ねてから、`prepareRun` と同じ配置を作る。
-   * 写しの設定の場所(Codex は CODEX_HOME に config.toml と置換した SKILL、ほかの CLI は写しのひな形から作る実行ごとの場所)を作る。保存済みの設定と共通の設定の場所は読むだけにする。
+   * 試し実行用の写しを作る。保存済みの AGENTS.md と SKILL などを `homeBase` の下に写し、編集中の変更を重ねる。
+   * 保存済みの設定と共通の設定の場所は読むだけにする。
    *
-   * @param runDir - 作る実行ディレクトリ
    * @param homeBase - 写しと試し実行用の CODEX_HOME を置くディレクトリ(終わったら呼び出し側で消す)
-   * @param layout - AGENT 設定のディレクトリ構成
    * @param settings - 現在の設定(config.toml に使う)
    * @param plan - 重ねる編集中の変更(書くファイルと消すファイル。内部のパス。`planConfigChanges` の結果)。null なら保存済みのまま
-   * @param system - 対象システム(フックの選択に使う。null は指定なし)
-   * @returns 生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、試し実行用の設定の場所、思考の過程から取り除くパス
+   * @returns 写しの作業場所
    */
-  prepareTrialRun(
-    runDir: string,
-    homeBase: string,
-    layout: AgentConfigLayout,
-    settings: AppSettings,
-    plan: { writes: Map<string, string>; removes: string[] } | null,
-    system: string | null = null,
-  ): {
-    outputDir: string;
-    attachmentsDir: string;
-    skills: string[];
-    subagents: string[];
-    hooks: boolean;
-    configHome: string;
-    harness?: AgentHarness;
-    ready: Promise<unknown>;
-    masks: PathMask[];
-  } {
+  shadow(homeBase: string, settings: AppSettings, plan: { writes: Map<string, string>; removes: string[] } | null): AgentWorkspace {
     const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems, this.getSystemHarness);
     shadow.configFiles = new Map(this.configFiles);
-    const { runner } = settings.agent;
     if (fs.existsSync(this.agentsMdPath)) fs.copyFileSync(this.agentsMdPath, shadow.agentsMdPath);
     fs.cpSync(this.skillsDir, shadow.skillsDir, { recursive: true });
     fs.cpSync(this.agentsDir, shadow.agentsDir, { recursive: true });
     fs.cpSync(this.hooksDir, shadow.hooksDir, { recursive: true });
+    fs.cpSync(this.knowledgeConfigDir, shadow.knowledgeConfigDir, { recursive: true });
     if (plan) shadow.writeConfigFiles(plan.writes, plan.removes);
     shadow.sync(settings);
-    const run = shadow.prepareRun(runDir, layout, runner, system);
-    const masks = shadow.pathMasks(runDir, runner);
-    masks.push({ from: this.homeDir, to: '~' });
-    return { ...run, configHome: run.configHome ?? shadow.codexHome, masks };
+    return shadow;
   }
+}
+
+/** 共通の設定でナレッジを指す書き方(`{{<ナレッジ名>}}`)。`{{OUTPUT_DIR}}` などは大文字なので重ならない */
+const KNOWLEDGE_PLACEHOLDER_RE = /\{\{([a-z0-9][a-z0-9-]{0,63})\}\}/g;
+
+/** 調査(ナレッジ 1 つ)か、調査の結果をまとめる実行か */
+export type RunShape = { kind: 'research'; name: string } | { kind: 'merge' };
+
+/**
+ * 作業ディレクトリ基準で書いたパスを、起動する場所(`knowledge/<名前>/` か `knowledge/`)基準に直す関数を作る。
+ *
+ * @param shape - 調査かまとめか(なければ直さない)
+ * @returns 置き換える関数
+ */
+export function pathLocalizer(shape?: RunShape): (text: string) => string {
+  if (!shape) return (text) => text;
+  const up = shape.kind === 'research' ? '../../' : '../';
+  // ほかのパスの途中(`../outputs/` や URL)は直さない
+  const head = '(?<![\\w./-])(?:\\./)?';
+  const name = shape.kind === 'research' ? `knowledge/${shape.name}` : 'knowledge';
+  // まとめでは、ただの単語の knowledge を直さないよう、後ろに `/` があるものだけを直す
+  const tail = shape.kind === 'research' ? '(/|(?![\\w-]))' : '(/)';
+  const knowledge = new RegExp(`${head}${name}${tail}`, 'g');
+  const shared = new RegExp(`${head}(outputs|attachments)/`, 'g');
+  return (text) => text.replace(shared, `${up}$1/`).replace(knowledge, (_m, slash: string) => (slash ? './' : '.'));
+}
+
+/**
+ * 起動する場所の説明(指示ファイルの末尾に加える)。
+ *
+ * @param shape - 調査かまとめか
+ * @returns Markdown の節(なければ空)
+ */
+function shapeNote(shape?: RunShape): string {
+  if (!shape) return '';
+  const up = shape.kind === 'research' ? '../../' : '../';
+  const here =
+    shape.kind === 'research'
+      ? `今いるディレクトリがナレッジ \`${shape.name}\` です。指示にある \`knowledge/${shape.name}/\`・\`knowledge/\` と、ナレッジの指示の相対パスは、ここが起点です。`
+      : '今いるディレクトリに、すべてのナレッジが `<名前>/` で置いてあります。';
+  const outside =
+    shape.kind === 'research'
+      ? `今回の調査の対象は \`${shape.name}\` だけです。ほかのナレッジ(\`knowledge/<ほかの名前>/\`)を指す指示は対象外なので、飛ばしてください。`
+      : 'ここに置いていないナレッジを指す指示は対象外なので、飛ばしてください。';
+  return `\n## 作業する場所(システムが加える指示)\n- ${here}\n- ${outside}\n- 作成するファイルは \`${up}outputs/\` に書き出してください。添付ファイルは \`${up}attachments/\` にあります。\n`;
 }

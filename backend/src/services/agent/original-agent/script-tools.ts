@@ -80,6 +80,7 @@ export function scriptTools(opts: ScriptToolOptions): OriginalAgentTool[] {
       if ((list as string[]).some((a) => a.length > MAX_ARG_CHARS || a.includes('\0')))
         throw new ToolError(`args の各要素は ${MAX_ARG_CHARS} 文字まで・NUL は使えません`);
       if (!ctx.skills.includes(skill)) throw new ToolError(`SKILL「${skill}」はありません。使える SKILL: ${ctx.skills.join('、') || '(なし)'}`);
+      if (ctx.noScripts?.includes(skill)) throw new ToolError(`SKILL「${skill}」はナレッジのフォルダのものなので、スクリプトは実行できません`);
       const interpreter = INTERPRETERS[path.extname(script).toLowerCase()];
       if (!interpreter) throw new ToolError('実行できるのは .py・.sh・.js・.mjs のスクリプトだけです');
       // 実行専用の SKILL の写しの中の、通常のファイルだけ(リンクで外を指すもの・隠しファイルは拒否)
