@@ -152,10 +152,11 @@ export class AutoProposalService {
     const proposal = r.result ? (JSON.parse(r.result) as ProposalResult) : null;
     const rejectionReason = this.d.repos.rejections.list().find((x) => x.autoId === r.id)?.reason ?? null;
     let status: AutoProposalStatus = 'failed';
-    if (rejectionReason !== null) status = 'rejected';
-    else if (!r.error) {
+    if (!r.error) {
       const states: Map<number, FeedbackStatus> = this.d.repos.feedback.statusOf(feedbackIds);
-      status = [...states.values()].every((v) => v === 'done') ? 'done' : 'open';
+      // 理由を残しても、フィードバックが未対応のうちは未確認のまま(対応完了の操作を続けられる)
+      status = 'open';
+      if ([...states.values()].every((v) => v === 'done')) status = rejectionReason === null ? 'done' : 'rejected';
     }
     return {
       id: r.id,

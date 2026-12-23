@@ -80,6 +80,17 @@ describe('フィードバックからの改善案', () => {
     const userId = t.c.repos.users.list()[0].id;
     for (let i = 0; i < 51; i++) t.c.repos.rejections.add({ userId, autoId: null, reason: `r${i}`, summary: 's', changes: [] });
     expect(t.c.repos.rejections.list()).toHaveLength(50);
+    // 一覧に残っている自動の改善案の記録は、古くても残す
+    const auto = t.c.repos.proposals.add({ trigger: 'manual', model: 'm', feedbackIds: [1], result: null, error: 'x' });
+    t.c.repos.rejections.add({ userId, autoId: auto.id, reason: '自動', summary: 's', changes: [] });
+    for (let i = 0; i < 51; i++) t.c.repos.rejections.add({ userId, autoId: null, reason: `n${i}`, summary: 's', changes: [] });
+    expect(t.c.repos.rejections.list()).toHaveLength(51);
+    expect(t.c.repos.rejections.list().some((r) => r.autoId === auto.id)).toBe(true);
+    // AI に渡す分は、全体の上限に収まる件数まで
+    const big = Array.from({ length: 20 }, (_, i) => ({ path: `p${i}`, reason: 'y'.repeat(500) }));
+    for (let i = 0; i < 10; i++) t.c.repos.rejections.add({ userId, autoId: null, reason: 'z'.repeat(1000), summary: 's', changes: big });
+    const { text } = t.c.improvement.userPrompt([], 'a');
+    expect(text).toContain('# 以前に採用しなかった改善案(新しい順に 3 件)');
     await request(t.app).get('/api/admin/feedback/rejections').expect(401);
   });
 

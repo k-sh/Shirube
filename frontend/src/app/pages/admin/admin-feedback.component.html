@@ -103,12 +103,12 @@
     @if (rejecting()) {
       <div class="rejection-form">
         <label>採用しない理由(任意)
-          <textarea rows="3" maxlength="1000" [ngModel]="rejectReason()" (ngModelChange)="rejectReason.set($event)" name="rejectReason" data-testid="reject-reason"></textarea>
+          <textarea rows="3" maxlength="1000" [ngModel]="rejectReason()" (ngModelChange)="rejectReason.set($event)" name="rejectReason" [disabled]="rejectSaving()" data-testid="reject-reason"></textarea>
         </label>
         <p class="muted small">理由は次からの改善案で考慮します。</p>
         <div class="row">
           <button type="button" class="primary" (click)="reject()" [disabled]="rejectSaving()" data-testid="mark-done">対応完了にする</button>
-          <button type="button" (click)="closeRejection()" data-testid="reject-cancel">やめる</button>
+          <button type="button" (click)="closeRejection()" [disabled]="rejectSaving()" data-testid="reject-cancel">やめる</button>
         </div>
       </div>
     }

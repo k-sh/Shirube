@@ -129,16 +129,20 @@ export class AdminFeedbackComponent {
     if (!p || this.rejectSaving()) return;
     this.rejectSaving.set(true);
     this.stageError.set('');
+    // 送っている間に別の改善案へ切り替わっても、押したときの改善案を扱う
+    const ids = this.proposalIds();
+    const autoId = this.autoOpen()?.id ?? null;
     try {
       const reason = this.rejectReason().trim();
       if (reason) {
         const changes = p.changes.map((c) => ({ path: c.path, reason: c.reason }));
-        await this.admin.addRejection({ reason, summary: p.summary, changes, autoId: this.autoOpen()?.id ?? null });
+        await this.admin.addRejection({ reason, summary: p.summary, changes, autoId });
         // 対応済みにするのに失敗してやり直しても、重ねて記録しない
         this.rejectReason.set('');
         await this.loadRejections();
+        await this.loadAuto();
       }
-      await this.markDone();
+      await this.markDone(ids, p);
     } catch (e) {
       this.stageError.set(errorMessage(e));
     } finally {
@@ -213,6 +217,9 @@ export class AdminFeedbackComponent {
   async loadAuto(): Promise<void> {
     try {
       this.autoItems.set(await this.admin.autoProposals());
+      // 開いている改善案の状態と理由も新しくする
+      const open = this.autoOpen();
+      if (open) this.autoOpen.set(this.autoItems().find((a) => a.id === open.id) ?? open);
     } catch (e) {
       this.proposalError.set(errorMessage(e));
     }
@@ -391,16 +398,23 @@ export class AdminFeedbackComponent {
     }
   }
 
-  /** 改善案に使ったフィードバックを対応済みにする */
-  async markDone(): Promise<void> {
-    await this.setStatus(this.proposalIds(), 'done');
+  /**
+   * 改善案に使ったフィードバックを対応済みにする。
+   *
+   * @param ids - フィードバックの ID
+   * @param p - その改善案(表示が別の改善案に切り替わっていたら、表示は変えない)
+   */
+  async markDone(ids: number[] = this.proposalIds(), p: ProposalResult | null = this.proposal()): Promise<void> {
+    await this.setStatus(ids, 'done');
     if (!this.error()) {
-      this.closeRejection();
-      this.selected.set(new Set());
-      this.proposalIds.set([]);
-      if (this.autoOpen()) {
-        this.autoOpen.set(null);
-        this.proposal.set(null);
+      if (this.proposal() === p) {
+        this.closeRejection();
+        this.selected.set(new Set());
+        this.proposalIds.set([]);
+        if (this.autoOpen()) {
+          this.autoOpen.set(null);
+          this.proposal.set(null);
+        }
       }
       await this.loadAuto();
     }

@@ -1664,4 +1664,4 @@ erDiagram
 - DB v19: `proposal_rejections`(id, created_at, user_id, auto_proposal_id, reason, summary, changes)。`changes` は `[{ path, reason }]` の JSON(変更後の全文は持たない)
 - API(管理者のみ): `GET /feedback/rejections`、`POST /feedback/rejections`(`reason`・`summary`・`changes`・`autoId?`)、`DELETE /feedback/rejections/:id`
 - `ImprovementService.userPrompt`: 「# 以前に採用しなかった改善案」の節(新しい 10 件)を加え、システムプロンプトに扱いを足す。モックの実行方式は、記録があれば要約にその件数を添える(E2E で確かめる)
-- `AutoProposalService`: 記録がある改善案の状態は `rejected`
+- `AutoProposalService`: 記録があり、フィードバックがすべて対応済みの改善案の状態は `rejected`

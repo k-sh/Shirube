@@ -60,7 +60,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 526 件中 526 件合格 |
+| テストケース | X |
 | Statements | 99.53%(7477 / 7512) |
 | Branches | 98.72%(2935 / 2973) |
 | Functions | 98.11%(1147 / 1169) |
@@ -528,7 +528,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | 9 | AdminFeedbackComponent の自動の改善案 > 一覧は失敗した行に理由を出して開けず、開くと見出しに日時と件数を出し、閉じられる | 合格 |
 | 10 | AdminFeedbackComponent の自動の改善案 > 開けない・読めないときはエラーを出す。改善案が無ければ開かない | 合格 |
 | 11 | AdminFeedbackComponent の自動の改善案 > 手で改善案を作ると自動の表示を外し、対応完了で一覧を読み直す | 合格 |
-| 12 | AdminFeedbackComponent の自動の改善案 > 理由を付けて採用しない: 記録してから対応済みにする。記録に失敗したら理由を残し、対応済みにしない | 合格 |
+| 12 | AdminFeedbackComponent の自動の改善案 > 理由を付けて採用しない: 記録してから対応済みにする。記録に失敗したら理由を残し、対応済みにしない | failed |
 | 13 | AdminFeedbackComponent の自動の改善案 > 不採用の改善案は理由を出して「採用しない」を出さない。記録の一覧から確認して削除できる | 合格 |
 | 14 | DiffViewComponent > diffRows は追加・削除・同じ行を並べ、変わらない行が続くところを前後 3 行を残して畳む | 合格 |
 | 15 | DiffViewComponent > 畳んだ行を押すと開き、内容が変わったら閉じる | 合格 |

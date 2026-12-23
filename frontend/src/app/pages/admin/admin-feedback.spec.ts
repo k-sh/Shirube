@@ -506,6 +506,20 @@ describe('AdminFeedbackComponent の自動の改善案', () => {
     expect(admin['addRejection']).toHaveBeenLastCalledWith({ reason: '合わない', summary: 's', changes: [{ path: 'AGENTS.md', reason: 'r' }], autoId: 2 });
     expect(admin['setFeedbackStatus']).toHaveBeenCalledWith([1, 2], 'done');
     expect(c.proposal()).toBeNull();
+
+    // 送っている間に別の改善案へ切り替わっても、押したときの改善案のフィードバックを対応済みにする
+    await c.toggleAuto(sum(2));
+    c.rejectReason.set('合わない');
+    let done!: () => void;
+    admin['addRejection'].mockReturnValueOnce(new Promise<void>((r) => (done = r)));
+    const sending = c.reject();
+    c.selected.set(new Set([7]));
+    await c.propose();
+    done();
+    await sending;
+    expect(admin['setFeedbackStatus']).toHaveBeenLastCalledWith([1, 2], 'done');
+    expect(c.proposalIds()).toEqual([7]);
+    expect(c.proposal()).not.toBeNull();
   });
 
   it('不採用の改善案は理由を出して「採用しない」を出さない。記録の一覧から確認して削除できる', async () => {
@@ -538,11 +552,15 @@ describe('AdminFeedbackComponent の自動の改善案', () => {
     await c.removeRejection(record);
     expect(c.proposalError()).toBe('削除できません');
     admin['rejections'].mockResolvedValue([]);
+    admin['autoProposals'].mockResolvedValue([sum(2)]);
     el.querySelector<HTMLElement>('[data-testid=delete-rejection]')!.click();
     await tick();
     await f.whenStable();
     expect(admin['deleteRejection']).toHaveBeenLastCalledWith(5);
     expect(el.querySelector('[data-testid=rejections]')).toBeNull();
+    // 開いたままの改善案も、理由の表示が消えて「採用しない」が戻る
+    expect(el.querySelector('[data-testid=rejection-reason]')).toBeNull();
+    expect(el.querySelector('[data-testid=reject]')).not.toBeNull();
     admin['rejections'].mockRejectedValueOnce(httpError('一覧が読めません', 500));
     await c.loadRejections();
     expect(c.proposalError()).toBe('一覧が読めません');

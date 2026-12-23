@@ -11,7 +11,17 @@ import type { AppSettings } from './settings.service';
 /** 1 回に選べるフィードバックの件数の上限 */
 export const PROPOSAL_MAX_FEEDBACK = 20;
 /** AI に渡す長さの上限(文字) */
-export const PROPOSAL_LIMITS = { question: 2000, memo: 2000, answer: 6000, thoughts: 6000, file: 20000, files: 120000, rejectionSummary: 500 } as const;
+export const PROPOSAL_LIMITS = {
+  question: 2000,
+  memo: 2000,
+  answer: 6000,
+  thoughts: 6000,
+  file: 20000,
+  files: 120000,
+  rejectionSummary: 500,
+  rejectionChange: 200,
+  rejections: 20000,
+} as const;
 /** AI に渡す「採用しなかった改善案」の件数(新しい順) */
 export const PROPOSAL_REJECTIONS = 10;
 /** 変更後の内容の上限(バイト。管理画面の保存と同じ) */
@@ -199,19 +209,24 @@ export class ImprovementService {
         break;
       }
     }
-    const rejected = this.d.rejections.list(PROPOSAL_REJECTIONS);
-    if (rejected.length) parts.push('', `# 以前に採用しなかった改善案(新しい順に ${rejected.length} 件)`);
-    rejected.forEach((r, i) => {
-      parts.push(
-        `## 見送り ${i + 1}`,
+    // 新しい順に、全体の上限に収まる分だけ渡す
+    const rejected: string[][] = [];
+    let room: number = PROPOSAL_LIMITS.rejections;
+    for (const r of this.d.rejections.list(PROPOSAL_REJECTIONS)) {
+      const lines = [
+        `## 見送り ${rejected.length + 1}`,
         '### 採用しなかった理由',
         r.reason,
         '### 改善案の要約',
         clip(r.summary, PROPOSAL_LIMITS.rejectionSummary),
         '### 変更しようとしたファイル',
-        ...r.changes.map((c) => `- ${c.path}: ${clip(c.reason, PROPOSAL_LIMITS.rejectionSummary)}`),
-      );
-    });
+        ...r.changes.map((c) => `- ${c.path}: ${clip(c.reason, PROPOSAL_LIMITS.rejectionChange)}`),
+      ];
+      room -= lines.join('\n').length;
+      if (room < 0) break;
+      rejected.push(lines);
+    }
+    if (rejected.length) parts.push('', `# 以前に採用しなかった改善案(新しい順に ${rejected.length} 件)`, ...rejected.flat());
     parts.push('', `# フィードバック(${rows.length} 件)`);
     rows.forEach((r, i) => {
       const thoughts = r.thoughts
