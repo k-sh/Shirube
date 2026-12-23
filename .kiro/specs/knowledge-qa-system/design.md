@@ -1665,3 +1665,9 @@ erDiagram
 - API(管理者のみ): `GET /feedback/rejections`、`POST /feedback/rejections`(`reason`・`summary`・`changes`・`autoId?`)、`DELETE /feedback/rejections/:id`
 - `ImprovementService.userPrompt`: 「# 以前に採用しなかった改善案」の節(新しい 10 件)を加え、システムプロンプトに扱いを足す。モックの実行方式は、記録があれば要約にその件数を添える(E2E で確かめる)
 - `AutoProposalService`: 記録があり、フィードバックがすべて対応済みの改善案の状態は `rejected`
+
+## SKILL を使わないときのナレッジの検索(要件 51)
+
+- 原因: `knowledge/<名前>` はリンク(Windows はジャンクション)のため、`grep -r`・`rg`・`find` を `knowledge/` に向けても、たどらず何も見つからない
+- `prepareRun` が指示ファイルの終わりに「ナレッジの調べ方」の節を加える(`searchNote`)
+- `rg` は `RIPGREP_CONFIG_PATH`(`DATA_DIR/agent/ripgreprc` に `--follow`)。Codex はコマンドへ渡す環境変数を絞るため `shell_environment_policy.set` でも指定する

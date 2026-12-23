@@ -7,7 +7,7 @@ import { MockRunner } from '../src/services/agent/mock-runner';
 import { absoluteMounts, CitationService } from '../src/services/citation.service';
 import { KnowledgeBases } from '../src/services/knowledge-bases';
 import { KnowledgeService } from '../src/services/knowledge.service';
-import { login, setup, single, tmpDir, write, writeXlsx } from './helpers';
+import { login, setup, single, tmpDir, write, writeXlsx, instructionsBody } from './helpers';
 
 /** 複数構成のテスト用ナレッジ: a(原本あり)と b(原本なし) */
 async function makeMulti(base: string): Promise<KnowledgeBases> {
@@ -303,7 +303,7 @@ describe('AgentWorkspace(複数構成)', () => {
     expect(read('s1/SKILL.md')).toBe('K=knowledge/a/');
     expect(read('s1/refs/howto.md')).toBe('rg x knowledge/b/ `knowledge/a` "knowledge/b" outputs/');
     expect(read('s1/bin.dat')).toBe('A\u0000knowledge/b/');
-    expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe(
+    expect(instructionsBody(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8'))).toBe(
       '- `knowledge/a/`(a、KNOWLEDGE_DIR1): スキル s1 が参照する\n- `knowledge/b/`(b、KNOWLEDGE_DIR2): スキル s1、s2 が参照する',
     );
     expect(ws.listSkills().map(({ name, knowledge }) => ({ name, knowledge }))).toEqual([
@@ -351,7 +351,7 @@ describe('AgentWorkspace(複数構成)', () => {
     ws1.setAgentsMd('{{KNOWLEDGE_LIST}}');
     const run = path.join(base, 'run');
     expect(ws1.prepareRun(run).skills).toEqual(['knowledge-search', 's2']);
-    expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe(
+    expect(instructionsBody(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8'))).toBe(
       '- `knowledge/a/`(a、KNOWLEDGE_DIR1): スキル knowledge-search、s2 が参照する\n- `knowledge/b/`(b、KNOWLEDGE_DIR2): スキル knowledge-search、s2 が参照する',
     );
     expect(fs.readFileSync(path.join(run, '.agents/skills/knowledge-search/SKILL.md'), 'utf8')).toContain(
