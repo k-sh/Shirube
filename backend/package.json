@@ -1,6 +1,6 @@
 {
   "name": "knowledge-compass-backend",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Knowledge Compass backend",
   "main": "dist/index.js",
   "scripts": {
