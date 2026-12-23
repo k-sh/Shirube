@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { ask, createUser, loginUi, newChat, uniqueName, updateSettings, WORK_DIR } from './helpers';
 
 const EXCEL = '/knowledge?path=' + encodeURIComponent('default/manual/図入り手順書.xlsx');
@@ -771,5 +772,151 @@ test.describe('knowledge-view Requirement 12: サイドバーの開閉', () => {
     await expect(page.getByTestId('search-q')).toBeVisible();
     await expect(page.locator('[data-testid=tree-file].active')).toHaveText(/運用マニュアル\.pdf/);
     expect(page.url()).toBe(url);
+  });
+});
+
+test.describe('knowledge-view Requirement 13: Excel 表示の改善', () => {
+  const file = path.resolve(__dirname, '..', '.work', 'samples', 'knowledge', 'manual', '表示の確認.xlsx');
+
+  test.beforeAll(async () => {
+    const req = createRequire(path.resolve(__dirname, '..', '..', 'backend', 'package.json'));
+    const ExcelJS = req('exceljs');
+    const JSZip = req('jszip');
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('手順');
+    ws.columns = Array.from({ length: 56 }, () => ({ width: 14 }));
+    ws.getCell('A1').value = '範囲の外';
+    ws.getCell('B2').value = '運用手順書';
+    ws.getCell('B2').font = { size: 18, bold: true };
+    for (const c of ['B2', 'C2', 'D2', 'E2']) ws.getCell(c).alignment = { horizontal: 'centerContinuous', vertical: 'middle' };
+    ['区分', '内容', '担当', '件数'].forEach((v, i) => (ws.getCell(3, 2 + i).value = v));
+    ws.getCell('B4').value = '確認';
+    ws.getCell('C4').value = { richText: [{ text: 'ログを' }, { text: '必ず', font: { bold: true, color: { argb: 'FFC00000' } } }, { text: '見る' }] };
+    ws.getCell('D4').value = '旧担当';
+    ws.getCell('D4').font = { strike: true };
+    ws.getCell('E4').value = 10;
+    ws.getCell('B5').value = '復旧';
+    ws.getCell('C5').value = '再起動';
+    ws.getCell('E5').value = 40;
+    ws.getCell('BA4').value = 'AXより右';
+    ws.addConditionalFormatting({
+      ref: 'E4:E5',
+      rules: [
+        {
+          type: 'dataBar',
+          cfvo: [
+            { type: 'num', value: 0 },
+            { type: 'num', value: 50 },
+          ],
+          color: { argb: 'FF5B9BD5' },
+          priority: 1,
+        },
+      ],
+    });
+    ws.addConditionalFormatting({
+      ref: 'B5:B5',
+      rules: [
+        { type: 'expression', formulae: ['$B5="復旧"'], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFF2CC' } } }, priority: 2 },
+      ],
+    });
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    ws.addImage(wb.addImage({ buffer: png, extension: 'png' }), 'B14:B15');
+    ws.pageSetup.printArea = 'B2:BA30';
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer());
+    const pos = (col: number, row: number): string => `<xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff>`;
+    const shape = (from: [number, number], to: [number, number], geom: string, fill: string, text: string, ln = ''): string =>
+      `<xdr:twoCellAnchor><xdr:from>${pos(...from)}</xdr:from><xdr:to>${pos(...to)}</xdr:to><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="9" name="s"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="${geom}"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${fill}"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="2F5597"/></a:solidFill>${ln}</a:ln></xdr:spPr><xdr:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:t>${text}</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>`;
+    const shapes = [
+      shape([1, 6], [2, 9], 'roundRect', 'DAE3F3', '受付'),
+      shape([2, 7], [3, 8], 'line', 'FFFFFF', '', '<a:tailEnd type="triangle"/>'),
+      shape([3, 6], [4, 9], 'ellipse', 'E2F0D9', '対応'),
+      `<xdr:twoCellAnchor><xdr:from>${pos(1, 10)}</xdr:from><xdr:to>${pos(3, 13)}</xdr:to><xdr:graphicFrame><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"/></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`,
+    ].join('');
+    const drawing = 'xl/drawings/drawing1.xml';
+    zip.file(drawing, (await zip.file(drawing).async('string')).replace('</xdr:wsDr>', `${shapes}</xdr:wsDr>`));
+    fs.writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+  });
+  test.afterAll(() => fs.rmSync(file, { force: true }));
+
+  test.beforeEach(async ({ page }) => {
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await page.goto('/knowledge?path=' + encodeURIComponent('default/manual/表示の確認.xlsx'));
+    await expect(page.getByTestId('sheet-grid')).toBeVisible();
+  });
+
+  const cell = (page: Page, ref: [number, number]) => page.locator(`td[data-cell="${ref[0]}:${ref[1]}"]`);
+
+  test('13.1・13.3・13.6・13.7・13.9 印刷範囲、図形、書式、条件付き書式を表示する', async ({ page }) => {
+    await expect(page.locator('th.col-head').first()).toHaveText('B');
+    await expect(page.locator('th.col-head').last()).toHaveText('BA');
+    await expect(page.locator('th.row-head').first()).toHaveText('2');
+    await expect(page.locator('.sheet-table')).not.toContainText('範囲の外');
+    await expect(page.locator('.sheet-table')).toContainText('AXより右');
+    await expect(page.getByTestId('sheet-shape')).toHaveCount(3);
+    await expect(page.getByTestId('sheet-object')).toHaveText('表示できないグラフ');
+    await expect(page.getByTestId('sheet-image')).toHaveCount(1);
+    await expect(cell(page, [2, 1]).locator('b', { hasText: '必ず' })).toHaveCSS('color', 'rgb(192, 0, 0)');
+    await expect(cell(page, [2, 2])).toHaveCSS('text-decoration-line', 'line-through');
+    await expect(cell(page, [3, 0])).toHaveCSS('background-color', 'rgb(255, 242, 204)');
+    await expect(cell(page, [2, 3]).locator('.xl-bar')).toBeVisible();
+    // 選択範囲内で中央: 4 列分の中央に表示する
+    const title = (await cell(page, [0, 0]).locator('span').boundingBox())!;
+    const left = (await cell(page, [0, 0]).boundingBox())!;
+    const right = (await cell(page, [0, 3]).boundingBox())!;
+    expect(Math.abs(title.x + title.width / 2 - (left.x + right.x + right.width) / 2)).toBeLessThanOrEqual(3);
+    await page.screenshot({ path: test.info().outputPath('excel.png') });
+  });
+
+  test('13.4・13.5 マウスとキーボードでセルを選び、コピーする', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const address = page.getByTestId('sheet-address');
+    await expect(address).toHaveText('B2');
+    await cell(page, [1, 0]).click();
+    await expect(address).toHaveText('B3');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowDown');
+    await expect(address).toHaveText('C4');
+    await page.keyboard.press('Enter');
+    await expect(address).toHaveText('C5');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.press('Tab');
+    await expect(address).toHaveText('D4');
+    // ドラッグで範囲
+    await cell(page, [1, 0]).hover();
+    await page.mouse.down();
+    await cell(page, [2, 1]).hover();
+    await page.mouse.up();
+    const box = (await page.getByTestId('sheet-selection').boundingBox())!;
+    const from = (await cell(page, [1, 0]).boundingBox())!;
+    const to = (await cell(page, [2, 1]).boundingBox())!;
+    expect(Math.abs(box.width - (to.x + to.width - from.x))).toBeLessThanOrEqual(3);
+    expect(Math.abs(box.height - (to.y + to.height - from.y))).toBeLessThanOrEqual(3);
+    await page.screenshot({ path: test.info().outputPath('selection.png') });
+    await page.keyboard.press('ControlOrMeta+c');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('区分\t内容\n確認\tログを必ず見る');
+    // Shift+矢印で広げる
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('ControlOrMeta+c');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('区分\t内容\t担当\n確認\tログを必ず見る\t旧担当');
+    // 図形の上のクリックは、下のセルを選ぶ
+    const shape = (await page.getByTestId('sheet-shape').first().boundingBox())!;
+    await page.mouse.click(shape.x + shape.width / 2, shape.y + shape.height / 2);
+    await expect(address).toHaveText('B8');
+    await page.locator('th.col-head', { hasText: /^C$/ }).click();
+    await expect(address).toHaveText('C2');
+  });
+
+  test('13.10 シート内を検索して、一致したセルを選ぶ', async ({ page }) => {
+    await cell(page, [1, 0]).click();
+    await page.keyboard.press('ControlOrMeta+f');
+    const search = page.getByTestId('sheet-search');
+    await expect(search).toBeFocused();
+    await search.fill('axより');
+    await expect(page.getByTestId('sheet-address')).toHaveText('BA4');
+    await expect(page.getByTestId('sheet-matches')).toHaveText('1 / 1 件');
+    await expect(page.getByTestId('sheet-selection')).toBeInViewport();
+    await search.fill('ない言葉');
+    await expect(page.getByTestId('sheet-matches')).toHaveText('見つかりません');
   });
 });

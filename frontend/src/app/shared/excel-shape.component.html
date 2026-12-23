@@ -1,0 +1,45 @@
+@let s = shape();
+@let p = paint();
+@if (s.kind === 'unsupported') {
+  <div class="shape-unsupported" data-testid="sheet-object">
+    <span>表示できない{{ s.label }}</span>
+  </div>
+} @else {
+  <div class="shape" data-testid="sheet-shape" [attr.data-kind]="s.kind" [style.transform]="s.rotation ? 'rotate(' + s.rotation + 'deg)' : null">
+    <svg [attr.width]="s.width || 1" [attr.height]="s.height || 1" aria-hidden="true">
+      @if (s.kind === 'line') {
+        @let l = line();
+        <line [attr.x1]="l.x1" [attr.y1]="l.y1" [attr.x2]="l.x2" [attr.y2]="l.y2" [attr.stroke]="p.stroke" [attr.stroke-width]="p.width" [attr.stroke-dasharray]="p.dash" />
+        @if (l.start) {
+          <polygon [attr.points]="l.start" [attr.fill]="p.stroke" />
+        }
+        @if (l.end) {
+          <polygon [attr.points]="l.end" [attr.fill]="p.stroke" />
+        }
+      } @else if (s.kind === 'ellipse') {
+        <ellipse [attr.cx]="s.width / 2" [attr.cy]="s.height / 2" [attr.rx]="s.width / 2" [attr.ry]="s.height / 2" [attr.fill]="p.fill" [attr.stroke]="p.stroke" [attr.stroke-width]="p.width" [attr.stroke-dasharray]="p.dash" />
+      } @else if (points()) {
+        <polygon [attr.points]="points()" [attr.fill]="p.fill" [attr.stroke]="p.stroke" [attr.stroke-width]="p.width" [attr.stroke-dasharray]="p.dash" />
+      } @else {
+        <rect [attr.width]="s.width" [attr.height]="s.height" [attr.rx]="s.kind === 'roundRect' ? 8 : 0" [attr.fill]="p.fill" [attr.stroke]="p.stroke" [attr.stroke-width]="p.width" [attr.stroke-dasharray]="p.dash" />
+      }
+    </svg>
+    @if (s.paragraphs) {
+      <div class="shape-text" [class.middle]="s.vAlign === 'middle'" [class.bottom]="s.vAlign === 'bottom'">
+        @for (para of s.paragraphs; track $index) {
+          <p [style.text-align]="para.align">
+            @for (run of para.runs; track $index) {
+              <span
+                [style.font-weight]="run.bold ? 'bold' : null"
+                [style.font-style]="run.italic ? 'italic' : null"
+                [style.font-size]="run.size ? run.size / 11 + 'em' : null"
+                [style.color]="run.color ?? null"
+                [textContent]="run.text"
+              ></span>
+            }
+          </p>
+        }
+      </div>
+    }
+  </div>
+}

@@ -1,3 +1,91 @@
+.sheet-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.sheet-address {
+  min-width: 64px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.sheet-search {
+  max-width: 240px;
+}
+
+/* 選択: 範囲を太い枠で囲み、起点のセル以外に色を付ける */
+.sheet-selection,
+.sheet-tint {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.sheet-selection {
+  margin: -1px 0 0 -1px;
+  padding: 0;
+  border: 2px solid var(--sheet-selection, #107c41);
+}
+
+.sheet-tint {
+  background: rgb(16 124 65 / 14%);
+}
+
+.sheet-table th.selected {
+  background: #cfe6da;
+  color: #0b5c30;
+  font-weight: 600;
+}
+
+.sheet-canvas {
+  user-select: none;
+}
+
+/* 下の枠線を隠すときは横並びの入れ物になるため、文字の枠を幅いっぱいに広げて中央にそろえる */
+.sheet-table td .xl-centered span {
+  flex: 1;
+  align-items: stretch;
+}
+
+.sheet-table td .xl-marked {
+  position: relative;
+}
+
+.sheet-table .xl-bar {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  bottom: 2px;
+  max-width: calc(100% - 4px);
+  opacity: 0.4;
+}
+
+.sheet-table .xl-icon {
+  float: left;
+  margin-right: 4px;
+  font-style: normal;
+}
+
+.sheet-table .xl-marked span {
+  position: relative;
+}
+
+.sheet-table .xl-cell b {
+  font-weight: normal;
+}
+
+.sheet-shape {
+  position: absolute;
+  pointer-events: none;
+}
+
 .sheet-table-wrap {
   position: relative;
   overflow: auto;
