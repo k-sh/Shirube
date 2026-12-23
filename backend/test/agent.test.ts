@@ -628,6 +628,14 @@ describe('CodexRunner', () => {
     expect(input.progress).toEqual(['AI を起動しています…']);
   });
 
+  it('始める前に中止されていれば起動しない', async () => {
+    const m = make();
+    const ac = new AbortController();
+    ac.abort();
+    await expect(m.runner.run(runInput(m.runDir, { signal: ac.signal }))).rejects.toThrow('処理が中断されました');
+    expect(m.child.killed).toEqual([]);
+  });
+
   it('中断シグナルで停止', async () => {
     const m = make();
     const ac = new AbortController();

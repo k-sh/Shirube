@@ -28,8 +28,6 @@ export interface PlacedAgent {
   key: string;
   description: string;
   instructions: string;
-  /** 登録したもので、置く形式が同じなら内容をそのまま使う */
-  raw?: { content: string; ext: '.md' | '.toml' };
 }
 
 /**
@@ -125,7 +123,6 @@ export function placeNames(selected: SelectedKnowledge[], common: { skills: stri
         key: `${kb}/${a.name}`,
         description: a.description,
         instructions: `${a.instructions}\n\nこのサブエージェントは \`knowledge/${kb}/\` のナレッジのものです。指示の中の相対パスはここからです。`,
-        ...(a.file.origin === 'registered' ? { raw: { content: a.content, ext: a.file.rest.endsWith('.toml') ? '.toml' : '.md' } as const } : {}),
       });
     }
   }
@@ -133,16 +130,13 @@ export function placeNames(selected: SelectedKnowledge[], common: { skills: stri
 }
 
 /**
- * サブエージェントのファイルの内容を作る。登録したもので形式が同じならそのまま(名前だけ直す)、
- * ほかは名前・説明・指示だけを引き継ぐ(権限・フックなどの指定は持ち込まない)。
+ * サブエージェントのファイルの内容を作る。名前・説明・指示だけを引き継ぐ(権限・フックなどの指定は持ち込まない)。
  *
  * @param a - サブエージェント
  * @param ext - 置く形式
  * @returns 内容
  */
 export function agentFile(a: PlacedAgent, ext: '.md' | '.toml'): string {
-  if (a.raw?.ext === ext)
-    return a.raw.content.replace(ext === '.toml' ? /^name\s*=.*$/m : /^name:.*$/m, ext === '.toml' ? `name = ${JSON.stringify(a.name)}` : `name: ${a.name}`);
   if (ext === '.toml')
     return `name = ${JSON.stringify(a.name)}\ndescription = ${JSON.stringify(a.description)}\ndeveloper_instructions = ${JSON.stringify(a.instructions)}\n`;
   return `---\nname: ${a.name}\ndescription: ${JSON.stringify(a.description)}\n---\n\n${a.instructions}\n`;

@@ -581,7 +581,8 @@ export class AgentConfigComponent {
    */
   readonly checkAction = (a: TreeAction): string | null => {
     const t = this.viewTree() as AgentConfigTree;
-    const files = this.draft.files();
+    // ナレッジのフォルダのファイルも「ある」とする(雛形で気づかずに上書きしない)
+    const files = [...this.draft.files(), ...(this.info()?.folderFiles ?? [])];
     const skillOf = (p: string): string => p.slice(t.skillsDir.length + 1).split('/')[0];
     switch (a.type) {
       case 'create-extra': {

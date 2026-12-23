@@ -12,6 +12,12 @@ export interface PromptInfo {
   description: string;
 }
 
+/** 未保存の変更(内部のパス) */
+export interface PromptDraft {
+  writes: Map<string, string>;
+  removes: string[];
+}
+
 export interface ExpandedPrompt {
   /** AI に渡す質問 */
   content: string;
@@ -30,22 +36,30 @@ export class PromptCommands {
   ) {}
 
   /**
-   * すべてのプロンプト(ファイルを含む)。
+   * すべてのプロンプト(内容を含む)。
    *
-   * @returns 名前・ナレッジ・説明・ファイル
+   * @param draft - 重ねる未保存の変更(試し実行)
+   * @returns 名前・ナレッジ・説明・内容
    */
-  private all(): Array<{ name: string; knowledge: string; description: string; full: string }> {
+  private all(draft: PromptDraft | null = null): Array<{ name: string; knowledge: string; description: string; md: string }> {
     const layout = this.getSettings().agent.configLayout;
-    return this.knowledgeNames().flatMap((knowledge) =>
-      [...this.workspace.knowledgeConfig(knowledge, layout).files.values()]
-        .filter((f) => f.rest.startsWith('prompts/'))
-        .map((f) => ({
-          name: f.rest.slice('prompts/'.length, -'.md'.length),
-          knowledge,
-          description: frontValue(splitFrontMatter(fs.readFileSync(f.full, 'utf8')).front, 'description'),
-          full: f.full,
-        })),
-    );
+    return this.knowledgeNames().flatMap((knowledge) => {
+      const files = new Map<string, string>();
+      for (const f of this.workspace.knowledgeConfig(knowledge, layout).files.values()) {
+        if (!f.rest.startsWith('prompts/')) continue;
+        // 未保存の削除(登録したものだけ)は除く
+        if (f.origin === 'registered' && draft?.removes.includes(`knowledge/${knowledge}/${f.rest}`)) continue;
+        files.set(f.rest, fs.readFileSync(f.full, 'utf8'));
+      }
+      const prefix = `knowledge/${knowledge}/`;
+      for (const [p, md] of draft?.writes ?? []) if (p.startsWith(`${prefix}prompts/`)) files.set(p.slice(prefix.length), md);
+      return [...files].map(([rest, md]) => ({
+        name: rest.slice('prompts/'.length, -'.md'.length),
+        knowledge,
+        description: frontValue(splitFrontMatter(md).front, 'description'),
+        md,
+      }));
+    });
   }
 
   /**
@@ -72,18 +86,19 @@ export class PromptCommands {
    * 質問の先頭がプロンプトの呼び出し(`/ナレッジ-名前`。名前が 1 つだけなら `/名前` も)なら、本文に展開する(`$ARGUMENTS` があれば置き換え、なければ後ろに加える)。
    *
    * @param question - 利用者の質問
+   * @param draft - 重ねる未保存の変更(試し実行)
    * @returns AI に渡す質問と、プロンプトを持つナレッジ
    */
-  expand(question: string): ExpandedPrompt {
+  expand(question: string, draft: PromptDraft | null = null): ExpandedPrompt {
     const same = { content: question, knowledge: null };
     const m = COMMAND.exec(question);
     if (!m) return same;
     const [, command, args = ''] = m;
-    const all = this.all();
+    const all = this.all(draft);
     const full = all.filter((p) => `${p.knowledge}-${p.name}` === command);
     const found = full.length ? full : all.filter((p) => p.name === command);
     if (found.length !== 1) return same;
-    const body = splitFrontMatter(fs.readFileSync(found[0].full, 'utf8')).body.trim();
+    const body = splitFrontMatter(found[0].md).body.trim();
     const placeholder = /\$ARGUMENTS|\$\{input:[^}]*\}/g;
     const content = placeholder.test(body) ? body.replace(placeholder, () => args.trim()) : [body, args.trim()].filter(Boolean).join('\n\n');
     return { content, knowledge: found[0].knowledge };

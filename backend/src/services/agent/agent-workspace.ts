@@ -16,7 +16,7 @@ import {
   type ExtraKind,
 } from './agent-extras';
 import { KNOWLEDGE_LINKS, placeKnowledge } from './knowledge-link';
-import { KNOWLEDGE_PREFIX, readKnowledgeConfig, readRegistered, validKnowledgeRest, type KnowledgeConfig } from './knowledge-config';
+import { KNOWLEDGE_PREFIX, MAX_CONFIG_BYTES, readKnowledgeConfig, readRegistered, validKnowledgeRest, type KnowledgeConfig } from './knowledge-config';
 import {
   agentFile,
   copyKnowledgeSkills,
@@ -652,6 +652,9 @@ export class AgentWorkspace {
       shape(ch.path);
       if ('from' in ch) shape(ch.from);
       if (seen.has(ch.path)) throw problem(i, 'path', '同じパスの変更が重複しています');
+      // ナレッジの設定は、読み取りの上限(バイト数)を超えると使われないため、保存させない
+      if (ch.path.startsWith(KNOWLEDGE_PREFIX) && 'content' in ch && Buffer.byteLength(ch.content) > MAX_CONFIG_BYTES)
+        throw problem(i, 'content', '1MB を超える内容は保存できません');
       seen.add(ch.path);
       const isFolder = (p: string): boolean => p.startsWith(SKILLS_PREFIX) && !p.slice(SKILLS_PREFIX.length).includes('/');
       if (isFolder(ch.path) || [...current.keys()].some((k) => k.startsWith(`${ch.path}/`)))
@@ -1139,6 +1142,13 @@ export class AgentWorkspace {
       const shared = this.runnerHome(runner);
       if (fs.existsSync(shared)) fs.cpSync(shared, configHome, { recursive: true });
       else fs.mkdirSync(configHome, { recursive: true });
+    } else if (runner === 'codex' && all.length < every.length) {
+      // Codex は CODEX_HOME の SKILL も読むため、対象の SKILL だけを置いた場所を使う
+      configHome = path.join(runDir, AGENT_HOME);
+      fs.mkdirSync(configHome, { recursive: true });
+      const config = path.join(this.codexHome, 'config.toml');
+      if (fs.existsSync(config)) fs.copyFileSync(config, path.join(configHome, 'config.toml'));
+      this.copySkills(path.join(configHome, 'skills'), all);
     }
     const link = path.join(runDir, KNOWLEDGE_LINKS);
     fs.mkdirSync(link);

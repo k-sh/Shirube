@@ -194,7 +194,7 @@ export class AgentTrialService {
       const runner = this.d.runners[s.agent.runner];
       if (!runner) throw new AgentError('エージェントが設定されていません');
       // 選ぶ手がかり(ナレッジの説明・紐付け)は保存済みの設定を使う
-      const expanded = this.d.prompts.expand(question);
+      const expanded = this.d.prompts.expand(question, plan);
       const selection = await this.d.selector.select({
         question: expanded.content,
         system,

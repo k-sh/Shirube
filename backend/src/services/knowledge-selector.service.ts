@@ -109,7 +109,9 @@ export class KnowledgeSelector {
       );
       const picked = parseSelection(text, names);
       return picked.names.length ? { names: picked.names, source: 'ai', reason: picked.reason } : fallback;
-    } catch {
+    } catch (e) {
+      // 中止(接続の切断など)は、選べなかったことにせず、そのまま止める
+      if (req.signal?.aborted) throw e;
       return fallback;
     }
   }

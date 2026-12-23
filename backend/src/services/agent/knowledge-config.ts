@@ -105,9 +105,10 @@ interface Found {
  * @param root - 起点(ナレッジのフォルダか登録先)の実パス
  * @param dir - 起点からの相対ディレクトリ
  * @param problems - 除いた理由を足す先
+ * @param limit - 読むファイル数の上限
  * @returns ファイル(名前順)
  */
-function walk(root: string, dir: string, problems: KnowledgeProblem[]): Found[] {
+function walk(root: string, dir: string, problems: KnowledgeProblem[], limit = MAX_FOLDER_FILES): Found[] {
   const out: Found[] = [];
   const visit = (rel: string, seen: Set<string>): void => {
     const full = path.join(root, rel);
@@ -125,16 +126,39 @@ function walk(root: string, dir: string, problems: KnowledgeProblem[]): Found[] 
     }
     if (stat.isDirectory()) {
       if (seen.has(real)) return;
-      for (const name of fs.readdirSync(real).sort()) {
-        if (!name.startsWith('.') && out.length < MAX_FOLDER_FILES) visit(`${rel}/${name}`, new Set([...seen, real]));
+      let names: string[];
+      try {
+        names = fs.readdirSync(real).sort();
+      } catch {
+        problems.push({ path: rel, reason: '読めないため使いません' });
+        return;
+      }
+      for (const name of names) {
+        if (!name.startsWith('.') && out.length < limit) visit(`${rel}/${name}`, new Set([...seen, real]));
       }
     } else {
       if (stat.size > MAX_CONFIG_BYTES) problems.push({ path: rel, reason: '1MB を超えるため使いません' });
+      else if (!readable(real)) problems.push({ path: rel, reason: '読めないため使いません' });
       else out.push({ rel, full: real });
     }
   };
   visit(dir, new Set());
   return out;
+}
+
+/**
+ * ファイルを読む権限があるか。
+ *
+ * @param full - ファイル
+ * @returns 読めれば true
+ */
+function readable(full: string): boolean {
+  try {
+    fs.accessSync(full, fs.constants.R_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -219,7 +243,8 @@ function readFolder(dir: string, layout: AgentConfigLayout): KnowledgeConfig {
 export function readRegistered(dir: string): KnowledgeFile[] {
   if (!fs.existsSync(dir)) return [];
   const root = fs.realpathSync(dir);
-  return walk(root, '.', [])
+  // 登録したものは、保存のときに大きさを確かめているため、数では打ち切らない
+  return walk(root, '.', [], Infinity)
     .map((f) => ({ rest: f.rel.replace(/^\.\//, ''), full: f.full, origin: 'registered' as const }))
     .filter((f) => validKnowledgeRest(f.rest));
 }
@@ -263,6 +288,17 @@ export function splitFrontMatter(md: string): { front: string; body: string } {
  * @returns 値(なければ空)
  */
 export function frontValue(front: string, key: string): string {
-  const m = new RegExp(`^${key}[ \\t]*:[ \\t]*(.*)$`, 'm').exec(front);
-  return (m?.[1] ?? '').trim().replace(/^["']|["']$/g, '');
+  const lines = front.split(/\r?\n/);
+  const head = new RegExp(`^${key}[ \\t]*:[ \\t]*(.*)$`);
+  const i = lines.findIndex((l) => head.test(l));
+  if (i < 0) return '';
+  let value = head.exec(lines[i])![1].trim();
+  // 続きの行(字下げ)は、複数行の書き方(`>`・`|`)・箇条書き・折り返しの値
+  const rest: string[] = [];
+  for (let j = i + 1; j < lines.length && /^([ \t]+|$)/.test(lines[j]); j++) if (lines[j].trim()) rest.push(lines[j].trim());
+  if (rest.length) {
+    if (value === '' && rest.every((l) => l.startsWith('- '))) value = rest.map((l) => l.slice(2).replace(/^["']|["']$/g, '')).join(', ');
+    else value = [/^[|>][-+0-9]*$/.test(value) ? '' : value, ...rest].filter(Boolean).join(' ');
+  }
+  return value.replace(/^["']|["']$/g, '');
 }

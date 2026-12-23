@@ -154,16 +154,22 @@ export class ChatPage {
   readonly liveSession = signal<string | null>(null);
   /** 呼び出せるプロンプト(`/` を入力したときに読み込む) */
   private readonly prompts = signal<PromptInfo[]>([]);
-  /** 入力中の内容(一覧の絞り込みに使う) */
+  /** 入力欄の内容(`input` の実体。一覧の絞り込みに使う) */
   private readonly typed = signal('');
+  /** Esc で一覧を閉じたときの内容(同じ内容の間は出さない) */
+  private readonly dismissed = signal('');
   /** 一覧で選んでいる位置 */
   readonly promptIndex = signal(0);
   /** 一覧を読み込んだ対象システム(読み直しの判定に使う。未読込は undefined) */
   private promptsFor: string | undefined;
   /** 先頭が `/` で、まだ空白を入れていないときに出すプロンプトの一覧 */
   readonly promptMatches = computed(() => {
-    const m = /^\/(\S*)$/.exec(this.typed());
-    return m ? this.prompts().filter((p) => p.command.slice(1).includes(m[1]) || p.name.includes(m[1])) : [];
+    const text = this.typed();
+    const m = /^\/(\S*)$/.exec(text);
+    if (!m || text === this.dismissed()) return [];
+    const found = this.prompts().filter((p) => p.command.slice(1).includes(m[1]) || p.name.includes(m[1]));
+    // 入力しきった呼び出しは先頭にする(Enter でそのまま送る)
+    return found.sort((a, b) => Number(b.command === text) - Number(a.command === text));
   });
   /** 読み上げ用の領域に入れる文言(経路が決まったとき・確認を受けたとき) */
   readonly announce = signal('');
@@ -178,7 +184,12 @@ export class ChatPage {
     return map;
   });
   readonly currentTitle = computed(() => this.sessions().find((s) => s.id === this.currentId())?.title ?? '新しいチャット');
-  input = '';
+  get input(): string {
+    return this.typed();
+  }
+  set input(value: string) {
+    this.typed.set(value);
+  }
   editTitle = '';
   /** 送信時に作成したセッションへの遷移では履歴を再読込しない */
   private skipLoadFor: string | null = null;
@@ -513,7 +524,7 @@ export class ChatPage {
    * @param value - 入力欄の内容
    */
   async onInput(value: string): Promise<void> {
-    this.typed.set(value);
+    this.dismissed.set('');
     this.promptIndex.set(0);
     if (!value.startsWith('/')) {
       // 次に `/` を入力したときに読み直す(管理者の変更を反映する)
@@ -538,7 +549,6 @@ export class ChatPage {
    */
   choosePrompt(p: PromptInfo): void {
     this.input = `${p.command} `;
-    this.typed.set(this.input);
   }
 
   /**
@@ -549,10 +559,10 @@ export class ChatPage {
    */
   private promptKey(ev: KeyboardEvent): boolean {
     const list = this.promptMatches();
-    if (!list.length || this.typed() !== this.input || ev.isComposing) return false;
+    if (!list.length || ev.isComposing) return false;
     const i = Math.min(this.promptIndex(), list.length - 1);
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') this.promptIndex.set((i + (ev.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length);
-    else if (ev.key === 'Escape') this.typed.set('');
+    else if (ev.key === 'Escape') this.dismissed.set(this.input);
     else if ((ev.key === 'Enter' && !ev.shiftKey) || ev.key === 'Tab') {
       // 入力しきった呼び出しは、Enter でそのまま送る
       if (ev.key === 'Enter' && list[i].command === this.input) return false;

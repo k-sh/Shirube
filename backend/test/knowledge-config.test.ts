@@ -121,7 +121,6 @@ describe('ナレッジの設定の読み取り', () => {
     expect(agentFile(first, '.md')).toContain('name: a-checker');
     expect(agentFile(first, '.toml')).toContain('name = "a-checker"');
     expect(agentFile(second, '.md')).toContain('name: b-checker');
-    expect(agentFile({ ...second, raw: { content: 'name = "x"\n', ext: '.toml' } }, '.toml')).toBe('name = "b-checker"\n');
     const md = knowledgeInstructions([a, b], (t) => t.replaceAll('{{OUTPUT_DIR}}', 'outputs/'));
     expect(md).toContain('## ナレッジ a の指示');
     expect(md).toContain('A の指示 outputs/');
@@ -133,5 +132,8 @@ describe('ナレッジの設定の読み取り', () => {
     expect(splitFrontMatter('本文').front).toBe('');
     expect(frontValue("a: 'x'", 'a')).toBe('x');
     expect(frontValue('', 'a')).toBe('');
+    expect(frontValue('d: >-\n  一行目\n\n  二行目\nx: 1', 'd')).toBe('一行目 二行目');
+    expect(frontValue('paths:\n  - "a/**"\n  - b', 'paths')).toBe('a/**, b');
+    expect(frontValue('d: はじめ\n  つづき', 'd')).toBe('はじめ つづき');
   });
 });
