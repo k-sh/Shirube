@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import type { IconName } from '../shared/icon.component';
 import { KIND_ICON } from '../shared/kind-icon';
-import type { SearchRange } from './models';
+import type { KnowledgeSelection, SearchRange, ThoughtStep } from './models';
 
 /**
  * API のエラーから、画面に出すメッセージを取り出す。
@@ -216,4 +216,32 @@ export function splitRanges(text: string, ranges: SearchRange[] = []): TextPart[
   }
   if (pos < text.length) parts.push({ text: text.slice(pos), hit: false });
   return parts;
+}
+
+/**
+ * 思考の過程を、調査(ナレッジ・まとめ)ごとに分ける。調査が 1 つのときは、名前のない 1 組になる。
+ *
+ * @param steps - 受け取った順の思考の過程
+ * @returns 最初に現れた順の組
+ */
+export function thoughtGroups(steps: ThoughtStep[]): Array<{ knowledge: string; steps: ThoughtStep[] }> {
+  const groups = new Map<string, ThoughtStep[]>();
+  for (const step of steps) {
+    const key = step.knowledge ?? '';
+    groups.set(key, [...(groups.get(key) ?? []), step]);
+  }
+  return [...groups].map(([knowledge, list]) => ({ knowledge, steps: list }));
+}
+
+/**
+ * 調べたナレッジの表示(追加で調べたもの・調べられなかったものに印を付ける)。
+ *
+ * @param k - 回答の記録
+ * @returns 表示する文言
+ */
+export function knowledgeChips(k: KnowledgeSelection): string[] {
+  const failed = k.failed ?? [];
+  return [...new Set([...k.names, ...failed])].map((name) =>
+    failed.includes(name) ? `${name}(調べられませんでした)` : k.added?.includes(name) ? `${name}(追加で調査)` : name,
+  );
 }

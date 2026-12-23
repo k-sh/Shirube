@@ -1406,4 +1406,88 @@ describe('ChatPage', () => {
       expect(c.focusMessageId()).toBeNull();
     });
   });
+
+  it('/ でプロンプトの一覧を出し、キーで選んで入力欄に入れる', async () => {
+    chat['prompts'] = vi.fn().mockResolvedValue([
+      { command: '/incident', name: 'incident', knowledge: 'a', description: '障害' },
+      { command: '/memo', name: 'memo', knowledge: 'b', description: '' },
+    ]);
+    const { c } = await create();
+    const key = (k: string) => {
+      const ev = new KeyboardEvent('keydown', { key: k, cancelable: true });
+      c.onKeydown(ev);
+      return ev.defaultPrevented;
+    };
+    const type = async (v: string) => {
+      c.input = v;
+      await c.onInput(v);
+    };
+    await type('/');
+    expect(c.promptMatches().map((p) => p.command)).toEqual(['/incident', '/memo']);
+    key('ArrowDown');
+    expect(c.promptIndex()).toBe(1);
+    key('ArrowUp');
+    key('ArrowUp');
+    expect(c.promptIndex()).toBe(1);
+    expect(key('Tab')).toBe(true);
+    expect(c.input).toBe('/memo ');
+    expect(c.promptMatches()).toEqual([]);
+    await type('/inc');
+    expect(c.promptMatches()).toHaveLength(1);
+    expect(key('Escape')).toBe(true);
+    expect(c.promptMatches()).toEqual([]);
+    await type('/inc');
+    key('Enter');
+    expect(c.input).toBe('/incident ');
+    expect(chat['prompts']).toHaveBeenCalledTimes(1);
+    // ふつうの入力の後は読み直し、失敗したら一覧を出さない
+    await type('q');
+    chat['prompts'].mockRejectedValue(new Error('x'));
+    await type('/');
+    expect(c.promptMatches()).toEqual([]);
+  });
+
+  it('ナレッジごとの調査の状態と、思考の過程の組、追加・失敗の印を出す', async () => {
+    const { f, c, el } = await create();
+    params.next(convertToParamMap({ id: 's1' }));
+    await f.whenStable();
+    c.busy.set(true);
+    c.liveSession.set('s1');
+    c.progress.set('送信しています…');
+    c.onEvent({ type: 'research', knowledge: 'a', state: 'running' }, 's1');
+    c.onEvent({ type: 'research', knowledge: 'b', state: 'waiting' }, 's1');
+    c.onEvent({ type: 'progress', text: '読んでいます', knowledge: 'a' }, 's1');
+    c.onEvent({ type: 'research', knowledge: 'b', state: 'running' }, 's1');
+    c.onEvent({ type: 'research', knowledge: 'c', state: 'running', added: true }, 's1');
+    c.onEvent({ type: 'progress', text: '回答をまとめています…', knowledge: 'まとめ' }, 's1');
+    await f.whenStable();
+    const rows = el.querySelector('[data-testid=research]')!.textContent!;
+    expect(rows).toContain('調査中');
+    expect(rows).toContain('読んでいます');
+    expect(rows).toContain('追加: ');
+    expect(el.querySelector('[data-testid=progress]')!.textContent).toContain('回答をまとめています');
+    // 画面を離れている間も集める
+    c.onEvent({ type: 'research', knowledge: 'a', state: 'done' }, 'other');
+    expect(c.research()[0].state).toBe('done');
+    c.busy.set(false);
+    c.onEvent(
+      {
+        type: 'assistant_message',
+        message: msg(2, 'assistant', {
+          knowledge: { names: ['a', 'c'], added: ['c'], failed: ['b'], source: 'ai', reason: 'r' },
+          thoughts: [
+            { kind: 'reasoning', text: 'x', knowledge: 'a' },
+            { kind: 'command', text: 'y', knowledge: 'まとめ' },
+          ],
+        }),
+      },
+      's1',
+    );
+    await f.whenStable();
+    const chips = el.querySelector('[data-testid=answer-knowledge]')!.textContent!;
+    expect(chips).toContain('c(追加で調査)');
+    expect(chips).toContain('b(調べられませんでした)');
+    const summaries = [...el.querySelectorAll('[data-testid=thoughts] summary')].map((x) => x.textContent!.trim());
+    expect(summaries).toEqual(['思考の過程: a(1 件)', '思考の過程: まとめ(1 件)']);
+  });
 });

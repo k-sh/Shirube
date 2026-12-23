@@ -56,7 +56,7 @@
   @if (thoughts().length) {
     <details class="config-trial-thoughts" [open]="running()">
       <summary>思考の過程({{ thoughts().length }})</summary>
-      <app-thought-list [steps]="thoughts()" [follow]="running()" />
+      <app-thought-list [steps]="thoughts()" [follow]="running()" [tagged]="true" />
     </details>
   }
   @if (error()) {

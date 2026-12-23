@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: 調べたナレッジの表示とプロンプト(chat-view 要件 17)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/app.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/chat/chat.page.css">
+<style>
+  /* ---- 提案するスタイル(実装でコンポーネントの .css に加える) ---- */
+  .kc-target { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+  .kc-badge { margin-left: auto; font-size: var(--text-xs); padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--fg-secondary); }
+  .kc-knowledge { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--fg-secondary); margin-bottom: var(--space-2); }
+  .kc-chip { padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--fg); }
+  .kc-prompts { border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--panel); padding: 4px; margin-bottom: var(--space-2); }
+  .kc-prompt { display: flex; gap: var(--space-3); padding: 6px 8px; border-radius: var(--radius-sm); }
+  .kc-prompt.active { background: var(--border); }
+  .kc-prompt code { min-width: 14em; }
+  /* ---- モックの説明用(実装しない) ---- */
+  body { overflow: auto; height: auto; }
+  .mock-banner { background: #fff8db; border-bottom: 1px solid #ecd98a; padding: 12px 24px; font-size: 14px; }
+  .mock-screen { max-width: 1100px; margin: 28px auto; padding: 0 24px; }
+  .mock-caption { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+  .mock-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #8c2341; color: #fff; font-size: 14px; flex: none; }
+  .mock-notes { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
+  .mock-frame { border: 1px dashed var(--border-strong); border-radius: 12px; padding: 16px; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 2px; border-radius: 4px; }
+  .mock-cols { display: grid; grid-template-columns: 330px minmax(0,1fr); gap: 16px; }
+  .mock-frame textarea { width: 100%; }
+</style></head>
+<body><div class="mock-banner"><strong>画面イメージ案(モック)</strong>: チャット画面。黄色の枠が新しく加わる部分です。画面に「ナレッジの選択欄」は加えません。</div><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">1</span>指定なし: AI が選んだナレッジと理由を回答に出す</h2><ul class="mock-notes"><li>複数が必要なら複数選びます。回答の準備中は「調べるナレッジを選んでいます…」と出ます</li></ul><div class="mock-frame"><div class="message user"><div class="bubble"><div class="user-text">受注の夜間バッチが止まったときの連絡先は?</div></div></div><div class="message assistant"><div class="bubble"><div class="kc-knowledge mock-new">調べたナレッジ <span class=kc-chip>sales</span><span class=kc-chip>ops</span><span>AI が選択: 受注の手順と、共通の運用の連絡網が必要なため</span></div><p>一次連絡は運用当番です…</p></div></div></div></section><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">2</span>対象システムを選んだとき: 紐づくナレッジを使う</h2><ul class="mock-notes"><li>AI の選択はしません</li></ul><div class="mock-frame"><div class="message user"><div class="bubble"><div class="user-text">夜間バッチの再実行の方法は?</div><div class="question-system">受注システム</div></div></div><div class="message assistant"><div class="bubble"><div class="kc-knowledge mock-new">調べたナレッジ <span class=kc-chip>sales</span><span>対象システム「受注システム」の紐付け</span></div><p>再実行は…</p></div></div></div></section><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">3</span>質問欄で / を入力すると、プロンプトを選べる</h2><ul class="mock-notes"><li>↑↓ と Enter で選び、後ろに内容を書いて送ります</li></ul><div class="mock-frame"><div class="kc-prompts mock-new"><div class="kc-prompt active"><code>/sales-incident</code><span>障害の一次対応の手順を調べる</span><span class="kc-badge">sales</span></div><div class="kc-prompt"><code>/ops-release-check</code><span>リリース前の確認項目</span><span class="kc-badge">ops</span></div></div><div class="composer-row" style="display:flex;gap:8px"><textarea rows="1">/</textarea><button type="button" class="primary">送信</button></div></div></section></body></html>

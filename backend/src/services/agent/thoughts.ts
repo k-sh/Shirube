@@ -23,8 +23,12 @@ export class ThoughtCollector {
 
   /**
    * @param masks - 置き換えるパス。長いものから置き換える(ナレッジディレクトリが作業ディレクトリの中にあっても正しく置き換える)
+   * @param knowledge - 思考の過程に付ける、調査の名前(ナレッジの名前か「まとめ」)
    */
-  constructor(masks: PathMask[]) {
+  constructor(
+    masks: PathMask[],
+    private readonly knowledge?: string,
+  ) {
     this.masks = masks
       .map((m) => ({ from: m.from.replace(/\/+$/, ''), to: m.to.replace(/\/+$/, '') }))
       .filter((m) => m.from.length > 1)
@@ -46,7 +50,7 @@ export class ThoughtCollector {
     // 文字(コードポイント)の途中で切らない
     const chars = Array.from(text);
     if (chars.length > THOUGHT_MAX_CHARS) text = `${chars.slice(0, THOUGHT_MAX_CHARS).join('')}…`;
-    const out = { kind: step.kind, text };
+    const out = { kind: step.kind, text, ...(this.knowledge ? { knowledge: this.knowledge } : {}) };
     this.steps.push(out);
     return out;
   }

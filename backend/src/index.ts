@@ -11,6 +11,8 @@ for (const v of env.ignoredVars) {
   console.warn(`[warn] ${v} は使われません(無視します)。KNOWLEDGE_DIR<番号>・KNOWLEDGE_NAME<番号> で指定してください`);
 }
 c.workspace.sync(c.settings.get());
+// 失敗しても、質問のときに写すので起動は続ける
+void c.workspace.prepareMirrors().catch((e: unknown) => console.warn('[knowledge-compass] ナレッジの写しを作れませんでした', e));
 const generated = c.auth.ensureInitialAdmin(env.initialAdmin.username, env.initialAdmin.password);
 if (generated) {
   console.log(`[init] 初期管理者を作成しました: ユーザ名=${env.initialAdmin.username} パスワード=${generated}(ログイン後に変更してください)`);

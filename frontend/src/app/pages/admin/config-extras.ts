@@ -55,3 +55,26 @@ export function hookTemplate(layoutRunner: string): string {
   }
   return JSON.stringify({ hooks: { PostToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'echo "hook"' }] }] } }, null, 2) + '\n';
 }
+
+/**
+ * 新しい指示(ナレッジ)のひな形を作る。
+ *
+ * @param ext - 拡張子(Claude Code の形は適用条件を `paths` に書く)
+ * @param dir - 置き先のディレクトリ
+ * @returns ファイルの内容
+ */
+export function ruleTemplate(ext: string, dir: string): string {
+  const key = ext === '.md' && dir.endsWith('.claude/rules') ? 'paths' : 'applyTo';
+  return `---\n${key}: "**"\n---\n\n指示を書いてください。\n`;
+}
+
+/**
+ * 新しいプロンプトのひな形を作る。
+ *
+ * @param name - 名前
+ * @param description - 説明
+ * @returns ファイルの内容
+ */
+export function promptTemplate(name: string, description: string): string {
+  return `---\ndescription: ${oneLine(description) || name}\n---\n\n依頼の内容を書いてください。\n$ARGUMENTS\n`;
+}

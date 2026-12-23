@@ -53,6 +53,28 @@
       </section>
     }
   }
+  @if (knowledge().length > 1) {
+    <section class="sys-kind">
+      <h3>調べるナレッジ</h3>
+      <table class="grid small sys-skill-table" data-testid="system-knowledge">
+        <thead>
+          <tr>
+            <th>システム</th>
+            <th>調べるナレッジ</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (sys of systems(); track sys) {
+            <tr>
+              <td class="sys">{{ sys }}</td>
+              <td>{{ searched(sys).join('、') || '指定なし(AI が選ぶ)' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <p class="muted small">対象システムを選んだ質問では、この欄のナレッジを調べます。上のチェックで決まります。</p>
+    </section>
+  }
   <div class="sys-skill-actions">
     <button type="button" class="primary" [disabled]="saving() || !dirty()" (click)="save()" data-testid="system-skills-save">保存</button>
     @if (dirty()) {

@@ -392,7 +392,7 @@ export class AgentHistoryService {
     const { path, skill } = scope;
     const skillPrefix = skill === undefined ? null : `${SKILLS_PREFIX}${skill}/`;
     const inScope = (p: string): boolean => (path !== undefined ? p === path : skillPrefix !== null ? p.startsWith(skillPrefix) : true);
-    const paths = Object.keys(target).filter(inScope);
+    const paths = Object.keys(target).filter((p) => inScope(p) && this.workspace.isWritablePath(p));
     if (path !== undefined && !paths.length)
       throw new AppError('VALIDATION', 'この版にないファイルは戻せません', [{ path: 'path', message: 'この版にないファイルです' }]);
     if (skillPrefix !== null && !paths.length)

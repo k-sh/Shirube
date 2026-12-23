@@ -126,7 +126,7 @@ export class ConfigTrialComponent implements OnDestroy {
   private onEvent(e: AgentTrialEvent): void {
     switch (e.type) {
       case 'progress':
-        this.progress.set(e.text);
+        this.progress.set(e.knowledge ? `${e.knowledge}: ${e.text}` : e.text);
         break;
       case 'route':
         if (!this.agents().includes(e.agent)) this.agents.update((l) => [...l, e.agent]);

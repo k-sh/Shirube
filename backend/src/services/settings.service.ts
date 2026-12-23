@@ -153,8 +153,8 @@ const formatRuleSchema = z
     return { ...r, value: dir };
   });
 
-/** システムごとの対応づけの名前の一覧(SKILL・サブエージェント・フックの名前の規則) */
-const harnessNames = z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)).max(100);
+/** システムごとの対応づけの名前の一覧(SKILL・サブエージェント・フックの名前の規則。ナレッジのものは `<ナレッジ>/<名前>`) */
+const harnessNames = z.array(z.string().regex(/^([a-z0-9][a-z0-9-]{0,63}\/)?[a-z0-9][a-z0-9-]{0,63}$/)).max(100);
 
 const appSchema = z.object({
   title: z.string().min(1).max(100),

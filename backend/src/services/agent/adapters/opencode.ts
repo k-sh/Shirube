@@ -14,9 +14,10 @@ export const OPENCODE_MESSAGE = '添付のファイル(.prompt.md)の指示に�
  *
  * @param baseUrl - CLI が使うベース URL(Knowledge Compass の中継)
  * @param model - モデル
+ * @param dirs - 実行ディレクトリの外で、読み書きを許すディレクトリ
  * @returns 設定の JSON 文字列
  */
-export function opencodeConfig(baseUrl: string, model: string): string {
+export function opencodeConfig(baseUrl: string, model: string, dirs: string[] = []): string {
   return JSON.stringify({
     autoupdate: false,
     share: 'disabled',
@@ -28,7 +29,12 @@ export function opencodeConfig(baseUrl: string, model: string): string {
         models: { [model]: { name: model } },
       },
     },
-    permission: { edit: 'allow', bash: 'allow', webfetch: 'deny' },
+    permission: {
+      edit: 'allow',
+      bash: 'allow',
+      webfetch: 'deny',
+      ...(dirs.length ? { external_directory: Object.fromEntries(dirs.map((d) => [`${d}/**`, 'allow'])) } : {}),
+    },
     tools: { webfetch: false, websearch: false },
   });
 }
@@ -71,7 +77,7 @@ export const opencodeAdapter: CliAdapter = {
         XDG_DATA_HOME: path.join(home, 'data'),
         XDG_CACHE_HOME: path.join(home, 'cache'),
         XDG_STATE_HOME: path.join(home, 'state'),
-        OPENCODE_CONFIG_CONTENT: opencodeConfig(llm.base, input.model),
+        OPENCODE_CONFIG_CONTENT: opencodeConfig(llm.base, input.model, input.extraDirs),
         // 本物のキーではなく、実行ごとの使い捨てトークン(Knowledge Compass の中継が本物のキーに差し替える)
         QA_LLM_API_KEY: llm.key,
         OPENCODE_DISABLE_AUTOUPDATE: '1',

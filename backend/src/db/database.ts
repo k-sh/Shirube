@@ -337,6 +337,10 @@ const MIGRATIONS: string[] = [
     changes TEXT NOT NULL
   );
   `,
+  // v20: 回答で調べたナレッジ({"names":[],"source":"","reason":""} の JSON)
+  `
+  ALTER TABLE messages ADD COLUMN knowledge TEXT;
+  `,
 ];
 
 /**

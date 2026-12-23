@@ -70,10 +70,10 @@ export const copilotCliAdapter: CliAdapter = {
         // 置いたサブエージェント・フックは、実行ディレクトリを信頼しないと読み込まれない(この実行だけで、保存しない)
         ...(input.subagents?.length || input.hooks ? ['--trust-folder'] : []),
         // 作業ディレクトリの knowledge/<名前> はリンクのため、実体のディレクトリも読めるようにする
-        ...workspace.knowledgeDirs().flatMap((dir) => ['--add-dir', dir]),
+        ...[...workspace.knowledgeDirs(input.knowledge), ...(input.extraDirs ?? [])].flatMap((dir) => ['--add-dir', dir]),
         // ナレッジは読み取り専用: ファイルの作成・編集ツールでは書けないようにする(リンク先の実体のパスで照合される)。
         // シェルからの書き込みは止められない(OS のサンドボックスがないため。専用の OS ユーザー・コンテナで動かす前提)
-        ...workspace.knowledgeDirs().flatMap((dir) => ['--deny-tool', denyWriteRule(dir)]),
+        ...workspace.knowledgeDirs(input.knowledge).flatMap((dir) => ['--deny-tool', denyWriteRule(dir)]),
       ],
       env: {
         ...commonEnv(workspace),

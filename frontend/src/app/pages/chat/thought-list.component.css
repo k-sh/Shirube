@@ -30,3 +30,9 @@ code.thought-text {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
+
+.thought-knowledge {
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--fg-secondary);
+}

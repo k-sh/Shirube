@@ -6,6 +6,9 @@
         <app-icon [name]="s.kind === 'command' ? 'terminal' : 'brain'" [size]="14" />
         <span class="sr-only">{{ s.kind === 'command' ? '実行' : '考え' }}</span>
       </span>
+      @if (tagged() && s.knowledge) {
+        <span class="thought-knowledge">{{ s.knowledge }}</span>
+      }
       @if (s.kind === 'command') {
         <code class="thought-text">{{ s.text }}</code>
       } @else {

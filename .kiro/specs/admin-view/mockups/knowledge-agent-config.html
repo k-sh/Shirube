@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: ナレッジごとの AGENT 設定(admin-view 要件 31)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/app.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/config-editor.component.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/config-tree.component.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/admin-settings.component.css">
+<style>
+  /* ---- 提案するスタイル(実装でコンポーネントの .css に加える) ---- */
+  .kc-target { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+  .kc-badge { margin-left: auto; font-size: var(--text-xs); padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--fg-secondary); }
+  .kc-knowledge { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--fg-secondary); margin-bottom: var(--space-2); }
+  .kc-chip { padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--fg); }
+  .kc-prompts { border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--panel); padding: 4px; margin-bottom: var(--space-2); }
+  .kc-prompt { display: flex; gap: var(--space-3); padding: 6px 8px; border-radius: var(--radius-sm); }
+  .kc-prompt.active { background: var(--border); }
+  .kc-prompt code { min-width: 14em; }
+  /* ---- モックの説明用(実装しない) ---- */
+  body { overflow: auto; height: auto; }
+  .mock-banner { background: #fff8db; border-bottom: 1px solid #ecd98a; padding: 12px 24px; font-size: 14px; }
+  .mock-screen { max-width: 1100px; margin: 28px auto; padding: 0 24px; }
+  .mock-caption { display: flex; align-items: center; gap: 10px; font-size: 18px; margin: 0 0 8px; }
+  .mock-no { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #8c2341; color: #fff; font-size: 14px; flex: none; }
+  .mock-notes { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
+  .mock-frame { border: 1px dashed var(--border-strong); border-radius: 12px; padding: 16px; }
+  .mock-new { outline: 2px solid #e5b800; outline-offset: 2px; border-radius: 4px; }
+  .mock-cols { display: grid; grid-template-columns: 330px minmax(0,1fr); gap: 16px; }
+  .mock-frame textarea { width: 100%; }
+</style></head>
+<body><div class="mock-banner"><strong>画面イメージ案(モック)</strong>: 管理画面 → ハーネス設計。黄色の枠が新しく加わる部分です。</div><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">1</span>「対象」でナレッジを選ぶと、そのナレッジの設定が出る</h2><ul class="mock-notes"><li>「フォルダ」はナレッジのディレクトリにあるもの(読み取り専用)、「登録」は管理画面で作ったもの</li><li>ディレクトリ構成が Claude Code / Codex のときは、その形の場所で表示します</li></ul><div class="mock-frame"><div class="kc-target mock-new"><label>対象 <select><option>ナレッジ: sales</option></select></label><span class="muted small">共通 / sales / ops / manual</span></div><label class="mock-new" style="display:block;margin-bottom:12px">このナレッジの説明(AI が調べるナレッジを選ぶときに使う)<textarea rows="2">受注・請求システム(sales)の運用手順、障害対応、夜間バッチの一覧</textarea></label><div class="mock-cols"><div><h3 class="config-pane-title">ファイル</h3><ul class="config-tree-list" style="list-style:none;padding:0;margin:0"><li class="config-tree-item" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 6px;"><span class="config-tree-name">▾ .github</span></li><li class="config-tree-item" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 22px;"><span class="config-tree-name">copilot-instructions.md</span><span class="kc-badge">フォルダ</span></li><li class="config-tree-item" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 22px;"><span class="config-tree-name">▾ instructions</span></li><li class="config-tree-item" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 38px;"><span class="config-tree-name">batch.instructions.md</span><span class="kc-badge">フォルダ</span></li><li class="config-tree-item" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 22px;"><span class="config-tree-name">▾ prompts</span></li><li class="config-tree-item selected" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 38px;background:var(--border);"><span class="config-tree-name">incident.prompt.md</span><span class="kc-badge">フォルダ</span></li><li class="config-tree-item" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 22px;"><span class="config-tree-name">▾ agents</span></li><li class="config-tree-item" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 38px;"><span class="config-tree-name">log-reader.md</span><span class="kc-badge">登録</span></li><li class="config-tree-item" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 22px;"><span class="config-tree-name">▾ skills</span></li><li class="config-tree-item" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 38px;"><span class="config-tree-name">▾ search-runbook</span></li><li class="config-tree-item" style="display:flex;align-items:center;gap:6px;padding:2px 6px 2px 54px;"><span class="config-tree-name">SKILL.md</span><span class="kc-badge">フォルダ</span></li></ul></div><div><div class="config-editor-head"><div class="config-editor-title"><strong class="config-editor-path">.github/prompts/incident.prompt.md</strong> <span class="chip">読み取り専用</span></div><button type="button" class="mock-new">管理画面で上書き用の写しを作る</button></div><textarea rows="9" readonly>---
+description: 障害の一次対応の手順を調べる
+---
+次の事象の一次対応の手順と、連絡先を調べてください。
+$ARGUMENTS</textarea></div></div><div class="mock-new" style="margin-top:12px"><strong>使えないファイル</strong><ul class="small"><li><code>.github/skills/shared</code>: ナレッジの外を指すリンクのため使いません</li></ul></div></div></section><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">2</span>設定がまだないナレッジ</h2><ul class="mock-notes"><li>右クリックで作成します(操作は共通の設定と同じ。保存するまでは未保存の変更)</li></ul><div class="mock-frame"><div class="kc-target mock-new"><label>対象 <select><option>ナレッジ: manual</option></select></label><span class="muted small">共通 / sales / ops / manual</span></div><p class="muted">このナレッジの設定はまだありません。ツリーを右クリックして作成するか、ナレッジのフォルダに <code>.github</code> などを置いてください。</p></div></section><section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">3</span>システムごとの構成に、ナレッジの SKILL・サブエージェントと「調べるナレッジ」が加わる</h2><ul class="mock-notes"><li>対象システムを選んだ質問では「調べるナレッジ」の欄のナレッジを調べます</li></ul><div class="mock-frame"><table class="sys-skill-table"><thead><tr><th>システム</th><th>knowledge-search</th><th class="mock-new">sales/search-runbook</th><th class="mock-new">sales/log-reader</th><th class="mock-new">調べるナレッジ</th></tr></thead><tbody><tr><td>受注システム</td><td>☐</td><td>☑</td><td>☑</td><td class="mock-new">sales</td></tr><tr><td>基幹システム</td><td>☑</td><td>☐</td><td>☐</td><td class="mock-new">ops, manual</td></tr><tr><td>社内ポータル</td><td>☐</td><td>☐</td><td>☐</td><td class="mock-new">指定なし(AI が選ぶ)</td></tr></tbody></table></div></section></body></html>

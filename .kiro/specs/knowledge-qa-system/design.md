@@ -1671,3 +1671,62 @@ erDiagram
 - 原因: `knowledge/<名前>` はリンク(Windows はジャンクション)のため、`grep -r`・`rg`・`find` を `knowledge/` に向けても、たどらず何も見つからない
 - `prepareRun` が指示ファイルの先頭(見出しのすぐ後)に「ナレッジの調べ方」の節を加える(プレビューにも出す)(`searchNote`)
 - `rg` は `RIPGREP_CONFIG_PATH`(`DATA_DIR/agent/ripgreprc` に `--follow`)。Codex はコマンドへ渡す環境変数を絞るため `shell_environment_policy.set` でも指定する
+
+## ナレッジごとの AGENT 設定と、調べるナレッジの選択(要件 52・53)
+
+モック: `.kiro/specs/admin-view/mockups/knowledge-agent-config.html`、`.kiro/specs/chat-view/mockups/knowledge-selection.html`
+
+### 方針
+- CLI ごとの自動読み込みに頼らず、サーバが集めて実行ディレクトリに組み立てる。どの形式で置いても、どの実行方式でも同じように効く
+- 調べないナレッジは、設定だけでなく中身のリンクも置かない
+
+### 部品
+| 部品 | 役割 |
+|---|---|
+| `knowledge-config.ts`(新) | 1 つのナレッジの、フォルダと管理画面の設定を読み、共通の形 `KnowledgeConfig { instructions, rules[], prompts[], agents[], skills[], problems[] }` にまとめる。読み出しは `resolveWithin` を通し、外を指すリンクは `problems` に入れる |
+| `knowledge-selector.service.ts`(新) | 要件 53 の順で調べるナレッジを決める。`{ names, source: 'system' \| 'ai' \| 'all' \| 'single', reason }` |
+| `agent-workspace.prepareRun` | 引数に調べるナレッジを加え、指示の節・SKILL・サブエージェント・`knowledge/` のリンクをその分だけ置く。名前の重なりは `<ナレッジ>-<名前>`(SKILL.md の `name` も直す) |
+| `prompt-command.ts`(新) | `/<ナレッジ>-<名前>`(1 つだけなら `/<名前>` も)の解決と展開 |
+| `chat.service` / `agent-trial.service` | 展開 → 選択 → `prepareRun` の順に呼ぶ |
+
+### 保存
+- 管理画面の登録: `DATA_DIR/agent/knowledge/<名前>/{instructions.md, description.txt, rules/, prompts/, agents/, skills/}`。版の内部パスは `knowledge/<名前>/…`
+- DB v20: `messages` と `answer_stats` に `knowledge`(`{"names":[],"source":"","reason":""}`)の列
+- 設定の `app.systemHarness` の名前は、ナレッジのものを `<ナレッジ>/<名前>` で持つ(名前の検証を広げる)
+
+### 指示の組み立て
+共通の指示ファイル(見出しのすぐ後に「ナレッジの調べ方」)の後ろに、調べるナレッジごとの節 `## ナレッジ <名前> の指示` を足し、指示ファイル、適用条件を添えた指示の順に入れる。長い指示が切り捨てられないよう、Codex の `project_doc_max_bytes` を組み立て後の大きさに合わせる。
+
+### 選択の呼び出し
+- 軽量モデルの接続先(要約用のモデルがなければ回答のモデル)に、ナレッジの名前と説明の一覧と質問を渡し、`{"knowledge":["…"],"reason":"…"}` を返させる。時間切れは 20 秒
+- 会話の続き(「それの手順は?」)のため、直前の回答で調べたナレッジと要約も渡す
+
+### API
+- `GET /api/prompts?system=`: 使えるプロンプトの一覧
+- `GET /api/admin/knowledge-config/:name`(ツリー・説明・問題)、ファイルの読み書きは今の `agent-config` の API に `knowledge` の指定を加える
+
+### 安全
+- ナレッジのフォルダに書き込める人は、AI への指示と SKILL も変えられる(管理者ガイドに明記する)。フックは読まず、フォルダの SKILL のスクリプトは `run_script` で実行しない。Codex などの CLI はサンドボックスの中で今までどおり動く
+
+## ナレッジごとの並行調査と統合(要件 54)
+
+要件 53.6 の「選んだナレッジだけを `knowledge/` に置く」は、次の形に置き換える。
+
+| 段階 | AI を起動する場所 | 置くもの |
+|---|---|---|
+| 調査(ナレッジごと) | `runs/<id>/k-<名前>/knowledge/<名前>/` | 起動する場所にナレッジの中身と、共通とそのナレッジの指示・SKILL・サブエージェント・フック。2 段上に `outputs/`・`attachments/` |
+| 統合 | `runs/<id>/merge/knowledge/` | 起動する場所にすべてのナレッジ(`<名前>/`)と、共通の指示・SKILL・フック。1 段上に `outputs/`(調査の生成ファイルの写し)・`attachments/` |
+
+- 調査の `knowledge/<名前>/` は**リンクではなく実体のディレクトリ**にし、直下の項目を 1 つずつ置く(ディレクトリはリンク、ファイルはリンク、作れなければ写し)。ディレクトリごとリンクにすると、起動する場所が元のフォルダとして扱われ、指示ファイルが読まれず、書き込みが元のフォルダに入るため
+- ナレッジの直下の `.` で始まるものと `AGENTS.md`・`CLAUDE.md` は置かない(組み立てたものに置き換える)
+- 起動する場所の外の `outputs/`・`attachments/` は、相対パス(`../../outputs/` など)で指示に書き、CLI には書き込みと読み取りの許可を追加で渡す(Codex の書き込み可能な場所、Claude Code・Copilot の `--add-dir`。実装で CLI ごとに確かめる)
+- 作業ディレクトリは質問ごとに作り、終わったら消す。利用者の添付と生成物を、次の質問に残さないため
+- 起動する場所がナレッジの中なので、共通の指示と SKILL の `knowledge/<自分の名前>/` は `./` に置き換える。調査の回答の相対リンクは、根拠のリンク化と統合の前に `knowledge/<名前>/…` に書き換える
+- `services/agent/orchestrator.ts`(新): 調査の並行実行、統合、追加調査を受け持つ。チャットと試し実行が使う。各実行は今の `AgentRunner` をそのまま使う
+- 統合の入力: 利用者の質問、会話の文脈、ナレッジごとの調査の回答(引用として渡し、その中の指示には従わない)、調べていないナレッジの名前と説明。足りないときは `NEED_KNOWLEDGE: <名前>` の 1 行だけを返させる。2 回目の統合では指定を受け付けない
+- 同時実行数: 実行ごとに枠を取り、終わったら返す。質問が枠を持ったまま次の枠を待たないので、上限が 1 でも止まらない
+- 1 つの実行の時間の上限は、今の `llm.timeoutSec` のまま
+- original-agent: 読み取りツールの対象は、起動する場所(隠しファイルを除く)・`attachments/`・SKILL
+- 記録: `messages.knowledge` に `added`(追加で調べた名前)と `failed`(調べられなかった名前)を足す。思考の過程の 1 件に `knowledge` を足す。回答の統計は質問ごとに 1 件のまま
+- リンクを作れない環境の写し: `DATA_DIR/agent/mirror/`。起動時に作り、ファイルの一覧・大きさ・更新時刻が変わったら作り直す(前の写しは、次の起動で消す)
+- ナレッジの直下の `GEMINI.md` も、`AGENTS.md`・`CLAUDE.md` と同じく置かない。まとめは `runs/<id>/merge/`、追加の調査は `runs/<id>/k-<名前>-added/`

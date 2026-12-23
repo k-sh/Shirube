@@ -28,6 +28,21 @@ function ws(systems: string[] = [], harness: Record<string, { skills: string[]; 
   };
 }
 
+/** 保存済みの設定の写しで、1 回分の実行ディレクトリを作る(試し実行と同じ手順) */
+function trialRun(
+  ws: AgentWorkspace,
+  run: string,
+  home: string,
+  layout: Parameters<AgentWorkspace['prepareRun']>[1],
+  settings: Parameters<AgentWorkspace['shadow']>[1],
+  plan: Parameters<AgentWorkspace['shadow']>[2],
+  system: string | null = null,
+) {
+  const shadow = ws.shadow(home, settings, plan);
+  const r = shadow.prepareRun(run, layout, settings.agent.runner, system);
+  return { ...r, configHome: r.configHome ?? shadow.codexHome, masks: shadow.pathMasks(run, settings.agent.runner) };
+}
+
 describe('サブエージェント・フックのパス', () => {
   it('構成ごとの場所へ変換し、戻せる。構成のパスでないものは拒否', () => {
     for (const l of ['codex', 'claude-code', 'copilot'] as const) {
@@ -247,7 +262,7 @@ describe('AgentWorkspace: サブエージェント・フック', () => {
     const d = defaultSettings();
     const settings = { ...d, agent: { ...d.agent, runner: 'claude-code' as const, configLayout: 'claude-code' as const } };
     const draft = w.planConfigChanges([{ path: 'agents/draft.md', content: MD }], w.readConfigFiles());
-    const run = w.prepareTrialRun(path.join(base, 'run'), path.join(base, 'home'), 'claude-code', settings, draft, 's1');
+    const run = trialRun(w, path.join(base, 'run'), path.join(base, 'home'), 'claude-code', settings, draft, 's1');
     expect(run.subagents).toEqual(['draft', 'helper']);
     expect(JSON.parse(fs.readFileSync(path.join(base, 'run/.claude/settings.json'), 'utf8')).hooks.PostToolUse).toHaveLength(1);
     // 保存済みの設定は変わらない

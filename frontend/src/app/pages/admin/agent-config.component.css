@@ -63,3 +63,35 @@
     max-height: 50vh;
   }
 }
+
+.config-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.config-scope:has(label) {
+  margin-bottom: var(--space-3);
+}
+
+.config-target,
+.config-description {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+}
+
+.config-description {
+  flex: 1 1 24rem;
+}
+
+.config-problems {
+  margin-top: var(--space-3);
+}
+
+.config-problems ul {
+  padding-left: 1.2em;
+  overflow-wrap: anywhere;
+}
