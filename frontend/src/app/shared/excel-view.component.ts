@@ -1,7 +1,9 @@
-import { Component, computed, input, linkedSignal } from '@angular/core';
+import { Component, computed, ElementRef, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { AppUrlPipe } from '../core/base-path';
 import type { SheetImage, SheetView } from '../core/models';
 import { buildGrid, COL_HEAD_HEIGHT, ROW_HEAD_WIDTH } from './excel-grid';
+import { cellMap, copyData, findCells, move, selectionRect, type Match, type Pos, type Rect, type Selection } from './excel-selection';
+import { ExcelShapeComponent } from './excel-shape.component';
 
 /**
  * シートの指定を、シートの並びでの位置に変換する。
@@ -22,12 +24,13 @@ export function sheetIndex(sheets: SheetView[], sheet: string | null): number {
 }
 
 /**
- * Excel のシートを、列幅・行の高さ・非表示・結合・基本書式を反映した表として表示する(参照専用)。
- * 画像は表と同じ大きさのレイヤに、ファイルで配置されたセル位置と大きさで重ねる。
+ * Excel のシートを、列幅・行の高さ・非表示・結合・書式を反映した表として表示する(参照専用)。
+ * 画像と図形は表と同じ大きさのレイヤに、ファイルで配置されたセル位置と大きさで重ねる。
+ * Excel と同じように、マウスとキーボードでセルを選択してコピーでき、シート内を検索できる。
  */
 @Component({
   selector: 'app-excel-view',
-  imports: [AppUrlPipe],
+  imports: [AppUrlPipe, ExcelShapeComponent],
   templateUrl: './excel-view.component.html',
   styleUrl: './excel-view.component.css',
 })
@@ -43,6 +46,234 @@ export class ExcelViewComponent {
   readonly failed = linkedSignal<SheetView[], Set<string>>({ source: this.sheets, computation: () => new Set() });
   readonly headWidth = ROW_HEAD_WIDTH;
   readonly headHeight = COL_HEAD_HEIGHT;
+
+  private readonly wrap = viewChild<ElementRef<HTMLElement>>('wrap');
+  private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
+  readonly map = computed(() => cellMap(this.grid()));
+  /** 選択。シートを開くと左上のセルを選ぶ */
+  readonly selection = linkedSignal<SheetView | undefined, Selection>({
+    source: this.current,
+    computation: () => ({ anchor: { r: 0, c: 0 }, focus: { r: 0, c: 0 } }),
+  });
+  /** 列と行の境目の位置(px) */
+  private readonly offsets = computed(() => {
+    const sum = (sizes: number[]): number[] => sizes.reduce((list, v) => [...list, list[list.length - 1] + v], [0]);
+    return { x: sum(this.grid().cols.map((c) => c.width)), y: sum(this.grid().rows.map((r) => r.height)) };
+  });
+  /** 選択の範囲と起点のセル。表にセルがなければ null */
+  readonly selected = computed(() => {
+    const map = this.map();
+    const sel = this.selection();
+    const cell = map.at[sel.anchor.r]?.[sel.anchor.c];
+    if (!cell) return null;
+    const rect = selectionRect(map, sel);
+    const active = map.spans.get(cell)!;
+    const box = this.boxOf(rect);
+    const inner = this.boxOf(active);
+    // 起点のセルを除いた部分に色を付ける
+    const tints = [
+      { left: box.left, top: box.top, width: box.width, height: inner.top - box.top },
+      { left: box.left, top: inner.top + inner.height, width: box.width, height: box.top + box.height - inner.top - inner.height },
+      { left: box.left, top: inner.top, width: inner.left - box.left, height: inner.height },
+      { left: inner.left + inner.width, top: inner.top, width: box.left + box.width - inner.left - inner.width, height: inner.height },
+    ].filter((t) => t.width > 0 && t.height > 0);
+    const address = `${this.grid().cols[active.left].letter}${this.grid().rows[active.top].label}`;
+    return { rect, box, active: inner, tints, address };
+  });
+
+  readonly query = signal('');
+  /** 検索を始めたシート */
+  private readonly searchStart = signal(0);
+  readonly matches = computed(() => findCells(this.sheets(), this.query(), this.searchStart()));
+  readonly matchIndex = signal(0);
+
+  /**
+   * 範囲の位置と大きさを計算する。
+   *
+   * @param rect - 範囲
+   * @returns 位置と大きさ(px。見出しを含む表の左上から)
+   */
+  private boxOf(rect: Rect): { left: number; top: number; width: number; height: number } {
+    const { x, y } = this.offsets();
+    return {
+      left: ROW_HEAD_WIDTH + x[rect.left],
+      top: COL_HEAD_HEIGHT + y[rect.top],
+      width: x[rect.right + 1] - x[rect.left],
+      height: y[rect.bottom + 1] - y[rect.top],
+    };
+  }
+
+  /**
+   * 押された要素のセルや見出しを、格子の位置にする。
+   *
+   * @param target - 押された要素
+   * @returns 位置。セルでも見出しでもなければ null
+   */
+  private hit(target: EventTarget | null): { pos: Pos; rows?: true; cols?: true } | null {
+    const el = (target as HTMLElement).closest<HTMLElement>('[data-cell],[data-row],[data-col],.corner');
+    if (!el) return null;
+    const grid = this.grid();
+    if (el.classList.contains('corner')) return { pos: { r: 0, c: 0 }, rows: true, cols: true };
+    if (el.dataset['row'] !== undefined) return { pos: { r: Number(el.dataset['row']), c: 0 }, rows: true };
+    if (el.dataset['col'] !== undefined) return { pos: { r: 0, c: Number(el.dataset['col']) }, cols: true };
+    const [row, col] = el.dataset['cell']!.split(':').map(Number);
+    const r = grid.rows.findIndex((x) => x.index === row);
+    const c = grid.cols.findIndex((x) => x.index === col);
+    return { pos: { r, c } };
+  }
+
+  private dragging: { rows?: true; cols?: true } | null = null;
+
+  /**
+   * 押したセルを選ぶ。Shift を押していれば、起点からそこまでを選ぶ。
+   *
+   * @param event - 操作のイベント
+   */
+  press(event: MouseEvent): void {
+    const hit = event.button === 0 ? this.hit(event.target) : null;
+    if (!hit) return;
+    // 文字の選択ではなく、セルの選択にする
+    event.preventDefault();
+    this.wrap()!.nativeElement.focus({ preventScroll: true });
+    this.dragging = { rows: hit.rows, cols: hit.cols };
+    const anchor = event.shiftKey ? this.selection().anchor : hit.pos;
+    this.selection.set({ anchor, focus: this.extend(hit.pos) });
+  }
+
+  /**
+   * ドラッグしている間、範囲を広げる。
+   *
+   * @param event - 操作のイベント
+   */
+  drag(event: MouseEvent): void {
+    if (!this.dragging || !(event.buttons & 1)) return;
+    const hit = this.hit(event.target);
+    if (hit) this.selection.update((s) => ({ anchor: s.anchor, focus: this.extend(hit.pos) }));
+  }
+
+  /**
+   * 行番号・列名を選んでいるときは、行・列の端まで広げる。
+   *
+   * @param pos - 指している位置
+   * @returns 選択の端の位置
+   */
+  private extend(pos: Pos): Pos {
+    const grid = this.grid();
+    return { r: this.dragging?.cols ? grid.rows.length - 1 : pos.r, c: this.dragging?.rows ? grid.cols.length - 1 : pos.c };
+  }
+
+  /**
+   * 矢印・Enter・Tab でセルを移り、Shift+矢印で範囲を広げる。
+   *
+   * @param event - 操作のイベント
+   */
+  key(event: KeyboardEvent): void {
+    const mod = event.ctrlKey || event.metaKey;
+    const map = this.map();
+    if (mod && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      this.searchBox()!.nativeElement.select();
+      return;
+    }
+    if (!this.selected()) return;
+    if (mod && event.key.toLowerCase() === 'a') {
+      event.preventDefault();
+      this.selection.set({ anchor: { r: 0, c: 0 }, focus: { r: map.at.length - 1, c: map.at[0].length - 1 } });
+      return;
+    }
+    const steps: Record<string, [number, number]> = {
+      ArrowUp: [-1, 0],
+      ArrowDown: [1, 0],
+      ArrowLeft: [0, -1],
+      ArrowRight: [0, 1],
+      Enter: [event.shiftKey ? -1 : 1, 0],
+      Tab: [0, event.shiftKey ? -1 : 1],
+    };
+    const step = mod ? undefined : steps[event.key];
+    if (!step) return;
+    const sel = this.selection();
+    const expand = event.shiftKey && event.key.startsWith('Arrow');
+    const from = expand ? sel.focus : sel.anchor;
+    const to = move(map, from, ...step);
+    // 端の Tab は、次の部品へ移れるようにする
+    if (event.key === 'Tab' && to === from) return;
+    event.preventDefault();
+    this.selection.set(expand ? { anchor: sel.anchor, focus: to } : { anchor: to, focus: to });
+    this.reveal(to);
+  }
+
+  /**
+   * 選択範囲をクリップボードに入れる。
+   *
+   * @param event - コピーのイベント
+   */
+  copy(event: ClipboardEvent): void {
+    const selected = this.selected();
+    if (!selected) return;
+    const data = copyData(this.map(), selected.rect);
+    event.clipboardData!.setData('text/plain', data.text);
+    event.clipboardData!.setData('text/html', data.html);
+    event.preventDefault();
+  }
+
+  /**
+   * 検索する文字を変えて、最初の一致を選ぶ。
+   *
+   * @param query - 探す文字
+   */
+  search(query: string): void {
+    this.searchStart.set(this.active());
+    this.query.set(query);
+    this.matchIndex.set(0);
+    this.show(this.matches()[0]);
+  }
+
+  /**
+   * 次(step が負なら前)の一致を選ぶ。
+   *
+   * @param step - 進める数(1 か -1)
+   */
+  next(step: number): void {
+    const count = this.matches().length;
+    if (!count) return;
+    this.matchIndex.update((i) => (i + step + count) % count);
+    this.show(this.matches()[this.matchIndex()]);
+  }
+
+  focusGrid(): void {
+    this.wrap()!.nativeElement.focus({ preventScroll: true });
+  }
+
+  /**
+   * 一致したセルのシートを開いて選ぶ。
+   *
+   * @param match - 一致。なければ何もしない
+   */
+  private show(match: Match | undefined): void {
+    if (!match) return;
+    this.active.set(match.sheet);
+    const grid = this.grid();
+    const r = grid.rows.findIndex((x) => x.index === match.row);
+    const c = grid.cols.findIndex((x) => x.index === match.col);
+    this.selection.set({ anchor: { r, c }, focus: { r, c } });
+    this.reveal({ r, c });
+  }
+
+  /**
+   * セルが見える位置までスクロールする。
+   *
+   * @param pos - セルの位置
+   */
+  private reveal(pos: Pos): void {
+    const wrap = this.wrap()!.nativeElement;
+    const box = this.boxOf(this.map().spans.get(this.map().at[pos.r][pos.c])!);
+    const adjust = (start: number, size: number, scroll: number, view: number, head: number): number => {
+      if (start - head < scroll) return start - head;
+      return start + size > scroll + view ? Math.min(start + size - view, start - head) : scroll;
+    };
+    wrap.scrollTop = adjust(box.top, box.height, wrap.scrollTop, wrap.clientHeight, COL_HEAD_HEIGHT);
+    wrap.scrollLeft = adjust(box.left, box.width, wrap.scrollLeft, wrap.clientWidth, ROW_HEAD_WIDTH);
+  }
 
   imageKey(img: SheetImage): string {
     return `${this.active()}:${img.index}`;

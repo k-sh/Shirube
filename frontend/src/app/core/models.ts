@@ -221,7 +221,55 @@ export interface CellStyle {
   hAlign?: 'left' | 'center' | 'right' | 'justify';
   vAlign?: 'top' | 'middle' | 'bottom';
   wrap?: true;
+  /** 文字の大きさ(pt)。既定の 11pt のときは持たない */
+  size?: number;
+  /** 横位置が「選択範囲内で中央」 */
+  across?: true;
   border?: Partial<Record<BorderSide, { style: BorderStyle; color?: string }>>;
+}
+
+/** セルの中の文字の 1 区切りと、その書式 */
+export interface CellRun {
+  text: string;
+  bold?: true;
+  italic?: true;
+  underline?: true;
+  strike?: true;
+  color?: string;
+  size?: number;
+}
+
+/** 条件付き書式のデータバーとアイコン */
+export interface CellMark {
+  bar?: { ratio: number; color: string };
+  icon?: { char: string; color: string };
+  hideValue?: true;
+}
+
+export interface SheetParagraph {
+  align: 'left' | 'center' | 'right';
+  runs: Array<{ text: string; bold?: true; italic?: true; size?: number; color?: string }>;
+}
+
+/** シートの図形。位置は表の左上(見出しを除く)からのピクセル */
+export interface SheetShape {
+  kind: 'rect' | 'roundRect' | 'ellipse' | 'line' | 'diamond' | 'triangle' | 'rightArrow' | 'leftArrow' | 'upArrow' | 'downArrow' | 'unsupported';
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  fill?: string;
+  line?: string;
+  lineWidth?: number;
+  dashed?: true;
+  flipH?: true;
+  flipV?: true;
+  headArrow?: true;
+  tailArrow?: true;
+  rotation?: number;
+  label?: string;
+  vAlign?: 'top' | 'middle' | 'bottom';
+  paragraphs?: SheetParagraph[];
 }
 
 /** シートの画像。位置と大きさは表の左上(見出しを除く)からのピクセル */
@@ -254,6 +302,15 @@ export interface SheetView {
   noSpill?: string[];
   /** 文字は空だが値や数式のあるセル("行:列")。左の文字をここへはみ出させない */
   blankValues?: string[];
+  /** 表示範囲の左上の行・列(0 始まり) */
+  firstRow?: number;
+  firstCol?: number;
+  /** 印刷範囲で表示範囲を決めたか */
+  printArea?: boolean;
+  /** 一部の文字の書式が違うセル("行:列") */
+  runs?: Record<string, CellRun[]>;
+  marks?: Record<string, CellMark>;
+  shapes?: SheetShape[];
 }
 
 export interface KnowledgeFile {
