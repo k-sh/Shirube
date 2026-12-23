@@ -2,7 +2,8 @@ import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import fs from 'node:fs';
 import { AppError } from '../errors';
-import { applyConditional, todaySerial, type CellMark, type ViewRange } from './excel/conditional';
+import { applyConditional, formulaValue, todaySerial, type CellMark, type ViewRange } from './excel/conditional';
+import { MAX_POINTS, readChart, type ChartView, type RefReader } from './excel/chart';
 import { readDrawing, type DrawingItem, type ShapeLook } from './excel/drawing';
 import { drawingPaths, themeColors, printAreas } from './excel/ooxml';
 
@@ -59,6 +60,8 @@ export interface CellRun {
 
 /** シートの図形。位置は表の左上(見出しを除く)からのピクセル */
 export interface SheetShape extends ShapeLook {
+  /** kind が 'chart' のときのグラフ */
+  chart?: ChartView;
   left: number;
   top: number;
   width: number;
@@ -100,6 +103,11 @@ export const MAX_PRINT_COLS = 200;
 /** 既定の文字の大きさ(pt) */
 const DEFAULT_FONT_SIZE = 11;
 export const MAX_IMAGES_PER_SHEET = 200;
+/** 1 シートで描くグラフの上限 */
+export const MAX_CHARTS_PER_SHEET = 50;
+/** Excel のシートの行数・列数 */
+const SHEET_ROWS = 1_048_576;
+const SHEET_COLS = 16_384;
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 export const CACHE_SIZE = 5;
 export const EMU_PER_PX = 9525;
@@ -434,6 +442,33 @@ interface Parsed {
   images: (ImageData | undefined)[][];
 }
 
+/**
+ * グラフが参照するセルの値を読む関数を作る(値がファイルに保存されていないときに使う)。
+ *
+ * @param wb - ブック
+ * @returns 参照('シート名'!$A$1:$A$3)の値を返す関数
+ */
+export function refReader(wb: ExcelJS.Workbook): RefReader {
+  return (ref) => {
+    const m = /^(?:'((?:[^']|'')+)'|([^'!]+))!(.+)$/.exec(ref);
+    const ws = m && wb.getWorksheet(m[1]?.replaceAll("''", "'") ?? m[2]);
+    const [a, b = a] = (m?.[3] ?? '').split(':').map(parseAddress);
+    if (!ws || !a || !b) return undefined;
+    // 逆向きの参照はそろえ、シートの大きさを超える参照は読まない(長い繰り返しでサーバを止めない)
+    const from = { row: Math.min(a.row, b.row), col: Math.min(a.col, b.col) };
+    const to = { row: Math.max(a.row, b.row), col: Math.max(a.col, b.col) };
+    if (from.row < 0 || to.row >= SHEET_ROWS || to.col >= SHEET_COLS) return undefined;
+    const out: Array<number | string | null> = [];
+    for (let r = from.row; r <= to.row && out.length <= MAX_POINTS; r++) {
+      for (let c = from.col; c <= to.col && out.length <= MAX_POINTS; c++) {
+        const v = formulaValue(ws.findRow(r + 1)?.findCell(c + 1)?.value ?? null);
+        out.push(typeof v === 'number' || typeof v === 'string' ? v : null);
+      }
+    }
+    return out;
+  };
+}
+
 /** ブックの zip から読む、exceljs が扱わないもの */
 interface Extras {
   theme: string[];
@@ -637,6 +672,8 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
   }
 
   const shapes: SheetShape[] = [];
+  let charts = 0;
+  const read = refReader(wb);
   const media = new Map<string, Buffer>();
   for (const item of drawn) {
     const left = item.from ? x(item.from.col, item.from.colOff) : (item.pos?.x ?? 0) / EMU_PER_PX - left0(firstCol);
@@ -646,8 +683,28 @@ async function parseSheet(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, extras: E
     if (outside(left, top, width, height, item.from?.col ?? 0, item.from?.row ?? 0)) continue;
     const rect = { left: left + width * item.box.x, top: top + height * item.box.y, width: width * item.box.w, height: height * item.box.h };
     if (item.shape) {
+      let look: ShapeLook & { chart?: ChartView } = item.shape;
+      if (item.chart && charts++ < MAX_CHARTS_PER_SHEET) {
+        // 読めないグラフがあっても、シートの表示は続ける
+        const chart = await readChart(extras.zip!, item.chart, extras.theme, read).catch(() => undefined);
+        if (chart) look = { kind: 'chart', chart };
+      }
+      // 固定位置は回転した後の枠を表すため、回転する前の縦横に戻す(中心は変えない)
+      if (item.swap) {
+        const { left, top, width, height } = rect;
+        Object.assign(rect, { left: left + (width - height) / 2, top: top + (height - width) / 2, width: height, height: width });
+      }
+      const { offset, frame } = item;
+      if (offset) {
+        const sx = frame?.cx ? rect.width / (frame.cx / EMU_PER_PX) : 1;
+        const sy = frame?.cy ? rect.height / (frame.cy / EMU_PER_PX) : 1;
+        rect.left += (offset.x / EMU_PER_PX) * sx;
+        rect.top += (offset.y / EMU_PER_PX) * sy;
+        rect.width = (offset.cx / EMU_PER_PX) * sx;
+        rect.height = (offset.cy / EMU_PER_PX) * sy;
+      }
       shapes.push({
-        ...item.shape,
+        ...look,
         left: Math.round(rect.left),
         top: Math.round(rect.top),
         width: Math.round(Math.max(rect.width, 0)),

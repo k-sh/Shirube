@@ -113,9 +113,10 @@ describe('図形と画像(要件 13.3)', () => {
       flipV: true,
       rotation: 90,
       vAlign: 'middle',
-      left: s.colWidths[0],
-      top: s.rowHeights[0],
-      width: s.colWidths[1] + s.colWidths[2],
+      // 90 度の回転は、固定位置の枠の縦横を戻す
+      left: 108,
+      top: -24,
+      width: 40,
     });
     expect(first.paragraphs).toEqual([
       { align: 'center', runs: [{ text: '受付', bold: true, italic: true, size: 14, color: '#123456' }] },
@@ -132,10 +133,10 @@ describe('図形と画像(要件 13.3)', () => {
     expect(ellipse.paragraphs).toBeUndefined();
     expect([chart.label, smart.label, object.label, alt.label]).toEqual(['グラフ', 'SmartArt', 'オブジェクト', 'グラフ']);
     expect([diamond.kind, triangle.kind]).toEqual(['diamond', 'triangle']);
-    expect(left.width).toBe(Math.round(first.width / 2));
+    expect(left.width).toBe(64);
     // グループの中の画像は、画像として返す
     expect(s.images).toHaveLength(2);
-    expect(s.images[1]).toMatchObject({ supported: true, left: first.left + Math.round(first.width / 2) });
+    expect(s.images[1]).toMatchObject({ supported: true, left: 128 });
     expect((await readImage(file, 0, 1)).mime).toBe('image/png');
     expect(s.shapes.every((x) => x.left < 60 * 64)).toBe(true);
   });

@@ -242,7 +242,7 @@ describe('ExcelShapeComponent', () => {
     for (const kind of ['diamond', 'triangle', 'rightArrow', 'leftArrow', 'upArrow', 'downArrow'])
       expect(draw({ kind }).querySelector('polygon')).not.toBeNull();
     const line = draw({ kind: 'line', line: '#000000', lineWidth: 2, flipH: true, flipV: true, headArrow: true, tailArrow: true, rotation: 90 });
-    expect(line.querySelector('line')!.getAttribute('x1')).toBe('100');
+    expect(line.querySelector('path')!.getAttribute('d')).toBe('M100 40L0 0');
     expect(line.querySelectorAll('polygon')).toHaveLength(2);
     expect(line.querySelector<HTMLElement>('.shape')!.style.transform).toBe('rotate(90deg)');
     expect(draw({ kind: 'line' }).querySelectorAll('polygon')).toHaveLength(0);

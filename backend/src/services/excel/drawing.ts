@@ -1,4 +1,5 @@
 import type JSZip from 'jszip';
+import { freeform, type FreeformPath } from './custom-geometry';
 import { child, readPart, readRels, type XmlNode } from './ooxml';
 
 /** 図形を固定するセルの位置(0 始まり。ずれは EMU) */
@@ -31,11 +32,31 @@ export interface Paragraph {
 }
 
 export type ShapeKind =
-  'rect' | 'roundRect' | 'ellipse' | 'line' | 'diamond' | 'triangle' | 'rightArrow' | 'leftArrow' | 'upArrow' | 'downArrow' | 'unsupported';
+  | 'rect'
+  | 'roundRect'
+  | 'ellipse'
+  | 'line'
+  | 'diamond'
+  | 'triangle'
+  | 'rightArrow'
+  | 'leftArrow'
+  | 'upArrow'
+  | 'downArrow'
+  | 'chevron'
+  | 'homePlate'
+  | 'chart'
+  | 'preset'
+  | 'freeform'
+  | 'unsupported';
 
 /** 図形の見た目 */
 export interface ShapeLook {
   kind: ShapeKind;
+  /** kind が 'preset' のときの図形の名前と調整値 */
+  preset?: string;
+  adj?: Record<string, number>;
+  /** kind が 'freeform' のときの道筋 */
+  paths?: FreeformPath[];
   fill?: string;
   line?: string;
   lineWidth?: number;
@@ -59,12 +80,22 @@ export interface DrawingItem {
   pos?: { x: number; y: number };
   box: Box;
   shape?: ShapeLook;
+  /** 90 度前後の回転で、固定位置の枠の縦横が入れ替わっている */
+  swap?: true;
   /** グループの中の画像(zip の中のパス) */
   media?: string;
+  /** グラフの部品(zip の中のパス) */
+  chart?: string;
+  /** 枠の左上からの位置と大きさ(EMU)。SmartArt の中の図形に使う */
+  offset?: { x: number; y: number; cx: number; cy: number };
+  /** グループの中の SmartArt の、枠そのものの大きさ(EMU)。グループの拡大・縮小の計算に使う */
+  frame?: { cx: number; cy: number };
 }
 
 /** 1 シートの図形の上限 */
 export const MAX_SHAPES = 500;
+/** 1 シートの SmartArt の上限 */
+const MAX_DIAGRAMS = 50;
 
 const KINDS: Record<string, ShapeKind> = {
   rect: 'rect',
@@ -72,22 +103,53 @@ const KINDS: Record<string, ShapeKind> = {
   ellipse: 'ellipse',
   line: 'line',
   straightConnector1: 'line',
-  bentConnector2: 'line',
-  bentConnector3: 'line',
-  curvedConnector3: 'line',
   diamond: 'diamond',
   triangle: 'triangle',
   rightArrow: 'rightArrow',
   leftArrow: 'leftArrow',
   upArrow: 'upArrow',
   downArrow: 'downArrow',
+  chevron: 'chevron',
+  homePlate: 'homePlate',
   wedgeRoundRectCallout: 'roundRect',
   wedgeEllipseCallout: 'ellipse',
   flowChartDecision: 'diamond',
-  flowChartTerminator: 'roundRect',
   flowChartAlternateProcess: 'roundRect',
   flowChartConnector: 'ellipse',
 };
+
+/** 画面の側で形を組み立てる図形(カギ線・曲線のコネクタ、星、フローチャート) */
+const PRESETS = new Set([
+  ...[2, 3, 4, 5].flatMap((n) => [`bentConnector${n}`, `curvedConnector${n}`]),
+  ...[4, 5, 6, 7, 8, 10, 12, 16, 24, 32].map((n) => `star${n}`),
+  ...[
+    'InputOutput',
+    'PredefinedProcess',
+    'InternalStorage',
+    'Document',
+    'Multidocument',
+    'Terminator',
+    'Preparation',
+    'ManualInput',
+    'ManualOperation',
+    'OffpageConnector',
+    'PunchedCard',
+    'PunchedTape',
+    'SummingJunction',
+    'Or',
+    'Collate',
+    'Sort',
+    'Extract',
+    'Merge',
+    'OfflineStorage',
+    'OnlineStorage',
+    'Delay',
+    'MagneticTape',
+    'MagneticDisk',
+    'MagneticDrum',
+    'Display',
+  ].map((n) => `flowChart${n}`),
+]);
 
 /** 配色の名前 → テーマ番号 */
 const SCHEME: Record<string, number> = {
@@ -171,11 +233,30 @@ function paragraphs(body: XmlNode | undefined, theme: string[], color: string | 
 function shapeLook(node: XmlNode, theme: string[]): ShapeLook {
   const pr = child(node, 'spPr');
   const style = child(node, 'style');
-  const look: ShapeLook = { kind: KINDS[child(pr, 'prstGeom')?.attrs.prst ?? 'rect'] ?? 'rect' };
+  const geometry = child(pr, 'prstGeom');
+  const prst = geometry?.attrs.prst ?? 'rect';
+  const look: ShapeLook = { kind: KINDS[prst] ?? 'rect' };
+  if (PRESETS.has(prst)) {
+    look.kind = 'preset';
+    look.preset = prst;
+    const adj = (child(geometry, 'avLst')?.children ?? []).flatMap((gd) => {
+      const value = /^val (-?\d+)$/.exec(gd.attrs.fmla ?? '');
+      return value ? [[gd.attrs.name, Number(value[1])] as const] : [];
+    });
+    if (adj.length) look.adj = Object.fromEntries(adj);
+  }
+  const custom = child(pr, 'custGeom');
+  const ext = child(pr, 'xfrm', 'ext');
+  const paths = custom && freeform(custom, { cx: Number(ext?.attrs.cx ?? 0), cy: Number(ext?.attrs.cy ?? 0) });
+  if (paths) {
+    look.kind = 'freeform';
+    look.paths = paths;
+  }
+  const connector = look.kind === 'line' || /^(bent|curved)Connector/.test(look.preset ?? '');
   const fill = child(pr, 'noFill')
     ? undefined
     : (drawingColor(child(pr, 'solidFill') ?? child(pr, 'gradFill', 'gsLst', 'gs'), theme) ?? drawingColor(child(style, 'fillRef'), theme));
-  if (fill && look.kind !== 'line') look.fill = fill;
+  if (fill && !connector) look.fill = fill;
   const ln = child(pr, 'ln');
   const line = child(ln, 'noFill') ? undefined : (drawingColor(child(ln, 'solidFill'), theme) ?? drawingColor(child(style, 'lnRef'), theme));
   if (line) {
@@ -233,6 +314,36 @@ function cellAnchor(node: XmlNode | undefined): CellAnchor | undefined {
   return { col: num('col'), colOff: num('colOff'), row: num('row'), rowOff: num('rowOff') };
 }
 
+/** SmartArt の中の図形 */
+interface DiagramShape {
+  shape: ShapeLook;
+  offset: NonNullable<DrawingItem['offset']>;
+}
+
+/**
+ * SmartArt の、Excel が保存した描画(配置済みの図形)を読む。
+ *
+ * @param zip - ブックの zip
+ * @param rels - drawing の部品の関連
+ * @param data - SmartArt のデータの部品のパス
+ * @param theme - テーマの色
+ * @returns 図形。描画が保存されていなければ空
+ */
+async function diagramShapes(zip: JSZip, rels: Map<string, { target: string }>, data: string, theme: string[]): Promise<DiagramShape[]> {
+  const ext = child(await readPart(zip, data), 'extLst')?.children.find((e) => child(e, 'dataModelExt'));
+  const drawing = rels.get(child(ext, 'dataModelExt')?.attrs.relId ?? '')?.target;
+  if (!drawing) return [];
+  const tree = child(await readPart(zip, drawing), 'spTree');
+  return (tree?.children ?? [])
+    .filter((c) => c.name === 'sp')
+    .slice(0, MAX_SHAPES)
+    .map((sp) => {
+      const xfrm = child(sp, 'spPr', 'xfrm');
+      const num = (name: string, attr: string): number => Number(child(xfrm, name)?.attrs[attr] ?? 0);
+      return { shape: shapeLook(sp, theme), offset: { x: num('off', 'x'), y: num('off', 'y'), cx: num('ext', 'cx'), cy: num('ext', 'cy') } };
+    });
+}
+
 /**
  * drawing の部品から、図形・グラフなどの枠・グループの中の画像を読む。
  * グループの外の画像は、セルの読み込み(exceljs)の側で扱うため含めない。
@@ -246,15 +357,35 @@ export async function readDrawing(zip: JSZip, part: string, theme: string[]): Pr
   const root = await readPart(zip, part);
   const rels = await readRels(zip, part);
   const out: DrawingItem[] = [];
+  // SmartArt は別の部品を読むため、先に読んでおく
+  const diagrams = new Map<string, DiagramShape[]>();
+  const find = async (node: XmlNode): Promise<void> => {
+    const id = node.name === 'relIds' ? node.attrs.dm : undefined;
+    const data = id ? rels.get(id)?.target : undefined;
+    if (data && !diagrams.has(id!) && diagrams.size < MAX_DIAGRAMS)
+      // 壊れた SmartArt があっても、ほかの図形は表示する
+      diagrams.set(id!, await diagramShapes(zip, rels, data, theme).catch(() => []));
+    for (const c of node.children) await find(c);
+  };
+  if (root) await find(root);
   const visit = (node: XmlNode, anchor: Omit<DrawingItem, 'box'>, box: Box, grouped: boolean): void => {
     if (out.length >= MAX_SHAPES) return;
     // Excel で非表示にした図形(名前などの要素 nv…Pr の cNvPr に指定がある)は描かない
     if (node.children.some((c) => c.name.startsWith('nv') && child(c, 'cNvPr')?.attrs.hidden === '1')) return;
-    if (node.name === 'sp' || node.name === 'cxnSp') out.push({ ...anchor, box, shape: shapeLook(node, theme) });
-    else if (node.name === 'graphicFrame') {
-      const uri = child(node, 'graphic', 'graphicData')?.attrs.uri ?? '';
+    if (node.name === 'sp' || node.name === 'cxnSp') {
+      const shape = shapeLook(node, theme);
+      const turn = (((shape.rotation ?? 0) % 180) + 180) % 180;
+      out.push({ ...anchor, box, shape, ...(!grouped && turn >= 45 && turn < 135 ? { swap: true as const } : {}) });
+    } else if (node.name === 'graphicFrame') {
+      const data = child(node, 'graphic', 'graphicData');
+      const uri = data?.attrs.uri ?? '';
       const label = uri.includes('chart') ? 'グラフ' : uri.includes('diagram') ? 'SmartArt' : 'オブジェクト';
-      out.push({ ...anchor, box, shape: { kind: 'unsupported', label } });
+      const chart = uri.endsWith('/chart') ? rels.get(child(data, 'chart')?.attrs.id ?? '')?.target : undefined;
+      const parts = diagrams.get(child(data, 'relIds')?.attrs.dm ?? '');
+      const size = child(node, 'xfrm', 'ext');
+      const own = grouped && size ? { frame: { cx: Number(size.attrs.cx), cy: Number(size.attrs.cy) } } : {};
+      if (parts?.length) for (const p of parts.slice(0, MAX_SHAPES - out.length)) out.push({ ...anchor, box, ...own, ...p });
+      else out.push({ ...anchor, box, shape: { kind: 'unsupported', label }, ...(chart ? { chart } : {}) });
     } else if (node.name === 'pic' && grouped) {
       const media = rels.get(child(node, 'blipFill', 'blip')?.attrs.embed ?? '')?.target;
       if (media) out.push({ ...anchor, box, media });
