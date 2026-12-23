@@ -920,3 +920,133 @@ test.describe('knowledge-view Requirement 13: Excel 表示の改善', () => {
     await expect(page.getByTestId('sheet-matches')).toHaveText('見つかりません');
   });
 });
+
+test.describe('knowledge-view Requirement 13: Excel のグラフと SmartArt', () => {
+  const file = path.resolve(__dirname, '..', '.work', 'samples', 'knowledge', 'manual', 'グラフの確認.xlsx');
+
+  test.beforeAll(async () => {
+    const req = createRequire(path.resolve(__dirname, '..', '..', 'backend', 'package.json'));
+    const ExcelJS = req('exceljs');
+    const JSZip = req('jszip');
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('集計');
+    ws.columns = Array.from({ length: 14 }, () => ({ width: 10 }));
+    ws.getCell('A1').value = '対応の集計';
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    ws.addImage(wb.addImage({ buffer: png, extension: 'png' }), 'N40:N41');
+    const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer());
+
+    const val = (name: string, v: string | number): string => `<c:${name} val="${v}"/>`;
+    const cache = (kind: 'str' | 'num', list: Array<string | number>): string =>
+      `<c:${kind}Ref><c:f>x</c:f><c:${kind}Cache>${val('ptCount', list.length)}${list.map((v, i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:${kind}Cache></c:${kind}Ref>`;
+    const months = ['1月', '2月', '3月', '4月', '5月', '6月'];
+    const ser = (i: number, name: string, values: number[], extra = '', cat = months): string =>
+      `<c:ser>${val('idx', i)}${val('order', i)}<c:tx>${cache('str', [name])}</c:tx>${extra}<c:cat>${cache('str', cat)}</c:cat><c:val>${cache('num', values)}</c:val></c:ser>`;
+    const title = (t: string): string => `<c:title><c:tx><c:rich><a:p><a:r><a:t>${t}</a:t></a:r></a:p></c:rich></c:tx></c:title>`;
+    const axis = (name: string, id: number, extra = ''): string => `<c:${name}>${val('axId', id)}<c:scaling/>${extra}</c:${name}>`;
+    const group = (name: string, body: string, ids = [1, 2]): string => `<c:${name}>${body}${ids.map((i) => val('axId', i)).join('')}</c:${name}>`;
+    const space = (heading: string, plot: string, legend = 'b'): string =>
+      `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart>${title(heading)}<c:plotArea>${plot}</c:plotArea><c:legend>${val('legendPos', legend)}</c:legend></c:chart></c:chartSpace>`;
+    const errors = `<c:errBars>${val('errBarType', 'both')}${val('errValType', 'fixedVal')}${val('val', 12)}</c:errBars>`;
+    const trendline = `<c:trendline>${val('trendlineType', 'linear')}${val('dispRSqr', 1)}${val('dispEq', 1)}</c:trendline>`;
+    const charts = [
+      space(
+        '月ごとの対応件数',
+        group(
+          'barChart',
+          val('barDir', 'col') +
+            val('grouping', 'clustered') +
+            ser(0, '受付', [120, 150, 90, 180, 160, 200], errors) +
+            ser(1, '完了', [90, 110, 130, 140, 150, 170]),
+        ) +
+          group('lineChart', ser(2, '完了率', [0.75, 0.73, 0.92, 0.78, 0.94, 0.85]) + val('marker', 1), [3, 4]) +
+          axis('catAx', 1) +
+          axis('valAx', 2, '<c:majorGridlines/>') +
+          axis('catAx', 3, val('delete', 1)) +
+          axis('valAx', 4, '<c:numFmt formatCode="0%" sourceLinked="0"/>'),
+      ),
+      space(
+        '内訳',
+        group('doughnutChart', ser(0, '内訳', [45, 35, 20], `<c:dLbls>${val('showPercent', 1)}</c:dLbls>`, ['障害', '問い合わせ', '依頼']), []),
+        'r',
+      ),
+      space(
+        '処理時間(近似曲線)',
+        group(
+          'scatterChart',
+          `<c:ser>${val('idx', 0)}<c:tx>${cache('str', ['分'])}</c:tx><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:xVal>${cache('num', [1, 2, 3, 4, 5, 6])}</c:xVal><c:yVal>${cache('num', [42, 55, 61, 78, 82, 97])}</c:yVal>${trendline}${errors.replace('val="12"', 'val="6"')}</c:ser>`,
+        ) +
+          axis('valAx', 1) +
+          axis('valAx', 2, '<c:majorGridlines/>'),
+      ),
+      space(
+        '積み上げ横棒',
+        group(
+          'barChart',
+          val('barDir', 'bar') + val('grouping', 'stacked') + ser(0, '本番', [5, 8, 6], '', ['A', 'B', 'C']) + ser(1, '開発', [3, 2, 7], '', ['A', 'B', 'C']),
+        ) +
+          axis('catAx', 1) +
+          axis('valAx', 2, '<c:majorGridlines/>'),
+      ),
+    ];
+    charts.forEach((xml, i) => zip.file(`xl/charts/chart${i + 1}.xml`, xml));
+    const step = (x: number, text: string, prst: string, fill: string): string =>
+      `<dsp:sp><dsp:spPr><a:xfrm><a:off x="${x}" y="0"/><a:ext cx="1600000" cy="600000"/></a:xfrm><a:prstGeom prst="${prst}"/><a:solidFill><a:schemeClr val="${fill}"/></a:solidFill></dsp:spPr><dsp:txBody><a:bodyPr anchor="ctr"/><a:p><a:pPr algn="ctr"/><a:r><a:rPr sz="1400"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>${text}</a:t></a:r></a:p></dsp:txBody></dsp:sp>`;
+    zip.file(
+      'xl/diagrams/data1.xml',
+      '<dgm:dataModel xmlns:dgm="d" xmlns:a="a" xmlns:dsp="s"><dgm:extLst><a:ext><dsp:dataModelExt relId="dd"/></a:ext></dgm:extLst></dgm:dataModel>',
+    );
+    zip.file(
+      'xl/diagrams/drawing1.xml',
+      `<dsp:drawing xmlns:dsp="s" xmlns:a="a"><dsp:spTree>${step(0, '受付', 'homePlate', 'accent1')}${step(1600000, '調査', 'chevron', 'accent1')}${step(3200000, '回答', 'chevron', 'accent1')}</dsp:spTree></dsp:drawing>`,
+    );
+
+    const pos = (col: number, row: number): string => `<xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff>`;
+    const frame = (from: [number, number], to: [number, number], data: string): string =>
+      `<xdr:twoCellAnchor><xdr:from>${pos(...from)}</xdr:from><xdr:to>${pos(...to)}</xdr:to><xdr:graphicFrame><a:graphic>${data}</a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`;
+    const chart = (id: string): string =>
+      `<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${id}"/></a:graphicData>`;
+    const frames = [
+      frame([0, 1], [6, 16], chart('c1')),
+      frame([6, 1], [11, 16], chart('c2')),
+      frame([0, 17], [6, 32], chart('c3')),
+      frame([6, 17], [11, 32], chart('c4')),
+      frame(
+        [0, 33],
+        [8, 37],
+        '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds xmlns:dgm="d" r:dm="d1"/></a:graphicData>',
+      ),
+    ].join('');
+    const rel = (id: string, target: string): string => `<Relationship Id="${id}" Type="t" Target="${target}"/>`;
+    const rels = 'xl/drawings/_rels/drawing1.xml.rels';
+    const added =
+      [1, 2, 3, 4].map((i) => rel(`c${i}`, `../charts/chart${i}.xml`)).join('') + rel('d1', '../diagrams/data1.xml') + rel('dd', '../diagrams/drawing1.xml');
+    zip.file(rels, (await zip.file(rels).async('string')).replace('</Relationships>', `${added}</Relationships>`));
+    const drawing = 'xl/drawings/drawing1.xml';
+    zip.file(drawing, (await zip.file(drawing).async('string')).replace('</xdr:wsDr>', `${frames}</xdr:wsDr>`));
+    fs.writeFileSync(file, await zip.generateAsync({ type: 'nodebuffer' }));
+  });
+  test.afterAll(() => fs.rmSync(file, { force: true }));
+
+  test('13.11・13.12 グラフと SmartArt の中身を描く', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1100 });
+    const u = await createUser();
+    await loginUi(page, u.username, u.password);
+    await page.goto('/knowledge?path=' + encodeURIComponent('default/manual/グラフの確認.xlsx'));
+    const charts = page.getByTestId('sheet-chart');
+    await expect(charts).toHaveCount(4);
+    await expect(charts.nth(0)).toContainText('月ごとの対応件数');
+    await expect(charts.nth(0)).toContainText('100%');
+    await expect(charts.nth(0).locator('rect title', { hasText: '完了 / 2月: 110' })).toHaveCount(1);
+    await expect(charts.nth(1)).toContainText('45%');
+    await expect(charts.nth(2)).toContainText('R² =');
+    await expect(charts.nth(3)).toContainText('本番');
+    await expect(page.getByTestId('sheet-shape')).toHaveCount(3);
+    await expect(page.getByTestId('sheet-object')).toHaveCount(0);
+    // Excel と同じく、グラフの上のクリックはセルの選択を変えない
+    const box = (await charts.nth(0).boundingBox())!;
+    await page.mouse.click(box.x + 5, box.y + 5);
+    await expect(page.getByTestId('sheet-address')).toHaveText('A1');
+    await page.getByTestId('sheet-grid').screenshot({ path: test.info().outputPath('charts.png') });
+  });
+});

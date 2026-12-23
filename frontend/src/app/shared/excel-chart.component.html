@@ -1,0 +1,40 @@
+<svg [attr.width]="width()" [attr.height]="height()" role="img" [attr.aria-label]="'グラフ ' + (chart().title ?? '')" data-testid="sheet-chart">
+  @for (p of items(); track $index) {
+    @switch (p.t) {
+      @case ('rect') {
+        <rect [attr.x]="p.x" [attr.y]="p.y" [attr.width]="p.w" [attr.height]="p.h" [attr.fill]="p.fill">
+          @if (p.title) {
+            <title>{{ p.title }}</title>
+          }
+        </rect>
+      }
+      @case ('path') {
+        <path [attr.d]="p.d" [attr.fill]="p.fill" [attr.stroke]="p.stroke" [attr.stroke-width]="p.width ?? 1" [attr.stroke-dasharray]="p.dash ?? null" [attr.fill-opacity]="p.opacity ?? null">
+          @if (p.title) {
+            <title>{{ p.title }}</title>
+          }
+        </path>
+      }
+      @case ('circle') {
+        <circle [attr.cx]="p.x" [attr.cy]="p.y" [attr.r]="p.r" [attr.fill]="p.fill" [attr.opacity]="p.opacity ?? null">
+          @if (p.title) {
+            <title>{{ p.title }}</title>
+          }
+        </circle>
+      }
+      @case ('text') {
+        <text
+          [attr.x]="p.x"
+          [attr.y]="p.y"
+          [attr.text-anchor]="p.anchor"
+          [attr.fill]="p.fill ?? null"
+          [attr.font-size]="p.size ?? null"
+          [attr.font-weight]="p.bold ? 600 : null"
+          [attr.transform]="p.rotate ? 'rotate(-90 ' + p.x + ' ' + p.y + ')' : null"
+        >
+          {{ p.text }}
+        </text>
+      }
+    }
+  }
+</svg>

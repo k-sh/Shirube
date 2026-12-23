@@ -1,6 +1,8 @@
 @let s = shape();
 @let p = paint();
-@if (s.kind === 'unsupported') {
+@if (s.kind === 'chart' && s.chart) {
+  <app-excel-chart class="shape-chart" [chart]="s.chart" [width]="s.width" [height]="s.height" />
+} @else if (s.kind === 'unsupported') {
   <div class="shape-unsupported" data-testid="sheet-object">
     <span>表示できない{{ s.label }}</span>
   </div>

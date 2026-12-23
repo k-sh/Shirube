@@ -253,7 +253,21 @@ export interface SheetParagraph {
 
 /** シートの図形。位置は表の左上(見出しを除く)からのピクセル */
 export interface SheetShape {
-  kind: 'rect' | 'roundRect' | 'ellipse' | 'line' | 'diamond' | 'triangle' | 'rightArrow' | 'leftArrow' | 'upArrow' | 'downArrow' | 'unsupported';
+  kind:
+    | 'rect'
+    | 'roundRect'
+    | 'ellipse'
+    | 'line'
+    | 'diamond'
+    | 'triangle'
+    | 'rightArrow'
+    | 'leftArrow'
+    | 'upArrow'
+    | 'downArrow'
+    | 'chevron'
+    | 'homePlate'
+    | 'chart'
+    | 'unsupported';
   left: number;
   top: number;
   width: number;
@@ -270,6 +284,54 @@ export interface SheetShape {
   label?: string;
   vAlign?: 'top' | 'middle' | 'bottom';
   paragraphs?: SheetParagraph[];
+  /** kind が 'chart' のときのグラフ */
+  chart?: ChartView;
+}
+
+export interface ChartSeries {
+  type: 'bar' | 'line' | 'area' | 'pie' | 'doughnut' | 'scatter' | 'bubble' | 'radar';
+  name: string;
+  color: string;
+  colors?: string[];
+  values: Array<number | null>;
+  x?: Array<number | null>;
+  sizes?: Array<number | null>;
+  axis: 0 | 1;
+  stack?: 'stacked' | 'percent';
+  markers?: true;
+  noLine?: true;
+  smooth?: true;
+  filled?: true;
+  labels?: Array<string | null>;
+  trends?: Array<{ points: Array<[number, number]>; label?: string; color: string; dashed?: true }>;
+  errorBars?: Array<{ dir: 'x' | 'y'; color: string; noCap?: true; ranges: Array<[number, number] | null> }>;
+}
+
+export interface ChartAxis {
+  min: number;
+  max: number;
+  ticks: Array<{ value: number; label: string }>;
+  title?: string;
+  hidden?: true;
+  reverse?: true;
+  grid?: true;
+  log?: true;
+}
+
+export interface ChartView {
+  title?: string;
+  horizontal?: true;
+  categories: string[];
+  categoryTitle?: string;
+  categoryReverse?: true;
+  axes: ChartAxis[];
+  xAxis?: ChartAxis;
+  series: ChartSeries[];
+  legend?: 'r' | 'l' | 't' | 'b';
+  gap: number;
+  overlap: number;
+  hole?: number;
+  truncated?: true;
 }
 
 /** シートの画像。位置と大きさは表の左上(見出しを除く)からのピクセル */

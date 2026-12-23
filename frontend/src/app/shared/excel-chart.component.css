@@ -1,0 +1,16 @@
+:host {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+svg {
+  display: block;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #d9d9d9;
+  box-sizing: border-box;
+  color: #404040;
+  fill: #404040;
+  font-size: var(--text-xs);
+}

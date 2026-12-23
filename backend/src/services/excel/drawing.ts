@@ -31,7 +31,20 @@ export interface Paragraph {
 }
 
 export type ShapeKind =
-  'rect' | 'roundRect' | 'ellipse' | 'line' | 'diamond' | 'triangle' | 'rightArrow' | 'leftArrow' | 'upArrow' | 'downArrow' | 'unsupported';
+  | 'rect'
+  | 'roundRect'
+  | 'ellipse'
+  | 'line'
+  | 'diamond'
+  | 'triangle'
+  | 'rightArrow'
+  | 'leftArrow'
+  | 'upArrow'
+  | 'downArrow'
+  | 'chevron'
+  | 'homePlate'
+  | 'chart'
+  | 'unsupported';
 
 /** 図形の見た目 */
 export interface ShapeLook {
@@ -61,10 +74,16 @@ export interface DrawingItem {
   shape?: ShapeLook;
   /** グループの中の画像(zip の中のパス) */
   media?: string;
+  /** グラフの部品(zip の中のパス) */
+  chart?: string;
+  /** 枠の左上からの位置と大きさ(EMU)。SmartArt の中の図形に使う */
+  offset?: { x: number; y: number; cx: number; cy: number };
 }
 
 /** 1 シートの図形の上限 */
 export const MAX_SHAPES = 500;
+/** 1 シートの SmartArt の上限 */
+const MAX_DIAGRAMS = 50;
 
 const KINDS: Record<string, ShapeKind> = {
   rect: 'rect',
@@ -81,6 +100,8 @@ const KINDS: Record<string, ShapeKind> = {
   leftArrow: 'leftArrow',
   upArrow: 'upArrow',
   downArrow: 'downArrow',
+  chevron: 'chevron',
+  homePlate: 'homePlate',
   wedgeRoundRectCallout: 'roundRect',
   wedgeEllipseCallout: 'ellipse',
   flowChartDecision: 'diamond',
@@ -233,6 +254,36 @@ function cellAnchor(node: XmlNode | undefined): CellAnchor | undefined {
   return { col: num('col'), colOff: num('colOff'), row: num('row'), rowOff: num('rowOff') };
 }
 
+/** SmartArt の中の図形 */
+interface DiagramShape {
+  shape: ShapeLook;
+  offset: NonNullable<DrawingItem['offset']>;
+}
+
+/**
+ * SmartArt の、Excel が保存した描画(配置済みの図形)を読む。
+ *
+ * @param zip - ブックの zip
+ * @param rels - drawing の部品の関連
+ * @param data - SmartArt のデータの部品のパス
+ * @param theme - テーマの色
+ * @returns 図形。描画が保存されていなければ空
+ */
+async function diagramShapes(zip: JSZip, rels: Map<string, { target: string }>, data: string, theme: string[]): Promise<DiagramShape[]> {
+  const ext = child(await readPart(zip, data), 'extLst')?.children.find((e) => child(e, 'dataModelExt'));
+  const drawing = rels.get(child(ext, 'dataModelExt')?.attrs.relId ?? '')?.target;
+  if (!drawing) return [];
+  const tree = child(await readPart(zip, drawing), 'spTree');
+  return (tree?.children ?? [])
+    .filter((c) => c.name === 'sp')
+    .slice(0, MAX_SHAPES)
+    .map((sp) => {
+      const xfrm = child(sp, 'spPr', 'xfrm');
+      const num = (name: string, attr: string): number => Number(child(xfrm, name)?.attrs[attr] ?? 0);
+      return { shape: shapeLook(sp, theme), offset: { x: num('off', 'x'), y: num('off', 'y'), cx: num('ext', 'cx'), cy: num('ext', 'cy') } };
+    });
+}
+
 /**
  * drawing の部品から、図形・グラフなどの枠・グループの中の画像を読む。
  * グループの外の画像は、セルの読み込み(exceljs)の側で扱うため含めない。
@@ -246,15 +297,30 @@ export async function readDrawing(zip: JSZip, part: string, theme: string[]): Pr
   const root = await readPart(zip, part);
   const rels = await readRels(zip, part);
   const out: DrawingItem[] = [];
+  // SmartArt は別の部品を読むため、先に読んでおく
+  const diagrams = new Map<string, DiagramShape[]>();
+  const find = async (node: XmlNode): Promise<void> => {
+    const id = node.name === 'relIds' ? node.attrs.dm : undefined;
+    const data = id ? rels.get(id)?.target : undefined;
+    if (data && !diagrams.has(id!) && diagrams.size < MAX_DIAGRAMS)
+      // 壊れた SmartArt があっても、ほかの図形は表示する
+      diagrams.set(id!, await diagramShapes(zip, rels, data, theme).catch(() => []));
+    for (const c of node.children) await find(c);
+  };
+  if (root) await find(root);
   const visit = (node: XmlNode, anchor: Omit<DrawingItem, 'box'>, box: Box, grouped: boolean): void => {
     if (out.length >= MAX_SHAPES) return;
     // Excel で非表示にした図形(名前などの要素 nv…Pr の cNvPr に指定がある)は描かない
     if (node.children.some((c) => c.name.startsWith('nv') && child(c, 'cNvPr')?.attrs.hidden === '1')) return;
     if (node.name === 'sp' || node.name === 'cxnSp') out.push({ ...anchor, box, shape: shapeLook(node, theme) });
     else if (node.name === 'graphicFrame') {
-      const uri = child(node, 'graphic', 'graphicData')?.attrs.uri ?? '';
+      const data = child(node, 'graphic', 'graphicData');
+      const uri = data?.attrs.uri ?? '';
       const label = uri.includes('chart') ? 'グラフ' : uri.includes('diagram') ? 'SmartArt' : 'オブジェクト';
-      out.push({ ...anchor, box, shape: { kind: 'unsupported', label } });
+      const chart = uri.endsWith('/chart') ? rels.get(child(data, 'chart')?.attrs.id ?? '')?.target : undefined;
+      const parts = diagrams.get(child(data, 'relIds')?.attrs.dm ?? '');
+      if (parts?.length) for (const p of parts.slice(0, MAX_SHAPES - out.length)) out.push({ ...anchor, box, ...p });
+      else out.push({ ...anchor, box, shape: { kind: 'unsupported', label }, ...(chart ? { chart } : {}) });
     } else if (node.name === 'pic' && grouped) {
       const media = rels.get(child(node, 'blipFill', 'blip')?.attrs.embed ?? '')?.target;
       if (media) out.push({ ...anchor, box, media });

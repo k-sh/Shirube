@@ -55,3 +55,8 @@
   color: var(--muted);
   font-size: var(--text-xs);
 }
+
+/* 値の説明(title)を出せるように、グラフはマウスを受ける */
+.shape-chart {
+  pointer-events: auto;
+}

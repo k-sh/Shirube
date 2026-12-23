@@ -1,12 +1,13 @@
 import { Component, computed, input } from '@angular/core';
 import type { SheetShape } from '../core/models';
+import { ExcelChartComponent } from './excel-chart.component';
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 /** シートの図形(テキストボックス・四角形・矢印など)を 1 つ描く。位置は親が決める */
 @Component({
   selector: 'app-excel-shape',
-  imports: [],
+  imports: [ExcelChartComponent],
   templateUrl: './excel-shape.component.html',
   styleUrl: './excel-shape.component.css',
 })
@@ -77,6 +78,22 @@ export class ExcelShapeComponent {
         [(w * 3) / 4, h],
       ],
     };
+    const tip = Math.min(w, h) / 2;
+    list.chevron = [
+      [0, 0],
+      [w - tip, 0],
+      [w, h / 2],
+      [w - tip, h],
+      [0, h],
+      [tip, h / 2],
+    ];
+    list.homePlate = [
+      [0, 0],
+      [w - tip, 0],
+      [w, h / 2],
+      [w - tip, h],
+      [0, h],
+    ];
     return list[kind]?.map((p) => p.join(',')).join(' ') ?? null;
   });
 
