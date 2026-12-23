@@ -6,11 +6,92 @@ import type { KnowledgeService } from './knowledge.service';
 
 const PATH_CHARS = '[^\\s)\\]>"\'`<|*]+';
 const TRAILING = /[。、,.:;!?!?)]+$/;
-/** Markdown リンク / 画像。リンク先は `<…>` 囲み(空白可)か空白なし。後ろの "タイトル" は捨てる */
-const MD_LINK = /(!?)\[([^\]]*)\]\((<[^<>\n]*>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g;
+/** パスの長さの上限(これより後ろは、パスの続きとして調べない) */
+const PATH_MAX = 500;
+/** 裸のパスの終わりの候補(拡張子と、続く章の指定) */
+const EXTENSION = /\.[A-Za-z0-9]{1,8}(?![A-Za-z0-9])(?:#[^\s)\]]*)?/g;
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 /** 作業ディレクトリ内のナレッジの置き場所 */
 const KNOWLEDGE_MOUNT = 'knowledge/';
+
+/**
+ * ナレッジパスを、Markdown のリンク先に書ける形にする(空白・かっこ・`#` なども壊れないようにする)。
+ *
+ * @param rel - ナレッジパス
+ * @returns パーセントエンコードしたパス
+ */
+function encodeTarget(rel: string): string {
+  return encodeURI(rel).replace(/[()#?]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/**
+ * リンクの表示名の `[` `]` が対応していないとき、リンクが壊れないようにする。
+ *
+ * @param label - 表示名
+ * @returns 対応していなければ、かっこを `\` でエスケープした表示名
+ */
+function safeLabel(label: string): string {
+  let depth = 0;
+  for (const c of label.replace(/\\./g, '')) {
+    if (c === '[') depth++;
+    else if (c === ']' && --depth < 0) break;
+  }
+  return depth === 0 ? label : label.replace(/(?<!\\)[[\]]/g, '\\$&');
+}
+
+/**
+ * `](` の前から、表示名を始める `[` を探す(表示名の中の `[…]` は対応を数える)。
+ *
+ * @param s - 本文
+ * @param close - `]` の位置
+ * @param from - これより前は探さない
+ * @returns `[` の位置。なければ -1
+ */
+function labelStart(s: string, close: number, from: number): number {
+  let depth = 0;
+  for (let k = close - 1; k >= from; k--) {
+    if (s[k] === ']') depth++;
+    else if (s[k] === '[' && depth-- === 0) return k;
+  }
+  const nearest = s.lastIndexOf('[', close - 1);
+  return nearest >= from ? nearest : -1;
+}
+
+interface LinkTarget {
+  target: string;
+  /** リンクの閉じかっこの次の位置 */
+  end: number;
+}
+
+/**
+ * `](` の後ろから、リンク先の候補を返す。先頭は、かっこの対応で決まる通常の区切り。
+ * ファイル名の空白や、対応していないかっこのために、ほかの `)` の位置も候補にする。後ろの "タイトル" は捨てる。
+ *
+ * @param s - 本文
+ * @param start - リンク先の始まり
+ * @returns 候補。リンクの形でなければ空
+ */
+function linkTargets(s: string, start: number): LinkTarget[] {
+  const rest = s.slice(start, start + PATH_MAX * 3).split(/\n|\]\(/)[0];
+  const angled = /^\s*<([^<>]*)>(?:\s+"[^"]*")?\s*\)/.exec(rest);
+  if (angled) return [{ target: angled[1].trim(), end: start + angled[0].length }];
+  const all: LinkTarget[] = [];
+  let depth = 0;
+  let balanced = -1;
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === '(') depth++;
+    if (rest[i] !== ')') continue;
+    if (depth === 0 && balanced < 0) balanced = all.length;
+    depth--;
+    const target = rest
+      .slice(0, i)
+      .replace(/\s+"[^"]*"\s*$/, '')
+      .trim();
+    all.push({ target, end: start + i + 1 });
+  }
+  if (balanced > 0) all.unshift(...all.splice(balanced, 1));
+  return all;
+}
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -91,38 +172,14 @@ export class CitationService {
     const alt = prefixAlternation(prefixes);
 
     /**
-     * `#章` を取り出す(存在確認の対象外。正規化後のリンクにそのまま残す)。
-     *
-     * @param raw - リンク先
-     * @returns `#` より前のパスと、章の指定(`#` 付きでエンコードし直したもの。なければ空文字)
-     */
-    const splitAnchor = (raw: string): [string, string] => {
-      const i = raw.indexOf('#');
-      if (i < 0) return [raw, ''];
-      const anchor = safeDecode(raw.slice(i + 1));
-      return [raw.slice(0, i), anchor ? `#${encodeURIComponent(anchor)}` : ''];
-    };
-
-    /**
      * 作業ディレクトリからの相対パスを、ナレッジ内の相対パスにする。
      *
-     * @param raw - 作業ディレクトリからの相対パス(デコード前)
+     * @param rel - 作業ディレクトリからの相対パス
      * @returns ナレッジパス。ナレッジの外を指していれば undefined
      */
-    const fromWorkdir = (raw: string): string | undefined => {
-      const norm = path.posix.normalize(safeDecode(raw));
+    const fromWorkdir = (rel: string): string | undefined => {
+      const norm = path.posix.normalize(rel);
       return norm.startsWith(KNOWLEDGE_MOUNT) ? norm.slice(KNOWLEDGE_MOUNT.length) : undefined;
-    };
-
-    /**
-     * 互換形式(`knowledge://`・絶対パス・`knowledge/`)のプレフィックスを外す。
-     *
-     * @param raw - いずれかのプレフィックスで始まることを呼び出し側で確かめたリンク先
-     * @returns ナレッジパス(絶対パスはそのナレッジのナレッジパスに読み替える)
-     */
-    const stripPrefix = (raw: string): string => {
-      const p = prefixes.find((x) => raw.startsWith(x)) as string;
-      return (mounts.get(p) ?? '') + safeDecode(raw.slice(p.length));
     };
 
     /**
@@ -146,6 +203,40 @@ export class CitationService {
       return hit;
     };
 
+    // 互換形式(knowledge://・絶対パス)のリンク先
+    const compat = new RegExp(`^(?:${prefixAlternation(prefixes.slice(0, -2))})`);
+    const prefixed = new RegExp(`^(?:${alt})`);
+
+    /**
+     * リンク先に当たる実在のファイルを探す。`#` は、名前の一部としても章の区切りとしても読み、
+     * `%XX` は、エンコードとしてもそのままの名前としても読む。
+     *
+     * @param target - リンク先
+     * @returns ナレッジパスと章の指定(`#` 付きでエンコードし直したもの)。実在しなければ undefined
+     */
+    const resolve = (target: string): { rel: string; anchor: string } | undefined => {
+      const cuts = [target.length];
+      for (let i = target.lastIndexOf('#'); i > 0; i = target.lastIndexOf('#', i - 1)) cuts.push(i);
+      // 章の指定がある書き方が普通なので、そのままの名前で無ければ、後ろの `#` から区切る
+      for (const cut of cuts) {
+        const file = target.slice(0, cut);
+        const prefix = prefixes.find((x) => file.startsWith(x));
+        for (const name of new Set([safeDecode(file), file])) {
+          // 互換形式(knowledge://・絶対パス・knowledge/)以外は、作業ディレクトリからの相対パス
+          const rel = register(
+            prefix && (compat.test(target) || prefix === KNOWLEDGE_MOUNT)
+              ? (mounts.get(prefix) ?? '') + name.slice(safeDecode(prefix).length)
+              : fromWorkdir(name),
+          );
+          if (rel) {
+            const anchor = safeDecode(target.slice(cut + 1));
+            return { rel, anchor: anchor ? `#${encodeURIComponent(anchor)}` : '' };
+          }
+        }
+      }
+      return undefined;
+    };
+
     const processPlain = (segment: string): string => {
       let s = segment;
       // 生成ファイル参照
@@ -155,31 +246,84 @@ export class CitationService {
         s = s.replace(new RegExp(`\\]\\(${ref}\\)`, 'g'), `](${url})`);
         s = s.replace(new RegExp(`\`?${ref}\`?`, 'g'), `[${name}](${url})`);
       }
+      // 作ったリンクと元のリンクは退避して、後の置き換えの対象にしない
+      const kept: string[] = [];
+      const keep = (v: string): string => `\uE000${kept.push(v) - 1}\uE000`;
+
       // Markdown リンク/画像 [text](target)
-      const compat = new RegExp(`^(?:${prefixAlternation(prefixes.slice(0, -2))})`);
-      s = s.replace(MD_LINK, (m, bang: string, label: string, rawTarget: string) => {
-        const target = rawTarget.startsWith('<') ? rawTarget.slice(1, -1).trim() : rawTarget;
-        const [file, anchor] = splitAnchor(target);
-        let rel: string | undefined;
-        if (compat.test(target))
-          rel = register(stripPrefix(file)); // knowledge:// ・絶対パス
-        else if (HAS_SCHEME.test(target) || target.startsWith('/') || target.startsWith('#') || target === '') return m;
-        else rel = register(fromWorkdir(file)); // 作業ディレクトリからの相対パス
-        if (!rel) return bang ? m : label; // 存在しない根拠はリンクにしない
-        return bang ? `![${label}](/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(rel)})` : `[${label}](knowledge://${encodeURI(rel)}${anchor})`;
+      let out = '';
+      let done = 0;
+      for (let at = s.indexOf(']('); at >= 0; at = s.indexOf('](', at + 1)) {
+        const open = labelStart(s, at, done);
+        const targets = open < 0 ? [] : linkTargets(s, at + 2);
+        if (!targets.length) continue;
+        const bang = open > done && s[open - 1] === '!';
+        const from = bang ? open - 1 : open;
+        const label = s.slice(open + 1, at);
+        const first = targets[0];
+        let link = s.slice(from, first.end);
+        let end = first.end;
+        const external = !compat.test(first.target) && (HAS_SCHEME.test(first.target) || /^($|[/#])/.test(first.target));
+        if (!external) {
+          let hit: ReturnType<typeof resolve>;
+          for (const t of targets) {
+            hit = resolve(t.target);
+            if (hit) {
+              end = t.end;
+              break;
+            }
+          }
+          if (hit) {
+            link = bang
+              ? `![${safeLabel(label)}](/api/knowledge/raw?root=knowledge&path=${encodeURIComponent(hit.rel).replace(/\(/g, '%28').replace(/\)/g, '%29')})`
+              : `[${safeLabel(label)}](knowledge://${encodeTarget(hit.rel)}${hit.anchor})`;
+          } else if (!bang) link = label; // 存在しない根拠はリンクにしない
+        }
+        out += s.slice(done, from) + keep(link);
+        done = end;
+      }
+      s = out + s.slice(done);
+
+      /**
+       * 裸のパスを、ファイル名を表示名にしたリンクにする。
+       *
+       * @param hit - 見つかったファイル
+       * @returns 退避した Markdown リンク
+       */
+      const bareLink = (hit: { rel: string; anchor: string }): string => {
+        const name = hit.rel.split('/').pop() as string;
+        return keep(`[${safeLabel(name)}](knowledge://${encodeTarget(hit.rel)}${hit.anchor})`);
+      };
+
+      // バッククォートで囲んだパス(全体が 1 つのパス。空白などを含んでよい)
+      s = s.replace(/`([^`\n]+)`/g, (m, code: string) => {
+        const hit = prefixed.test(code) ? resolve(code) : undefined;
+        return hit ? bareLink(hit) : m;
       });
-      // 裸のパス(バッククォート囲みも含む)
-      const bare = new RegExp(`(?<![(\\[/\\w])\`?((?:${alt})${PATH_CHARS})\`?`, 'g');
-      s = s.replace(bare, (m, raw: string) => {
-        const trail = TRAILING.exec(raw)?.[0] ?? '';
-        const core = trail ? raw.slice(0, raw.length - trail.length) : raw;
-        const [file, anchor] = splitAnchor(core);
-        const rel = register(stripPrefix(file));
-        if (!rel) return m;
-        const name = rel.split('/').pop() as string;
-        return `[${name}](knowledge://${encodeURI(rel)}${anchor})${trail}`;
-      });
-      return s;
+
+      // 裸のパス。空白などを含む名前もあるので、行の残りから、実在するいちばん長いパスを採る
+      const start = new RegExp(`(?<![(\\[/\\w])\`?(?=(?:${alt}))`, 'g');
+      const word = new RegExp(`^(?:${alt})${PATH_CHARS}`);
+      let bare = '';
+      let used = 0;
+      for (const m of s.matchAll(start)) {
+        const at = m.index + m[0].length;
+        if (m.index < used) continue;
+        const rest = s.slice(at, at + PATH_MAX).split(/[\n`<>|"*\uE000]/)[0];
+        const short = word.exec(rest)?.[0] ?? '';
+        const candidates = new Set([short.replace(TRAILING, ''), ...[...rest.matchAll(EXTENSION)].map((x) => rest.slice(0, x.index + x[0].length))]);
+        for (const c of [...candidates].sort((a, b) => b.length - a.length)) {
+          const hit = c ? resolve(c) : undefined;
+          // 裸のパスの章の指定は空白を含まない(後ろの文を章と読まない)
+          if (!hit || /%20|%09|%E3%80%80/.test(hit.anchor)) continue;
+          bare += s.slice(used, m.index) + bareLink(hit);
+          used = at + c.length;
+          break;
+        }
+      }
+      s = bare + s.slice(used);
+
+      return s.replace(/\uE000(\d+)\uE000/g, (_m, i: string) => kept[Number(i)]);
     };
 
     const parts = text.split(/(```[\s\S]*?```)/g);
