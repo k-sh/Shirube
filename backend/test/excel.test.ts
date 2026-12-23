@@ -91,7 +91,7 @@ describe('ExcelService: 表示用データ', () => {
       underline: true,
       strike: true,
       color: '#ff0000',
-      background: '#8faadc',
+      background: '#95b3d7',
       hAlign: 'center',
       vAlign: 'middle',
       wrap: true,
