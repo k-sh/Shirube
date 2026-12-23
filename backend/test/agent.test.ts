@@ -177,6 +177,8 @@ describe('AgentWorkspace', () => {
     const run = path.join(base, 'run');
     const r = ws.prepareRun(run);
     expect(r).toEqual({
+      picked: { skills: null, subagents: null },
+      noScripts: [],
       outputDir: path.join(run, 'outputs'),
       attachmentsDir: path.join(run, 'attachments'),
       ready: expect.any(Promise),

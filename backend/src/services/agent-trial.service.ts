@@ -8,7 +8,8 @@ import { fromLayoutPath } from './agent/agent-layout';
 import type { AgentWorkspace, InternalChange } from './agent/agent-workspace';
 import { ThoughtCollector } from './agent/thoughts';
 import type { CitationService } from './citation.service';
-import { selectForSystem, skillsForSystem } from './system-harness';
+import type { KnowledgeSelector } from './knowledge-selector.service';
+import type { PromptCommands } from './prompt-command';
 import { renderPrompt } from './context-builder.service';
 import { extractRoute, type Clarify, type RouteStep } from './route.service';
 import { resolveModel, validateModel, validateSystem, type AppSettings } from './settings.service';
@@ -76,6 +77,8 @@ const MAX_OUTPUT_NAMES = 20;
 export interface AgentTrialDeps {
   getSettings: () => AppSettings;
   workspace: AgentWorkspace;
+  selector: KnowledgeSelector;
+  prompts: PromptCommands;
   citation: CitationService;
   runners: Partial<Record<AppSettings['agent']['runner'], AgentRunner>>;
   semaphore: Semaphore;
@@ -188,19 +191,23 @@ export class AgentTrialService {
     const homeBase = path.join(this.d.runsDir, `trial-${id}-home`);
     try {
       const s = this.d.getSettings();
-      const run = this.d.workspace.prepareTrialRun(runDir, homeBase, s.agent.configLayout, s, plan, system);
-      await run.ready;
-      const thoughts = new ThoughtCollector(run.masks);
-      const prompt = renderPrompt(
-        { summary: null, recent: [], compressed: false },
-        question,
-        [],
-        system,
-        skillsForSystem(s.app, system, run.skills),
-        selectForSystem(s.app, system, 'subagents', run.subagents),
-      );
       const runner = this.d.runners[s.agent.runner];
       if (!runner) throw new AgentError('エージェントが設定されていません');
+      // 選ぶ手がかり(ナレッジの説明・紐付け)は保存済みの設定を使う
+      const expanded = this.d.prompts.expand(question);
+      const selection = await this.d.selector.select({
+        question: expanded.content,
+        system,
+        model,
+        signal,
+        onSelecting: () => emit({ type: 'progress', text: '調べるナレッジを選んでいます…' }),
+      });
+      const names = expanded.knowledge && !selection.names.includes(expanded.knowledge) ? [...selection.names, expanded.knowledge] : selection.names;
+      if (selection.source !== 'single') emit({ type: 'progress', text: `調べるナレッジ: ${names.join('、')}` });
+      const run = this.d.workspace.prepareTrialRun(runDir, homeBase, s.agent.configLayout, s, plan, system, names);
+      await run.ready;
+      const thoughts = new ThoughtCollector(run.masks);
+      const prompt = renderPrompt({ summary: null, recent: [], compressed: false }, expanded.content, [], system, run.picked.skills, run.picked.subagents);
       if (this.d.semaphore.running >= s.llm.maxConcurrent) {
         emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' });
       }
@@ -209,6 +216,8 @@ export class AgentTrialService {
       try {
         ({ text } = await runner.run({
           prompt,
+          knowledge: names,
+          noScripts: run.noScripts,
           model,
           runDir,
           outputDir: run.outputDir,

@@ -13,7 +13,8 @@ import { ThoughtCollector } from './agent/thoughts';
 import type { AgentWorkspace } from './agent/agent-workspace';
 import type { CitationService } from './citation.service';
 import { extractRoute } from './route.service';
-import { selectForSystem, skillsForSystem } from './system-harness';
+import type { KnowledgeSelection, KnowledgeSelector } from './knowledge-selector.service';
+import type { PromptCommands } from './prompt-command';
 import { SubagentCalls } from './subagent-calls';
 import { renderPrompt, type ContextBuilder } from './context-builder.service';
 import { sanitizeFileName, type FileStore } from './file-store.service';
@@ -53,6 +54,8 @@ export interface ChatDeps {
   contextBuilder: ContextBuilder;
   fileStore: FileStore;
   workspace: AgentWorkspace;
+  selector: KnowledgeSelector;
+  prompts: PromptCommands;
   citation: CitationService;
   runners: Partial<Record<AppSettings['agent']['runner'], AgentRunner>>;
   semaphore: Semaphore;
@@ -110,6 +113,7 @@ export class ChatService {
     let thoughts: ThoughtCollector | undefined;
     let system: string | null = null;
     const calls = new SubagentCalls();
+    let selection: KnowledgeSelection | undefined;
     try {
       const isFirst = repos.messages.countBySession(session.id) === 0;
       // 対象システムは受け付けたときのものを質問に記録する(外されたシステムは指定なし)
@@ -153,31 +157,44 @@ export class ChatService {
       emit({ type: 'progress', text: '会話履歴を整理しています…' });
       const ctx = await this.d.contextBuilder.build(repos.sessions.findById(session.id) as SessionRow, userMsg.id);
 
-      // 3. 実行ディレクトリ
+      // 3. 調べるナレッジ(プロンプトの呼び出しは本文に展開し、そのナレッジを加える)
+      const expanded = this.d.prompts.expand(q.content);
+      const previous = repos.messages
+        .listBySession(session.id)
+        .reverse()
+        .find((m) => m.knowledge)?.knowledge;
+      selection = await this.d.selector.select({
+        question: expanded.content,
+        system,
+        model: resolveModel(this.d.getSettings(), session.model),
+        previous: previous ? (JSON.parse(previous) as KnowledgeSelection).names : [],
+        summary: ctx.summary,
+        signal,
+        onSelecting: () => emit({ type: 'progress', text: '調べるナレッジを選んでいます…' }),
+      });
+      if (expanded.knowledge && !selection.names.includes(expanded.knowledge)) {
+        selection = { ...selection, names: [...selection.names, expanded.knowledge] };
+      }
+      if (selection.source !== 'single') emit({ type: 'progress', text: `調べるナレッジ: ${selection.names.join('、')}` });
+
+      // 4. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
       const agent = this.d.getSettings().agent;
-      const { outputDir, attachmentsDir, skills, subagents, hooks, configHome, harness, ready } = this.d.workspace.prepareRun(
+      const { outputDir, attachmentsDir, skills, subagents, hooks, configHome, harness, ready, picked, noScripts } = this.d.workspace.prepareRun(
         runDir,
         agent.configLayout,
         agent.runner,
         system,
+        selection.names,
       );
       await ready;
       thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir, agent.runner));
       const collector = thoughts;
       const aliases = this.d.workspace.agentAliases();
       const attachmentNames = this.copyAttachments(q.files, attachmentsDir);
-      const app = this.d.getSettings().app;
-      const prompt = renderPrompt(
-        ctx,
-        q.content,
-        attachmentNames,
-        system,
-        skillsForSystem(app, system, skills),
-        selectForSystem(app, system, 'subagents', subagents),
-      );
+      const prompt = renderPrompt(ctx, expanded.content, attachmentNames, system, picked.skills, picked.subagents);
 
-      // 4. エージェント実行(同時実行数制限)
+      // 5. エージェント実行(同時実行数制限)
       model = resolveModel(this.d.getSettings(), session.model);
       const runner = this.d.runners[this.d.getSettings().agent.runner];
       if (!runner) throw new AgentError('エージェントが設定されていません');
@@ -189,6 +206,8 @@ export class ChatService {
       try {
         ({ text } = await runner.run({
           prompt,
+          knowledge: selection.names,
+          noScripts,
           model,
           runDir,
           outputDir,
@@ -212,7 +231,7 @@ export class ChatService {
         release();
       }
 
-      // 5. 生成ファイル登録と根拠リンク化
+      // 6. 生成ファイル登録と根拠リンク化
       const outputs = this.collectOutputs(user.id, session.id, outputDir);
       const urlMap = new Map(outputs.map((f) => [f.original_name, `/api/files/${f.id}/content`]));
       // 経路・確認のブロックは根拠の検出対象にしないため、先に取り出す
@@ -223,6 +242,7 @@ export class ChatService {
         clarify: route.clarify,
         durationMs: elapsed(),
         thoughts: collector.steps,
+        knowledge: selection,
       });
       repos.answerStats.addFromMessage(msg, user.id, system, agentVersion, calls.toJson());
       repos.files.attachToMessage(
@@ -239,6 +259,7 @@ export class ChatService {
       const msg = repos.messages.add(session.id, 'assistant', `エラー: ${message}`, 'error', [], model, {
         durationMs: elapsed(),
         thoughts: thoughts?.steps,
+        knowledge: selection,
       });
       repos.answerStats.addFromMessage(msg, user.id, system, agentVersion, calls.toJson());
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });

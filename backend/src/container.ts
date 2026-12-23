@@ -16,6 +16,8 @@ import { MockRunner } from './services/agent/mock-runner';
 import { AuthService, UserAdminService } from './services/auth.service';
 import { AgentTrialService } from './services/agent-trial.service';
 import { ChatService } from './services/chat.service';
+import { KnowledgeSelector } from './services/knowledge-selector.service';
+import { PromptCommands } from './services/prompt-command';
 import { EvalService } from './services/eval.service';
 import { FeedbackService } from './services/feedback.service';
 import { AutoProposalService } from './services/auto-proposal.service';
@@ -45,6 +47,7 @@ export interface Container {
   knowledge: KnowledgeService;
   search: SearchService;
   workspace: AgentWorkspace;
+  prompts: PromptCommands;
   semaphore: Semaphore;
   chat: ChatService;
   agentTrial: AgentTrialService;
@@ -104,7 +107,11 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     ...overrides.runners,
   };
   const citation = new CitationService(knowledge, absoluteMounts(bases));
+  const selector = new KnowledgeSelector(getSettings, workspace, llm);
+  const prompts = new PromptCommands(getSettings, workspace, () => bases.list().map((b) => b.name));
   const chat = new ChatService({
+    selector,
+    prompts,
     repos,
     getSettings,
     guardrail: new GuardrailService(getSettings, llm),
@@ -115,7 +122,17 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     runners,
     semaphore,
   });
-  const agentTrial = new AgentTrialService({ getSettings, workspace, citation, runners, semaphore, runsDir: fileStore.runsDir, audit: repos.audit });
+  const agentTrial = new AgentTrialService({
+    selector,
+    prompts,
+    getSettings,
+    workspace,
+    citation,
+    runners,
+    semaphore,
+    runsDir: fileStore.runsDir,
+    audit: repos.audit,
+  });
   const feedback = new FeedbackService(repos);
   const improvement = new ImprovementService({ getSettings, rejections: repos.rejections, feedback: repos.feedback, workspace, llm, semaphore });
   const now = overrides.now ?? (() => new Date());
@@ -154,6 +171,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     knowledge,
     search,
     workspace,
+    prompts,
     semaphore,
     chat,
     agentTrial,

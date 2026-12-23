@@ -13,6 +13,10 @@ export interface AgentHarness {
 }
 
 export interface AgentRunInput {
+  /** 調べるナレッジ(省略時はすべて) */
+  knowledge?: string[];
+  /** スクリプトを実行させない SKILL */
+  noScripts?: string[];
   /** 会話履歴・質問を含むプロンプト */
   prompt: string;
   /** 使用するモデル(利用者の選択、または既定のモデル) */

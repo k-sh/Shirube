@@ -258,6 +258,8 @@ describe('AgentTrialService', () => {
     const svc = new AgentTrialService({
       getSettings: () => s,
       workspace: t.c.workspace,
+      selector: {} as never,
+      prompts: {} as never,
       citation: { linkify: (x: string) => ({ content: x, citations: [] }) } as never,
       runners: {},
       semaphore: new Semaphore(() => 1),
@@ -267,6 +269,7 @@ describe('AgentTrialService', () => {
     const events: AgentTrialEvent[] = [];
     await svc.run(svc.prepare(1, { question: 'q' }), (e) => events.push(e), new AbortController().signal);
     expect(events.at(-1)).toEqual({ type: 'error', message: 'エージェントが設定されていません' });
-    expect(fs.readdirSync(path.join(t.base, 'runs'))).toEqual([]);
+    // 実行ディレクトリを作る前に断る
+    expect(fs.existsSync(path.join(t.base, 'runs'))).toBe(false);
   });
 });

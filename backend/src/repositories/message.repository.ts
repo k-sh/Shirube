@@ -2,6 +2,7 @@ import type { Db } from '../db/database';
 import { likeContains, nowIso } from '../db/database';
 import type { ThoughtStep } from '../services/agent/agent-runner';
 import type { Clarify, RouteStep } from '../services/route.service';
+import type { KnowledgeSelection } from '../services/knowledge-selector.service';
 
 export type MessageRole = 'user' | 'assistant';
 export type MessageStatus = 'ok' | 'blocked' | 'error';
@@ -32,6 +33,8 @@ export interface MessageRow {
   thoughts: string | null;
   /** 質問を受け付けたときの対象システム(質問のメッセージのみ。null は指定なし) */
   system: string | null;
+  /** 回答で調べたナレッジ(KnowledgeSelection の JSON。回答のメッセージのみ) */
+  knowledge?: string | null;
   created_at: string;
 }
 
@@ -44,6 +47,8 @@ export interface AssistantExtras {
   thoughts?: ThoughtStep[];
   /** 対象システム(質問のメッセージに使う。null・undefined は指定なし) */
   system?: string | null;
+  /** 回答で調べたナレッジ(1 つだけのときは保存しない) */
+  knowledge?: KnowledgeSelection;
 }
 
 export interface MessageView {
@@ -61,6 +66,8 @@ export interface MessageView {
   thoughts?: ThoughtStep[];
   /** 対象システム(指定した質問のみ) */
   system?: string;
+  /** 回答で調べたナレッジ(ある回答のみ) */
+  knowledge?: KnowledgeSelection;
   createdAt: string;
 }
 
@@ -77,6 +84,7 @@ export function toMessageView(m: MessageRow): MessageView {
     durationMs: m.duration_ms,
     ...(m.thoughts ? { thoughts: JSON.parse(m.thoughts) as ThoughtStep[] } : {}),
     ...(m.system ? { system: m.system } : {}),
+    ...(m.knowledge ? { knowledge: JSON.parse(m.knowledge) as KnowledgeSelection } : {}),
     createdAt: m.created_at,
   };
 }
@@ -103,7 +111,7 @@ export class MessageRepository {
   ): MessageRow {
     const info = this.db
       .prepare(
-        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, duration_ms, thoughts, system, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, duration_ms, thoughts, system, knowledge, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         sessionId,
@@ -117,6 +125,7 @@ export class MessageRepository {
         extras.durationMs ?? null,
         extras.thoughts?.length ? JSON.stringify(extras.thoughts) : null,
         extras.system ?? null,
+        extras.knowledge && extras.knowledge.source !== 'single' ? JSON.stringify(extras.knowledge) : null,
         nowIso(),
       );
     return this.db.prepare('SELECT * FROM messages WHERE id = ?').get(Number(info.lastInsertRowid)) as MessageRow;

@@ -30,6 +30,10 @@ export interface ToolContext {
   runDir: string;
   /** AI に渡した SKILL の名前 */
   skills: string[];
+  /** 調べるナレッジ(省略時はすべて) */
+  allowed?: string[];
+  /** スクリプトを実行させない SKILL */
+  noScripts?: string[];
   /** 添付ファイルの名前 */
   attachments: string[];
   /** 生成ファイルの出力先(ファイル出力のツールだけが書く) */
@@ -128,6 +132,19 @@ const readSkill: OriginalAgentTool = {
   },
 };
 
+/**
+ * 調べる対象のナレッジかを確かめる。
+ *
+ * @param ctx - 実行の情報
+ * @param kb - ナレッジの名前(名前の後ろに区切りが付いていてもよい)
+ * @returns そのままの名前
+ * @throws ToolError 対象外のとき
+ */
+function allowed(ctx: ToolContext, kb: string): string {
+  if (ctx.allowed && !ctx.allowed.includes(kb)) throw new ToolError(`ナレッジ「${kb}」は今回の調べる対象ではありません。対象: ${ctx.allowed.join('、')}`);
+  return kb;
+}
+
 const searchKnowledge: OriginalAgentTool = {
   def: fn(
     'search_knowledge',
@@ -147,7 +164,7 @@ const searchKnowledge: OriginalAgentTool = {
     if (mode !== 'content' && mode !== 'name') throw new ArgError('引数 mode は content か name で指定してください');
     const params: SearchParams = {
       q: str(args, 'q', true),
-      kb: str(args, 'kb', true),
+      kb: allowed(ctx, str(args, 'kb', true)),
       mode,
       regex: bool(args, 'regex'),
       caseSensitive: bool(args, 'caseSensitive'),
@@ -171,7 +188,7 @@ const readFile: OriginalAgentTool = {
     ['kb', 'path'],
   ),
   async run(args, ctx) {
-    const kb = str(args, 'kb', true);
+    const kb = allowed(ctx, str(args, 'kb', true));
     const rel = str(args, 'path', true);
     const view = await ctx.knowledge.read('knowledge', kpath(kb, stripKb(kb, rel)));
     if ((view.kind !== 'markdown' && view.kind !== 'text') || view.content === undefined) {
@@ -203,7 +220,8 @@ const listFiles: OriginalAgentTool = {
   ),
   async run(args, ctx) {
     const kb = str(args, 'kb', false);
-    const entries = ctx.knowledge.list(kb ? kpath(kb, stripKb(kb, str(args, 'path', false) ?? '')) : '');
+    const listed = ctx.knowledge.list(kb ? kpath(allowed(ctx, kb), stripKb(kb, str(args, 'path', false) ?? '')) : '');
+    const entries = kb || !ctx.allowed ? listed : listed.filter((e) => ctx.allowed?.includes(e.path));
     const shown = entries
       .slice(0, MAX_LIST_ENTRIES)
       .map((e) => (e.type === 'dir' ? `${e.path}/` : `${e.path}${e.size === undefined ? '' : `(${e.size} バイト)`}`));
