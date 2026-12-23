@@ -531,3 +531,10 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - `AdminFeedbackComponent`: 「採用しない…」で理由の欄を出す。理由があれば `POST /feedback/rejections`、成功してから `setStatus(ids, 'done')`。「採用しなかった改善案」は `<details>` の表
 - 自動の改善案は、記録に自動の改善案の ID を持たせ、状態 `rejected` にする
 - モック: `.kiro/specs/admin-view/mockups/proposal-rejection.html`
+
+## 使い方の説明の「i」ボタン(要件 32)
+
+- 共通の部品 `shared/help-button.component`(`label`: 何の説明か。中身は内容の投影)を作り、各項目の見出しの横に置く。開閉は部品の中の signal で持ち、ほかの場所を押すと閉じる
+- 説明の文は、各画面のテンプレートに書く(サーバから取らない)。編集エリアの折りたたみ「プレースホルダの説明」はそのまま残す
+- モック: `.kiro/specs/admin-view/mockups/harness-help.html`
+

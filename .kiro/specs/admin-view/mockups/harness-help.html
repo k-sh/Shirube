@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: ハーネス設計の使い方の説明(admin-view 要件 32)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/agent-config.component.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/config-editor.component.css">
+<style>
+  /* ---- 提案するスタイル(実装で部品の .css に加える) ---- */
+  .help { position: relative; display: inline-block; vertical-align: middle; margin-left: 4px; }
+  .help-button { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 999px; border: 1px solid var(--color-border-strong, #b8aea8); background: #fff; color: #6b5f5a; font: italic 700 13px/1 Georgia, serif; cursor: pointer; }
+  .help-button[aria-expanded="true"] { border-color: #8C2341; color: #fff; background: #8C2341; }
+  .help-panel { position: absolute; z-index: 5; top: 28px; left: 0; width: 320px; background: #fff; border: 1px solid #ddd5d0; border-radius: 8px; box-shadow: 0 8px 24px rgba(38,32,30,.16); padding: 12px 14px; font-size: 13px; line-height: 1.7; font-weight: 400; text-align: left; white-space: normal; }
+  .help-panel.wide { width: 620px; }
+  .help-panel h4 { margin: 10px 0 4px; font-size: 13px; }
+  .help-panel h4:first-child { margin-top: 0; }
+  .help-panel p, .help-panel ul { margin: 4px 0; }
+  .help-panel ul { padding-left: 18px; }
+  .help-panel table { width: 100%; border-collapse: collapse; }
+  .help-panel th, .help-panel td { border: 1px solid #e6dfda; padding: 3px 8px; text-align: left; vertical-align: top; }
+  .help-panel pre { background: #f3efec; padding: 8px 10px; border-radius: 4px; margin: 6px 0; white-space: pre-wrap; }
+  /* ---- モックの説明用 ---- */
+  body { padding: 24px; }
+  .mock-screen { max-width: 1120px; margin: 0 0 40px; }
+  .mock-screen > h2 { font-size: 15px; }
+  .mock-note { color: #6b5f5a; font-size: 13px; }
+  .mock-new { outline: 2px solid #e8b400; outline-offset: 2px; }
+  .mock-row { display: grid; grid-template-columns: 300px 1fr; gap: 12px; }
+  .card { padding: 12px; }
+  .mock-gap { height: var(--h, 0px); }
+  .bar { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+</style></head><body>
+
+<section class="mock-screen">
+  <h2>1. AGENT 設定を開いたところ</h2>
+  <p class="mock-note">黄色の枠の「i」が、今回加えるボタンです。押すまでは、今の画面と同じです。</p>
+  <div class="bar">
+    <label class="config-target">対象 <select><option>共通</option></select></label>
+    <span>ハーネス設計の書き方<span class="help"><button class="help-button mock-new" aria-expanded="false">i</button></span></span>
+  </div>
+  <div class="mock-row">
+    <div>
+      <section class="card"><h3 class="config-pane-title">ファイル<span class="help"><button class="help-button mock-new">i</button></span></h3><p class="small">📄 AGENTS.md<br>📁 SKILL<br>📁 サブエージェント<br>📁 フック</p></section>
+      <section class="card"><h3 class="config-pane-title">履歴<span class="help"><button class="help-button mock-new">i</button></span></h3><p class="muted small">版 3 ・ 版 2 ・ 版 1</p></section>
+      <section class="card"><h3 class="config-pane-title">試し実行<span class="help"><button class="help-button mock-new">i</button></span></h3></section>
+    </div>
+    <section class="card">
+      <div class="bar"><strong>AGENTS.md</strong><span style="margin-left:auto">［編集｜AI に渡る内容］<span class="help"><button class="help-button mock-new">i</button></span></span></div>
+      <textarea rows="12" style="width:100%" readonly># Knowledge Compass&#10;&#10;調べる前に {{system1}}/docs/index.md の目次を読む。</textarea>
+    </section>
+  </div>
+</section>
+
+<section class="mock-screen">
+  <h2>2. 「ハーネス設計の書き方」の「i」を押したところ</h2>
+  <p class="mock-note">もう一度押す、Escape キー、外を押す、で閉じます。</p>
+  <div class="bar">
+    <label class="config-target">対象 <select><option>共通</option></select></label>
+    <span>ハーネス設計の書き方<span class="help"><button class="help-button" aria-expanded="true">i</button>
+      <div class="help-panel wide mock-new" style="position:static;margin-top:8px">
+        <h4>何をどこに書くか</h4>
+        <table><tr><th>指示ファイル</th><td>回答の書き方・守るルール。すべての質問で AI に渡ります</td></tr><tr><th>SKILL</th><td>システムや作業ごとの調べ方。説明が質問に合うと読まれます</td></tr><tr><th>サブエージェント</th><td>一部の調べものを任せる相手の指示</td></tr><tr><th>フック</th><td>決まったタイミングで実行するコマンド</td></tr></table>
+        <h4>ナレッジのファイルを指す</h4>
+        <p><code>{{ナレッジ名}}</code> は、そのナレッジのディレクトリに置き換わります。</p>
+        <pre>最初に {{system1}}/docs/index.md の目次を読んでください。</pre>
+        <ul><li>調べないナレッジを指す指示は、AI が飛ばします</li><li>ナレッジごとの設定では使わず、相対パスで書きます</li></ul>
+        <h4>そのほかの置き換え</h4>
+        <table><tr><th><code>{{KNOWLEDGE_LIST}}</code></th><td>ナレッジと参照する SKILL の一覧(指示ファイル)</td></tr><tr><th><code>{{SYSTEMS}}</code></th><td>案内できるシステム</td></tr><tr><th><code>{{OUTPUT_DIR}}</code></th><td>生成ファイルの出力先</td></tr></table>
+        <h4>確かめる</h4>
+        <p>「AI に渡る内容」で置き換えた後を見て、「点検」を直し、「試し実行」で質問します。</p>
+      </div></span></span>
+  </div>
+</section>
+
+<section class="mock-screen">
+  <h2>3. 各項目の「i」の説明の文</h2>
+  <p class="mock-note">それぞれのボタンを押すと、次の文が開きます。</p>
+  <table class="grid small mock-new">
+    <thead><tr><th>項目</th><th>説明</th></tr></thead>
+    <tbody>
+      <tr><td>ファイル</td><td>AI に渡す指示・SKILL・サブエージェント・フックです。右クリック(キーボードは Shift+F10)で作成・名前の変更・削除ができます。変更は「変更を保存」を押すまで反映しません。</td></tr>
+      <tr><td>このナレッジの説明</td><td>質問の対象システムにナレッジが紐づいていないとき、AI はこの説明を読んで調べるナレッジを選びます。扱う業務や画面の名前を具体的に書いてください。</td></tr>
+      <tr><td>AI に渡る内容</td><td>編集中の内容を、{{ }} を置き換えた後の形で表示します。保存はしません。</td></tr>
+      <tr><td>履歴</td><td>保存のたびに版ができます。版を選ぶと差分を見られ、前の内容に戻せます。</td></tr>
+      <tr><td>試し実行</td><td>保存する前の内容のまま質問して、選ばれた SKILL と回答を確かめます。会話や統計には残りません。</td></tr>
+      <tr><td>システムごとの構成</td><td>対象システムを選んだ質問で使う SKILL・サブエージェント・フックと、調べるナレッジを決めます。チェックは指示で、対象システムを指定しない質問ではすべてから選びます。</td></tr>
+      <tr><td>改善案</td><td>利用者のフィードバックから、AI が AGENT 設定の直し方を提案します。仮適用して差分を確かめ、保存すると反映します。</td></tr>
+      <tr><td>確認用の質問集</td><td>よくある質問と期待する答えを登録し、設定を変える前後でまとめて実行して、回答の変化を確かめます。</td></tr>
+    </tbody>
+  </table>
+</section>
+</body></html>
