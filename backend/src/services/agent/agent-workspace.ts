@@ -15,6 +15,7 @@ import {
   validExtraFile,
   type ExtraKind,
 } from './agent-extras';
+import { KNOWLEDGE_LINKS, placeKnowledge } from './knowledge-link';
 import { subagentRecorder } from './codex-subagent-log';
 import type { AgentHarness } from './agent-runner';
 import { normalizeHooks } from './original-agent/hooks';
@@ -907,6 +908,7 @@ export class AgentWorkspace {
     hooks: boolean;
     configHome: string | undefined;
     harness?: AgentHarness;
+    ready: Promise<unknown>;
   } {
     const info = runnerInfo(runner);
     const outputDir = path.join(runDir, 'outputs');
@@ -933,10 +935,16 @@ export class AgentWorkspace {
       if (fs.existsSync(shared)) fs.cpSync(shared, configHome, { recursive: true });
       else fs.mkdirSync(configHome, { recursive: true });
     }
-    const link = path.join(runDir, 'knowledge');
+    const link = path.join(runDir, KNOWLEDGE_LINKS);
     fs.mkdirSync(link);
-    for (const b of this.bases.list()) if (fs.existsSync(b.dir)) fs.symlinkSync(b.dir, path.join(link, b.name), 'dir');
-    return { outputDir, attachmentsDir, skills: all.map((s) => s.name), subagents, hooks, configHome, harness };
+    // リンクを張れないときは写すため、使う前に ready を待つ
+    const ready = Promise.all(
+      this.bases
+        .list()
+        .filter((b) => fs.existsSync(b.dir))
+        .map((b) => placeKnowledge(b.dir, path.join(link, b.name))),
+    );
+    return { outputDir, attachmentsDir, skills: all.map((s) => s.name), subagents, hooks, configHome, harness, ready };
   }
 
   /**
@@ -1036,6 +1044,7 @@ export class AgentWorkspace {
     hooks: boolean;
     configHome: string;
     harness?: AgentHarness;
+    ready: Promise<unknown>;
     masks: PathMask[];
   } {
     const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems, this.getSystemHarness);

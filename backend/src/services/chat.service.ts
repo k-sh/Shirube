@@ -20,6 +20,7 @@ import { sanitizeFileName, type FileStore } from './file-store.service';
 import type { GuardrailService } from './guardrail.service';
 import { resolveModel, resolveSystem, type AppSettings } from './settings.service';
 import { truncate } from './summarizer.service';
+import { removeRunDir } from './agent/knowledge-link';
 
 export const DEFAULT_SESSION_TITLE = '新しいチャット';
 const TITLE_MAX = 40;
@@ -155,12 +156,13 @@ export class ChatService {
       // 3. 実行ディレクトリ
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
       const agent = this.d.getSettings().agent;
-      const { outputDir, attachmentsDir, skills, subagents, hooks, configHome, harness } = this.d.workspace.prepareRun(
+      const { outputDir, attachmentsDir, skills, subagents, hooks, configHome, harness, ready } = this.d.workspace.prepareRun(
         runDir,
         agent.configLayout,
         agent.runner,
         system,
       );
+      await ready;
       thoughts = new ThoughtCollector(this.d.workspace.pathMasks(runDir, agent.runner));
       const collector = thoughts;
       const aliases = this.d.workspace.agentAliases();
@@ -242,7 +244,7 @@ export class ChatService {
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
     } finally {
       this.inFlight.delete(session.id);
-      if (runDir) fs.rmSync(runDir, { recursive: true, force: true });
+      if (runDir) removeRunDir(runDir);
     }
   }
 

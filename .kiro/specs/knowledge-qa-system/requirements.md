@@ -665,3 +665,11 @@
 20. When 実行方式が original-agent, the QA システム shall AGENT 設定のフックのうち、`SessionStart`・`UserPromptSubmit`・`PreToolUse`・`PostToolUse`・`SubagentStop`・`Stop`(Copilot の構成では同じ意味の名前)の `command` のフックを実行する。対象システムによる絞り込みは他の方式と同じ(admin-view 要件 27.9)。`matcher` は original-agent のツール名に合わせる
 21. The QA システム shall フックに、イベントの内容を JSON で標準入力に渡し、終了コードで扱いを決める: 0 は続ける(`SessionStart`・`UserPromptSubmit` の標準出力は指示に加える)、2 は止める(`PreToolUse` はツールを実行せず、標準エラーを LLM に返す。`UserPromptSubmit` は回答せず理由を示すエラーにする。`Stop`・`SubagentStop` は標準エラーを伝えて 1 回だけ続けさせる)、そのほかは記録して続ける
 22. The QA システム shall フックを、要件 48.14 と同じ環境変数・現在のディレクトリで実行し、時間(1 回 60 秒まで)と出力の大きさに上限を設け、実行を監査ログに残す(試し実行は残さない)。OS のサンドボックスでは隔離しない
+
+### Requirement 49: シンボリックリンクが使えない環境
+**Objective:** As a 管理者, I want シンボリックリンクを作れない Windows の環境でも質問に回答してほしい, so that 管理者権限や開発者モードなしで動かせる
+
+#### Acceptance Criteria
+1. The QA システム shall 作業ディレクトリにナレッジを置くとき、Windows では権限の要らないジャンクションを使う(ほかの OS はシンボリックリンク)
+2. If リンクを作れない、または作ったリンクが読めない, then the QA システム shall ナレッジを作業ディレクトリへ写して回答する(隠しファイルと、ナレッジの外を指すリンクは写さない。中を指すリンクは実体を写し、読めないファイルは飛ばす)。写すことを警告としてログに 1 回出す
+3. When 作業ディレクトリを消す, the QA システム shall ナレッジへのリンクを先に外し、ナレッジの中身を消さない
