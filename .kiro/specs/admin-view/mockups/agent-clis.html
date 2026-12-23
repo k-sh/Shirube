@@ -21,7 +21,7 @@
   .mock-omit { color: var(--text-muted, #777); font-size: 13px; text-align: center; padding: 8px; border: 1px dashed var(--border); border-radius: 8px; }
 </style></head><body>
 <div class="mock-banner"><strong>画面イメージ案(モック)</strong>: エージェント方式に OpenCode・Claude Code・Gemini CLI を加え、接続先種別に OpenAI を加える案です(admin-view 要件 22、knowledge-qa-system 要件 43・44)。黄色の枠が新しく加わる・変わる部分です。ボタンは動きません。</div>
-<div class="mock-static"><header class="topbar"><a class="brand" href="#"><img src="../../../../frontend/public/favicon.svg" alt="" width="24" height="24" class="brand-mark"><span class="brand-name">Shirube</span></a><nav aria-label="画面の切替"><a href="#">チャット</a><a href="#">ナレッジ</a><a href="#" class="active">管理</a></nav><div class="user-menu"><a class="user-name" href="#">管理者</a><button type="button" class="subtle">ログアウト</button></div></header></div>
+<div class="mock-static"><header class="topbar"><a class="brand" href="#"><img src="../../../../frontend/public/favicon.svg" alt="" width="24" height="24" class="brand-mark"><span class="brand-name">Knowledge Compass</span></a><nav aria-label="画面の切替"><a href="#">チャット</a><a href="#">ナレッジ</a><a href="#" class="active">管理</a></nav><div class="user-menu"><a class="user-name" href="#">管理者</a><button type="button" class="subtle">ログアウト</button></div></header></div>
 
 <section class="mock-screen" id="s1"><h2 class="mock-caption"><span class="mock-no">1</span>Codex CLI + OpenAI(OpenAI の API のモデルを使う)</h2>
 <ul class="mock-notes"><li>接続先種別に「OpenAI」を加えます。今の「OpenAI 互換」はそのまま残します(保存済みの設定の意味は変わりません)</li><li>「OpenAI」を選ぶとベース URL に <code>https://api.openai.com/v1</code> が入ります。中継のプロキシを使うときは書き換えられます。API キーは必須です</li><li>Codex CLI のときだけ、サンドボックスと追加 config.toml を出します(今のまま)</li><li class="">「エージェント」を「AI 接続先」より上に移します。実行方式を先に選び、その方式で使える接続先を続けて設定します</li></ul>
@@ -133,8 +133,8 @@
 <div class="mock-frame"><main class="page">
 <section class="card"><h3>システム情報</h3>
   <table class="grid small"><tbody>
-    <tr><th>KNOWLEDGE_DIR1(system1)</th><td><code>/srv/shirube/knowledge/system1</code></td></tr>
-    <tr class="mock-new"><th>CLAUDE_CONFIG_DIR(Claude Code)</th><td><code>/var/lib/shirube/agent/claude-home</code></td></tr>
+    <tr><th>KNOWLEDGE_DIR1(system1)</th><td><code>/srv/knowledge-compass/knowledge/system1</code></td></tr>
+    <tr class="mock-new"><th>CLAUDE_CONFIG_DIR(Claude Code)</th><td><code>/var/lib/knowledge-compass/agent/claude-home</code></td></tr>
     <tr><th>実行中 / 待機中</th><td>0 / 0</td></tr>
   </tbody></table>
 </section>

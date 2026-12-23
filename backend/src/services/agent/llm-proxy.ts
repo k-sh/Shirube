@@ -5,13 +5,13 @@ import type { Request, Response } from 'express';
 import { joinUrl, type FetchFn } from '../llm-client';
 import { serverRoot, type ApiFormat } from './runner-info';
 
-/** Shirube 本体の中で受ける、CLI 向けの中継のパス(公開するサブパス BASE_PATH の外。ループバックからだけ受け付ける) */
+/** Knowledge Compass 本体の中で受ける、CLI 向けの中継のパス(公開するサブパス BASE_PATH の外。ループバックからだけ受け付ける) */
 export const PROXY_MOUNT = '/internal/llm';
 
 /** 実行の終了後も、念のためトークンを生かしておく余裕(ミリ秒) */
 const TTL_MARGIN_MS = 60_000;
 
-/** CLI に渡す接続先(本物の接続先・キーではなく、Shirube 本体の中継と、実行ごとの使い捨てトークン) */
+/** CLI に渡す接続先(本物の接続先・キーではなく、Knowledge Compass 本体の中継と、実行ごとの使い捨てトークン) */
 export interface LlmEndpoints {
   /** OpenAI 互換のベース URL(`/v1` を含む形)に当たる URL */
   base: string;
@@ -108,7 +108,7 @@ function tokenOf(req: Request): string | undefined {
  * CLI(OpenCode・Claude Code・Gemini CLI)の LLM 呼び出しを中継する。
  *
  * これらの CLI はシェルを実行できるため、本物の API キーを渡すと、利用者の指示(プロンプトインジェクション)で
- * 環境変数から読み出されうる。そこで CLI には実行ごとの使い捨てトークンだけを渡し、キーは Shirube 本体だけが持つ。
+ * 環境変数から読み出されうる。そこで CLI には実行ごとの使い捨てトークンだけを渡し、キーは Knowledge Compass 本体だけが持つ。
  * トークンは実行の終了(または時間切れ)で失効し、決めた接続先・形式の要求にしか使えない。
  */
 export class LlmProxy {

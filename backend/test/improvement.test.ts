@@ -1,3 +1,4 @@
+import request from 'supertest';
 import { clip, parseProposalJson, PROPOSAL_LIMITS } from '../src/services/improvement.service';
 import { login, parseSse, setup, type TestCtx } from './helpers';
 
@@ -21,7 +22,7 @@ describe('フィードバックからの改善案', () => {
       }
       return {
         text: withThoughts
-          ? `答え: ${question}\n\n\`\`\`shirube\n{"routes":[{"system":"system1","environment":"本番","agent":"knowledge-search","reason":"r"}]}\n\`\`\``
+          ? `答え: ${question}\n\n\`\`\`knowledge-compass\n{"routes":[{"system":"system1","environment":"本番","agent":"knowledge-search","reason":"r"}]}\n\`\`\``
           : `答え: ${question}`,
       };
     };
@@ -48,6 +49,51 @@ describe('フィードバックからの改善案', () => {
     expect(t.c.repos.audit.list(10).find((l) => l.action === 'feedback_proposal')).toMatchObject({ detail: expect.stringContaining('"count":1') });
   });
 
+  it('採用しなかった理由を保存・一覧・削除でき、次の改善案に新しい 10 件を渡す(監査ログに理由は残さない)', async () => {
+    const id = await feedback('手順は?', 'bad', 'm');
+    const post = (body: object) => a.agent.post('/api/admin/feedback/rejections').set('x-xsrf-token', a.xsrf).send(body);
+    const base = { summary: '要約', changes: [{ path: 'AGENTS.md', reason: '補足' }] };
+    await post({ ...base, reason: '  ' }).expect(400);
+    await post({ ...base, reason: 'x'.repeat(1001) }).expect(400);
+    for (let i = 1; i <= 11; i++) await post({ ...base, reason: `理由${i}番`, autoId: null }).expect(200);
+    const items = (await a.agent.get('/api/admin/feedback/rejections').expect(200)).body.items;
+    expect(items).toHaveLength(11);
+    expect(items[0]).toMatchObject({ reason: '理由11番', userName: 'admin', autoId: null, ...base });
+
+    const { text } = t.c.improvement.userPrompt([t.c.repos.feedback.findById(id)!], 'a');
+    expect(text).toContain('# 以前に採用しなかった改善案(新しい順に 10 件)');
+    expect(text).toContain('理由11番');
+    expect(text).toContain('- AGENTS.md: 補足');
+    expect(text).not.toContain('理由1番');
+    expect((await propose({ ids: [id] }).expect(200)).body.proposal.summary).toContain('採用しなかった改善案 10 件を考慮');
+
+    const del = (rid: number) => a.agent.delete(`/api/admin/feedback/rejections/${rid}`).set('x-xsrf-token', a.xsrf);
+    await del(items[0].id).expect(200);
+    await del(items[0].id).expect(404);
+    expect(t.c.repos.rejections.list()).toHaveLength(10);
+    const audit = t.c.repos.audit.list(50);
+    expect(audit.find((l) => l.action === 'feedback_rejection_deleted')).toBeDefined();
+    expect(audit.find((l) => l.action === 'feedback_proposal_rejected')!.detail).not.toContain('理由');
+  });
+
+  it('採用しなかった改善案は新しい 50 件だけ残し、管理者以外は使えない', async () => {
+    const userId = t.c.repos.users.list()[0].id;
+    for (let i = 0; i < 51; i++) t.c.repos.rejections.add({ userId, autoId: null, reason: `r${i}`, summary: 's', changes: [] });
+    expect(t.c.repos.rejections.list()).toHaveLength(50);
+    // 一覧に残っている自動の改善案の記録は、古くても残す
+    const auto = t.c.repos.proposals.add({ trigger: 'manual', model: 'm', feedbackIds: [1], result: null, error: 'x' });
+    t.c.repos.rejections.add({ userId, autoId: auto.id, reason: '自動', summary: 's', changes: [] });
+    for (let i = 0; i < 51; i++) t.c.repos.rejections.add({ userId, autoId: null, reason: `n${i}`, summary: 's', changes: [] });
+    expect(t.c.repos.rejections.list()).toHaveLength(51);
+    expect(t.c.repos.rejections.list().some((r) => r.autoId === auto.id)).toBe(true);
+    // AI に渡す分は、全体の上限に収まる件数まで
+    const big = Array.from({ length: 20 }, (_, i) => ({ path: `p${i}`, reason: 'y'.repeat(500) }));
+    for (let i = 0; i < 10; i++) t.c.repos.rejections.add({ userId, autoId: null, reason: 'z'.repeat(1000), summary: 's', changes: big });
+    const { text } = t.c.improvement.userPrompt([], 'a');
+    expect(text).toContain('# 以前に採用しなかった改善案(新しい順に 3 件)');
+    await request(t.app).get('/api/admin/feedback/rejections').expect(401);
+  });
+
   it('スキルがなければモックは AGENTS.md だけを変える', async () => {
     const id = await feedback('手順は?', 'good', '');
     for (const s of t.c.workspace.listSkills()) t.c.workspace.deleteSkill(s.name);
@@ -59,7 +105,7 @@ describe('フィードバックからの改善案', () => {
     t.c.settings.update({ llm: { model: 'base', models: ['big'] } });
     const id1 = await feedback('手順は?', 'bad', 'system2 も見てほしい');
     const id2 = await feedback('連絡先は?', 'good', '', false);
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     const name = skill();
     t.c.workspace.writeSkillFile(name, 'references/old.md', '# 古い\n');
     t.c.workspace.writeSkillFile(name, 'notes.txt', 'テキスト');
@@ -114,7 +160,7 @@ describe('フィードバックからの改善案', () => {
 
   it('出力を読めないとき・LLM がエラーのときは 502', async () => {
     const id = await feedback('手順は?', 'bad', '');
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     t.llm.chatImpl = () => 'JSON ではありません';
     expect((await propose({ ids: [id] }).expect(502)).body.error.code).toBe('UPSTREAM');
     t.llm.chatImpl = () => '{"changes":[]}';
@@ -139,7 +185,7 @@ describe('フィードバックからの改善案', () => {
 
   it('長いファイルは上限で省略し、途中までのファイル・省いたファイルの変更は除く', async () => {
     const id = await feedback('手順は?', 'bad', 'm'.repeat(PROPOSAL_LIMITS.memo));
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     const name = skill();
     for (let i = 0; i < 7; i++) t.c.workspace.writeSkillFile(name, `references/r${i}.md`, 'x'.repeat(PROPOSAL_LIMITS.file + 1));
     t.c.workspace.createSkill('zz-other', '別');
@@ -164,7 +210,7 @@ describe('フィードバックからの改善案', () => {
 
   it('スキルがなく AGENTS.md が空でもプロンプトを作れる', async () => {
     const id = await feedback('手順は?', 'bad', '');
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     for (const s of t.c.workspace.listSkills()) t.c.workspace.deleteSkill(s.name);
     t.c.workspace.setAgentsMd('');
     t.llm.chatImpl = () => '{"summary":"s"}';

@@ -24,7 +24,7 @@ export const PROXY_ENV_KEYS: readonly string[] = [
 ];
 
 /**
- * すべての CLI に渡す環境変数(PATH・HOME・LANG と、サーバに指定があるプロキシ・証明書の変数)。
+ * すべての CLI に渡す環境変数(PATH・HOME・LANG・rg の設定と、サーバに指定があるプロキシ・証明書の変数)。
  *
  * @param workspace - HOME(`DATA_DIR/agent/home`)の元
  * @returns 環境変数
@@ -34,6 +34,7 @@ export function commonEnv(workspace: AgentWorkspace): NodeJS.ProcessEnv {
     PATH: process.env.PATH,
     HOME: workspace.homeDir,
     LANG: process.env.LANG ?? 'C.UTF-8',
+    RIPGREP_CONFIG_PATH: workspace.ripgrepConfig,
   };
   for (const key of PROXY_ENV_KEYS) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
@@ -58,7 +59,7 @@ export interface CliContext {
   s: AppSettings;
   input: AgentRunInput;
   workspace: AgentWorkspace;
-  /** CLI に渡す接続先とキー(`viaProxy` のアダプタは Shirube の中継と使い捨てトークン。それ以外は設定のまま) */
+  /** CLI に渡す接続先とキー(`viaProxy` のアダプタは Knowledge Compass の中継と使い捨てトークン。それ以外は設定のまま) */
   llm: LlmEndpoints;
 }
 
@@ -78,6 +79,8 @@ export type CliEvent =
   | { kind: 'progress'; text: string }
   | { kind: 'thought'; step: ThoughtStep }
   | { kind: 'skill'; name: string }
+  /** サブエージェントの呼び出し(同じ id は 1 回と数える) */
+  | { kind: 'subagent'; id: string; name: string }
   | { kind: 'text'; text: string }
   | { kind: 'final'; text: string }
   | { kind: 'error'; message: string };
@@ -87,11 +90,13 @@ export interface CliAdapter {
   /** エラーの文言に使う名前(例: Codex) */
   readonly label: string;
   /**
-   * 本物の API キーを CLI に渡さず、Shirube の中継(使い捨てトークン)を経由させるか。
+   * 本物の API キーを CLI に渡さず、Knowledge Compass の中継(使い捨てトークン)を経由させるか。
    * シェルを実行できる CLI(OpenCode・Claude Code・Gemini CLI)は、環境変数のキーを読み出されうるため true にする
    */
   readonly viaProxy?: boolean;
   invocation(ctx: CliContext): CliInvocation;
+  /** 出力に現れない事象を、終了時に実行ディレクトリから読む(Codex のサブエージェントの呼び出し) */
+  collect?(input: AgentRunInput): CliEvent[];
   /** 出力 1 行を事象にする。JSON でない行・知らない型は空にする */
   parse(line: string, skills: string[]): CliEvent[];
   /** 秘密を含まない設定のひな形(設定の場所からの相対パス → 内容)。`AgentWorkspace.sync` が書き、実行のたびに実行ディレクトリへ写す */
@@ -145,10 +150,18 @@ export class CliRunner implements AgentRunner {
       let settled = false;
       let timedOut = false;
       const notified = new Set<string>();
+      const called = new Set<string>();
+      const countSubagent = (ev: CliEvent): void => {
+        if (ev.kind !== 'subagent' || called.has(ev.id)) return;
+        called.add(ev.id);
+        input.onSubagent?.(ev.name);
+      };
 
       const finish = (err: Error | undefined, result?: string): void => {
         if (settled) return;
         settled = true;
+        // 失敗・時間切れでも、呼び出した分は数える
+        adapter.collect?.(input).forEach(countSubagent);
         lease?.release();
         clearTimeout(timer);
         input.signal.removeEventListener('abort', onAbort);
@@ -177,6 +190,7 @@ export class CliRunner implements AgentRunner {
         for (const ev of adapter.parse(line, input.skills ?? [])) {
           if (ev.kind === 'progress') input.onProgress(ev.text);
           else if (ev.kind === 'thought') input.onThought?.(ev.step);
+          else if (ev.kind === 'subagent') countSubagent(ev);
           else if (ev.kind === 'skill') {
             if (input.onRoute && !notified.has(ev.name)) {
               notified.add(ev.name);

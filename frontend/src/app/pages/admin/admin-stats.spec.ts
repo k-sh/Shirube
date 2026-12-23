@@ -19,6 +19,7 @@ const stats = (extra: Partial<UsageStats> = {}): UsageStats => ({
     { name: 'old-skill', registered: false, uses: 2, avgDurationMs: null, good: 0, bad: 0 },
     { name: 'unused', registered: true, uses: 0, avgDurationMs: null, good: 0, bad: 0 },
   ],
+  subagents: [],
   noRoute: { uses: 1, good: 0, bad: 2 },
   systems: [{ name: 'system1', uses: 9 }],
   models: [{ name: 'm1', uses: 12, avgDurationMs: 4200 }],
@@ -61,6 +62,29 @@ describe('AdminStatsComponent', () => {
     expect(text(el, 'kpi-rate')).toBe('役に立った率 75% 評価 4 件');
     expect(text(el, 'kpi-problems')).toBe('遮断・エラー 3 遮断 2 / エラー 1');
     expect(el.querySelector('[data-testid=stats-empty]')).toBeNull();
+  });
+
+  it('サブエージェントの表: 呼び出し回数の棒・登録なし・0 回。なければ出さない', async () => {
+    const none = await create();
+    expect(none.el.querySelector('[data-testid=stats-subagents]')).toBeNull();
+    expect(none.c.callShare(3)).toBe(0);
+    admin.stats.mockResolvedValue(
+      stats({
+        subagents: [
+          { name: 'reviewer', registered: true, calls: 4, answers: 3, avgDurationMs: 4000, good: 1, bad: 1 },
+          { name: 'general-purpose', registered: false, calls: 1, answers: 1, avgDurationMs: null, good: 0, bad: 0 },
+          { name: 'idle', registered: true, calls: 0, answers: 0, avgDurationMs: null, good: 0, bad: 0 },
+        ],
+      }),
+    );
+    const { el, c } = await create();
+    const rows = [...el.querySelectorAll<HTMLTableRowElement>('[data-testid=stats-subagent-row]')];
+    expect([...rows[0].cells].slice(1).map((x) => x.textContent?.trim())).toEqual(['4', '3', '1', '1', '50%', '4.0 秒']);
+    expect([...el.querySelectorAll<HTMLElement>('[data-testid=subagent-bar]')].map((b) => b.style.width)).toEqual(['100%', '25%', '0%']);
+    expect(rows[1].querySelector('[data-testid=subagent-unregistered]')?.textContent).toBe('登録なし');
+    expect(rows[0].querySelector('[data-testid=subagent-unregistered]')).toBeNull();
+    expect(rows[2].classList).toContain('muted');
+    expect(c.callShare(0)).toBe(0);
   });
 
   it('SKILL の表: 並び・棒・削除済み・0 回・経路なし、システム・モデルの表', async () => {

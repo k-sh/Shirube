@@ -99,6 +99,7 @@ const RUNNERS: RunnerInfo[] = [
     instructions: 'AGENTS.md',
     skillsDir: '.agents/skills',
     osSandbox: true,
+    extras: 'same-layout',
     pathKey: 'codexPath',
     configEnv: 'CODEX_HOME',
     providers: allProviders('responses'),
@@ -109,6 +110,7 @@ const RUNNERS: RunnerInfo[] = [
     instructions: 'AGENTS.md',
     skillsDir: '.opencode/skills',
     osSandbox: false,
+    extras: 'none',
     pathKey: 'opencodePath',
     configEnv: 'OPENCODE_CONFIG_DIR',
     providers: allProviders('chat-completions'),
@@ -119,6 +121,7 @@ const RUNNERS: RunnerInfo[] = [
     instructions: 'CLAUDE.md',
     skillsDir: '.claude/skills',
     osSandbox: false,
+    extras: 'same-layout',
     pathKey: 'claudePath',
     configEnv: 'CLAUDE_CONFIG_DIR',
     providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages', vllm: 'anthropic-messages', llamacpp: 'anthropic-messages' },
@@ -129,6 +132,7 @@ const RUNNERS: RunnerInfo[] = [
     instructions: 'GEMINI.md',
     skillsDir: '.gemini/skills',
     osSandbox: false,
+    extras: 'none',
     pathKey: 'geminiPath',
     configEnv: 'GEMINI_CLI_HOME',
     providers: { litellm: 'gemini' },
@@ -139,6 +143,7 @@ const RUNNERS: RunnerInfo[] = [
     instructions: 'AGENTS.md',
     skillsDir: '.github/skills',
     osSandbox: false,
+    extras: 'same-layout',
     pathKey: 'copilotPath',
     configEnv: 'COPILOT_HOME',
     providers: {
@@ -151,16 +156,27 @@ const RUNNERS: RunnerInfo[] = [
     },
   },
   {
-    id: 'shirube',
-    label: 'Shirube エージェント',
+    id: 'original-agent',
+    label: 'original-agent',
     instructions: 'AGENTS.md',
     skillsDir: '.agents/skills',
     osSandbox: null,
+    extras: 'any-layout',
     pathKey: null,
     configEnv: null,
     providers: allProviders('chat-completions'),
   },
-  { id: 'mock', label: 'モック', instructions: null, skillsDir: null, osSandbox: null, pathKey: null, configEnv: null, providers: allProviders('responses') },
+  {
+    id: 'mock',
+    label: 'モック',
+    instructions: null,
+    skillsDir: null,
+    osSandbox: null,
+    extras: 'none',
+    pathKey: null,
+    configEnv: null,
+    providers: allProviders('responses'),
+  },
 ];
 
 describe('管理画面', () => {
@@ -177,6 +193,7 @@ describe('管理画面', () => {
       settings: vi.fn().mockResolvedValue({ settings: settings(), allowMockAgent: true, runners: RUNNERS }),
       saveSettings: vi.fn(async (s: AppSettings) => s),
       autoProposals: vi.fn().mockResolvedValue([]),
+      rejections: vi.fn().mockResolvedValue([]),
       testConnection: vi.fn().mockResolvedValue({ ok: true, message: '接続成功' }),
       providerModels: vi.fn().mockResolvedValue({ ok: true, models: ['m', 'm2', 'llama3', 'Qwen2'], truncated: false }),
       agentsMd: vi.fn().mockResolvedValue({ content: '# AGENTS' }),
@@ -950,15 +967,7 @@ describe('管理画面', () => {
       const legends = Array.from(el.querySelectorAll('legend')).map((l) => l.textContent?.trim());
       expect(legends.slice(0, 3)).toEqual(['エージェント', 'AI 接続先(エージェントが使用)', '軽量モデル(ガードレール・要約)']);
       const options = Array.from(el.querySelectorAll('[data-testid=agent-runner] option')).map((o) => o.textContent?.trim());
-      expect(options).toEqual([
-        'Codex CLI(SKILL 使用)',
-        'OpenCode(SKILL 使用)',
-        'Claude Code(SKILL 使用)',
-        'Gemini CLI(SKILL 使用)',
-        'GitHub Copilot CLI(SKILL 使用)',
-        'Shirube エージェント(SKILL 使用・CLI 不要)',
-        'モック(テスト用)',
-      ]);
+      expect(options).toEqual(['Codex CLI', 'OpenCode', 'Claude Code', 'Gemini CLI', 'GitHub Copilot CLI', 'original-agent(CLI 不要)', 'モック(テスト用)']);
       const providers = Array.from(el.querySelectorAll('[data-testid=llm-provider] option')).map((o) => o.textContent?.trim());
       expect(providers).toEqual(['Ollama', 'LiteLLM', 'vLLM', 'llama.cpp', 'OpenAI 互換', 'OpenAI']);
     });
@@ -994,12 +1003,28 @@ describe('管理画面', () => {
         expect(el.querySelector('textarea[name=extraConfigToml]')).toBeNull();
         expect(el.querySelector('select[name=sandbox]')).toBeNull();
       }
-      // shirube: 指示ファイルと SKILL の場所は出すが、実行ファイルの欄も注意も出さない(CLI を使わない)
-      await pick('shirube');
+      // サブエージェント・フックが使われるかと、使われないときの説明(構成は Codex)
+      const rows = () =>
+        [...q('agent-runner-info')!.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent!.trim()));
+      await pick('codex');
+      expect(rows()[2]).toEqual(['サブエージェント', '.codex/agents/', '使う']);
+      expect(q('agent-extras-note')).toBeNull();
+      await pick('claude-code');
+      expect(rows()[3]).toEqual(['フック', '.codex/hooks/', '使わない']);
+      expect(q('agent-extras-note')?.textContent).toContain('構成を「Claude Code」にすると');
+      await pick('gemini-cli');
+      expect(rows()[2]).toEqual(['サブエージェント', '—', '使わない']);
+      expect(q('agent-extras-note')?.textContent).toContain('Gemini CLI では、サブエージェントとフックを使いません');
+      expect(q('agent-hooks-warning')).toBeNull();
+      await pick('original-agent');
+      expect(rows()[3]).toEqual(['フック', '.codex/hooks/', '使う']);
+      expect(q('agent-hooks-warning')?.textContent).toContain('任意のコマンドを実行できます');
+      // original-agent: 指示ファイルと SKILL の場所は出すが、実行ファイルの欄も注意も出さない(CLI を使わない)
+      await pick('original-agent');
       expect(q('agent-runner-info')?.textContent).toContain('AGENTS.md');
       expect(q('agent-runner-warning')).toBeNull();
       expect(q('agent-runner-path')).toBeNull();
-      // ファイル出力のチェックボックスは shirube のときだけ。既定は無効で、説明に保持日数を示す
+      // ファイル出力のチェックボックスは original-agent のときだけ。既定は無効で、説明に保持日数を示す
       const box = q('agent-file-output') as HTMLInputElement;
       expect(box.checked).toBe(false);
       expect(q('agent-file-output-note')?.textContent).toContain('保持日数');
@@ -1020,7 +1045,7 @@ describe('管理画面', () => {
       await pick('codex');
       expect(q('agent-file-output')).toBeNull();
       expect(q('agent-scripts')).toBeNull();
-      await pick('shirube');
+      await pick('original-agent');
       // mock: 欄も説明も注意も出さない
       await pick('mock');
       expect(q('agent-runner-info')).toBeNull();
@@ -1094,7 +1119,7 @@ describe('管理画面', () => {
     it('対応表を受け取る前は検証しない', () => {
       const f = TestBed.createComponent(AdminSettingsComponent).componentInstance;
       // SKILL を使わない方式(今はないが、対応表の形として受け付ける)の選択肢の文言
-      expect(f.runnerOptionLabel({ id: 'codex', label: 'X', skillsDir: null, pathKey: null } as unknown as RunnerInfo)).toBe('X(SKILL なし)');
+      expect(f.runnerOptionLabel({ id: 'codex', label: 'X', skillsDir: null, pathKey: null } as unknown as RunnerInfo)).toBe('X(CLI 不要)');
       const form = settings();
       form.llm.provider = 'openai-compatible';
       form.agent.runner = 'gemini-cli';

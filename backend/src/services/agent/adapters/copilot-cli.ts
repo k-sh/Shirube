@@ -15,6 +15,9 @@ export const COPILOT_SETTINGS = JSON.stringify({ disabledSkills: ['customize-clo
  */
 const AVAILABLE_TOOLS = ['bash', 'read_bash', 'stop_bash', 'list_bash', 'powershell', 'view', 'create', 'edit', 'skill', 'grep', 'glob'];
 
+/** サブエージェントを呼び出し、結果を読むツール(サブエージェントを置いた実行だけ加える) */
+const SUBAGENT_TOOLS = ['task', 'read_agent', 'write_agent', 'list_agents'];
+
 /** シェルを実行するツール名(OS により違う) */
 const SHELL_TOOLS = ['bash', 'powershell'];
 
@@ -24,6 +27,8 @@ interface CopilotEvent {
     content?: string;
     message?: string;
     toolName?: string;
+    toolCallId?: string;
+    agentName?: string;
     parentToolCallId?: string;
     toolRequests?: unknown[];
     arguments?: { command?: string; skill?: string; path?: string };
@@ -61,6 +66,9 @@ export const copilotCliAdapter: CliAdapter = {
         '--no-auto-update',
         '--available-tools',
         ...AVAILABLE_TOOLS,
+        ...(input.subagents?.length ? SUBAGENT_TOOLS : []),
+        // 置いたサブエージェント・フックは、実行ディレクトリを信頼しないと読み込まれない(この実行だけで、保存しない)
+        ...(input.subagents?.length || input.hooks ? ['--trust-folder'] : []),
         // 作業ディレクトリの knowledge/<名前> はリンクのため、実体のディレクトリも読めるようにする
         ...workspace.knowledgeDirs().flatMap((dir) => ['--add-dir', dir]),
         // ナレッジは読み取り専用: ファイルの作成・編集ツールでは書けないようにする(リンク先の実体のパスで照合される)。
@@ -70,7 +78,7 @@ export const copilotCliAdapter: CliAdapter = {
       env: {
         ...commonEnv(workspace),
         COPILOT_HOME: home,
-        // 独自のモデル(BYOK)だけで使い、GitHub への認証・接続はしない。接続先は Shirube の中継(使い捨てトークン)
+        // 独自のモデル(BYOK)だけで使い、GitHub への認証・接続はしない。接続先は Knowledge Compass の中継(使い捨てトークン)
         COPILOT_OFFLINE: 'true',
         COPILOT_PROVIDER_BASE_URL: llm.base,
         COPILOT_PROVIDER_TYPE: 'openai',
@@ -94,6 +102,7 @@ export const copilotCliAdapter: CliAdapter = {
     }
     if (typeof ev !== 'object' || ev === null) return [];
     const data = ev.data;
+    if (ev.type === 'subagent.started' && data?.agentName) return [{ kind: 'subagent', id: data.toolCallId as string, name: data.agentName }];
     // サブエージェントの発言・ツールは、この回答の本文や進捗にしない
     if (data?.parentToolCallId) return [];
     if (ev.type === 'session.error') return [{ kind: 'error', message: data?.message ?? 'unknown error' }];

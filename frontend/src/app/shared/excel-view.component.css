@@ -1,4 +1,5 @@
 .sheet-table-wrap {
+  position: relative;
   overflow: auto;
   max-height: 70vh;
   border: 1px solid var(--border-strong);
@@ -34,6 +35,35 @@
 .sheet-table td .xl-cell {
   padding: 0 3px;
   overflow: hidden;
+}
+
+/* 収まらない文字を、右の空のセルへはみ出させる。文字の下の枠線は、Excel と同じく隠す(下の 1px の横の枠線は残す) */
+.sheet-table td.spill {
+  overflow: visible;
+}
+
+.sheet-table td.spill .xl-cell {
+  position: relative;
+}
+
+.sheet-table td .xl-covered {
+  display: flex;
+  margin-bottom: 1px;
+}
+
+.sheet-table .xl-covered span {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: var(--xl-bg, var(--panel));
+}
+
+.sheet-table td[style*='vertical-align: top'] .xl-covered span {
+  justify-content: flex-start;
+}
+
+.sheet-table td[style*='vertical-align: middle'] .xl-covered span {
+  justify-content: center;
 }
 
 .sheet-table thead th {

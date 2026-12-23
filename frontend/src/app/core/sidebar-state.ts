@@ -8,7 +8,7 @@ export interface SidebarState {
   toggle(): void;
 }
 
-const PREFIX = 'shirube.sidebar.';
+const PREFIX = 'knowledge-compass.sidebar.';
 
 /**
  * サイドバーの開閉の状態を作る。状態はブラウザ(localStorage)に保存し、次に開いたときも同じにする。

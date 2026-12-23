@@ -13,6 +13,7 @@ import {
   MAX_ROWS,
   readImage,
   readWorkbook,
+  isTextValue,
   rowHeightPx,
   toCellStyle,
   toHexColor,
@@ -103,6 +104,23 @@ describe('ExcelService: 表示用データ', () => {
     // 画像だけのシートも画像の範囲まで表示範囲になる
     expect(only.rows).toHaveLength(4);
     expect(only.images[0]).toMatchObject({ left: 64, top: 20, width: 128, height: 40, supported: true });
+  });
+
+  it('文字でない値(数値・日付・真偽値・エラー)のセルを nonText にする。数式は結果で見る', async () => {
+    const f = path.join(tmpDir(), 'n.xlsx');
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet('n').addRow([1, new Date('2026-01-01'), true, { error: '#N/A' }, { formula: 'A1', result: 1 }, { formula: 'F1', result: 'x' }, '1']);
+    const ws = wb.getWorksheet('n')!;
+    ws.getCell('H1').value = { formula: 'A2', result: '' };
+    ws.getCell('I1').value = '-';
+    ws.getCell('I1').alignment = { horizontal: 'fill' };
+    await wb.xlsx.writeFile(f);
+    const [sheet] = await readWorkbook(f);
+    expect(sheet.noSpill).toEqual(['0:0', '0:1', '0:2', '0:3', '0:4', '0:8']);
+    expect(sheet.blankValues).toEqual(['0:7']);
+    expect(isTextValue({ richText: [{ text: 'a' }] })).toBe(true);
+    expect(isTextValue({ text: 'a', hyperlink: 'https://example.com' })).toBe(true);
+    expect(isTextValue(null)).toBe(false);
   });
 
   it('readImage は MIME とデータを返し、表示できない・存在しない画像は 404。解析はキャッシュされる', async () => {

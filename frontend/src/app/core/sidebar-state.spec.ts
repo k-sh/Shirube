@@ -12,15 +12,15 @@ describe('createSidebarState', () => {
     expect(s.open()).toBe(true);
     s.toggle();
     expect(s.open()).toBe(false);
-    expect(localStorage.getItem('shirube.sidebar.chat')).toBe('closed');
+    expect(localStorage.getItem('knowledge-compass.sidebar.chat')).toBe('closed');
     s.toggle();
     expect(s.open()).toBe(true);
-    expect(localStorage.getItem('shirube.sidebar.chat')).toBe('open');
+    expect(localStorage.getItem('knowledge-compass.sidebar.chat')).toBe('open');
   });
 
   it('保存した状態を復元し、画面ごとに別々に保つ。不正な値は開く', () => {
-    localStorage.setItem('shirube.sidebar.chat', 'closed');
-    localStorage.setItem('shirube.sidebar.knowledge', 'xyz');
+    localStorage.setItem('knowledge-compass.sidebar.chat', 'closed');
+    localStorage.setItem('knowledge-compass.sidebar.knowledge', 'xyz');
     expect(createSidebarState('chat').open()).toBe(false);
     expect(createSidebarState('knowledge').open()).toBe(true);
     expect(createSidebarState('other').open()).toBe(true);

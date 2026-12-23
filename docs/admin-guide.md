@@ -1,6 +1,6 @@
 # 運用・管理ガイド
 
-Shirube を設置・運用する管理者向けに、環境変数、複数のナレッジ、サービスとしての起動、エージェント方式(Codex・OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI)と LLM の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新を説明します。
+Knowledge Compass を設置・運用する管理者向けに、環境変数、複数のナレッジ、サービスとしての起動、エージェント方式(Codex・OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI)と LLM の設定、SKILL の登録、原本の対応付け、セキュリティ、バックアップと更新を説明します。
 導入の最短手順は [README のクイックスタート](../README.md#クイックスタート) を参照してください。
 
 ## 環境変数
@@ -16,7 +16,7 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 | `BASE_PATH` | なし(ルートで公開) | サブパスで公開するときのパス(例 `/knowledge`)。[サブパスで公開する](#サブパスで公開する)を参照 |
 | `COOKIE_SECURE` | なし | `1` で Cookie に Secure 属性を付与(HTTPS のみで運用するとき。付けると http ではログインできません) |
 | `INITIAL_ADMIN_USERNAME` / `INITIAL_ADMIN_PASSWORD` | `admin` / 自動生成 | 初期管理者 |
-| `AGENT_RUNNER` | `shirube` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `copilot-cli` / `shirube`)。以降は管理画面で変更 |
+| `AGENT_RUNNER` | `original-agent` | 初期のエージェント方式(`codex` / `opencode` / `claude-code` / `gemini-cli` / `copilot-cli` / `original-agent`)。以降は管理画面で変更 |
 | `LOGIN_RATE_LIMIT` | `10` | 15 分あたりのログイン失敗の上限(IP ごと)。パスワード変更の失敗にも同じ上限を利用者ごとに適用 |
 | `ALLOW_MOCK_AGENT` | なし | `1` でテスト用モックランナーを許可(**本番では設定しない**) |
 
@@ -27,12 +27,12 @@ Shirube を設置・運用する管理者向けに、環境変数、複数のナ
 ナレッジは、番号付きの環境変数で、番号ごとにディレクトリと名前をセットで登録します(1 つだけでも同じです)。各ナレッジは別々に表示・検索され、AGENTS.md と SKILL からは番号のプレースホルダ `{{KNOWLEDGE_DIR<番号>}}` で参照します([SKILL の登録](#skillナレッジ検索スキルの登録))。
 
 ```bash
-KNOWLEDGE_DIR1=/srv/shirube/knowledge/system1
+KNOWLEDGE_DIR1=/srv/knowledge-compass/knowledge/system1
 KNOWLEDGE_NAME1=system1
-ORIGINALS_DIR1=/srv/shirube/originals/system1
-KNOWLEDGE_DIR2=/srv/shirube/knowledge/system2
+ORIGINALS_DIR1=/srv/knowledge-compass/originals/system1
+KNOWLEDGE_DIR2=/srv/knowledge-compass/knowledge/system2
 KNOWLEDGE_NAME2=system2
-KNOWLEDGE_DIR3=/srv/shirube/manual
+KNOWLEDGE_DIR3=/srv/knowledge-compass/manual
 KNOWLEDGE_NAME3=manual
 ```
 
@@ -59,7 +59,7 @@ KNOWLEDGE_NAME3=manual
 
 保存済みの回答の根拠リンク・ナレッジ画面の URL・表示形式の規則をそのまま使うには、以前の `KNOWLEDGE_DIR` の直下にあったシステムごとのディレクトリ(`system1/`、`system2/` …)を、同じ名前のナレッジとして登録します。
 
-1. 直下のディレクトリごとに番号を決め、同じ名前で `KNOWLEDGE_DIR<番号>` と `KNOWLEDGE_NAME<番号>` を書く(例 `KNOWLEDGE_DIR1=/srv/shirube/knowledge/system1`、`KNOWLEDGE_NAME1=system1`)
+1. 直下のディレクトリごとに番号を決め、同じ名前で `KNOWLEDGE_DIR<番号>` と `KNOWLEDGE_NAME<番号>` を書く(例 `KNOWLEDGE_DIR1=/srv/knowledge-compass/knowledge/system1`、`KNOWLEDGE_NAME1=system1`)
 2. 原本は `ORIGINALS_DIR<番号>` に書く。根拠ファイル(Markdown)のフロントマター `original:` は、そのナレッジの原本ディレクトリからのパスとして探します
 3. `KNOWLEDGE_DIR` / `ORIGINALS_DIR`(番号なし)を消して再起動する
 4. 管理画面 → ハーネス設計 → AGENT 設定で、システム別の SKILL に、そのシステムの `knowledge/<名前>/` を書く。AGENTS.md に `{{KNOWLEDGE_LIST}}` を加える(次の節)
@@ -71,6 +71,7 @@ KNOWLEDGE_NAME3=manual
 | 項目 | 目安 |
 |---|---|
 | OS | Linux(systemd)または macOS(launchd) |
+| ナレッジのリンク | 質問のたびに、作業ディレクトリからナレッジへリンクを張ります。Windows では管理者権限の要らないジャンクションを使います。リンクを作れない・読めない場所(ネットワーク共有のナレッジ、NTFS でない `DATA_DIR` など)では、質問のたびにナレッジを写すため、大きいと時間がかかります(ログに警告を出します)。写すのは、隠しファイルと外を指すリンクを除くファイルで、読めないファイルは飛ばします。Windows での動作は、全体としては確かめていません |
 | Node.js | 24(LTS)。22.22.3 以上の 22 系でも動きます |
 | CPU・メモリ | 2 コア・4GB 以上。同時に質問する人数が増えたら足します |
 | ディスク | インストール中は空き 3GB 以上(ビルドが終わるまでは開発用の依存を含めて約 1.5GB 使います。終わって「アプリケーションの配置」の手順で消すと、約 0.5GB になります)。そのほかに、`DATA_DIR`(会話・履歴・添付ファイルで増える)とバックアップの分が要ります |
@@ -84,24 +85,24 @@ Linux は systemd、macOS は launchd を使います。設定ファイルの例
 
 | ファイル | 内容 |
 |---|---|
-| [`deploy/shirube.env.example`](../deploy/shirube.env.example) | 環境変数ファイルの例(Linux・macOS 共通) |
-| [`deploy/linux/shirube.service`](../deploy/linux/shirube.service) | systemd のユニットファイル |
-| [`deploy/macos/local.shirube.plist`](../deploy/macos/local.shirube.plist) | launchd のデーモン設定 |
+| [`deploy/knowledge-compass.env.example`](../deploy/knowledge-compass.env.example) | 環境変数ファイルの例(Linux・macOS 共通) |
+| [`deploy/linux/knowledge-compass.service`](../deploy/linux/knowledge-compass.service) | systemd のユニットファイル |
+| [`deploy/macos/local.knowledge-compass.plist`](../deploy/macos/local.knowledge-compass.plist) | launchd のデーモン設定 |
 
 どちらの OS でも、次の点は共通です。
 
 - **Node.js と Codex CLI はシステム全体に入れる**: サービスの専用ユーザーからは、nvm などで個人のホームディレクトリに入れたものは使えません。Node.js は公式のインストーラ・パッケージマネージャ(Homebrew など)で入れ、`npm install -g @openai/codex` で Codex CLI を入れます(OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI を使うときは、「[エージェント方式](#エージェント方式と接続先の組み合わせ)」に書いた方法で同じように入れます)。両方のある場所を環境変数ファイルの `PATH` に書きます(Codex CLI は node で動くため、node も同じ `PATH` から見つかる必要があります)。
-- **アプリケーションは専用ユーザーから書き込めない場所に置く**: 例では `/opt/shirube` に置き、所有者は root のままにします。専用ユーザーが書き込むのは `DATA_DIR` だけです。
+- **アプリケーションは専用ユーザーから書き込めない場所に置く**: 例では `/opt/knowledge-compass` に置き、所有者は root のままにします。専用ユーザーが書き込むのは `DATA_DIR` だけです。
 - **ナレッジ・原本ディレクトリは読み取りだけを許す**: 専用ユーザーのグループに読み取り権限を与えます。
 - **環境変数ファイルには秘密の値が入る**: 所有者を root、グループを専用ユーザーのグループにし、権限を 640 にします。`INITIAL_ADMIN_PASSWORD` は最初の起動で管理者を作ったら消してください。
-- **停止は SIGTERM**: Shirube は SIGTERM を受けると新しい接続の受付を止め、DB を閉じてから終了します。
+- **停止は SIGTERM**: Knowledge Compass は SIGTERM を受けると新しい接続の受付を止め、DB を閉じてから終了します。
 
 ### アプリケーションの配置(共通)
 
 ```bash
-sudo mkdir -p /opt/shirube
-sudo git clone <リポジトリ> /opt/shirube      # またはリリースの一式を展開する
-cd /opt/shirube
+sudo mkdir -p /opt/knowledge-compass
+sudo git clone <リポジトリ> /opt/knowledge-compass      # またはリリースの一式を展開する
+cd /opt/knowledge-compass
 sudo git checkout v0.1.0                     # 使うバージョンのタグ
 sudo npm ci                                  # 依存のインストール(backend / frontend / e2e も入る)
 sudo npm run build                           # frontend のビルドと backend のコンパイル
@@ -115,34 +116,34 @@ sudo rm -rf frontend/node_modules e2e/node_modules node_modules
 
 ```bash
 # 1. 専用ユーザー(ログインできないシステムユーザー)
-sudo useradd --system --home-dir /var/lib/shirube --shell /usr/sbin/nologin shirube
+sudo useradd --system --home-dir /var/lib/knowledge-compass --shell /usr/sbin/nologin knowledge-compass
 
-# 2. ナレッジ・原本ディレクトリ(shirube グループに読み取りだけを許す)
-sudo mkdir -p /srv/shirube/knowledge /srv/shirube/originals
-sudo chgrp -R shirube /srv/shirube
-sudo chmod -R g+rX,o-rwx /srv/shirube
+# 2. ナレッジ・原本ディレクトリ(knowledge-compass グループに読み取りだけを許す)
+sudo mkdir -p /srv/knowledge-compass/knowledge /srv/knowledge-compass/originals
+sudo chgrp -R knowledge-compass /srv/knowledge-compass
+sudo chmod -R g+rX,o-rwx /srv/knowledge-compass
 
 # 3. 環境変数ファイル
-sudo mkdir -p /etc/shirube
-sudo cp deploy/shirube.env.example /etc/shirube/shirube.env
-sudo chown root:shirube /etc/shirube/shirube.env
-sudo chmod 640 /etc/shirube/shirube.env
-sudoedit /etc/shirube/shirube.env            # PATH・ディレクトリ・初期パスワードなどを書く
+sudo mkdir -p /etc/knowledge-compass
+sudo cp deploy/knowledge-compass.env.example /etc/knowledge-compass/knowledge-compass.env
+sudo chown root:knowledge-compass /etc/knowledge-compass/knowledge-compass.env
+sudo chmod 640 /etc/knowledge-compass/knowledge-compass.env
+sudoedit /etc/knowledge-compass/knowledge-compass.env            # PATH・ディレクトリ・初期パスワードなどを書く
 
 # 4. サービスの登録と起動
-sudo cp deploy/linux/shirube.service /etc/systemd/system/
+sudo cp deploy/linux/knowledge-compass.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now shirube
+sudo systemctl enable --now knowledge-compass
 ```
 
 | 操作 | コマンド |
 |---|---|
-| 状態の確認 | `systemctl status shirube` |
-| ログ | `journalctl -u shirube -f` |
-| 再起動 | `sudo systemctl restart shirube` |
-| 停止 | `sudo systemctl stop shirube` |
+| 状態の確認 | `systemctl status knowledge-compass` |
+| ログ | `journalctl -u knowledge-compass -f` |
+| 再起動 | `sudo systemctl restart knowledge-compass` |
+| 停止 | `sudo systemctl stop knowledge-compass` |
 
-- `DATA_DIR`(`/var/lib/shirube`)は、ユニットの `StateDirectory` で systemd が作り、所有者を shirube にします。別の場所にする場合は、`StateDirectory` の代わりに `ReadWritePaths=` でその場所を書き込み可能にしてください。
+- `DATA_DIR`(`/var/lib/knowledge-compass`)は、ユニットの `StateDirectory` で systemd が作り、所有者を knowledge-compass にします。別の場所にする場合は、`StateDirectory` の代わりに `ReadWritePaths=` でその場所を書き込み可能にしてください。
 - ユニットは `ProtectSystem=strict` などでファイルシステムを読み取り専用にし、`ProtectHome=yes` でホームディレクトリを見えなくしています。ナレッジ・原本ディレクトリや Node.js を `/home` の下に置くと読めません。
 - Codex CLI のサンドボックスが「起動できない」などのエラーで失敗する場合は、ユニットの強化設定(`[Service]` の後半)を一時的に外して原因を切り分けてください。
 
@@ -152,55 +153,55 @@ sudo systemctl enable --now shirube
 # 1. 専用ユーザー(ログインできない隠しユーザー)
 #    ID は未使用の番号にする(dscl . -list /Users UniqueID と dscl . -list /Groups PrimaryGroupID で確かめる)
 ID=450
-sudo dscl . -create /Groups/_shirube
-sudo dscl . -create /Groups/_shirube PrimaryGroupID $ID
-sudo dscl . -create /Users/_shirube
-sudo dscl . -create /Users/_shirube UniqueID $ID
-sudo dscl . -create /Users/_shirube PrimaryGroupID $ID
-sudo dscl . -create /Users/_shirube UserShell /usr/bin/false
-sudo dscl . -create /Users/_shirube NFSHomeDirectory /var/empty
-sudo dscl . -create /Users/_shirube RealName "Shirube"
-sudo dscl . -create /Users/_shirube IsHidden 1
+sudo dscl . -create /Groups/_knowledge-compass
+sudo dscl . -create /Groups/_knowledge-compass PrimaryGroupID $ID
+sudo dscl . -create /Users/_knowledge-compass
+sudo dscl . -create /Users/_knowledge-compass UniqueID $ID
+sudo dscl . -create /Users/_knowledge-compass PrimaryGroupID $ID
+sudo dscl . -create /Users/_knowledge-compass UserShell /usr/bin/false
+sudo dscl . -create /Users/_knowledge-compass NFSHomeDirectory /var/empty
+sudo dscl . -create /Users/_knowledge-compass RealName "Knowledge Compass"
+sudo dscl . -create /Users/_knowledge-compass IsHidden 1
 
 # 2. データ・ログ・ナレッジ・原本ディレクトリ
-sudo mkdir -p /usr/local/var/shirube /usr/local/var/log/shirube
-sudo chown _shirube:_shirube /usr/local/var/shirube /usr/local/var/log/shirube
-sudo chmod 750 /usr/local/var/shirube /usr/local/var/log/shirube
-sudo mkdir -p /usr/local/share/shirube/knowledge /usr/local/share/shirube/originals
-sudo chgrp -R _shirube /usr/local/share/shirube
-sudo chmod -R g+rX,o-rwx /usr/local/share/shirube
+sudo mkdir -p /usr/local/var/knowledge-compass /usr/local/var/log/knowledge-compass
+sudo chown _knowledge-compass:_knowledge-compass /usr/local/var/knowledge-compass /usr/local/var/log/knowledge-compass
+sudo chmod 750 /usr/local/var/knowledge-compass /usr/local/var/log/knowledge-compass
+sudo mkdir -p /usr/local/share/knowledge-compass/knowledge /usr/local/share/knowledge-compass/originals
+sudo chgrp -R _knowledge-compass /usr/local/share/knowledge-compass
+sudo chmod -R g+rX,o-rwx /usr/local/share/knowledge-compass
 
 # 3. 環境変数ファイル(DATA_DIR などは macOS の例の行を使う)
-sudo mkdir -p /usr/local/etc/shirube
-sudo cp deploy/shirube.env.example /usr/local/etc/shirube/shirube.env
-sudo chown root:_shirube /usr/local/etc/shirube/shirube.env
-sudo chmod 640 /usr/local/etc/shirube/shirube.env
-sudo nano /usr/local/etc/shirube/shirube.env
+sudo mkdir -p /usr/local/etc/knowledge-compass
+sudo cp deploy/knowledge-compass.env.example /usr/local/etc/knowledge-compass/knowledge-compass.env
+sudo chown root:_knowledge-compass /usr/local/etc/knowledge-compass/knowledge-compass.env
+sudo chmod 640 /usr/local/etc/knowledge-compass/knowledge-compass.env
+sudo nano /usr/local/etc/knowledge-compass/knowledge-compass.env
 
 # 4. デーモンの登録と起動
-sudo cp deploy/macos/local.shirube.plist /Library/LaunchDaemons/
-sudo chown root:wheel /Library/LaunchDaemons/local.shirube.plist
-sudo chmod 644 /Library/LaunchDaemons/local.shirube.plist
-sudo launchctl bootstrap system /Library/LaunchDaemons/local.shirube.plist
+sudo cp deploy/macos/local.knowledge-compass.plist /Library/LaunchDaemons/
+sudo chown root:wheel /Library/LaunchDaemons/local.knowledge-compass.plist
+sudo chmod 644 /Library/LaunchDaemons/local.knowledge-compass.plist
+sudo launchctl bootstrap system /Library/LaunchDaemons/local.knowledge-compass.plist
 ```
 
 | 操作 | コマンド |
 |---|---|
-| 状態の確認 | `sudo launchctl print system/local.shirube` |
-| ログ | `tail -f /usr/local/var/log/shirube/shirube.log` |
-| 再起動 | `sudo launchctl kickstart -k system/local.shirube` |
-| 停止(登録の解除) | `sudo launchctl bootout system/local.shirube` |
+| 状態の確認 | `sudo launchctl print system/local.knowledge-compass` |
+| ログ | `tail -f /usr/local/var/log/knowledge-compass/knowledge-compass.log` |
+| 再起動 | `sudo launchctl kickstart -k system/local.knowledge-compass` |
+| 停止(登録の解除) | `sudo launchctl bootout system/local.knowledge-compass` |
 
 - macOS のシステム領域は書き込めないため、例では `/opt` と `/usr/local` の下を使います。Apple Silicon の Mac で Homebrew の Node.js を使う場合は、環境変数ファイルの `PATH` の先頭に `/opt/homebrew/bin` を書きます。
 - ナレッジ・原本ディレクトリを、ユーザーの「書類」「デスクトップ」「ダウンロード」や外付けディスクの下に置くと、macOS のプライバシー保護によりデーモンから読めないことがあります。上の例のように、ユーザーのホームディレクトリの外に置いてください。
 - ログファイルは自動では切り詰められません。大きくなったら、`/etc/newsyslog.d/` に設定を置いてローテーションしてください。
-- 設定ファイルの名前(`local.shirube`)は、組織の命名規則(例: `com.<組織のドメイン>.shirube`)に合わせて変えて構いません。その場合は、ファイル名と plist の `Label` の両方を変えます。
+- 設定ファイルの名前(`local.knowledge-compass`)は、組織の命名規則(例: `com.<組織のドメイン>.knowledge-compass`)に合わせて変えて構いません。その場合は、ファイル名と plist の `Label` の両方を変えます。
 
 ## サブパスで公開する
 
 既存のサイトの `https://example.com/knowledge/` のように、サブパスで公開するときは、環境変数 `BASE_PATH` にそのパスを指定し、リバースプロキシからは**パスをそのまま**転送します。
 
-- `BASE_PATH` は `/` で始まり、末尾に `/` を付けません(例 `/knowledge`、`/tools/shirube`)。使えるのは英数字と `-` `_` `.` `~` です。合わない値のときは、理由を表示して起動しません。
+- `BASE_PATH` は `/` で始まり、末尾に `/` を付けません(例 `/knowledge`、`/tools/knowledge-compass`)。使えるのは英数字と `-` `_` `.` `~` です。合わない値のときは、理由を表示して起動しません。
 - 指定すると、画面と API は `BASE_PATH` の下(`/knowledge/`、`/knowledge/api/…`)だけで応答します。それ以外のパス(`/` や `/api/…`)は `NOT_FOUND` を返します。
 - 指定しないとき(既定)は、これまでどおりルートで公開します。
 - ログインの Cookie も `BASE_PATH` の下だけに送ります(同じホストの別のアプリには送りません)。
@@ -227,7 +228,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 </VirtualHost>
 ```
 
-- Shirube 側は `BASE_PATH=/knowledge`、`COOKIE_SECURE=1`(HTTPS のときだけ。http でもログインさせるなら書かない)を環境変数に書いて再起動します。http と https のどちらでも開けます(HSTS と `upgrade-insecure-requests` は Shirube 側では付けません)。`HOST` と `PORT` は変えません。
+- Knowledge Compass 側は `BASE_PATH=/knowledge`、`COOKIE_SECURE=1`(HTTPS のときだけ。http でもログインさせるなら書かない)を環境変数に書いて再起動します。http と https のどちらでも開けます(HSTS と `upgrade-insecure-requests` は Knowledge Compass 側では付けません)。`HOST` と `PORT` は変えません。
 - 画面の読み込みが遅いなど、回答が最後にまとめて表示されるときは、`ProxyPass` の行に `flushpackets=on` を付けて試してください。
 - サーバに直接つないで確かめるときも、パスを付けます(例 `curl http://127.0.0.1:3000/knowledge/api/health`)。
 - 接頭辞を取り除いて転送する構成(`ProxyPass /knowledge/ http://127.0.0.1:3000/`)は使えません。
@@ -261,7 +262,7 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
   - 表はモデル名の一部で絞り込めます(大文字・小文字は区別しません)。取得する一覧は最大 1,000 件で、200 文字を超える名前は表示しません。一部を表示していないときはその旨を示し、一覧にない行は未確認として扱います。
   - 取得できないとき(接続できない・HTTP エラー・応答の形式が不正)は理由を表示します。行の追加で設定を続けられます。
 - **軽量モデル(ガードレール・要約)**: AI 接続先と同じく「接続先種別」(`ollama`・`litellm`・`vllm`・`llamacpp`・`openai-compatible`・`openai`)を選べます。ベース URL が空欄か既定値のままなら種別の既定 URL を自動入力し、`openai` では API キーが必須です。どの種別も OpenAI 互換の Embeddings API(`/v1/embeddings`)と Chat Completions API を使います。
-- エージェント方式 `shirube`(Shirube エージェント)は CLI を使わず、Shirube 本体が OpenAI 互換の Chat Completions API を、ツール呼び出し(function calling)つきで繰り返し呼びます。AGENTS.md と SKILL は使えますが、シェルのコマンドは使えず、ナレッジの検索・読み取りなどのツールで行います(詳しくは「[Shirube エージェント](#shirube-エージェント)」)。
+- エージェント方式 `original-agent` は CLI を使わず、Knowledge Compass 本体が OpenAI 互換の Chat Completions API を、ツール呼び出し(function calling)つきで繰り返し呼びます。AGENTS.md と SKILL は使えますが、シェルのコマンドは使えず、ナレッジの検索・読み取りなどのツールで行います(詳しくは「[original-agent](#original-agent)」)。
 
 ### エージェント方式と接続先の組み合わせ
 
@@ -274,10 +275,10 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 | `claude-code`(Claude Code) | `npm install -g @anthropic-ai/claude-code`(Anthropic の利用条件に従う) | `ollama` / `litellm` / `vllm` / `llamacpp` | Anthropic Messages API | **なし** |
 | `gemini-cli`(Gemini CLI) | `npm install -g @google/gemini-cli`(Apache-2.0) | `litellm` | Gemini API | **なし** |
 | `copilot-cli`(GitHub Copilot CLI) | `npm install -g @github/copilot`([GitHub Copilot CLI のライセンス](https://github.com/github/copilot-cli/blob/main/LICENSE.md)に従う) | 6 つすべて | Chat Completions API(`openai` は Responses API) | **なし** |
-| `shirube`(Shirube エージェント) | 不要(Shirube 本体が動く) | 6 つすべて | Chat Completions API | 対象外(シェルのコマンドを実行しない) |
+| `original-agent` | 不要(Knowledge Compass 本体が動く) | 6 つすべて | Chat Completions API | 対象外(シェルのコマンドを実行しない) |
 
 - 実行ファイルのパスは、設定の「エージェント」で `codexPath`・`opencodePath`・`claudePath`・`geminiPath`・`copilotPath` に指定できます(既定は `codex`・`opencode`・`claude`・`gemini`・`copilot`)。サービスの専用ユーザーから見つかる場所に入れてください。
-- **vLLM・llama.cpp**: どちらも、サーバを自分で起動しておきます(Shirube は起動・モデルの読み込みをしません)。ベース URL の既定は vLLM が `http://127.0.0.1:8000/v1`、llama.cpp が `http://127.0.0.1:8080/v1` で、API キーは、サーバを `--api-key` 付きで起動したときだけ入れます。Gemini CLI からは使えません(Gemini API を提供しないため)。接続テスト(設定画面)で、選んだ方式が使う API の形式を確かめられます。
+- **vLLM・llama.cpp**: どちらも、サーバを自分で起動しておきます(Knowledge Compass は起動・モデルの読み込みをしません)。ベース URL の既定は vLLM が `http://127.0.0.1:8000/v1`、llama.cpp が `http://127.0.0.1:8080/v1` で、API キーは、サーバを `--api-key` 付きで起動したときだけ入れます。Gemini CLI からは使えません(Gemini API を提供しないため)。接続テスト(設定画面)で、選んだ方式が使う API の形式を確かめられます。
   - vLLM の起動の例: `vllm serve <モデル> --api-key <キー>`(Chat Completions・Responses・Anthropic Messages のどれも提供します)
   - llama.cpp の起動の例: `llama-server -m <モデル>.gguf --jinja --port 8080`。**`--jinja` を付けないとツール呼び出しが動きません**(SKILL の実行に必要)。Anthropic Messages API(Claude Code)は `/v1/messages` で使えます。Codex が使う Responses API(`/v1/responses`)は、新しい版でないと使えない場合があるため、接続テストで確かめ、使えなければ OpenCode など Chat Completions API の方式を選んでください
 - **OpenCode**: OpenAI の API でも Chat Completions API を使います。Responses API でしか使えないモデルは、Codex で使ってください。
@@ -286,25 +287,33 @@ Apache の設定例です(`proxy`・`proxy_http`・`headers`・`ssl` のモジ�
 - **GitHub Copilot CLI**: 独自のモデル(BYOK)だけで使い、GitHub のアカウントでのサインインや、GitHub がホストするモデル(Copilot のサブスクリプション)は使いません。GitHub への認証・接続はしません(`COPILOT_OFFLINE`)。ウェブの取得・GitHub MCP・同梱の組み込みスキルも使いません。GPT-5 系のように Responses API が要るモデルは、接続先種別 `openai` で使います(OpenAI 互換の接続先では Chat Completions API です)。CLI 自身のサンドボックス(`--sandbox`)は使いません
 - **OS のサンドボックスがない方式の注意**: OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI は、Codex のような OS のサンドボックスを使いません。コマンドの実行を制限するのは、推論の前のガードレール、AGENTS.md の禁止事項、各 CLI の権限の設定(OpenCode の許可、Claude Code の許可リストとウェブ取得の拒否、Gemini CLI の `yolo`、GitHub Copilot CLI の `--allow-tool shell`・`--allow-tool write`・使えるツールの許可リスト・ナレッジへのファイル書き込みの拒否・URL を許可しないこと)だけです。シェルからの書き込みは止められません。これらを選ぶと、管理画面に注意を表示します。**専用の OS ユーザー(ナレッジとデータ以外を読めない権限)か、コンテナで実行してください**。Claude Code のサンドボックスの機能は、導入に追加の部品(bubblewrap・socat)が要り、なくても警告だけで続行するため、このシステムでは使いません。
 - 設定の場所は方式ごとに分けます。Codex は共通の `DATA_DIR/agent/codex-home`、ほかの方式は `DATA_DIR/agent/<方式>-home/` に秘密を含まないひな形を置き、質問のたびに実行ディレクトリの `.agent-home/` へ写して使います(同時に動く質問が状態を共有しません)。API キーはどの方式でも設定ファイルに書きません。
-- **API キーの扱い**: OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI はシェルを実行できるため、本物の API キーを渡すと、利用者の指示(プロンプトインジェクション)で環境変数から読み出されるおそれがあります。そこでこれらには、質問ごとの**使い捨てトークン**だけを渡し、LLM への呼び出しは Shirube 本体の中継(`/internal/llm/`、同じプロセス内で追加のサービスは不要)が受けて、本物のキーを付けて接続先へ転送します。トークンは質問の終了(または時間切れ)で失効し、その質問の接続先・API の形式にしか使えません。中継はループバックからの要求だけを受け、`X-Forwarded-For` などのリバースプロキシ経由の要求は拒否します。リバースプロキシでは `/internal/` を外部へ公開しないでください。ただし中継が守るのは「CLI の環境変数」からの読み出しです。CLI のシェルは同じ OS ユーザーで動くため、そのユーザーが読める DB(`DATA_DIR/app.db` に API キーがあります)などは読めます。**専用の OS ユーザー・コンテナでの実行と、`DATA_DIR` の権限の制限は引き続き必要です**。Codex は、コマンドへ環境変数を渡さない設定(`shell_environment_policy`)でキーを守るため、中継を使いません
-- 中継から接続先への通信は Shirube 本体の Node.js が行います。社内のプロキシ経由で届く場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1`(Node.js 22.21 以降または 24 以降)と `HTTPS_PROXY`・`NO_PROXY` を指定してください。CLI から中継(ループバック)への通信はプロキシを通しません
+- **API キーの扱い**: OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI はシェルを実行できるため、本物の API キーを渡すと、利用者の指示(プロンプトインジェクション)で環境変数から読み出されるおそれがあります。そこでこれらには、質問ごとの**使い捨てトークン**だけを渡し、LLM への呼び出しは Knowledge Compass 本体の中継(`/internal/llm/`、同じプロセス内で追加のサービスは不要)が受けて、本物のキーを付けて接続先へ転送します。トークンは質問の終了(または時間切れ)で失効し、その質問の接続先・API の形式にしか使えません。中継はループバックからの要求だけを受け、`X-Forwarded-For` などのリバースプロキシ経由の要求は拒否します。リバースプロキシでは `/internal/` を外部へ公開しないでください。ただし中継が守るのは「CLI の環境変数」からの読み出しです。CLI のシェルは同じ OS ユーザーで動くため、そのユーザーが読める DB(`DATA_DIR/app.db` に API キーがあります)などは読めます。**専用の OS ユーザー・コンテナでの実行と、`DATA_DIR` の権限の制限は引き続き必要です**。Codex は、コマンドへ環境変数を渡さない設定(`shell_environment_policy`)でキーを守るため、中継を使いません
+- 中継から接続先への通信は Knowledge Compass 本体の Node.js が行います。社内のプロキシ経由で届く場合は、サービスの環境変数に `NODE_USE_ENV_PROXY=1`(Node.js 22.21 以降または 24 以降)と `HTTPS_PROXY`・`NO_PROXY` を指定してください。CLI から中継(ループバック)への通信はプロキシを通しません
 - CLI には、サーバの環境変数のうち `PATH`・`HOME`・`LANG` と、設定されているプロキシ・証明書の変数(`HTTPS_PROXY`・`HTTP_PROXY`・`NO_PROXY`・`https_proxy`・`http_proxy`・`no_proxy`・`SSL_CERT_FILE`・`NODE_EXTRA_CA_CERTS`)だけを渡します。社内のプロキシ経由で接続先へ届くときは、サービスの環境変数ファイルにこれらを書き、`NO_PROXY` に社内の接続先(LLM・LiteLLM など)を含めてください。
 
-### Shirube エージェント
+### original-agent
 
-方式 `shirube` は、外部の CLI を使わずに、Shirube 本体が LLM を繰り返し呼んで回答を作ります。CLI の導入や、OS のサンドボックスの代わりの専用ユーザーは要らず、閉域の環境でも Node.js だけで動きます。
+方式 `original-agent` は、外部の CLI を使わずに、Knowledge Compass 本体が LLM を繰り返し呼んで回答を作ります。CLI の導入や、OS のサンドボックスの代わりの専用ユーザーは要らず、閉域の環境でも Node.js だけで動きます。
 
 - **使うもの**: AGENTS.md(システムプロンプト)と、AI に渡した SKILL(`read_skill` で SKILL.md や SKILL 内のファイルを読みます)。SKILL の手順にある `rg`・`sed`・`cat` などのコマンドは、同じことを下のツールで行うよう、システムプロンプトで案内します
 - **ツール(読み取り専用)**: `read_skill`(SKILL の読み取り)、`search_knowledge`(ナレッジの検索。ナレッジ画面の検索と同じ上限)、`read_file`(Markdown・テキストを行番号つきで最大 400 行)、`list_files`(一覧)、`read_attachment`(添付のテキスト)。読めるのは、登録したナレッジ・添付・AI に渡した SKILL の中だけです(`..`・絶対パス・隠しファイル・外を指すリンクは読めません)。ファイルの作成やコマンドの実行はできません
-- **モデルの条件**: ツール呼び出し(OpenAI 互換の `tools`)に対応したモデルが必要です。「接続テスト」は、`shirube` のときに、実際にツールを呼べるかまで確かめます(返さなければ「ツール呼び出し(tool_calls)を返しませんでした」)。Ollama・vLLM・llama.cpp などは、モデルとサーバの設定(llama.cpp は `--jinja`)でツール呼び出しに対応させてください
+- **モデルの条件**: ツール呼び出し(OpenAI 互換の `tools`)に対応したモデルが必要です。「接続テスト」は、`original-agent` のときに、実際にツールを呼べるかまで確かめます(返さなければ「ツール呼び出し(tool_calls)を返しませんでした」)。Ollama・vLLM・llama.cpp などは、モデルとサーバの設定(llama.cpp は `--jinja`)でツール呼び出しに対応させてください
 - **ファイル出力(設定「ファイル出力」。既定は無効)**: 管理画面 → 設定 → エージェントで有効にすると、`write_file`(`.md`・`.csv`・`.json`・`.txt`)と `create_excel`(`.xlsx`。シート最大 10・行最大 10,000・セル 5,000 文字)が使え、作ったファイルは回答に添付されます。ファイルはデータディレクトリの下に一時的に置かれ、「一時ファイルの保持日数」が過ぎると消えます。1 ファイル 5MB・1 回の回答で 10 ファイルまでで、同じ名前は上書きせず連番にします。無効のときはツールを渡さず、AGENTS.md や SKILL にファイルを作る指示があっても作らないよう案内します
-- **SKILL のスクリプトの実行(設定「SKILL のスクリプトの実行」。既定は無効)**: 有効にすると、`run_script`(`skill`・SKILL 内の相対パス `script`・引数の配列 `args`)で、AI に渡した SKILL のディレクトリの中のスクリプトを実行できます。拡張子でインタプリタを決めます(`.py` は `python3`、`.sh` は `bash`、`.js`・`.mjs` は Shirube を動かしている Node.js)。それ以外の拡張子・隠しファイル・SKILL の外を指すリンク・任意のコマンドは実行できません。シェルは通さず(パイプ・リダイレクトは使えません)、引数は配列で渡します(最大 20 個・各 1,000 文字)。実行するのは、その質問専用の SKILL の写しで、登録した内容は書き換えられません
-  - 実行の条件: 作業ディレクトリが現在のディレクトリ、時間は 60 秒(LLM のタイムアウトが短ければそれ)、標準出力と標準エラーの合計は 100KB まで、1 回の回答で 20 回まで、同時に 1 本です。時間切れ・中止・出力の超過では、子のプロセスも含めて止めます。環境変数は `PATH`・`LANG`・`HOME`(作業ディレクトリの中)・`TMPDIR` とプロキシ・証明書の変数だけで、API キー・JWT の秘密鍵などは渡しません。「ファイル出力」が有効なときだけ、出力先を環境変数 `SHIRUBE_OUTPUT_DIR` で知らせます
+- **SKILL のスクリプトの実行(設定「SKILL のスクリプトの実行」。既定は無効)**: 有効にすると、`run_script`(`skill`・SKILL 内の相対パス `script`・引数の配列 `args`)で、AI に渡した SKILL のディレクトリの中のスクリプトを実行できます。拡張子でインタプリタを決めます(`.py` は `python3`、`.sh` は `bash`、`.js`・`.mjs` は Knowledge Compass を動かしている Node.js)。それ以外の拡張子・隠しファイル・SKILL の外を指すリンク・任意のコマンドは実行できません。シェルは通さず(パイプ・リダイレクトは使えません)、引数は配列で渡します(最大 20 個・各 1,000 文字)。実行するのは、その質問専用の SKILL の写しで、登録した内容は書き換えられません
+  - 実行の条件: 作業ディレクトリが現在のディレクトリ、時間は 60 秒(LLM のタイムアウトが短ければそれ)、標準出力と標準エラーの合計は 100KB まで、1 回の回答で 20 回まで、同時に 1 本です。時間切れ・中止・出力の超過では、子のプロセスも含めて止めます。環境変数は `PATH`・`LANG`・`HOME`(作業ディレクトリの中)・`TMPDIR` とプロキシ・証明書の変数だけで、API キー・JWT の秘密鍵などは渡しません。「ファイル出力」が有効なときだけ、出力先を環境変数 `ORIGINAL_AGENT_OUTPUT_DIR` で知らせます
   - 記録: 実行したスクリプトと引数は、回答の思考の過程と、監査ログ(`script_run`。SKILL・スクリプト・引数・終了コード・時間)に残ります
-  - **注意**: スクリプトは OS のサンドボックスで隔離されず、Shirube と同じ OS の権限で動きます(ファイルの読み書き・ネットワークは制限されません。「ファイル出力」を無効にしても、スクリプトが書ける場所は制限されません)。**専用の OS ユーザー(ナレッジとデータ以外を読めない権限)かコンテナで動かし、登録する SKILL のスクリプトの内容を確かめてください**。有効にしている間は、管理画面に注意を表示します
+  - **注意**: スクリプトは OS のサンドボックスで隔離されず、Knowledge Compass と同じ OS の権限で動きます(ファイルの読み書き・ネットワークは制限されません。「ファイル出力」を無効にしても、スクリプトが書ける場所は制限されません)。**専用の OS ユーザー(ナレッジとデータ以外を読めない権限)かコンテナで動かし、登録する SKILL のスクリプトの内容を確かめてください**。有効にしている間は、管理画面に注意を表示します
+- **サブエージェント**: AGENT 設定のサブエージェントがあると、`call_subagent`(名前と依頼)が使えます。サブエージェントは、そのファイルの本文(TOML は `developer_instructions`)と依頼だけを持つ別の会話で、同じツールを使って調べ、回答を呼び出し元に返します。呼べるのは 1 回の回答で 5 回まで、1 回の手番は 12 回までで、サブエージェントから別のサブエージェントは呼べません。ファイルの `model`・`tools` などの指定は使いません
+- **フック**: AGENT 設定のフックのうち、`command` のものを、`SessionStart`・`UserPromptSubmit`・`PreToolUse`・`PostToolUse`・`SubagentStop`・`Stop` で実行します(Claude Code・Codex の形と、Copilot の形の `bash`・`userPromptSubmitted`・`agentStop` などを読みます)
+  - `matcher` は、original-agent のツール名(`read_file`・`search_knowledge`・`run_script`・`call_subagent` など)に合わせる正規表現です。`Bash` のような CLI のツール名は一致しません
+  - フックには、イベントの内容(`hook_event_name`・`tool_name`・`tool_input`・`prompt`・`last_assistant_message` など)を JSON で標準入力に渡します。`SubagentStop` の `matcher` はサブエージェントの名前に合わせます。環境変数 `CLAUDE_PROJECT_DIR`(作業ディレクトリ)も渡します
+  - 実行されないイベントや、どのツール名にも合わない `matcher` は、編集画面の点検が知らせます
+  - 終了コード 0 は続けます(`SessionStart`・`UserPromptSubmit` の標準出力は AI への指示に加えます)。2 は止めます(`PreToolUse` はツールを実行せず標準エラーを AI に返し、`PostToolUse` は指摘として結果に添え、`UserPromptSubmit` は回答せず標準エラーを利用者に示し、`Stop`・`SubagentStop` は 1 回だけ回答し直させます)。ほかの終了コードと時間切れは、記録して続けます。JSON の出力による判定は使いません
+  - 実行の条件は SKILL のスクリプトと同じです(作業ディレクトリ・環境変数・出力の上限)。時間は 1 回 60 秒までで、監査ログ(`hook_run`)に残ります(試し実行は残しません)
+  - **注意**: フックは OS のサンドボックスで隔離されず、Knowledge Compass と同じ OS の権限で任意のコマンドを実行できます。保存したフックは追加の設定なしで実行されます。別の CLI 向けに保存したフックがある状態で `original-agent` に切り替えると、そのフックも実行されます
 - **回数と時間**: LLM を呼ぶ手番は最大 24 回で、超えるとツールなしで「ここまでの内容での回答」を求めます。全体の時間は設定の LLM のタイムアウトです。ツールの結果は 1 件 20,000 文字までに切ります。形の誤ったツール呼び出しが 3 回続くと、エラーにします
 - **思考の過程**: モデルが `reasoning_content`(または `reasoning`)を返せばその要約と、ツールの呼び出し(`search_knowledge({…})` の形)が残ります
-- 以前の `direct` は廃止しました。保存済みの設定は自動で `shirube` に移しますが、環境変数 `AGENT_RUNNER=direct` は不明な値として無視されます(`shirube` に書き換えてください)
+- 以前の `direct` は廃止しました。保存済みの設定は自動で `original-agent` に移しますが、環境変数 `AGENT_RUNNER=direct` は不明な値として無視されます(`original-agent` に書き換えてください)
 
 ### OpenAI の API を使う
 
@@ -334,6 +343,8 @@ SKILL は Agent Skills の形式(`<スキル名>/SKILL.md` と付属ファイル
 - API の `GET/PUT/POST/DELETE /api/admin/agent-config/file`・`POST /api/admin/agent-config/rename`・版の API は、構成のパスで受け渡します(`GET /api/admin/agent-config/tree` で今の構成とファイルの一覧を得られます)。
 
 ### AGENT 設定の画面
+
+質問のたびに、指示ファイルの先頭(見出しのすぐ後)へ「ナレッジの調べ方」を自動で加えます(「AI に渡る内容」で確かめられます。保存した指示ファイルは変わりません)。ふさわしい SKILL がない質問でも、AI は `knowledge/` のすべてのナレッジを検索して読みます。ナレッジの中にあるシンボリックリンクも検索がたどるため、公開しないファイルを指すリンクはナレッジに置かないでください。
 
 管理画面 → ハーネス設計 → AGENT 設定で、指示ファイルと SKILL を 1 つの画面で編集します。左上にファイルツリー、左下に履歴(次の節)、右に編集エリアがあります(幅 900px 未満では、ツリー・編集エリア・履歴の順に縦に並びます)。
 
@@ -396,7 +407,7 @@ SKILL と AGENTS.md の中のプレースホルダは、同期・実行のとき
 
 ### システムごとのエージェントを選び取る構成
 
-Shirube の狙いどおりに、質問ごとにふさわしいナレッジを選ぶには、SKILL を次の 2 層で登録します。
+Knowledge Compass の狙いどおりに、質問ごとにふさわしいナレッジを選ぶには、SKILL を次の 2 層で登録します。
 
 | 層 | 役割 | 例 |
 |---|---|---|
@@ -412,7 +423,7 @@ Shirube の狙いどおりに、質問ごとにふさわしいナレッジを選
 回答の上には、AI が選んだ「システム › 環境 › エージェント(SKILL)」の経路と選んだ理由が表示されます。対象を決めきれないときは、回答の代わりに選択肢付きの確認が表示されます。
 
 - 管理画面 → 設定 → 画面の「案内できるシステム」に、システムの表示名を 1 行 1 件(最大 20 件)で登録します。ウェルカム画面に一覧が表示され、AGENTS.md の `{{SYSTEMS}}` にも埋め込まれます。未登録のときはシステム名の照合を行いません。
-- AI は回答の最後に ```` ```shirube ```` のコードブロック(JSON)で経路または確認を書きます。書き方は既定の AGENTS.md の「経路と確認の書き方」にあります。登録されていない SKILL 名・システム名の経路や、形式の誤りは無視され、回答はそのまま表示されます。
+- AI は回答の最後に ```` ```knowledge-compass ```` のコードブロック(JSON)で経路または確認を書きます。書き方は既定の AGENTS.md の「経路と確認の書き方」にあります。登録されていない SKILL 名・システム名の経路や、形式の誤りは無視され、回答はそのまま表示されます。
 - **既存の環境を更新する場合**: 既定の AGENTS.md は、AGENTS.md がまだ保存されていない新しい環境にだけ使われます。すでに AGENTS.md を保存している環境では、管理画面 → ハーネス設計 → AGENT 設定の指示ファイルに「経路と確認の書き方」の節(`backend/src/services/agent/agent-workspace.ts` の `DEFAULT_AGENTS_MD` を参照)を追記してください。追記しなくても回答はできますが、経路と確認は表示されません。
 
 ### 対象システムの指定
@@ -446,13 +457,17 @@ AGENT 設定のファイルツリーには、「AGENTS.md」「SKILL」のほか
 |---|---|---|
 | Codex | `.codex/agents/<名前>.toml` | `.codex/hooks/<名前>.json` → 実行時に `.codex/hooks.json` へまとめて置く |
 | Claude Code | `.claude/agents/<名前>.md` | `.claude/hooks/<名前>.json` → `.claude/settings.json` の `hooks` へ |
-| Copilot CLI | `.github/agents/<名前>.md` | `.github/hooks/<名前>.json` → `.github/hooks/shirube.json` |
+| Copilot CLI | `.github/agents/<名前>.md` | `.github/hooks/<名前>.json` → `.github/hooks/knowledge-compass.json` |
 
 - **形式の変換はしません**。各 CLI の形式のまま書いてください(新規作成の雛形は、選んだ構成の形式です)。構成を切り替えると、形式の違いは点検で警告します。
-- **使われるのは、その構成に合う実行方式だけ**です(Codex・Claude Code・Copilot CLI。OpenCode・Gemini CLI・Shirube のエージェントでは置かれず、点検が案内します)。
+- **使われる実行方式**: Codex・Claude Code・Copilot CLI は、構成が合うときだけ使います。original-agent はどの構成のものも使います(扱いは「[original-agent](#original-agent)」)。OpenCode・Gemini CLI では使いません。今の組み合わせで使われるかは、「設定」タブの表で確かめられます。
 - Claude Code の実行では、サブエージェントがあるときだけ `Agent` / `Task` ツールを許可します。
+- **CLI の信頼の指定**: Codex と Copilot CLI は、信頼したディレクトリのサブエージェント・フックだけを読み込むため、置いた実行では実行ディレクトリ(実行のたびに作るもの)を信頼して起動します。Codex でフックがあるときは `--dangerously-bypass-hook-trust` も付けます。動作を確かめた版は、Codex CLI 0.179.0・GitHub Copilot CLI 1.0.129・Claude Code 2.1.355 です。これらの指定がない古い版では、サブエージェント・フックを置いた質問が失敗します。
+- **呼び出し回数**: 「統計」タブの「サブエージェントごと」で確かめられます。呼び出すたびに 1 回と数え、CLI の組み込みのサブエージェントは「登録なし」と出ます。Codex では、数えるためのフックを Knowledge Compass が足します。
+- **呼び出し回数の数え方の制限**: 失敗した呼び出しも数えます。Codex では、サブエージェントを 1 つも保存していないと、組み込みのサブエージェントの呼び出しは数えません。
+- **Codex のフックとサンドボックス**: フックはサンドボックスの外で動きます。フックから実行ディレクトリの中のスクリプトを呼ばないでください(AI が書き換えられます)。`DATA_DIR` は `/tmp` の下に置かないでください。
 - **フックは任意のコマンドを実行できます**。編集できるのは管理者だけです。内容(コマンド)の検査はしないため、取り込みや編集の前によく確かめてください。
-- フックは、実行時にイベントごとにまとめて 1 つの設定にして置きます(ルートのキーで引き継ぐのは `version` だけで、権限・環境変数などの設定は持ち込みません)。構成の CLI と今の実行方式が違うときは、サブエージェント・フックは置かず、AI への案内にも加えません。システムごとに選ぶ方法は、上の「システムごとの構成」を参照してください。
+- フックは、実行時にイベントごとにまとめて 1 つの設定にして置きます(ルートのキーで引き継ぐのは `version` だけで、権限・環境変数などの設定は持ち込みません)。original-agent 以外で、構成の CLI と今の実行方式が違うときは、サブエージェント・フックは置かず、AI への案内にも加えません。システムごとに選ぶ方法は、上の「システムごとの構成」を参照してください。
 - 名前は小文字の英数字とハイフン(64 文字まで)、それぞれ 100 ファイルまでです。zip の取り込み・書き出しの対象は SKILL だけです。
 
 ### 思考の過程の表示
@@ -518,7 +533,7 @@ AGENTS.md と SKILL(SKILL.md・`references/` などスキルのすべてのフ�
 - AGENT 設定の画面で、点検・「AI に渡る内容」・試し実行などで確かめ、手直ししてから「変更を保存」を押します。保存できたら、使ったフィードバックが対応済みになります。「すべて破棄」や、未保存の変更を捨てる復元では、対応済みになりません。
 - 改善案を作った後に、変更先のファイルの保存済みの内容が変わっていた場合(新規のファイルが既にできていた場合を含む)は、何も加えずにパスを表示します。改善案を作り直してください。変更先のファイルに未保存の変更があるときは、確認してから改善案の内容で置き換えます。
 - 元に戻すときは、AGENT 設定の履歴で保存する前の版を選んで戻します(下の「AGENT 設定の変更履歴」)。
-- 改善案を取り入れない場合は、「修整を取り入れず対応完了」で、使ったフィードバックを対応済みにします。
+- 改善案を取り入れない場合は、「採用しない…」を押して「対応完了にする」で、使ったフィードバックを対応済みにします。理由(任意)を書くと、改善案の要約・対象のファイルと一緒に保存し、次からの改善案(手動・自動)を作るときに新しい 10 件を AI に伝えて、同じ趣旨の提案を避けるようにします。AI への指示なので、同じ提案がまた出ることはあります。保存した理由は「採用しなかった改善案」で確かめられ、合わなくなったものは削除してください(新しい 50 件まで残します。一覧にある自動の改善案の分は、超えても残します)。
 
 ### 改善案の自動作成
 
@@ -529,7 +544,7 @@ AGENTS.md と SKILL(SKILL.md・`references/` などスキルのすべてのフ�
 - 改善案は保存するだけです。AGENT 設定もフィードバックの状態も変えません。新しい 30 件を残し、古いものから消えます。
 - 失敗した場合は理由を保存し、その日はやり直しません。失敗のときに使ったフィードバックは、次回の対象に残ります。
 - 設定の時刻にサーバが止まっていた場合は、起動したときにその日の分を作ります。同じ日に 2 回は作りません(再起動しても同じです)。
-- 管理画面 → ハーネス設計 → フィードバック・改善案の「自動で作った改善案」に新しい順に出ます。「開く」と、手で作った改善案と同じ表示(仮適用・修整を取り入れず対応完了)になります。状態は、確かめていないものが「未確認」、使ったフィードバックがすべて対応済みか削除済みなら「対応済み」、作れなかったものが「失敗」です。未確認の数は、サブタブ「フィードバック・改善案」に出ます。
+- 管理画面 → ハーネス設計 → フィードバック・改善案の「自動で作った改善案」に新しい順に出ます。「開く」と、手で作った改善案と同じ表示(仮適用・採用しない)になります。状態は、確かめていないものが「未確認」、理由を付けて採用しなかったものが「不採用」、使ったフィードバックがすべて対応済みか削除済みなら「対応済み」、作れなかったものが「失敗」です。未確認の数は、サブタブ「フィードバック・改善案」に出ます。
 - 監査ログに `feedback_proposal_auto` を残します(自動の実行は利用者なし)。
 
 ## 確認用の質問集
@@ -618,12 +633,12 @@ sheet: 2
 
 ```bash
 # Linux の例(macOS は systemctl の代わりに launchctl を使い、DATA_DIR を読み替える)
-sudo systemctl stop shirube
-sudo tar -C /var/lib -czf /backup/shirube-$(date +%Y%m%d).tar.gz shirube
-sudo systemctl start shirube
+sudo systemctl stop knowledge-compass
+sudo tar -C /var/lib -czf /backup/knowledge-compass-$(date +%Y%m%d).tar.gz knowledge-compass
+sudo systemctl start knowledge-compass
 ```
 
-ナレッジ・原本ディレクトリは Shirube が書き換えないため、それぞれの管理元で保存してください。
+ナレッジ・原本ディレクトリは Knowledge Compass が書き換えないため、それぞれの管理元で保存してください。
 
 ### 更新
 
@@ -633,7 +648,7 @@ sudo systemctl start shirube
 4. アプリケーションを入れ替えてビルドします
 
    ```bash
-   cd /opt/shirube
+   cd /opt/knowledge-compass
    sudo git fetch --tags
    sudo git checkout v<更新先のバージョン>
    sudo npm ci

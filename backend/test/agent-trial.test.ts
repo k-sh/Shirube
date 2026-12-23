@@ -3,10 +3,10 @@ import path from 'node:path';
 import { AgentError, Semaphore } from '../src/services/agent/agent-runner';
 import { AgentTrialService, type AgentTrialEvent } from '../src/services/agent-trial.service';
 import { defaultSettings } from '../src/services/settings.service';
-import { login, parseSse, setup, type TestCtx } from './helpers';
+import { login, parseSse, setup, type TestCtx, instructionsBody } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof login>>;
-const block = (o: unknown) => '```shirube\n' + JSON.stringify(o) + '\n```';
+const block = (o: unknown) => '```knowledge-compass\n' + JSON.stringify(o) + '\n```';
 
 describe('AGENT 設定の試し実行 API', () => {
   let t: TestCtx;
@@ -33,7 +33,7 @@ describe('AGENT 設定の試し実行 API', () => {
     let seen: { md: string; codexHome: string; prompt: string; runDir: string } | undefined;
     t.runner.impl = async (input) => {
       seen = {
-        md: fs.readFileSync(path.join(input.runDir, 'AGENTS.md'), 'utf8'),
+        md: instructionsBody(fs.readFileSync(path.join(input.runDir, 'AGENTS.md'), 'utf8')),
         codexHome: input.configHome!,
         prompt: input.prompt,
         runDir: input.runDir,
@@ -94,7 +94,7 @@ describe('AGENT 設定の試し実行 API', () => {
     t.runner.impl = async (input) => {
       const read = (rel: string): string | null => (fs.existsSync(path.join(input.runDir, rel)) ? fs.readFileSync(path.join(input.runDir, rel), 'utf8') : null);
       seen = {
-        md: read('AGENTS.md'),
+        md: instructionsBody(read('AGENTS.md') as string),
         renamed: read(`${KS}/references/new.md`),
         old: read(`${KS}/references/old.md`),
         faq: read('.agents/skills/faq/SKILL.md'),
@@ -154,7 +154,7 @@ describe('AGENT 設定の試し実行 API', () => {
       return { text: 'ok' };
     };
     const r2 = await trial({ question: 'q', model: null });
-    expect(skill).toBe(t.c.workspace.renderAgentsMd());
+    expect(instructionsBody(skill)).toBe(t.c.workspace.renderAgentsMd());
     expect(r2.events.find((e) => e.event === 'trial_result')!.data).toMatchObject({ model: 'base', changes: 0, outputs: [] });
   });
 

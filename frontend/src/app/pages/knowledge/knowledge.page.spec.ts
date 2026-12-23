@@ -163,7 +163,7 @@ describe('KnowledgePage', () => {
       expect((el.querySelector('.sidebar-rail') as HTMLElement).hidden).toBe(false);
       expect(btn(el, 'sidebar-open').getAttribute('aria-expanded')).toBe('false');
       await vi.waitFor(() => expect(document.activeElement).toBe(btn(el, 'sidebar-open')));
-      expect(localStorage.getItem('shirube.sidebar.knowledge')).toBe('closed');
+      expect(localStorage.getItem('knowledge-compass.sidebar.knowledge')).toBe('closed');
       btn(el, 'sidebar-open').click();
       await f.whenStable();
       expect(c.sidebarOpen()).toBe(true);
@@ -182,12 +182,12 @@ describe('KnowledgePage', () => {
       expect(btn(el, 'sidebar-close').closest('.sidebar-head')).not.toBeNull();
       btn(el, 'sidebar-close').click();
       await f.whenStable();
-      expect(localStorage.getItem('shirube.sidebar.knowledge')).toBe('closed');
-      expect(localStorage.getItem('shirube.sidebar.chat')).toBeNull();
+      expect(localStorage.getItem('knowledge-compass.sidebar.knowledge')).toBe('closed');
+      expect(localStorage.getItem('knowledge-compass.sidebar.chat')).toBeNull();
     });
 
     it('保存した閉じた状態で始まる', async () => {
-      localStorage.setItem('shirube.sidebar.knowledge', 'closed');
+      localStorage.setItem('knowledge-compass.sidebar.knowledge', 'closed');
       const { c, el } = await create();
       expect(c.sidebarOpen()).toBe(false);
       expect((el.querySelector('.sidebar-rail') as HTMLElement).hidden).toBe(false);

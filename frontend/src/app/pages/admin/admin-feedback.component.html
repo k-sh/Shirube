@@ -93,8 +93,25 @@
     }
     <div class="row">
       <button type="button" class="primary" (click)="stage()" [disabled]="!p.changes.length || staging()" data-testid="proposal-stage">修整を仮適用</button>
-      <button type="button" (click)="markDone()" [disabled]="!proposalIds().length" data-testid="mark-done">修整を取り入れず対応完了</button>
+      @if (autoOpen()?.status !== 'rejected') {
+        <button type="button" (click)="rejecting.set(true)" [disabled]="!proposalIds().length" [attr.aria-expanded]="rejecting()" data-testid="reject">採用しない…</button>
+      }
     </div>
+    @if (autoOpen()?.rejectionReason; as reason) {
+      <p class="muted rejection-reason" data-testid="rejection-reason">採用しなかった理由: {{ reason }}</p>
+    }
+    @if (rejecting()) {
+      <div class="rejection-form">
+        <label>採用しない理由(任意)
+          <textarea rows="3" maxlength="1000" [ngModel]="rejectReason()" (ngModelChange)="rejectReason.set($event)" name="rejectReason" [disabled]="rejectSaving()" data-testid="reject-reason"></textarea>
+        </label>
+        <p class="muted small">理由は次からの改善案で考慮します。</p>
+        <div class="row">
+          <button type="button" class="primary" (click)="reject()" [disabled]="rejectSaving()" data-testid="mark-done">対応完了にする</button>
+          <button type="button" (click)="closeRejection()" [disabled]="rejectSaving()" data-testid="reject-cancel">やめる</button>
+        </div>
+      </div>
+    }
     @if (p.ignored) {
       <p class="muted small" data-testid="proposal-ignored">除外した変更: {{ p.ignored }} 件(対象外のファイル・空・重複・変更なし)</p>
     }
@@ -114,6 +131,34 @@
       </article>
     }
   </section>
+}
+
+@if (rejections().length) {
+  <details class="card rejections" data-testid="rejections">
+    <summary>採用しなかった改善案({{ rejections().length }} 件)</summary>
+    <p class="muted small">新しい 10 件を、次の改善案を作るときに AI に伝えます。</p>
+    <table class="grid small">
+      <thead>
+        <tr><th>日時</th><th>理由</th><th>改善案</th><th>管理者</th><th><span class="sr-only">操作</span></th></tr>
+      </thead>
+      <tbody>
+        @for (r of rejections(); track r.id) {
+          <tr data-testid="rejection-row">
+            <td class="nowrap">{{ r.createdAt | date: 'yyyy-MM-dd HH:mm' }}</td>
+            <td class="rejection-text">{{ r.reason }}</td>
+            <td>
+              <div class="rejection-text">{{ r.summary }}</div>
+              @for (c of r.changes; track c.path) {
+                <div><code>{{ shown(c.path) }}</code></div>
+              }
+            </td>
+            <td>{{ r.userName ?? '削除されたアカウント' }}</td>
+            <td><button type="button" class="danger" (click)="removeRejection(r)" data-testid="delete-rejection">削除</button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </details>
 }
 
 <table class="grid small feedback-table" data-testid="feedback-table">

@@ -36,8 +36,8 @@ export const MAX_ENVIRONMENT = 20;
 export const MAX_QUESTION = 200;
 export const MAX_OPTION = 40;
 
-/** 言語名 shirube のコードブロック(行頭の ``` から次の行頭の ``` まで) */
-const BLOCK_RE = /^[ \t]*```shirube[ \t]*\r?\n([\s\S]*?)^[ \t]*```[ \t]*$/gm;
+/** 言語名 knowledge-compass のコードブロック(行頭の ``` から次の行頭の ``` まで)。 */
+const BLOCK_RE = /^[ \t]*```knowledge-compass[ \t]*\r?\n([\s\S]*?)^[ \t]*```[ \t]*$/gm;
 
 const routeSchema = z.object({
   system: z.string().transform((s) => s.trim()),
@@ -66,7 +66,7 @@ const clarifySchema = z.object({
 });
 
 /**
- * AI の回答から、経路・確認を書いたコードブロック(言語名 shirube)を取り出して検証する。
+ * AI の回答から、経路・確認を書いたコードブロック(言語名 knowledge-compass)を取り出して検証する。
  * ブロックが複数あれば最後のものを使う。確認が正しく書かれていれば、経路より確認を優先する。
  * 経路は登録済みの SKILL・案内できるシステムに一致するものだけを残し、最大 MAX_ROUTES 件にする。
  *

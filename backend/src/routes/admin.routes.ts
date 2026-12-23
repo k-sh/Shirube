@@ -53,6 +53,12 @@ const proposalSchema = z.object({
   ids: z.array(z.number().int().positive()).min(1).max(PROPOSAL_MAX_FEEDBACK),
   model: z.string().max(200).nullable().optional(),
 });
+const rejectionSchema = z.object({
+  reason: z.string().trim().min(1).max(1000),
+  summary: z.string().max(2000),
+  changes: z.array(z.object({ path: z.string().max(500), reason: z.string().max(1000) })).max(20),
+  autoId: z.number().int().positive().nullable().optional(),
+});
 const statsQuery = z.object({
   days: z.coerce
     .number()
@@ -111,8 +117,11 @@ export function adminRoutes(c: Container): Router {
         const format = apiFormat(runner, s.llm.provider);
         if (!format) throw new Error(`${runnerInfo(runner).label} では ${s.llm.provider} を使えません`);
         if (!s.llm.model) throw new Error('既定のモデルが設定されていません');
-        await c.llm.probe(format, { baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey, model: s.llm.model }, { tools: runner === 'shirube' });
-        res.json({ ok: true, message: `接続成功(${API_FORMAT_LABELS[format]}・モデル ${s.llm.model}${runner === 'shirube' ? '・ツール呼び出し対応' : ''})` });
+        await c.llm.probe(format, { baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey, model: s.llm.model }, { tools: runner === 'original-agent' });
+        res.json({
+          ok: true,
+          message: `接続成功(${API_FORMAT_LABELS[format]}・モデル ${s.llm.model}${runner === 'original-agent' ? '・ツール呼び出し対応' : ''})`,
+        });
       } else if (target === 'embedding') {
         const lm = s.lightModel;
         if (!lm.baseUrl || !lm.embeddingModel) throw new Error('Embedding モデルが設定されていません');
@@ -233,6 +242,22 @@ export function adminRoutes(c: Container): Router {
   });
   r.get('/feedback/auto-proposals/:id', (req, res) => {
     res.json({ item: c.autoProposals.get(parse(idParam, req.params.id)) });
+  });
+  // 理由を付けて採用しなかった改善案(/feedback/:id より先に登録する)
+  r.get('/feedback/rejections', (_req, res) => {
+    res.json({ items: c.repos.rejections.list() });
+  });
+  r.post('/feedback/rejections', (req, res) => {
+    const body = parse(rejectionSchema, req.body);
+    const id = c.repos.rejections.add({ ...body, userId: actor(req), autoId: body.autoId ?? null });
+    c.repos.audit.log(actor(req), 'feedback_proposal_rejected', { id });
+    res.json({ id });
+  });
+  r.delete('/feedback/rejections/:id', (req, res) => {
+    const id = parse(idParam, req.params.id);
+    if (!c.repos.rejections.delete(id)) throw new AppError('NOT_FOUND', '記録が見つかりません');
+    c.repos.audit.log(actor(req), 'feedback_rejection_deleted', { id });
+    res.json({ ok: true });
   });
   r.get('/feedback/:id', (req, res) => {
     const row = c.repos.feedback.findById(parse(idParam, req.params.id));

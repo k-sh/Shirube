@@ -24,7 +24,7 @@
   .mock-omit { color: var(--text-muted, #777); font-size: 13px; text-align: center; padding: 8px; border: 1px dashed var(--border); border-radius: 8px; }
 </style></head><body>
 <div class="mock-banner"><strong>画面イメージ案(モック)</strong>: 毎日決まった時刻に、未対応のフィードバックから改善案を自動で作る案です(admin-view 要件 21、knowledge-qa-system 要件 40)。黄色の枠が新しく加わる部分です。ボタンは動きません。</div>
-<div class="mock-static"><header class="topbar"><a class="brand" href="#"><img src="../../../../frontend/public/favicon.svg" alt="" width="24" height="24" class="brand-mark"><span class="brand-name">Shirube</span></a><nav aria-label="画面の切替"><a href="#">チャット</a><a href="#">ナレッジ</a><a href="#" class="active">管理</a></nav><div class="user-menu"><a class="user-name" href="#">管理者</a><button type="button" class="subtle">ログアウト</button></div></header></div>
+<div class="mock-static"><header class="topbar"><a class="brand" href="#"><img src="../../../../frontend/public/favicon.svg" alt="" width="24" height="24" class="brand-mark"><span class="brand-name">Knowledge Compass</span></a><nav aria-label="画面の切替"><a href="#">チャット</a><a href="#">ナレッジ</a><a href="#" class="active">管理</a></nav><div class="user-menu"><a class="user-name" href="#">管理者</a><button type="button" class="subtle">ログアウト</button></div></header></div>
 
 <section class="mock-screen"><h2 class="mock-caption"><span class="mock-no">1</span>設定タブに「改善案の自動作成」を加える</h2>
 <ul class="mock-notes"><li>オンにすると、毎日 1 回、指定した時刻に未対応のフィードバック(まだ自動の改善案に使っていないもの。古い順に 20 件まで)から改善案を作ります</li><li>時刻はサーバの時刻です。対象のフィードバックがなければ作りません。作った改善案は保存するだけで、AGENT 設定は変えません</li></ul>

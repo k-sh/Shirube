@@ -10,7 +10,7 @@ import { geminiCliAdapter } from './services/agent/adapters/gemini-cli';
 import { opencodeAdapter } from './services/agent/adapters/opencode';
 import { CliRunner } from './services/agent/cli-runner';
 import { CodexRunner } from './services/agent/codex-runner';
-import { ShirubeRunner } from './services/agent/shirube/shirube-runner';
+import { OriginalAgentRunner } from './services/agent/original-agent/original-agent-runner';
 import { LlmProxy, proxyOrigin } from './services/agent/llm-proxy';
 import { MockRunner } from './services/agent/mock-runner';
 import { AuthService, UserAdminService } from './services/auth.service';
@@ -99,7 +99,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     'claude-code': new CliRunner(claudeCodeAdapter, getSettings, workspace, llmProxy),
     'gemini-cli': new CliRunner(geminiCliAdapter, getSettings, workspace, llmProxy),
     'copilot-cli': new CliRunner(copilotCliAdapter, getSettings, workspace, llmProxy),
-    shirube: new ShirubeRunner(getSettings, llm, knowledge, search),
+    'original-agent': new OriginalAgentRunner(getSettings, llm, knowledge, search),
     ...(env.allowMockAgent ? { mock: new MockRunner(bases) } : {}),
     ...overrides.runners,
   };
@@ -117,13 +117,14 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   });
   const agentTrial = new AgentTrialService({ getSettings, workspace, citation, runners, semaphore, runsDir: fileStore.runsDir, audit: repos.audit });
   const feedback = new FeedbackService(repos);
-  const improvement = new ImprovementService({ getSettings, feedback: repos.feedback, workspace, llm, semaphore });
+  const improvement = new ImprovementService({ getSettings, rejections: repos.rejections, feedback: repos.feedback, workspace, llm, semaphore });
   const now = overrides.now ?? (() => new Date());
   const autoProposals = new AutoProposalService({ repos, improvement, getSettings, now });
   const stats = new StatsService({
     answerStats: repos.answerStats,
     feedback: repos.feedback,
     skillNames: () => workspace.listSkills().map((s) => s.name),
+    subagentNames: () => workspace.listAgents().map((a) => a.name),
     versionInfo: (ids) => {
       const out = new Map<number, { createdAt: string; action: AgentChangeAction; detail: AgentChangeDetail | null; note: string | null }>();
       for (const id of ids) {

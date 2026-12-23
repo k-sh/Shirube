@@ -265,7 +265,7 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 ### Requirement 22: エージェント方式と接続先の組み合わせ
 **Objective:** As a 管理者, I want エージェント方式(Codex CLI・OpenCode・Claude Code・Gemini CLI・GitHub Copilot CLI・直接呼び出し)と接続先を、使える組み合わせを確かめながら設定したい, so that 保存してから質問して初めて動かないと分かる、ということをなくせる(`knowledge-qa-system` 43・44)
 #### Acceptance Criteria
-1. The 管理画面 shall 「エージェント」の実行方式の選択肢に、Shirube エージェントを先頭に、続けて Claude Code・Codex CLI・Gemini CLI・GitHub Copilot CLI・OpenCode(アルファベット順。いずれも SKILL 使用)を出す
+1. The 管理画面 shall 「エージェント」の実行方式の選択肢に、original-agentを先頭に、続けて Claude Code・Codex CLI・Gemini CLI・GitHub Copilot CLI・OpenCode(アルファベット順。方式の名前だけを出し、SKILL を使えるかの表示は付けない。original-agent には「CLI 不要」を添える)を出す
 2. The 管理画面 shall 実行方式の下に、選んだ方式の CLI の実行ファイルの入力欄だけを出す。Codex CLI のときだけ、サンドボックスと追加 config.toml を出す
 3. The 管理画面 shall 選んだ方式について、指示ファイルと SKILL を置く場所(例 Claude Code は `CLAUDE.md`・`.claude/skills/`)と、コマンドを OS のサンドボックスで制限するかを 1 行で示す。サンドボックスで制限しない方式では、専用の OS ユーザーで動かすよう注意を出す
 4. The 管理画面 shall 「AI 接続先」の見出しを、Codex に限らない書き方(「AI 接続先(エージェントが使用)」)にし、接続先種別の選択肢に「OpenAI」を加える(「OpenAI 互換」とは別)
@@ -276,13 +276,13 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 9. The 管理画面 shall システム情報で、CODEX_HOME の代わりに、選んだエージェント方式の設定の場所(例 Claude Code は `CLAUDE_CONFIG_DIR`)の名前と値を出す(要件 5.1)
 10. The 管理画面 shall 接続先種別の選択肢に「vLLM」と「llama.cpp」を加え(並び順は Ollama・LiteLLM・vLLM・llama.cpp・OpenAI 互換・OpenAI)、選んだときの既定のベース URL の自動入力・API 形式の表示・使えない組み合わせのエラーを、他の接続先種別と同じに扱う(knowledge-qa-system 要件 47)
 
-### Requirement 23: Shirube エージェントの設定
-**Objective:** As a 管理者, I want Shirube エージェント(knowledge-qa-system 要件 48)を選び、ファイル出力とスクリプトの実行を個別に有効・無効にしたい, so that 必要な機能だけを、危険を理解したうえで使える
+### Requirement 23: original-agentの設定
+**Objective:** As a 管理者, I want original-agent(knowledge-qa-system 要件 48)を選び、ファイル出力とスクリプトの実行を個別に有効・無効にしたい, so that 必要な機能だけを、危険を理解したうえで使える
 
 #### Acceptance Criteria
-1. The 管理画面 shall 実行方式の選択肢の「直接呼び出し(SKILL なし)」を「Shirube エージェント(SKILL 使用・CLI 不要)」に置き換え、選んだときに、指示ファイル `AGENTS.md`・SKILL の場所と、CLI の導入が要らないこと・使える API の形式が Chat Completions API であることを示す
-2. When 実行方式が Shirube エージェント, the 管理画面 shall 「ファイル出力」と「SKILL のスクリプトの実行」のチェックボックス(どちらも既定は無効)を出す(第 2 段階・第 3 段階で、それぞれ加える)。ほかの方式のときは出さない
-3. While 「SKILL のスクリプトの実行」が有効, the 管理画面 shall スクリプトは OS のサンドボックスで隔離されず、Shirube と同じ権限で動くこと、専用の OS ユーザー・コンテナで動かし、登録する SKILL のスクリプトを確かめることを示す注意を出す
+1. The 管理画面 shall 実行方式の選択肢の「直接呼び出し(SKILL なし)」を「original-agent(CLI 不要)」に置き換え、選んだときに、指示ファイル `AGENTS.md`・SKILL の場所と、CLI の導入が要らないこと・使える API の形式が Chat Completions API であることを示す
+2. When 実行方式が original-agent, the 管理画面 shall 「ファイル出力」と「SKILL のスクリプトの実行」のチェックボックス(どちらも既定は無効)を出す(第 2 段階・第 3 段階で、それぞれ加える)。ほかの方式のときは出さない
+3. While 「SKILL のスクリプトの実行」が有効, the 管理画面 shall スクリプトは OS のサンドボックスで隔離されず、Knowledge Compass と同じ権限で動くこと、専用の OS ユーザー・コンテナで動かし、登録する SKILL のスクリプトを確かめることを示す注意を出す
 4. The 管理画面 shall 「ファイル出力」の説明に、ファイルはデータディレクトリの下に一時的に置かれ、一時ファイルの保持日数が過ぎると消えることを示す
 
 ### Requirement 24: アカウントの検索
@@ -327,21 +327,42 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 ### Requirement 27: サブエージェントとフック(hooks)
 **Objective:** As a 管理者, I want AGENT 設定で、サブエージェントとフックも SKILL と同じように作成・編集・版管理し、システムごとに使うものを選びたい, so that ハーネス設計でエージェント CLI の機能を一通り設計できる
 
-**対象外:** Codex・Claude Code・GitHub Copilot CLI 以外の CLI(OpenCode・Gemini CLI)と Shirube エージェント、構成をまたぐ形式の自動変換(選んだ構成の形式でそのまま書く)、サブエージェント・フックの zip での書き出しと取り込み、フックが実行するコマンドの内容の検査(管理者だけが編集できる前提)
+**対象外:** Codex・Claude Code・GitHub Copilot CLI 以外の CLI(OpenCode・Gemini CLI)、構成をまたぐ形式の自動変換(選んだ構成の形式でそのまま書く)、サブエージェント・フックの zip での書き出しと取り込み、フックが実行するコマンドの内容の検査(管理者だけが編集できる前提)
 
 #### Acceptance Criteria
 1. The 管理画面 shall AGENT 設定のファイルツリーに、指示ファイル・SKILL のディレクトリと並べて、選んだディレクトリ構成のサブエージェントのディレクトリ(Codex: `.codex/agents`、Claude Code: `.claude/agents`、Copilot: `.github/agents`)とフックのディレクトリ(`.codex/hooks`・`.claude/hooks`・`.github/hooks`)を出す
 2. When 管理者がサブエージェントのディレクトリで「新しいサブエージェント」を選び名前と説明を入れた, the 管理画面 shall 構成の形式(Codex は TOML、Claude Code・Copilot は Markdown と YAML フロントマター)のひな形を作って開く。フックのディレクトリでは「新しいフック」で、構成の形式の JSON のひな形を作る
 3. The 管理画面 shall サブエージェント・フックのファイルを、SKILL のファイルと同じ流れ(編集・名前の変更・削除・未保存の変更・変更をまとめて保存・版の履歴・差分・戻す・試し実行・同時編集の警告)で扱う。名前は SKILL と同じ規則(英小文字・数字・-、64 文字まで)とする
 4. When 管理者が AGENT 設定を保存した, the QA システム shall サブエージェントの形式(必須項目: 名前・説明・指示。TOML・YAML・JSON として読めること)とフックの形式(JSON で、ルートに `hooks` があること)を点検し、合わないときは保存を拒否せず点検の指摘として示す
-5. When エージェントを実行する, the QA システム shall サブエージェントのファイルを、選んだ構成のディレクトリへ置き、実行方式が Claude Code のときはサブエージェントを呼べるツールの許可も加える。Codex・Claude Code・Copilot CLI だけが、構成と同じ実行方式でそのファイルを使う(ほかの実行方式では使われないことを画面に示す)
-6. When エージェントを実行する, the QA システム shall フックのファイル(各ファイルのルートの `hooks`)をイベントごとに 1 つにまとめ、選んだ構成のフックの設定の場所(Codex: `.codex/hooks.json`、Claude Code: `.claude/settings.json`、Copilot: `.github/hooks/shirube.json`)へ書く。フックの JSON として読めないファイルは、まとめるときに除く
+5. When エージェントを実行する, the QA システム shall サブエージェントのファイルを、選んだ構成のディレクトリへ置き、実行方式が Claude Code のときはサブエージェントを呼べるツールの許可も加える。Codex・Claude Code・Copilot CLI は構成と同じ実行方式のとき、original-agent はどの構成でも、そのファイルを使う(ほかの実行方式では使われないことを画面に示す)
+6. When エージェントを実行する, the QA システム shall フックのファイル(各ファイルのルートの `hooks`)をイベントごとに 1 つにまとめ、選んだ構成のフックの設定の場所(Codex: `.codex/hooks.json`、Claude Code: `.claude/settings.json`、Copilot: `.github/hooks/knowledge-compass.json`)へ書く。フックの JSON として読めないファイルは、まとめるときに除く
 7. The 管理画面 shall 「システムとスキル」タブを「システムごとの構成」に改め、スキルの表の下に、サブエージェントの表とフックの表(行を保存済みのもの、列を案内できるシステム)を同じ見た目で並べる。1 つの「保存」で 3 つの対応づけをまとめて保存し、監査ログに残す
 8. When 利用者が対象システムを選んで質問した, the QA システム shall そのシステムにチェックのあるサブエージェントの中から選んで使うよう、質問の前の指示に書く(スキルと同じ文型。指示だけで、ファイルは外さない)。対象システムを選ばないとき・チェックのあるものがないときは何も足さない
 9. When 利用者が対象システムを選んで質問した, the QA システム shall フックのうち、そのシステムにチェックのあるものだけをまとめる。対象システムを選ばないとき・そのシステムにチェックのあるフックがないときは、すべてのフックをまとめる
 10. The QA システム shall AGENTS.md の自動生成で、サブエージェントがあるときだけ「サブエージェント」の節を加え、各行に説明を書く。どれかのサブエージェントにシステムを紐付けているときは、各行に「(使うシステム: …)」を加える(スキルと同じ書き方)
 11. The QA システム shall 対応づけを `app.systemHarness` の各システムの `skills` に加えて `subagents`・`hooks`(どちらも省略時は空)に保存し、登録されていないシステム・存在しないファイルは除いて扱う
 12. The 管理画面 and 管理者ガイド shall フックが実行環境で任意のコマンドを実行できること、管理者だけが編集できる前提であることを、フックのディレクトリの説明と管理者ガイドに明記する
+
+13. The QA システム shall Codex と Copilot CLI でも、実行ディレクトリに置いたサブエージェントとフックが読み込まれて動くように起動する(実行ディレクトリを信頼済みにし、Codex はフックの信頼の確認を省き、Copilot CLI はサブエージェントを呼ぶツールを使えるようにする)。サブエージェント・フックを置かない実行では、起動のしかたを変えない
+
+### Requirement 28: サブエージェントの呼び出し回数
+**Objective:** As a 管理者, I want サブエージェントが何回呼び出されたかを統計で確かめたい, so that 使われているサブエージェントと使われていないものを見分けて、ハーネスを直せる
+
+**対象外:** この機能より前の回答、試し実行・確認用の質問集の実行、OpenCode・Gemini CLI(サブエージェントを置かない)、チャット画面への回数の表示、フックの実行回数
+
+#### Acceptance Criteria
+1. When 利用者の質問への回答でエージェントがサブエージェントを呼び出した, the QA システム shall 呼び出しのたびに 1 回と数え、回答の記録にサブエージェントの名前ごとの回数を残す(Claude Code・Codex・Copilot CLI)。回答がエラーで終わっても、呼び出した分は数える(失敗した呼び出しも数える。Codex は、サブエージェントを保存していない実行では数えない)。会話を削除しても記録は残る
+2. The 管理画面 shall 統計タブの「SKILL ごと」の次に「サブエージェントごと」の表を表示し、名前・呼び出し回数(回数に比例する棒を添える)・使った回答の数・役に立った・役に立たなかった・役に立った率・平均応答時間を、呼び出し回数の多い順に並べる
+3. The 管理画面 shall 保存済みのサブエージェントは回数 0 でも表示する。保存済みにない名前(CLI の組み込みのもの・削除したもの)は「登録なし」の印を付けて表示する
+4. If 保存済みのサブエージェントがなく、期間に呼び出しもない, then the 管理画面 shall 「サブエージェントごと」の表を表示しない
+
+### Requirement 29: エージェント設定の説明
+**Objective:** As a 管理者, I want 実行方式とディレクトリ構成を選ぶときに、何が使われるかをまとめて確かめたい, so that SKILL だけでなくサブエージェントとフックについても迷わず設定できる
+
+#### Acceptance Criteria
+1. When 管理者が実行方式とディレクトリ構成を選んだ, the 管理画面 shall 指示ファイル・SKILL・サブエージェント・フックの 4 つについて、置き場所と、この組み合わせで使われるかを表で示す(保存の前でも、選んだ内容に合わせて変わる)
+2. If サブエージェントとフックが使われない組み合わせ(構成と違う CLI・OpenCode・Gemini CLI), then the 管理画面 shall 使われない理由と、使うための選び方を示す
+3. When 実行方式が original-agent, the 管理画面 shall フックが OS のサンドボックスで隔離されず、Knowledge Compass と同じ OS の権限で動くという注意を出す
 
 ## 旧番号との対応
 | 旧(knowledge-qa-system) | 新 |
@@ -355,3 +376,14 @@ QA システムの管理画面(`/admin`)の表示と操作を定める。管理�
 | 13.7 | 2.8 |
 | 13.8 | 2.4、2.5 |
 | 14.5(画面) | 5.1 |
+
+### Requirement 30: 改善案を採用しない理由を残す
+**Objective:** As a 管理者, I want 改善案を採用しないときに理由を残したい, so that 次からの改善案で同じ提案が繰り返されないようにする
+
+#### Acceptance Criteria
+1. The 管理画面 shall 改善案の「修整を取り入れず対応完了」を「採用しない…」に替える(18.1・18.4 を置き換える)。押すと、理由の入力欄(任意・1,000 文字まで。次からの改善案で考慮することを添える)と「対応完了にする」「やめる」を出す
+2. When 管理者が「対応完了にする」を押した, the 管理画面 shall 改善案に使ったフィードバックを対応済みにし、理由が空でなければ、その改善案と理由を記録する
+3. If 記録に失敗した, then the 管理画面 shall エラーを表示し、入力した理由を残す(フィードバックは対応済みにしない)
+4. The 管理画面 shall 「フィードバック・改善案」に「採用しなかった改善案」の欄(閉じた状態。件数を見出しに出す)を置き、開くと新しい順に日時・理由・改善案の要約と対象のファイル・操作した管理者・「削除」を表示する。新しい 10 件が次の改善案に使われることを添える。記録がなければ欄を出さない
+5. When 管理者が「削除」を押して確認した, the 管理画面 shall その記録を削除する(以後の改善案に使わない)
+6. The 管理画面 shall 理由を残して採用せず、フィードバックが対応済みになった自動の改善案の状態を「不採用」と表示し、開くと理由を表示する(21.2 の状態に加える)

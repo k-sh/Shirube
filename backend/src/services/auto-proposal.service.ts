@@ -5,8 +5,8 @@ import type { Repositories } from '../repositories';
 import { PROPOSAL_MAX_FEEDBACK, type ImprovementService, type ProposalResult } from './improvement.service';
 import { NO_MODEL_MESSAGE, resolveModel, validateModel, type AppSettings } from './settings.service';
 
-/** 自動で作った改善案の状態(失敗 / 使ったフィードバックがすべて対応済み・削除済み / 確かめていない) */
-export type AutoProposalStatus = 'open' | 'done' | 'failed';
+/** 自動で作った改善案の状態(失敗 / 理由を付けて不採用 / 使ったフィードバックがすべて対応済み・削除済み / 確かめていない) */
+export type AutoProposalStatus = 'open' | 'done' | 'rejected' | 'failed';
 
 export interface AutoProposalSummary {
   id: number;
@@ -20,6 +20,8 @@ export interface AutoProposalSummary {
   /** 失敗の理由(成功は null) */
   error: string | null;
   status: AutoProposalStatus;
+  /** 採用しなかった理由(不採用でなければ null) */
+  rejectionReason: string | null;
 }
 
 export interface AutoProposal extends AutoProposalSummary {
@@ -148,10 +150,13 @@ export class AutoProposalService {
   private toSummary(r: ImprovementProposalRow): AutoProposalSummary {
     const feedbackIds = JSON.parse(r.feedback_ids) as number[];
     const proposal = r.result ? (JSON.parse(r.result) as ProposalResult) : null;
+    const rejectionReason = this.d.repos.rejections.list().find((x) => x.autoId === r.id)?.reason ?? null;
     let status: AutoProposalStatus = 'failed';
     if (!r.error) {
       const states: Map<number, FeedbackStatus> = this.d.repos.feedback.statusOf(feedbackIds);
-      status = [...states.values()].every((v) => v === 'done') ? 'done' : 'open';
+      // 理由を残しても、フィードバックが未対応のうちは未確認のまま(対応完了の操作を続けられる)
+      status = 'open';
+      if ([...states.values()].every((v) => v === 'done')) status = rejectionReason === null ? 'done' : 'rejected';
     }
     return {
       id: r.id,
@@ -163,6 +168,7 @@ export class AutoProposalService {
       changeCount: proposal?.changes.length ?? 0,
       error: r.error,
       status,
+      rejectionReason,
     };
   }
 

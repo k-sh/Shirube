@@ -516,14 +516,15 @@ a.chip:hover {
 .page {
   /* 中の絶対配置の要素(.sr-only など)の基準にする。基準がないと、スクロールの外の文書全体を伸ばし、ページ全体がスクロールしてしまう */
   position: relative;
-  padding: var(--space-6);
-  max-width: var(--admin-column);
-  margin: 0 auto;
+  /* 欄は画面の幅いっぱいにして、スクロールバーを画面の右端に出す。中身の幅は左右の余白で決めて中央に寄せる */
+  --page-column: var(--admin-column);
+  --page-pad: var(--space-6);
+  padding: var(--page-pad) max(var(--page-pad), calc((100% - var(--page-column)) / 2 + var(--page-pad)));
   height: 100%;
   overflow: auto;
 }
 .page.narrow {
-  max-width: 560px;
+  --page-column: 560px;
 }
 .page-title {
   font-size: var(--text-2xl);
@@ -558,12 +559,15 @@ a.chip:hover {
 }
 
 /* ---------- サイドバー ---------- */
+/* スクロールする欄には position: relative を付ける。中の絶対配置の要素(.sr-only など)の基準が欄の外にあると、
+   隠れているはずの部分の分だけページ全体が伸び、画面全体のスクロールバーが出る */
 .chat-layout,
 .knowledge-layout {
   display: flex;
   height: 100%;
 }
 .sidebar {
+  position: relative;
   width: var(--sidebar-width);
   flex-shrink: 0;
   background: var(--sidebar);
@@ -693,6 +697,7 @@ a.chip:hover {
 
 /* ---------- チャット(DESIGN.md 8.2) ---------- */
 .messages {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: var(--space-6);
@@ -987,6 +992,7 @@ a.chip:hover {
   font-weight: 600;
 }
 .mermaid-diagram {
+  position: relative;
   margin: 0 0 var(--space-4);
   padding: var(--space-4);
   overflow-x: auto;
@@ -1066,6 +1072,7 @@ button.tree-item:hover:not(:disabled) {
   color: var(--primary);
 }
 .viewer {
+  position: relative;
   flex: 1;
   overflow: auto;
   padding: var(--space-6) var(--space-8);
@@ -1073,6 +1080,7 @@ button.tree-item:hover:not(:disabled) {
   background: var(--panel);
 }
 .text-view {
+  position: relative;
   display: flex;
   overflow: auto;
   max-height: calc(100vh - 220px);
@@ -1247,6 +1255,7 @@ app-html-view {
 }
 /* 差分 */
 .diff-view {
+  position: relative;
   max-height: 28rem;
   overflow: auto;
   border: 1px solid var(--border);
@@ -1305,7 +1314,7 @@ app-html-view {
 /* ---------- 狭い画面(DESIGN.md 14 章の一部) ---------- */
 @media (max-width: 639px) {
   .page {
-    padding: var(--space-3);
+    --page-pad: var(--space-3);
   }
   .messages,
   .composer {

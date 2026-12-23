@@ -4,7 +4,7 @@ import { resolveWithin } from '../../safe-path';
 import { PROXY_ENV_KEYS } from '../cli-runner';
 import { AGENT_HOME } from '../agent-workspace';
 import { MAX_SCRIPT_OUTPUT_BYTES, runScript } from './script-runner';
-import { ArgError, clip, ToolError, type ShirubeTool } from './tools';
+import { ArgError, clip, ToolError, type OriginalAgentTool } from './tools';
 
 /** 1 回の回答で実行できるスクリプトの回数 */
 export const MAX_SCRIPT_RUNS = 20;
@@ -40,7 +40,7 @@ export function scriptEnv(runDir: string, outputDir: string, fileOutput: boolean
   const home = path.join(runDir, AGENT_HOME);
   const env: Record<string, string> = { PATH: process.env['PATH'] ?? '', LANG: process.env['LANG'] ?? 'C.UTF-8', HOME: home, TMPDIR: path.join(home, 'tmp') };
   for (const key of PROXY_ENV_KEYS) if (process.env[key] !== undefined) env[key] = process.env[key] as string;
-  if (fileOutput) env['SHIRUBE_OUTPUT_DIR'] = outputDir;
+  if (fileOutput) env['ORIGINAL_AGENT_OUTPUT_DIR'] = outputDir;
   return env;
 }
 
@@ -50,9 +50,9 @@ export function scriptEnv(runDir: string, outputDir: string, fileOutput: boolean
  * @param opts - 設定から決まる条件
  * @returns ツールの一覧(1 つ)
  */
-export function scriptTools(opts: ScriptToolOptions): ShirubeTool[] {
+export function scriptTools(opts: ScriptToolOptions): OriginalAgentTool[] {
   let runs = 0;
-  const tool: ShirubeTool = {
+  const tool: OriginalAgentTool = {
     def: {
       type: 'function',
       function: {

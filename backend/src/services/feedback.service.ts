@@ -136,6 +136,7 @@ export class FeedbackService {
       .slice(0, idx)
       .reverse()
       .find((x) => x.role === 'user');
+    const stat = this.repos.answerStats.findByMessage(messageId);
     const snapshot: FeedbackSnapshot = {
       question: question ? questionText(list, list.indexOf(question)) : '',
       system: question?.system ?? null,
@@ -143,7 +144,8 @@ export class FeedbackService {
       thoughts: m.thoughts,
       routes: m.routes,
       model: m.model,
-      agentVersion: this.repos.answerStats.findByMessage(messageId)?.agent_version ?? null,
+      agentVersion: stat?.agent_version ?? null,
+      subagents: stat?.subagents ?? null,
     };
     const row = this.repos.feedback.upsert({ messageId, userId, rating, memo: memo.trim(), snapshot });
     return { rating: row.rating, memo: row.memo };

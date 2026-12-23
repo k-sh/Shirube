@@ -76,6 +76,23 @@ test.describe('knowledge-view Requirement 3: Excel 表示の再現性', () => {
     expect(Math.abs(b.y - c8.y)).toBeLessThanOrEqual(2);
     await expect(page.locator('.sheet-table')).toContainText('旧形式の図');
   });
+
+  test('3.8 収まらない文字は、右の値のあるセルの手前まではみ出して表示する', async ({ page }) => {
+    await page.getByRole('tab', { name: '長い文字' }).click();
+    const cell = (at: string) => page.locator(`td[data-cell="${at}"]`);
+    // 文字の表示範囲(.xl-cell)の幅が、どの列まで広がるか
+    const shown = async (at: string) => (await box(cell(at).locator('.xl-cell'))).width;
+    const col = (await box(cell('0:0'))).width;
+    expect(await shown('0:0')).toBeGreaterThan(col * 4);
+    expect(Math.abs((await shown('1:0')) - col * 2)).toBeLessThanOrEqual(2);
+    // 数値・折り返しは、自分のセルの幅のまま
+    expect(Math.abs((await shown('2:0')) - col)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await shown('3:0')) - col)).toBeLessThanOrEqual(2);
+    // はみ出した部分が、右の空のセルの上に見えている
+    const b = await box(cell('0:2'));
+    const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, [b.x + b.width / 2, b.y + b.height / 2]);
+    expect(top).toContain('右が空のセルなら');
+  });
 });
 
 test.describe('knowledge-view Requirement 4 / 2.10: 章への移動とエラー表示', () => {

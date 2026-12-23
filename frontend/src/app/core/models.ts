@@ -215,6 +215,10 @@ export interface SheetView {
   styleIds: number[][];
   styles: CellStyle[];
   images: SheetImage[];
+  /** 右の空のセルへはみ出させないセル("行:列")。数値・日付などと、横位置が「繰り返し」のもの */
+  noSpill?: string[];
+  /** 文字は空だが値や数式のあるセル("行:列")。左の文字をここへはみ出させない */
+  blankValues?: string[];
 }
 
 export interface KnowledgeFile {
@@ -293,7 +297,7 @@ export interface ModelChoices {
 /** 接続先種別。`openai-compatible` が OpenAI 互換、`openai` が OpenAI の API */
 export type LlmProvider = 'ollama' | 'litellm' | 'vllm' | 'llamacpp' | 'openai-compatible' | 'openai';
 
-export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'shirube' | 'mock';
+export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'original-agent' | 'mock';
 
 /** 接続先に対する API の形式 */
 export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';
@@ -308,6 +312,8 @@ export interface RunnerInfo {
   skillsDir: string | null;
   /** コマンドを OS の機能で制限するか(direct・mock は null) */
   osSandbox: boolean | null;
+  /** サブエージェント・フックを使える構成(same-layout は CLI と同じ構成だけ) */
+  extras: 'same-layout' | 'any-layout' | 'none';
   /** 実行ファイルのパスを入れる設定の項目 */
   pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | 'copilotPath' | null;
   configEnv: string | null;
@@ -497,7 +503,7 @@ export interface ProposalResult {
 }
 
 /** 自動で作った改善案の状態(未確認・対応済み・失敗) */
-export type AutoProposalStatus = 'open' | 'done' | 'failed';
+export type AutoProposalStatus = 'open' | 'done' | 'rejected' | 'failed';
 
 /** 自動で作った改善案の一覧の行 */
 export interface AutoProposalSummary {
@@ -513,6 +519,24 @@ export interface AutoProposalSummary {
   /** 失敗の理由(成功は null) */
   error: string | null;
   status: AutoProposalStatus;
+  /** 採用しなかった理由(不採用でなければ null) */
+  rejectionReason: string | null;
+}
+
+/** 採用しなかった改善案を記録する内容 */
+export interface NewProposalRejection {
+  reason: string;
+  summary: string;
+  changes: Array<{ path: string; reason: string }>;
+  /** 自動で作った改善案の ID(手で作ったものは null) */
+  autoId: number | null;
+}
+
+/** 記録した「採用しなかった改善案」 */
+export interface ProposalRejection extends NewProposalRejection {
+  id: number;
+  createdAt: string;
+  userName: string | null;
 }
 
 /** 自動で作った改善案(失敗は proposal が null) */
@@ -553,6 +577,20 @@ export interface SkillStat {
   bad: number;
 }
 
+/** サブエージェントごとの統計 */
+export interface SubagentStat {
+  name: string;
+  /** 保存済みのサブエージェントか(false は CLI の組み込み・削除したもの) */
+  registered: boolean;
+  /** 呼び出した回数 */
+  calls: number;
+  /** 呼び出した回答の数 */
+  answers: number;
+  avgDurationMs: number | null;
+  good: number;
+  bad: number;
+}
+
 /** 利用状況の統計(`GET /api/admin/stats`) */
 export interface UsageStats {
   period: { days: StatsDays; from: string; to: string; tzOffsetMinutes: number };
@@ -565,6 +603,7 @@ export interface UsageStats {
   };
   daily: DailyStat[];
   skills: SkillStat[];
+  subagents: SubagentStat[];
   /** スキルを使わなかった回答 */
   noRoute: { uses: number; good: number; bad: number };
   systems: Array<{ name: string; uses: number }>;

@@ -315,10 +315,27 @@ const MIGRATIONS: string[] = [
   UPDATE settings SET value = json_set(value, '$.llm.provider', 'openai-compatible')
     WHERE key = 'app' AND json_extract(value, '$.llm.provider') = 'openai';
   `,
-  // v17: 実行方式「直接呼び出し」(direct)を「Shirube エージェント」(shirube)に置き換えたため、保存済みの値を移す
+  // v17: 実行方式「直接呼び出し」(direct)を「original-agent」に置き換えたため、保存済みの値を移す
   `
-  UPDATE settings SET value = json_set(value, '$.agent.runner', 'shirube')
+  UPDATE settings SET value = json_set(value, '$.agent.runner', 'original-agent')
     WHERE key = 'app' AND json_extract(value, '$.agent.runner') = 'direct';
+  `,
+  // v18: 回答で呼び出したサブエージェント({"名前": 回数} の JSON。呼び出しがなければ NULL)
+  `
+  ALTER TABLE answer_stats ADD COLUMN subagents TEXT;
+  ALTER TABLE feedback ADD COLUMN subagents TEXT;
+  `,
+  // v19: 理由を付けて採用しなかった改善案(changes は [{path, reason}] の JSON)
+  `
+  CREATE TABLE proposal_rejections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    auto_proposal_id INTEGER,
+    reason TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    changes TEXT NOT NULL
+  );
   `,
 ];
 

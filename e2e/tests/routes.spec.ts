@@ -24,7 +24,7 @@ test.describe('chat-view Requirement 7 / 8: 経路の表示と確認(問い返�
     await expect(line.locator('.route-step')).toHaveText(['system1', '本番', 'knowledge-search']);
     await expect(line.getByRole('list', { name: '選んだ経路' })).toBeVisible();
     // 回答の本文には経路のブロックが残らない
-    await expect(page.getByTestId('message-assistant')).not.toContainText('shirube');
+    await expect(page.getByTestId('message-assistant')).not.toContainText('original-agent');
     await expect(page.getByTestId('announce')).toHaveText('system1・本番・knowledge-searchを選びました');
     // 選んだ理由は既定で閉じ、開くと表示される
     const reason = line.getByTestId('route-reason');

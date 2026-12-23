@@ -62,6 +62,18 @@ describe('改善案の自動作成', () => {
     });
   });
 
+  it('理由を付けて採用しなかった改善案は「不採用」になり、理由を削除すると元の状態に戻る', async () => {
+    addFeedback('q');
+    const item = (await t.c.autoProposals.run('manual', null))!;
+    const rid = t.c.repos.rejections.add({ userId: t.c.repos.users.list()[0].id, autoId: item.id, reason: '合わない', summary: 's', changes: [] });
+    // フィードバックが未対応のうちは未確認のまま
+    expect(t.c.autoProposals.get(item.id)).toMatchObject({ status: 'open', rejectionReason: '合わない' });
+    t.c.repos.feedback.setStatus(item.feedbackIds, 'done');
+    expect(t.c.autoProposals.get(item.id)).toMatchObject({ status: 'rejected', rejectionReason: '合わない' });
+    t.c.repos.rejections.delete(rid);
+    expect(t.c.autoProposals.get(item.id)).toMatchObject({ status: 'done', rejectionReason: null });
+  });
+
   it('対象がなければ作らず、その日は済んだものとする(後でフィードバックが来ても、その日は作らない)', async () => {
     enable();
     at(5);
@@ -76,7 +88,7 @@ describe('改善案の自動作成', () => {
 
   it('失敗は理由を残し、その日はもう作らず、使ったフィードバックは次の回の対象に残る', async () => {
     const id = addFeedback('q');
-    t.c.settings.update({ agent: { runner: 'shirube' } });
+    t.c.settings.update({ agent: { runner: 'original-agent' } });
     enable();
     t.llm.chatImpl = () => {
       throw new Error('接続できません');

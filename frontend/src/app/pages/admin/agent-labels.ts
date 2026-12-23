@@ -1,4 +1,4 @@
-import type { AgentConfigLayout, AgentFileChange, AgentVersionSummary } from '../../core/models';
+import type { AgentConfigLayout, AgentFileChange, AgentRunnerKind, AgentVersionSummary } from '../../core/models';
 
 /** 履歴の 1 回に読み込む版の数 */
 export const HISTORY_PAGE = 50;
@@ -6,11 +6,28 @@ export const HISTORY_PAGE = 50;
 /** 変更の種類の表示 */
 export const CHANGE_KIND_LABEL: Record<AgentFileChange['kind'], string> = { added: '追加', modified: '変更', deleted: '削除' };
 
-/** ディレクトリ構成ごとの名前・指示ファイル・SKILL のディレクトリ(バックエンドの LAYOUTS と一致させる) */
-export const LAYOUT_INFO: Record<AgentConfigLayout, { label: string; instructions: string; skillsDir: string }> = {
-  codex: { label: 'Codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills' },
-  'claude-code': { label: 'Claude Code', instructions: 'CLAUDE.md', skillsDir: '.claude/skills' },
-  copilot: { label: 'GitHub Copilot', instructions: '.github/copilot-instructions.md', skillsDir: '.github/skills' },
+/** ディレクトリ構成ごとの名前と置き場所(バックエンドの LAYOUTS と一致させる)。`runner` はこの構成を使う CLI */
+export const LAYOUT_INFO: Record<
+  AgentConfigLayout,
+  { label: string; instructions: string; skillsDir: string; agentsDir: string; hooksDir: string; runner: AgentRunnerKind }
+> = {
+  codex: { label: 'Codex', instructions: 'AGENTS.md', skillsDir: '.agents/skills', agentsDir: '.codex/agents', hooksDir: '.codex/hooks', runner: 'codex' },
+  'claude-code': {
+    label: 'Claude Code',
+    instructions: 'CLAUDE.md',
+    skillsDir: '.claude/skills',
+    agentsDir: '.claude/agents',
+    hooksDir: '.claude/hooks',
+    runner: 'claude-code',
+  },
+  copilot: {
+    label: 'GitHub Copilot',
+    instructions: '.github/copilot-instructions.md',
+    skillsDir: '.github/skills',
+    agentsDir: '.github/agents',
+    hooksDir: '.github/hooks',
+    runner: 'copilot-cli',
+  },
 };
 
 /** 設定の選択肢の順 */

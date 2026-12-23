@@ -1,7 +1,7 @@
 import type { LlmProvider } from '../settings.service';
 
 /** エージェントの実行方式 */
-export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'shirube' | 'mock';
+export type AgentRunnerKind = 'codex' | 'opencode' | 'claude-code' | 'gemini-cli' | 'copilot-cli' | 'original-agent' | 'mock';
 
 /** 接続先に対する API の形式 */
 export type ApiFormat = 'responses' | 'chat-completions' | 'anthropic-messages' | 'gemini';
@@ -25,6 +25,8 @@ export interface RunnerInfo {
   skillsDir: string | null;
   /** コマンドを OS の機能で制限するか(direct・mock は null) */
   osSandbox: boolean | null;
+  /** サブエージェント・フックを使える構成(same-layout は CLI と同じディレクトリ構成だけ、any-layout はどの構成でも) */
+  extras: 'same-layout' | 'any-layout' | 'none';
   /** 実行ファイルのパスを入れる設定の項目 */
   pathKey: 'codexPath' | 'opencodePath' | 'claudePath' | 'geminiPath' | 'copilotPath' | null;
   /** 設定の場所を渡す環境変数の名前(システム情報に出す) */
@@ -45,12 +47,13 @@ const ALL = (format: ApiFormat): RunnerInfo['providers'] => ({
 /** 実行方式と接続先種別の対応表(バックエンドの唯一の正本。画面にも `/api/admin/settings` で渡す) */
 const RUNNERS: readonly RunnerInfo[] = [
   {
-    // CLI を使わず、Shirube 本体が LLM をツールつきで呼ぶ(Chat Completions API)
-    id: 'shirube',
-    label: 'Shirube エージェント',
+    // CLI を使わず、Knowledge Compass 本体が LLM をツールつきで呼ぶ(Chat Completions API)
+    id: 'original-agent',
+    label: 'original-agent',
     instructions: 'AGENTS.md',
     skillsDir: '.agents/skills',
     osSandbox: null,
+    extras: 'any-layout',
     pathKey: null,
     configEnv: null,
     providers: ALL('chat-completions'),
@@ -61,6 +64,7 @@ const RUNNERS: readonly RunnerInfo[] = [
     instructions: 'CLAUDE.md',
     skillsDir: '.claude/skills',
     osSandbox: false,
+    extras: 'same-layout',
     pathKey: 'claudePath',
     configEnv: 'CLAUDE_CONFIG_DIR',
     providers: { ollama: 'anthropic-messages', litellm: 'anthropic-messages', vllm: 'anthropic-messages', llamacpp: 'anthropic-messages' },
@@ -71,6 +75,7 @@ const RUNNERS: readonly RunnerInfo[] = [
     instructions: 'AGENTS.md',
     skillsDir: '.agents/skills',
     osSandbox: true,
+    extras: 'same-layout',
     pathKey: 'codexPath',
     configEnv: 'CODEX_HOME',
     providers: ALL('responses'),
@@ -81,6 +86,7 @@ const RUNNERS: readonly RunnerInfo[] = [
     instructions: 'GEMINI.md',
     skillsDir: '.gemini/skills',
     osSandbox: false,
+    extras: 'none',
     pathKey: 'geminiPath',
     configEnv: 'GEMINI_CLI_HOME',
     providers: { litellm: 'gemini' },
@@ -91,6 +97,7 @@ const RUNNERS: readonly RunnerInfo[] = [
     instructions: 'AGENTS.md',
     skillsDir: '.github/skills',
     osSandbox: false,
+    extras: 'same-layout',
     pathKey: 'copilotPath',
     configEnv: 'COPILOT_HOME',
     // 独自のモデル(BYOK)だけで使う。OpenAI の API は Responses API(GPT-5 系に必要)、ほかは Chat Completions API
@@ -109,6 +116,7 @@ const RUNNERS: readonly RunnerInfo[] = [
     instructions: 'AGENTS.md',
     skillsDir: '.opencode/skills',
     osSandbox: false,
+    extras: 'none',
     pathKey: 'opencodePath',
     configEnv: 'OPENCODE_CONFIG_DIR',
     providers: ALL('chat-completions'),
@@ -119,6 +127,7 @@ const RUNNERS: readonly RunnerInfo[] = [
     instructions: null,
     skillsDir: null,
     osSandbox: null,
+    extras: 'none',
     pathKey: null,
     configEnv: null,
     providers: ALL('responses'),

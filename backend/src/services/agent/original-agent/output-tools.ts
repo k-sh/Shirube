@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { sanitizeFileName } from '../../file-store.service';
-import { ArgError, ToolError, type ShirubeTool, type ToolContext } from './tools';
+import { ArgError, ToolError, type OriginalAgentTool, type ToolContext } from './tools';
 
 /** 1 ファイルの最大のサイズ(バイト) */
 export const MAX_OUTPUT_BYTES = 5 * 1024 * 1024;
@@ -66,7 +66,7 @@ function save(ctx: ToolContext, name: string, data: string | Buffer): string {
   return `作成しました: ${final}(${size} バイト)。回答では、このファイルを作成したことを伝えてください`;
 }
 
-const writeFile: ShirubeTool = {
+const writeFile: OriginalAgentTool = {
   def: {
     type: 'function',
     function: {
@@ -86,7 +86,7 @@ const writeFile: ShirubeTool = {
   },
 };
 
-const createExcel: ShirubeTool = {
+const createExcel: OriginalAgentTool = {
   def: {
     type: 'function',
     function: {
@@ -150,6 +150,6 @@ const createExcel: ShirubeTool = {
  *
  * @returns ツールの一覧
  */
-export function outputTools(): ShirubeTool[] {
+export function outputTools(): OriginalAgentTool[] {
   return [writeFile, createExcel];
 }

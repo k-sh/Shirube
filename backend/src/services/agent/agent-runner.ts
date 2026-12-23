@@ -1,7 +1,15 @@
+import type { HookDef } from './original-agent/hooks';
+
 /** 思考の過程の 1 件(AI の思考の要約、または AI が実行したコマンド) */
 export interface ThoughtStep {
   kind: 'reasoning' | 'command';
   text: string;
+}
+
+/** original-agent が使うサブエージェントとフック */
+export interface AgentHarness {
+  subagents: { name: string; description: string; instructions: string }[];
+  hooks: HookDef[];
 }
 
 export interface AgentRunInput {
@@ -23,12 +31,18 @@ export interface AgentRunInput {
   skills?: string[];
   /** 実行ディレクトリに置いたサブエージェントの名前(あれば、呼び出すツールの許可を加える) */
   subagents?: string[];
+  /** 実行ディレクトリにフックを置いたか(CLI が読み込むように、信頼の指定を加える) */
+  hooks?: boolean;
+  /** original-agent に渡すサブエージェントとフック(CLI の方式は実行ディレクトリのファイルを読むため渡さない) */
+  harness?: AgentHarness;
+  /** サブエージェントを呼び出したとき(呼び出しのたびに 1 回) */
+  onSubagent?: (name: string) => void;
   /**
    * 実行ごとの設定の場所(Codex は CODEX_HOME。試し実行だけが渡し、省略時は共通の CODEX_HOME)。
    * Codex 以外の CLI は、実行ディレクトリの `.agent-home` を渡す
    */
   configHome?: string;
-  /** 監査ログに残す関数(Shirube エージェントが、実行したスクリプトなどを残す) */
+  /** 監査ログに残す関数(original-agentが、実行したスクリプトなどを残す) */
   audit?: (action: string, detail: Record<string, unknown>) => void;
 }
 

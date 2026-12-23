@@ -65,6 +65,7 @@
 }
 
 .feedback-answer {
+  position: relative;
   max-height: 24rem;
   overflow: auto;
   padding: var(--space-2) var(--space-3);
@@ -86,4 +87,29 @@
 
 .proposal-path {
   font-weight: 600;
+}
+
+.rejection-form {
+  max-width: 40rem;
+  margin: var(--space-3) 0;
+}
+
+.rejection-form textarea {
+  width: 100%;
+}
+
+.rejection-reason,
+.rejection-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rejections summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rejections th,
+.rejections .nowrap {
+  white-space: nowrap;
 }

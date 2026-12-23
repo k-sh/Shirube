@@ -260,3 +260,22 @@ describe('commonEnv / PROXY_ENV_KEYS', () => {
     expect(PROXY_ENV_KEYS).toHaveLength(8);
   });
 });
+
+describe('CliRunner: サブエージェントの呼び出し', () => {
+  it('同じ呼び出しは 1 回と数え、終了時に読む記録も、失敗しても数える', async () => {
+    const base = testAdapter('codex', null);
+    const adapter: CliAdapter = {
+      ...base,
+      parse: (l) => (l.includes('sub') ? [{ kind: 'subagent', id: '1', name: 'a' }] : []),
+      collect: () => [{ kind: 'subagent', id: '2', name: 'b' }],
+    };
+    const m = setup(adapter);
+    const names: string[] = [];
+    const done = m.runner.run({ ...m.input, onSubagent: (n) => names.push(n) });
+    m.child.stdout.write('sub\nsub\n');
+    m.child.stdout.end();
+    setImmediate(() => m.child.emit('close', 1));
+    await expect(done).rejects.toThrow(AgentError);
+    expect(names).toEqual(['a', 'b']);
+  });
+});

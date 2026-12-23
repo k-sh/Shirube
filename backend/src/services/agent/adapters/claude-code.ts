@@ -18,8 +18,9 @@ const SUBAGENT_TOOLS = ['Agent', 'Task'];
 interface ClaudeBlock {
   type?: string;
   thinking?: string;
+  id?: string;
   name?: string;
-  input?: { command?: string; skill?: string; file_path?: string };
+  input?: { command?: string; skill?: string; file_path?: string; subagent_type?: string };
 }
 
 interface ClaudeEvent {
@@ -102,6 +103,11 @@ export const claudeCodeAdapter: CliAdapter = {
       }
       if (b.type !== 'tool_use') continue;
       const input = b.input;
+      if (SUBAGENT_TOOLS.includes(b.name ?? '')) {
+        out.push({ kind: 'progress', text: 'サブエージェントを実行しています…' });
+        out.push({ kind: 'subagent', id: b.id as string, name: input?.subagent_type || 'general-purpose' });
+        continue;
+      }
       if (b.name === 'Bash' && input?.command) {
         out.push({ kind: 'progress', text: 'スキルを実行しています…' }, { kind: 'thought', step: { kind: 'command', text: input.command } });
         const skill = skillFromCommand(input.command, skills);

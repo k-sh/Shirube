@@ -55,7 +55,7 @@ export const LAYOUTS: Record<AgentConfigLayout, LayoutPaths> = {
     agentsDir: '.github/agents',
     agentExt: '.md',
     hooksDir: '.github/hooks',
-    hooksTarget: '.github/hooks/shirube.json',
+    hooksTarget: '.github/hooks/knowledge-compass.json',
     runner: 'copilot-cli',
   },
 };

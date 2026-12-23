@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { MAX_SCRIPT_OUTPUT_BYTES, runScript } from '../src/services/agent/shirube/script-runner';
-import { MAX_SCRIPT_RUNS, scriptEnv, scriptTools } from '../src/services/agent/shirube/script-tools';
-import { runTool, type ToolContext } from '../src/services/agent/shirube/tools';
+import { MAX_SCRIPT_OUTPUT_BYTES, runScript } from '../src/services/agent/original-agent/script-runner';
+import { MAX_SCRIPT_RUNS, scriptEnv, scriptTools } from '../src/services/agent/original-agent/script-tools';
+import { runTool, type ToolContext } from '../src/services/agent/original-agent/tools';
 import { tmpDir, write } from './helpers';
 
 const sig = () => new AbortController().signal;
@@ -62,7 +62,7 @@ describe('scriptEnv', () => {
       expect(Object.keys(e)).toEqual(expect.arrayContaining(['HOME', 'HTTPS_PROXY', 'LANG', 'PATH', 'TMPDIR']));
       expect(Object.keys(e).filter((k) => /SECRET|KEY|TOKEN|PASSWORD/.test(k) && k !== 'NODE_EXTRA_CA_CERTS')).toEqual([]);
       expect(e).toMatchObject({ HOME: '/run/.agent-home', TMPDIR: '/run/.agent-home/tmp', LANG: 'C.UTF-8' });
-      expect(scriptEnv('/run', '/run/outputs', true).SHIRUBE_OUTPUT_DIR).toBe('/run/outputs');
+      expect(scriptEnv('/run', '/run/outputs', true).ORIGINAL_AGENT_OUTPUT_DIR).toBe('/run/outputs');
       process.env.LANG = 'ja_JP.UTF-8';
       expect(scriptEnv('/run', '/o', false).LANG).toBe('ja_JP.UTF-8');
     } finally {
@@ -86,7 +86,7 @@ describe('run_script', () => {
   beforeEach(() => {
     const run = path.join(tmpDir(), 'run');
     const skill = '.agents/skills/doc';
-    write(run, `${skill}/hello.sh`, 'echo "hi $1 $SHIRUBE_OUTPUT_DIR $JWT_SECRET $(basename $PWD)"');
+    write(run, `${skill}/hello.sh`, 'echo "hi $1 $ORIGINAL_AGENT_OUTPUT_DIR $JWT_SECRET $(basename $PWD)"');
     write(run, `${skill}/hello.js`, 'console.log("node", process.argv.slice(2).join(","), process.env.HOME)');
     write(run, `${skill}/sub/x.mjs`, 'console.log("mjs")');
     write(run, `${skill}/slow.sh`, 'sleep 30');

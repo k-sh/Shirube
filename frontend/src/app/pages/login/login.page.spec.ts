@@ -38,11 +38,11 @@ describe('LoginPage', () => {
     return { f, nav };
   }
 
-  it('タイトルと役割の説明「ナレッジの AI 司書」を表示する', async () => {
+  it('タイトルと役割の説明「ナレッジの 案内人」を表示する', async () => {
     const { f } = await setup();
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('.login-brand')?.textContent?.trim()).toBe('QA');
-    expect(el.querySelector('[data-testid=login-tagline]')?.textContent).toBe('ナレッジの AI 司書');
+    expect(el.querySelector('[data-testid=login-tagline]')?.textContent).toBe('ナレッジの 案内人');
   });
 
   it('成功時はチャットへ、returnUrl があればそこへ(外部 URL は無視)', async () => {
