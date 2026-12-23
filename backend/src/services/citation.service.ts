@@ -333,8 +333,10 @@ export class CitationService {
 
       s = linkBare(s);
 
-      // 退避したものは入れ子になる(表示名の中のコードなど)
-      const restore = (v: string): string => v.replace(/\uE000(\d+)\uE000/g, (m, i: string) => (kept[Number(i)] === undefined ? m : restore(kept[Number(i)])));
+      // 退避したものは入れ子になる(表示名の中のコードなど)。中にあるのは先に退避した番号だけなので、
+      // 本文にもともと同じ形の文字があっても、繰り返しにならない
+      const restore = (v: string, below = kept.length): string =>
+        v.replace(/\uE000(\d+)\uE000/g, (m, i: string) => (Number(i) < below ? restore(kept[Number(i)], Number(i)) : m));
       return restore(s);
     };
 

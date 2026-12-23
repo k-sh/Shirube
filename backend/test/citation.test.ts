@@ -183,6 +183,7 @@ describe('CitationService', () => {
       'knowledge/default/odd4/a.md.bak と knowledge/default/odd4/a.md_old は無い',
       '`cat knowledge/default/odd4/a.md` と `knowledge/default/none.md`',
       '\uE0009\uE000',
+      '`\uE0000\uE000`',
     ]) {
       expect(svc.linkify(same).content).toBe(same);
     }
