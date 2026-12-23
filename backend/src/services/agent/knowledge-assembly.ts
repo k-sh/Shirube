@@ -42,7 +42,7 @@ export interface PlacedAgent {
  * @returns 置く名前
  */
 function placedName(kb: string, name: string, counts: Map<string, number>, used: Set<string>): string {
-  const base = (counts.get(name) ?? 0) > 1 ? `${kb}-${name}` : name;
+  const base = counts.get(name)! > 1 ? `${kb}-${name}` : name;
   let out = base.slice(0, NAME_MAX);
   for (let i = 2; used.has(out); i++) out = `${base.slice(0, NAME_MAX - 4)}-${i}`;
   used.add(out);

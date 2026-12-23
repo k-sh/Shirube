@@ -75,9 +75,9 @@ describe('ナレッジの AGENT 設定', () => {
       ws,
       () => ['alpha', 'beta'],
     );
-    expect(prompts.list(null).map((p) => p.command)).toEqual(['/memo', '/report']);
+    expect(prompts.list(null).map((p) => p.command)).toEqual(['/alpha-report', '/beta-memo']);
     expect(prompts.expand('/report 障害')).toEqual({ content: '障害 を報告して', knowledge: 'alpha' });
-    expect(prompts.expand('/beta:memo 追記')).toEqual({ content: 'メモして\n\n追記', knowledge: 'beta' });
+    expect(prompts.expand('/beta-memo 追記')).toEqual({ content: 'メモして\n\n追記', knowledge: 'beta' });
     expect(prompts.expand('/unknown x')).toEqual({ content: '/unknown x', knowledge: null });
     expect(prompts.expand('ふつうの質問')).toEqual({ content: 'ふつうの質問', knowledge: null });
   });

@@ -128,7 +128,7 @@ function walk(root: string, dir: string, problems: KnowledgeProblem[]): Found[] 
       for (const name of fs.readdirSync(real).sort()) {
         if (!name.startsWith('.') && out.length < MAX_FOLDER_FILES) visit(`${rel}/${name}`, new Set([...seen, real]));
       }
-    } else if (stat.isFile()) {
+    } else {
       if (stat.size > MAX_CONFIG_BYTES) problems.push({ path: rel, reason: '1MB を超えるため使いません' });
       else out.push({ rel, full: real });
     }

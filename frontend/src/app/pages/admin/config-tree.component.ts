@@ -82,6 +82,21 @@ export interface TreeMark {
   label: string;
 }
 
+/** メニューと名前の入力(誤りの説明を含む)のおよその高さ。画面の下にはみ出さない位置を決める */
+const MENU_HEIGHT = 160;
+const POPUP_HEIGHT = 340;
+
+/**
+ * 画面の下にはみ出さない縦の位置にする。
+ *
+ * @param y - 出したい位置
+ * @param height - 出すものの高さ
+ * @returns 位置
+ */
+function inView(y: number, height: number): number {
+  return Math.max(0, Math.min(y, window.innerHeight - height));
+}
+
 /**
  * ファイルの一覧から木を組み立てる。根は指示ファイルと SKILL のディレクトリ。フォルダが先、名前の順。
  *
@@ -417,7 +432,7 @@ export class ConfigTreeComponent {
       this.menu.set(null);
       return;
     }
-    this.menu.set({ node: n, items, x, y });
+    this.menu.set({ node: n, items, x, y: inView(y, MENU_HEIGHT) });
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>('.context-menu [role="menuitem"]')?.focus(), { injector: this.injector });
   }
 
@@ -464,7 +479,7 @@ export class ConfigTreeComponent {
     this.popupError.set('');
     this.nameInput = item === 'rename' ? m.node.name : '';
     this.descInput = '';
-    this.popup.set({ node: m.node, type: item, x: m.x, y: m.y });
+    this.popup.set({ node: m.node, type: item, x: m.x, y: inView(m.y, POPUP_HEIGHT) });
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('.context-popup input')?.select(), { injector: this.injector });
   }
 

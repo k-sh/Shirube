@@ -1686,7 +1686,7 @@ erDiagram
 | `knowledge-config.ts`(新) | 1 つのナレッジの、フォルダと管理画面の設定を読み、共通の形 `KnowledgeConfig { instructions, rules[], prompts[], agents[], skills[], problems[] }` にまとめる。読み出しは `resolveWithin` を通し、外を指すリンクは `problems` に入れる |
 | `knowledge-selector.service.ts`(新) | 要件 53 の順で調べるナレッジを決める。`{ names, source: 'system' \| 'ai' \| 'all' \| 'single', reason }` |
 | `agent-workspace.prepareRun` | 引数に調べるナレッジを加え、指示の節・SKILL・サブエージェント・`knowledge/` のリンクをその分だけ置く。名前の重なりは `<ナレッジ>-<名前>`(SKILL.md の `name` も直す) |
-| `prompt-command.ts`(新) | `/<名前>`・`/<ナレッジ>:<名前>` の解決と展開 |
+| `prompt-command.ts`(新) | `/<ナレッジ>-<名前>`(1 つだけなら `/<名前>` も)の解決と展開 |
 | `chat.service` / `agent-trial.service` | 展開 → 選択 → `prepareRun` の順に呼ぶ |
 
 ### 保存

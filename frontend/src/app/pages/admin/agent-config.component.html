@@ -23,35 +23,37 @@
 @if (importing(); as im) {
   <app-config-import [fileName]="im.fileName" [rows]="im.rows" [skipped]="im.skipped" [x]="im.x" [y]="im.y" (confirm)="applyImport()" (dismiss)="importing.set(null)" />
 }
-<div class="config-layout" [class.trial-open]="trialOpen()" data-testid="agent-config">
-  <section class="config-tree card" aria-label="ファイルツリー">
-    @if (tree()?.knowledge; as names) {
-      @if (names.length) {
-        <label class="config-target">
-          対象
-          <select #targetSelect (change)="selectTarget(targetSelect.value)" data-testid="config-target">
-            <option value="" [selected]="target() === ''">共通</option>
-            @for (n of names; track n) {
-              <option [value]="n" [selected]="target() === n">ナレッジ: {{ n }}</option>
-            }
-          </select>
-        </label>
-      }
-    }
-    @if (info(); as k) {
-      <label class="config-description">
-        このナレッジの説明(AI が調べるナレッジを選ぶときに使う)
-        <textarea
-          #descriptionInput
-          rows="2"
-          maxlength="500"
-          [value]="description()"
-          [placeholder]="k.autoDescription || '未入力'"
-          (input)="onDescription(descriptionInput.value)"
-          data-testid="config-description"
-        ></textarea>
+<div class="config-scope">
+  @if (tree()?.knowledge; as names) {
+    @if (names.length) {
+      <label class="config-target">
+        対象
+        <select #targetSelect (change)="selectTarget(targetSelect.value)" data-testid="config-target">
+          <option value="" [selected]="target() === ''">共通</option>
+          @for (n of names; track n) {
+            <option [value]="n" [selected]="target() === n">ナレッジ: {{ n }}</option>
+          }
+        </select>
       </label>
     }
+  }
+  @if (info(); as k) {
+    <label class="config-description">
+      このナレッジの説明(AI が調べるナレッジを選ぶときに使う)
+      <textarea
+        #descriptionInput
+        rows="2"
+        maxlength="500"
+        [value]="description()"
+        [placeholder]="k.autoDescription || '未入力'"
+        (input)="onDescription(descriptionInput.value)"
+        data-testid="config-description"
+      ></textarea>
+    </label>
+  }
+</div>
+<div class="config-layout" [class.trial-open]="trialOpen()" data-testid="agent-config">
+  <section class="config-tree card" aria-label="ファイルツリー">
     @if (viewTree(); as t) {
       <app-config-tree [tree]="t" [open]="open()" [draft]="draft.marks()" [check]="checkAction" (openFile)="openFile($event)" (action)="onAction($event)" />
     } @else {

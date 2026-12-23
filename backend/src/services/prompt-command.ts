@@ -5,7 +5,7 @@ import type { AppSettings } from './settings.service';
 
 /** 呼び出せるプロンプト */
 export interface PromptInfo {
-  /** 呼び出す文字(`/名前`。同じ名前が複数あれば `/ナレッジ:名前`) */
+  /** 呼び出す文字(`/ナレッジ-名前`) */
   command: string;
   name: string;
   knowledge: string;
@@ -19,7 +19,7 @@ export interface ExpandedPrompt {
   knowledge: string | null;
 }
 
-const COMMAND = /^\/(?:([a-z0-9][a-z0-9-]*):)?([^\s/:]+)(?:\s+([\s\S]*))?$/;
+const COMMAND = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/;
 
 /** ナレッジのプロンプトの一覧と展開 */
 export class PromptCommands {
@@ -60,7 +60,7 @@ export class PromptCommands {
     return all
       .filter((p) => !linked.length || linked.includes(p.knowledge))
       .map(({ name, knowledge, description }) => ({
-        command: all.filter((x) => x.name === name).length > 1 ? `/${knowledge}:${name}` : `/${name}`,
+        command: `/${knowledge}-${name}`,
         name,
         knowledge,
         description,
@@ -69,7 +69,7 @@ export class PromptCommands {
   }
 
   /**
-   * 質問の先頭がプロンプトの呼び出しなら、本文に展開する(`$ARGUMENTS` があれば置き換え、なければ後ろに加える)。
+   * 質問の先頭がプロンプトの呼び出し(`/ナレッジ-名前`。名前が 1 つだけなら `/名前` も)なら、本文に展開する(`$ARGUMENTS` があれば置き換え、なければ後ろに加える)。
    *
    * @param question - 利用者の質問
    * @returns AI に渡す質問と、プロンプトを持つナレッジ
@@ -78,8 +78,10 @@ export class PromptCommands {
     const same = { content: question, knowledge: null };
     const m = COMMAND.exec(question);
     if (!m) return same;
-    const [, kb, name, args = ''] = m;
-    const found = this.all().filter((p) => p.name === name && (kb === undefined || p.knowledge === kb));
+    const [, command, args = ''] = m;
+    const all = this.all();
+    const full = all.filter((p) => `${p.knowledge}-${p.name}` === command);
+    const found = full.length ? full : all.filter((p) => p.name === command);
     if (found.length !== 1) return same;
     const body = splitFrontMatter(fs.readFileSync(found[0].full, 'utf8')).body.trim();
     const placeholder = /\$ARGUMENTS|\$\{input:[^}]*\}/g;

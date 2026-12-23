@@ -1406,4 +1406,44 @@ describe('ChatPage', () => {
       expect(c.focusMessageId()).toBeNull();
     });
   });
+
+  it('/ でプロンプトの一覧を出し、キーで選んで入力欄に入れる', async () => {
+    chat['prompts'] = vi.fn().mockResolvedValue([
+      { command: '/incident', name: 'incident', knowledge: 'a', description: '障害' },
+      { command: '/memo', name: 'memo', knowledge: 'b', description: '' },
+    ]);
+    const { c } = await create();
+    const key = (k: string) => {
+      const ev = new KeyboardEvent('keydown', { key: k, cancelable: true });
+      c.onKeydown(ev);
+      return ev.defaultPrevented;
+    };
+    const type = async (v: string) => {
+      c.input = v;
+      await c.onInput(v);
+    };
+    await type('/');
+    expect(c.promptMatches().map((p) => p.command)).toEqual(['/incident', '/memo']);
+    key('ArrowDown');
+    expect(c.promptIndex()).toBe(1);
+    key('ArrowUp');
+    key('ArrowUp');
+    expect(c.promptIndex()).toBe(1);
+    expect(key('Tab')).toBe(true);
+    expect(c.input).toBe('/memo ');
+    expect(c.promptMatches()).toEqual([]);
+    await type('/inc');
+    expect(c.promptMatches()).toHaveLength(1);
+    expect(key('Escape')).toBe(true);
+    expect(c.promptMatches()).toEqual([]);
+    await type('/inc');
+    key('Enter');
+    expect(c.input).toBe('/incident ');
+    expect(chat['prompts']).toHaveBeenCalledTimes(1);
+    // ふつうの入力の後は読み直し、失敗したら一覧を出さない
+    await type('q');
+    chat['prompts'].mockRejectedValue(new Error('x'));
+    await type('/');
+    expect(c.promptMatches()).toEqual([]);
+  });
 });
