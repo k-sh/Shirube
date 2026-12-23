@@ -5,6 +5,7 @@ import { IconComponent, type IconName } from '../../shared/icon.component';
 import { DiffViewComponent } from './diff-view.component';
 import { KnowledgeVarsComponent } from './knowledge-vars.component';
 
+import { HelpButtonComponent } from '../../shared/help-button.component';
 /** 編集エリアに出す、版の中のファイルの差分 */
 export interface ConfigDiff {
   version: AgentVersionSummary;
@@ -40,7 +41,7 @@ export const DRAFT_VERSION: AgentVersionSummary = {
  */
 @Component({
   selector: 'app-config-editor',
-  imports: [FormsModule, KnowledgeVarsComponent, DiffViewComponent, IconComponent],
+  imports: [HelpButtonComponent, FormsModule, KnowledgeVarsComponent, DiffViewComponent, IconComponent],
   templateUrl: './config-editor.component.html',
   styleUrl: './config-editor.component.css',
 })

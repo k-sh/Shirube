@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { AdminService } from '../../core/admin.service';
+import { guideUrl } from '../../shared/help-button.component';
 import { AdminEvalComponent } from './admin-eval.component';
 import { AdminFeedbackComponent } from './admin-feedback.component';
 import { AgentConfigComponent } from './agent-config.component';
@@ -18,6 +19,7 @@ export type HarnessTab = 'config' | 'systems' | 'feedback' | 'eval';
 export class AdminHarnessComponent {
   private readonly admin = inject(AdminService);
   readonly tab = signal<HarnessTab>('config');
+  readonly harnessGuide = guideUrl('harness');
   /** 確かめていない自動の改善案の数(読めなければ 0) */
   readonly autoOpenCount = signal(0);
 

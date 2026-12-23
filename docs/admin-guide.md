@@ -110,7 +110,7 @@ sudo npm --prefix backend prune --omit=dev   # 動かすのに要らない開発
 sudo rm -rf frontend/node_modules e2e/node_modules node_modules
 ```
 
-ビルドには開発用の依存が要るため、先にビルドしてから消します。動かすのに必要なのは、`backend/dist`・`backend/node_modules`(本番用の依存)・`frontend/dist` です。更新のときは `npm ci` から行い直します。
+ビルドには開発用の依存が要るため、先にビルドしてから消します。動かすのに必要なのは、`backend/dist`・`backend/node_modules`(本番用の依存)・`frontend/dist`・`docs/`(画面で読むガイド)です。更新のときは `npm ci` から行い直します。
 
 ### Linux(systemd)
 

@@ -494,4 +494,14 @@ export class AdminService {
   async cleanup(): Promise<{ files: number; runs: number }> {
     return firstValueFrom(this.http.post<{ files: number; runs: number }>('/api/admin/cleanup', {}));
   }
+
+  /**
+   * 管理者向けのガイド(Markdown)を読む。
+   *
+   * @param id - ガイドの種類
+   * @returns 本文
+   */
+  async guide(id: 'harness' | 'admin'): Promise<string> {
+    return (await firstValueFrom(this.http.get<{ content: string }>(`/api/admin/docs/${id}`))).content;
+  }
 }

@@ -107,6 +107,8 @@ test.describe('Requirement 2: アカウント管理(管理者)', () => {
     const b = await createUser({ username: `${key}b` });
     await page.reload();
     await expect(page.getByTestId('user-table')).toBeVisible();
+    // 一覧の行が出そろってから件数を数える
+    await expect(page.locator(`tr[data-username="${b.username}"]`)).toBeVisible();
     const total = await page.locator('tbody tr[data-username]').count();
     await expect(page.getByTestId('user-count')).toHaveText(`${total} 件`);
     await page.getByTestId('user-search').fill(key.toUpperCase());

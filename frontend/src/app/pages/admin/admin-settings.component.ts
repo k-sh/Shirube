@@ -10,6 +10,7 @@ import { ProviderModelsComponent } from './provider-models.component';
 
 type ListField = 'blockedPatterns' | 'blockedExamples' | 'allowedExtensions' | 'systems';
 
+import { guideUrl } from '../../shared/help-button.component';
 /** 接続先種別ごとの既定のベース URL */
 export const PROVIDER_DEFAULTS: Record<LlmProvider, { baseUrl: string }> = {
   ollama: { baseUrl: 'http://127.0.0.1:11434/v1' },
@@ -55,6 +56,7 @@ export { fromLines, toLines } from '../../core/util';
   styleUrl: './admin-settings.component.css',
 })
 export class AdminSettingsComponent {
+  readonly adminGuide = guideUrl('admin');
   private readonly admin = inject(AdminService);
   readonly form = signal<AppSettings | null>(null);
   readonly layouts = LAYOUT_ORDER;

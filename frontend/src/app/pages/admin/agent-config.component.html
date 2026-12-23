@@ -50,6 +50,7 @@
         data-testid="config-description"
       ></textarea>
     </label>
+    <app-help-button label="このナレッジの説明" anchor="このナレッジの説明" text="対象システムに紐づくナレッジがない質問では、AI がこの説明を読んで調べるナレッジを選びます。" />
   }
 </div>
 <div class="config-layout" [class.trial-open]="trialOpen()" data-testid="agent-config">
@@ -92,7 +93,10 @@
   </section>
   <section class="config-trial-card card" aria-labelledby="config-trial-title">
     <div class="config-trial-head">
-      <h3 class="config-pane-title" id="config-trial-title">試し実行</h3>
+      <div class="config-title-row">
+        <h3 class="config-pane-title" id="config-trial-title">試し実行</h3>
+        <app-help-button label="試し実行" anchor="試し実行" text="保存する前の内容のまま質問して、回答を確かめます。結果は会話や統計に残りません。" />
+      </div>
       <button type="button" (click)="trialOpen.set(!trialOpen())" [attr.aria-expanded]="trialOpen()" aria-controls="config-trial-body" data-testid="trial-toggle">
         {{ trialOpen() ? '閉じる' : '開く' }}
       </button>

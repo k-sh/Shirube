@@ -1,0 +1,9 @@
+<button type="button" class="help-button" [attr.aria-label]="label() + ' の説明'" [title]="label() + ' の説明'" [attr.aria-expanded]="!!position()" (click)="toggle($event)" data-testid="help-button">
+  <app-icon name="info" [size]="16" />
+</button>
+@if (position(); as p) {
+  <div class="help-panel" role="note" [style.top.px]="p.top" [style.left.px]="p.left" data-testid="help-panel">
+    <p>{{ text() }}</p>
+    <a [href]="href()" target="_blank" rel="noopener">詳しく(ハーネス設計ガイド)</a>
+  </div>
+}

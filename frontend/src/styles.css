@@ -1510,3 +1510,17 @@ app-config-editor {
 .auto-proposals tr.open td {
   background: var(--surface-muted, #f6f6f6);
 }
+
+/* 見出しと「i」ボタンを並べる */
+.config-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* ガイドへのリンク(右寄せ) */
+.guide-link {
+  margin: 0 0 var(--space-2);
+  text-align: right;
+  font-size: var(--text-xs);
+}

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Container } from '../container';
@@ -68,9 +70,25 @@ const statsQuery = z.object({
 });
 const feedbackStatusSchema = z.object({ ids: z.array(z.number().int().positive()).min(1).max(100), status: z.enum(['open', 'done']) });
 
+/** ガイドのある場所(src でも dist でも、リポジトリの docs/) */
+const DOCS_DIR = path.resolve(__dirname, '..', '..', '..', 'docs');
+/** 画面で読めるガイド */
+const GUIDES = new Map([
+  ['harness', 'harness-guide.md'],
+  ['admin', 'admin-guide.md'],
+]);
+
 export function adminRoutes(c: Container): Router {
   const r = Router();
   r.use(requireAdmin);
+
+  // 画面で読むガイド。利用者の入力からパスを組み立てない
+  r.get('/docs/:id', async (req, res) => {
+    const file = GUIDES.get(req.params.id);
+    if (!file) throw new AppError('NOT_FOUND', 'ガイドがありません');
+    res.json({ content: await fs.promises.readFile(path.join(DOCS_DIR, file), 'utf8') });
+  });
+
   const actor = (req: { user?: { id: number } }): number => req.user!.id;
   const resync = (): void => c.workspace.sync(c.settings.get());
 

@@ -1,0 +1,41 @@
+/* 目次と本文を横に並べ、狭い画面では縦に並べる */
+.help {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  max-width: none;
+}
+
+.help-toc {
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+  font-size: var(--text-xs);
+}
+
+.help-toc ul {
+  padding: 0;
+  list-style: none;
+  line-height: 2;
+}
+
+.help-toc li.sub {
+  padding-left: var(--space-3);
+}
+
+.help-body {
+  max-width: 60rem;
+}
+
+@media (max-width: 800px) {
+  .help {
+    grid-template-columns: 1fr;
+  }
+
+  .help-toc {
+    position: static;
+    max-height: 40vh;
+  }
+}
