@@ -1,16 +1,17 @@
 import { EventEmitter } from 'node:events';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { AgentError, Semaphore, type AgentRunInput } from '../src/services/agent/agent-runner';
 import { AgentWorkspace, DEFAULT_AGENTS_MD, sampleSkillMd } from '../src/services/agent/agent-workspace';
 import { CodexRunner, type SpawnFn } from '../src/services/agent/codex-runner';
-import { PROXY_ENV_KEYS, type CliAdapter } from '../src/services/agent/cli-runner';
+import { commonEnv, PROXY_ENV_KEYS, type CliAdapter } from '../src/services/agent/cli-runner';
 import type { AgentRunnerKind } from '../src/services/agent/runner-info';
 import { designatedSystem, extractQuestion, MockRunner } from '../src/services/agent/mock-runner';
 import { renderPrompt } from '../src/services/context-builder.service';
 import { defaultSettings, type AppSettings } from '../src/services/settings.service';
-import { single, tmpDir, write } from './helpers';
+import { single, tmpDir, write, instructionsBody } from './helpers';
 import { LlmProxy } from '../src/services/agent/llm-proxy';
 
 function workspace() {
@@ -331,11 +332,13 @@ describe('AgentWorkspace', () => {
       expect(r.outputDir).toBe(path.join(run, 'outputs'));
       expect(r.attachmentsDir).toBe(path.join(run, 'attachments'));
       expect(r.skills).toEqual(['extra', 'knowledge-search']);
-      expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('draft outputs/');
-      expect(fs.readFileSync(path.join(run, 'CLAUDE.md'), 'utf8')).toBe('draft outputs/');
+      expect(instructionsBody(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8'))).toBe('draft outputs/');
+      expect(instructionsBody(fs.readFileSync(path.join(run, 'CLAUDE.md'), 'utf8'))).toBe('draft outputs/');
       expect(fs.existsSync(path.join(run, '.claude/skills/extra/bin.dat'))).toBe(true);
       expect(r.configHome.startsWith(home)).toBe(true);
-      expect(fs.readFileSync(path.join(r.configHome, 'config.toml'), 'utf8')).toBe(ws.buildConfigToml(s));
+      // rg の設定の場所は、試し実行ごとの場所になる
+      const noRg = (toml: string): string => toml.replace(/^set = \{ RIPGREP_CONFIG_PATH.*\n/m, '');
+      expect(noRg(fs.readFileSync(path.join(r.configHome, 'config.toml'), 'utf8'))).toBe(noRg(ws.buildConfigToml(s)));
       expect(fs.existsSync(path.join(r.configHome, 'skills/knowledge-search/SKILL.md'))).toBe(true);
       expect(r.masks).toEqual(
         expect.arrayContaining([
@@ -359,7 +362,7 @@ describe('AgentWorkspace', () => {
       expect(fs.readFileSync(path.join(run, '.github/skills/extra/SKILL.md'), 'utf8')).toBe('draft {{KNOWLEDGE_DIR}}');
       expect(fs.readFileSync(path.join(r.configHome, 'skills/extra/SKILL.md'), 'utf8')).toBe('draft {{KNOWLEDGE_DIR}}');
       expect(fs.readFileSync(path.join(ws.codexHome, 'skills/extra/SKILL.md'), 'utf8')).not.toContain('draft');
-      expect(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8')).toBe('saved {{KNOWLEDGE_DIR}}');
+      expect(instructionsBody(fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8'))).toBe('saved {{KNOWLEDGE_DIR}}');
       const run2 = path.join(home, '..', 'trial2');
       ws.prepareTrialRun(run2, `${home}2`, 'codex', defaultSettings(), {
         writes: new Map([['skills/extra/references/new.md', 'N']]),
@@ -370,14 +373,14 @@ describe('AgentWorkspace', () => {
       // 重ねない場合は保存済みのまま
       const run3 = path.join(home, '..', 'trial3');
       ws.prepareTrialRun(run3, `${home}3`, 'codex', defaultSettings(), null);
-      expect(fs.readFileSync(path.join(run3, 'AGENTS.md'), 'utf8')).toBe('saved {{KNOWLEDGE_DIR}}');
+      expect(instructionsBody(fs.readFileSync(path.join(run3, 'AGENTS.md'), 'utf8'))).toBe('saved {{KNOWLEDGE_DIR}}');
     });
 
     it('AGENTS.md がなくても作れる', () => {
       const { ws, base } = workspace();
       const r = ws.prepareTrialRun(path.join(base, 't'), path.join(base, 'h'), 'codex', defaultSettings(), null);
       expect(r.skills).toEqual([]);
-      expect(fs.readFileSync(path.join(base, 't', 'AGENTS.md'), 'utf8')).toBe('');
+      expect(instructionsBody(fs.readFileSync(path.join(base, 't', 'AGENTS.md'), 'utf8'))).toBe('');
     });
   });
 });
@@ -460,7 +463,7 @@ describe('CodexRunner', () => {
     ]);
     // プロキシ・証明書の変数(PROXY_ENV_KEYS)は、サーバに指定があるときだけ加わる
     const keys = Object.keys(calls[0].opts.env!).filter((k) => !PROXY_ENV_KEYS.includes(k));
-    expect(keys.sort()).toEqual(['CODEX_HOME', 'HOME', 'LANG', 'PATH', 'QA_LLM_API_KEY']);
+    expect(keys.sort()).toEqual(['CODEX_HOME', 'HOME', 'LANG', 'PATH', 'QA_LLM_API_KEY', 'RIPGREP_CONFIG_PATH']);
     expect(runner.buildArgs(s, runDir, '/last', 'm')).toEqual(
       calls[0].args.map((a) => (a === 'test-model' ? 'm' : a === path.join(runDir, '.last-message.txt') ? '/last' : a)),
     );
@@ -788,5 +791,47 @@ describe('Semaphore', () => {
     expect(s.running).toBe(1);
     r2();
     expect(s.running).toBe(0);
+  });
+});
+
+describe('ナレッジの調べ方(SKILL なし)', () => {
+  const run = (runner: 'codex' | 'original-agent', config?: string) => {
+    const base = tmpDir();
+    const ws = new AgentWorkspace(base, single(path.join(base, 'kb')), () => []);
+    write(base, 'kb/手順.md', '障害対応');
+    ws.setAgentsMd('# 指示\n\n本文');
+    const dir = path.join(base, 'run');
+    ws.prepareRun(dir, 'codex', runner);
+    const s = defaultSettings();
+    if (config) s.agent.extraConfigToml = config;
+    return { ws, dir, md: fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), toml: ws.buildConfigToml(s) };
+  };
+
+  it('指示ファイルに検索してよい場所を加え、書かれた指定でリンクの先が検索できる', () => {
+    const { dir, md, ws, toml } = run('codex');
+    expect(md).toContain('ふさわしいスキルがない・決められないときも');
+    expect(md).toContain('`knowledge/default/`');
+    // 何も指定しない再帰の検索はリンクをたどらないが、指示の指定(-R と場所)なら見つかる
+    expect(spawnSync('grep', ['-r', '障害', 'knowledge'], { cwd: dir }).status).toBe(1);
+    expect(spawnSync('grep', ['-Rn', '障害', 'knowledge/default/'], { cwd: dir, encoding: 'utf8' }).stdout).toContain('手順.md');
+    expect(fs.readFileSync(ws.ripgrepConfig, 'utf8')).toBe('--follow\n');
+    expect(commonEnv(ws).RIPGREP_CONFIG_PATH).toBe(ws.ripgrepConfig);
+    expect(toml).toContain(`set = { RIPGREP_CONFIG_PATH = ${JSON.stringify(ws.ripgrepConfig)} }`);
+  });
+
+  it('original-agent にはコマンドの説明を加えず、管理者の追加設定に同じ表があれば Codex の設定には加えない', () => {
+    const { md, toml } = run('original-agent', 'set.A = "1"');
+    // 見出しのすぐ後(長い指示ファイルでも切り捨てられない)
+    expect(md.startsWith('# 指示\n\n## ナレッジの調べ方')).toBe(true);
+    expect(md.endsWith('\n\n本文')).toBe(true);
+    expect(md).not.toContain('rg -L');
+    expect(toml).not.toContain('RIPGREP_CONFIG_PATH');
+  });
+
+  it('管理者の shell_environment_policy.set の表にも rg の設定を足し、コメントの記述には左右されない', () => {
+    const table = run('codex', '[shell_environment_policy.set]\nA = "1"').toml;
+    expect(table).toMatch(/\[shell_environment_policy\.set\]\nRIPGREP_CONFIG_PATH = ".*"\nA = "1"/);
+    expect(table).not.toContain('set = {');
+    expect(run('codex', '# shell_environment_policy はそのまま').toml).toContain('set = { RIPGREP_CONFIG_PATH');
   });
 });

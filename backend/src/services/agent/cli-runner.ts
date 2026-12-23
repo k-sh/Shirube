@@ -24,7 +24,7 @@ export const PROXY_ENV_KEYS: readonly string[] = [
 ];
 
 /**
- * すべての CLI に渡す環境変数(PATH・HOME・LANG と、サーバに指定があるプロキシ・証明書の変数)。
+ * すべての CLI に渡す環境変数(PATH・HOME・LANG・rg の設定と、サーバに指定があるプロキシ・証明書の変数)。
  *
  * @param workspace - HOME(`DATA_DIR/agent/home`)の元
  * @returns 環境変数
@@ -34,6 +34,7 @@ export function commonEnv(workspace: AgentWorkspace): NodeJS.ProcessEnv {
     PATH: process.env.PATH,
     HOME: workspace.homeDir,
     LANG: process.env.LANG ?? 'C.UTF-8',
+    RIPGREP_CONFIG_PATH: workspace.ripgrepConfig,
   };
   for (const key of PROXY_ENV_KEYS) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
