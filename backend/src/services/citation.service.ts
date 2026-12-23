@@ -246,7 +246,9 @@ export class CitationService {
       let s = segment;
       // 生成ファイル参照
       for (const [name, url] of outputs) {
-        const ref = `(?:[^\\s()\\[\\]\`]*/)?outputs/${escapeRe(name)}`;
+        // 空白や日本語を含む名前は、エンコードして書かれることもある
+        const written = [...new Set([name, encodeURI(name)])].map(escapeRe).join('|');
+        const ref = `(?:[^\\s()\\[\\]\`]*/)?outputs/(?:${written})`;
         // リンク/画像のターゲットは URL に置換、裸の参照はダウンロードリンクにする
         s = s.replace(new RegExp(`\\]\\(${ref}\\)`, 'g'), `](${url})`);
         s = s.replace(new RegExp(`\`?${ref}\`?`, 'g'), `[${name}](${url})`);

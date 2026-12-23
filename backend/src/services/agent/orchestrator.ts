@@ -10,7 +10,7 @@ import { ThoughtCollector, type PathMask } from './thoughts';
 /** まとめの思考の過程・進捗に付ける名前 */
 export const MERGE_LABEL = 'まとめ';
 /** まとめる AI が、調べていないナレッジを指定する行 */
-const NEED_RE = /^[ \t]*NEED_KNOWLEDGE:[ \t]*(\S+)[ \t]*$/m;
+const NEED_RE = /^[ \t>*`-]*NEED_KNOWLEDGE[ \t]*[::][ \t`*]*([^\s`*。]+?)[`*。.]*[ \t]*$/m;
 
 export type ResearchState = 'waiting' | 'running' | 'done' | 'failed';
 

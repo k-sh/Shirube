@@ -1075,6 +1075,8 @@ export class AgentWorkspace {
       for (const from of [...real(path.join(runDir, AGENT_HOME)), ...real(this.runnerHome(runner))]) masks.push({ from, to: `$${configEnv}` });
     }
     for (const from of real(this.homeDir)) masks.push({ from, to: '~' });
+    // リンクを作れない環境の写しの場所(サーバの絶対パス)も隠す
+    if (fs.existsSync(this.mirrorDir)) for (const from of real(this.mirrorDir)) masks.push({ from, to: '$MIRROR' });
     return masks;
   }
 
@@ -1182,7 +1184,7 @@ export class AgentWorkspace {
       fs.mkdirSync(path.dirname(path.join(cwd, extra)), { recursive: true });
       fs.writeFileSync(path.join(cwd, extra), instructions);
     }
-    const { subagents, hooks, harness } = this.placeExtras(cwd, layout, runner, system, placed.agents);
+    const { subagents, hooks, harness } = this.placeExtras(cwd, layout, runner, system, placed.agents, localize);
     // Codex 以外の CLI は、設定のひな形を実行ごとの場所へ写す(同時に動く実行が状態を共有しない)
     let configHome: string | undefined;
     if (runner !== 'codex' && info.configEnv) {
@@ -1264,7 +1266,7 @@ export class AgentWorkspace {
     ];
     if (runner !== 'original-agent') {
       lines.push(
-        `- ナレッジはリンクで置かれています。検索は \`rg -L -n -i "<語>" ${dirs.join(' ')}\`(rg が無ければ \`grep -RniI\`)のように、リンクをたどる指定と場所を付けてください。付けないと、何もないように見えます。`,
+        `- ナレッジはリンクで置かれています。検索は \`rg -L -n -i "<語>" ${dirs.join(' ')}\`(rg が無ければ \`grep -RniI\`、\`find\` は \`-L\`)のように、リンクをたどる指定と場所を付けてください。付けないと、何もないように見えます。`,
       );
     }
     return `${lines.join('\n')}\n\n`;
@@ -1278,6 +1280,7 @@ export class AgentWorkspace {
    * @param runner - 今の実行方式(構成の CLI と違えば、その CLI は読まないので何も置かない)
    * @param system - 対象システム(null は指定なし)
    * @param own - 調べるナレッジのサブエージェント
+   * @param localize - 指示やコマンドのパスを、起動する場所に合わせる関数
    * @returns 置いたサブエージェントの名前と、フックを置いたか
    */
   private placeExtras(
@@ -1286,17 +1289,16 @@ export class AgentWorkspace {
     runner: string,
     system: string | null,
     own: PlacedAgent[],
+    localize: (text: string) => string,
   ): { subagents: string[]; hooks: boolean; harness?: AgentHarness } {
     const l = LAYOUTS[layout];
     // original-agent はファイルを置かず、どの構成のものも内容を読み取って渡す
     if (runner === 'original-agent') {
       const read = this.readHarness(system);
       const added = own.map((a) => ({ name: a.name, description: a.description, instructions: a.instructions }));
-      return {
-        ...read,
-        subagents: [...read.subagents, ...added.map((a) => a.name)],
-        harness: { ...read.harness, subagents: [...read.harness.subagents, ...added] },
-      };
+      const agents = [...read.harness.subagents, ...added].map((a) => ({ ...a, instructions: localize(a.instructions) }));
+      const hooks = read.harness.hooks.map((h) => ({ ...h, command: localize(h.command) }));
+      return { ...read, subagents: [...read.subagents, ...added.map((a) => a.name)], harness: { subagents: agents, hooks } };
     }
     // ナレッジのサブエージェントは、選んでいる構成に関わらず、今の実行方式の形式で置く
     const format = Object.values(LAYOUTS).find((x) => x.runner === runner);
@@ -1305,11 +1307,11 @@ export class AgentWorkspace {
     if (agents.length + own.length > 0) {
       const dir = path.join(runDir, ...format.agentsDir.split('/'));
       fs.mkdirSync(dir, { recursive: true });
-      for (const a of agents) fs.copyFileSync(path.join(this.agentsDir, a.file), path.join(dir, a.file));
-      for (const a of own) fs.writeFileSync(path.join(dir, `${a.name}${format.agentExt}`), agentFile(a, format.agentExt));
+      for (const a of agents) fs.writeFileSync(path.join(dir, a.file), localize(fs.readFileSync(path.join(this.agentsDir, a.file), 'utf8')));
+      for (const a of own) fs.writeFileSync(path.join(dir, `${a.name}${format.agentExt}`), localize(agentFile(a, format.agentExt)));
     }
     const subagents = [...agents.map((a) => a.name), ...own.map((a) => a.name)];
-    const contents = l.runner === runner ? this.hookContents(system) : [];
+    const contents = l.runner === runner ? this.hookContents(system).map(localize) : [];
     // Codex の出力には呼び出したサブエージェントの名前がないため、記録するフックを加える
     if (runner === 'codex' && subagents.length > 0) contents.push(subagentRecorder(runDir));
     const merged = mergeHooks(contents);
@@ -1391,7 +1393,9 @@ export function pathLocalizer(shape?: RunShape): (text: string) => string {
   // ほかのパスの途中(`../outputs/` や URL)は直さない
   const head = '(?<![\\w./-])(?:\\./)?';
   const name = shape.kind === 'research' ? `knowledge/${shape.name}` : 'knowledge';
-  const knowledge = new RegExp(`${head}${name}(/|(?![\\w-]))`, 'g');
+  // まとめでは、ただの単語の knowledge を直さないよう、後ろに `/` があるものだけを直す
+  const tail = shape.kind === 'research' ? '(/|(?![\\w-]))' : '(/)';
+  const knowledge = new RegExp(`${head}${name}${tail}`, 'g');
   const shared = new RegExp(`${head}(outputs|attachments)/`, 'g');
   return (text) => text.replace(shared, `${up}$1/`).replace(knowledge, (_m, slash: string) => (slash ? './' : '.'));
 }

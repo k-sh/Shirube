@@ -17,9 +17,10 @@ let warned = false;
  * @param target - ナレッジのディレクトリ
  * @param link - 作業ディレクトリ内の置き場所
  * @param mirrorRoot - 使い回す写しを置くディレクトリ(省略時は毎回写す)
+ * @param within - 置くのがナレッジの一部のとき、ナレッジのディレクトリと、その中の場所(写しはナレッジ全体で 1 つ)
  * @returns 写し終わると解決する(リンクを張れたときは、すぐに解決する)
  */
-export function placeKnowledge(target: string, link: string, mirrorRoot?: string): Promise<void> {
+export function placeKnowledge(target: string, link: string, mirrorRoot?: string, within?: { root: string; rel: string }): Promise<void> {
   const error = tryLink(target, link);
   if (!error) return Promise.resolve();
   if (!warned) {
@@ -31,7 +32,10 @@ export function placeKnowledge(target: string, link: string, mirrorRoot?: string
     return copyDir(root, '', link, new Set([root]));
   };
   if (!mirrorRoot) return copy(target);
-  return mirrorOf(target, mirrorRoot).then((mirror) => (tryLink(mirror, link) ? copy(mirror) : undefined));
+  return mirrorOf(within?.root ?? target, mirrorRoot).then((dir) => {
+    const mirror = path.join(dir, within?.rel ?? '');
+    return tryLink(mirror, link) ? copy(mirror) : undefined;
+  });
 }
 
 /**
@@ -130,8 +134,8 @@ export async function placeEntries(target: string, dest: string, mirrorRoot?: st
     if (name.startsWith('.') || REPLACED_FILES.has(name.toLowerCase()) || fs.lstatSync(to, { throwIfNoEntry: false })) continue;
     try {
       const real = resolveWithin(root, name);
-      if (fs.statSync(real).isDirectory()) await placeKnowledge(real, to, mirrorRoot);
-      else placeFile(real, to);
+      if (fs.statSync(real).isDirectory()) await placeKnowledge(real, to, mirrorRoot, { root, rel: name });
+      else await placeFile(real, to, mirrorRoot, { root, rel: name });
     } catch (e) {
       console.warn(`[knowledge-compass] ナレッジを置けませんでした(飛ばします): ${name}: ${(e as Error).message}`);
     }
@@ -139,17 +143,29 @@ export async function placeEntries(target: string, dest: string, mirrorRoot?: st
 }
 
 /**
- * ファイルをリンクで置く。リンクを作れなければ写す。
+ * ファイルをリンクで置く。リンクを作れなければ(Windows は権限が要る)、使い回す写しからのハードリンク、それもできなければ写す。
  *
  * @param from - 元のファイル
  * @param to - 置き先
+ * @param mirrorRoot - 使い回す写しを置くディレクトリ
+ * @param within - ナレッジのディレクトリと、その中の場所
  */
-function placeFile(from: string, to: string): void {
+async function placeFile(from: string, to: string, mirrorRoot: string | undefined, within: { root: string; rel: string }): Promise<void> {
   try {
     fs.symlinkSync(from, to, 'file');
+    return;
   } catch {
-    fs.copyFileSync(from, to);
+    // 次の方法で置く
   }
+  if (mirrorRoot) {
+    try {
+      fs.linkSync(path.join(await mirrorOf(within.root, mirrorRoot), within.rel), to);
+      return;
+    } catch {
+      // ハードリンクを作れない場所は写す
+    }
+  }
+  await fs.promises.copyFile(from, to);
 }
 
 /**

@@ -258,6 +258,79 @@ describe('作業ディレクトリの部品', () => {
     await t.c.workspace.prepareMirrors();
     link.mockRestore();
     expect(fs.readdirSync(mirrors)).toHaveLength(3);
+    expect(t.c.workspace.pathMasks(t.base)).toContainEqual({ from: mirrors, to: '$MIRROR' });
+  });
+
+  it('直下のリンクを作れないときは、ナレッジ全体の写しを使う', async () => {
+    const root = tmpDir();
+    const kb = path.join(root, 'kb');
+    fs.mkdirSync(path.join(kb, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(kb, 'a.md'), 'a');
+    fs.writeFileSync(path.join(kb, 'docs', 'b.md'), 'b');
+    const mirrors = path.join(root, 'mirror');
+    const real = fs.symlinkSync.bind(fs);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const link = jest.spyOn(fs, 'symlinkSync').mockImplementation((target, p, type) => {
+      if (String(target).startsWith(kb)) throw new Error('no');
+      real(target, p, type);
+    });
+    const run = (name: string): string => {
+      fs.mkdirSync(path.join(root, name));
+      return path.join(root, name);
+    };
+    await placeEntries(kb, run('one'), mirrors);
+    expect(fs.statSync(path.join(root, 'one', 'a.md')).nlink).toBe(2);
+    expect(fs.readFileSync(path.join(root, 'one', 'docs', 'b.md'), 'utf8')).toBe('b');
+    expect(fs.readdirSync(mirrors)).toHaveLength(1);
+    const hard = jest.spyOn(fs, 'linkSync').mockImplementation(() => {
+      throw new Error('no');
+    });
+    await placeEntries(kb, run('two'), mirrors);
+    expect(fs.statSync(path.join(root, 'two', 'a.md')).nlink).toBe(1);
+    await placeEntries(kb, run('three'));
+    expect(fs.readFileSync(path.join(root, 'three', 'a.md'), 'utf8')).toBe('a');
+    hard.mockRestore();
+    link.mockRestore();
+    warn.mockRestore();
+  });
+
+  it('サブエージェントとフックのパスも、起動する場所に合わせる', async () => {
+    const t = await three();
+    const w = t.c.workspace;
+    fs.writeFileSync(path.join(w.knowledgeConfigDir, '..', 'agents', 'helper.md'), '---\nname: helper\ndescription: h\n---\noutputs/log.txt に書く');
+    const hooks = path.join(w.knowledgeConfigDir, '..', 'hooks');
+    fs.mkdirSync(hooks, { recursive: true });
+    fs.writeFileSync(
+      path.join(hooks, 'h.json'),
+      JSON.stringify({ hooks: { PostToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'sh knowledge/alpha/check.sh' }] }] } }),
+    );
+    const shape = { kind: 'research', name: 'alpha' } as const;
+    const cli = w.prepareRun(path.join(t.base, 'x'), 'claude-code', 'claude-code', null, ['alpha'], shape);
+    await cli.ready;
+    expect(fs.readFileSync(path.join(cli.cwd, '.claude', 'agents', 'helper.md'), 'utf8')).toContain('../../outputs/log.txt');
+    expect(fs.readFileSync(path.join(cli.cwd, '.claude', 'settings.json'), 'utf8')).toContain('sh ./check.sh');
+    const own = w.prepareRun(path.join(t.base, 'y'), 'claude-code', 'original-agent', null, ['alpha'], shape);
+    await own.ready;
+    expect(own.harness!.hooks.map((h) => h.command)).toEqual(['sh ./check.sh']);
+    removeRunDir(path.join(t.base, 'x'));
+    removeRunDir(path.join(t.base, 'y'));
+  });
+
+  it('装飾された追加調査の指定も受け付け、日本語の名前の生成ファイルもリンクにする', async () => {
+    const t = await three();
+    let merges = 0;
+    t.runner.impl = async (input) => {
+      if (input.merge) {
+        if (++merges === 1) return { text: '`NEED_KNOWLEDGE: gamma`。' };
+        return { text: input.prompt.split('<調査の回答>')[1].split('</調査の回答>')[0] };
+      }
+      fs.writeFileSync(path.join(input.outputDir, '集計 表.csv'), 'x');
+      return { text: '[表](<../../outputs/集計 表.csv>) `../../outputs/集計 表.csv`' };
+    };
+    const { answer } = await chat(t, 'alpha と beta');
+    expect(answer.knowledge).toMatchObject({ added: ['gamma'] });
+    expect(answer.content).toMatch(/\/api\/files\/[^)]+\/content/);
+    expect(answer.content).not.toContain('outputs/');
   });
 
   it('パスの書き換えと、CLI への追加の許可', () => {
@@ -265,7 +338,7 @@ describe('作業ディレクトリの部品', () => {
     expect(research('knowledge/a/x ./knowledge/a `knowledge/a` knowledge/ab outputs/y attachments/z ../outputs/w')).toBe(
       './x . `.` knowledge/ab ../../outputs/y ../../attachments/z ../outputs/w',
     );
-    expect(pathLocalizer({ kind: 'merge' })('knowledge/a/x outputs/')).toBe('./a/x ../outputs/');
+    expect(pathLocalizer({ kind: 'merge' })('knowledge/a/x outputs/ the knowledge base')).toBe('./a/x ../outputs/ the knowledge base');
     expect(pathLocalizer()('outputs/')).toBe('outputs/');
     const args = codexArgs(defaultSettings(), '/run', '/last', 'm', { dirs: ['/out'] });
     expect(args).toContain('sandbox_workspace_write.writable_roots=["/out"]');
