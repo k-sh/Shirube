@@ -164,7 +164,7 @@
     <p class="muted" data-testid="sheet-truncated">※ 大きなシートのため先頭部分のみ表示しています(範囲外の画像は表示しません)</p>
   }
   @if (menu(); as m) {
-    <div class="sheet-menu" role="menu" data-testid="sheet-menu" [style.top.px]="m.top" [style.left.px]="m.left">
+    <div #menuBox class="sheet-menu" role="menu" data-testid="sheet-menu" [style.top.px]="m.top" [style.left.px]="m.left">
       <button type="button" role="menuitem" (click)="copySelection()">コピー</button>
     </div>
   }

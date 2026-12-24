@@ -145,6 +145,23 @@ describe('ExcelViewComponent の操作(要件 13)', () => {
     t.f.nativeElement.remove();
   });
 
+  it('メニューは開くと「コピー」に移り、Escape で表へ戻る。シートがないブックのコピーは何もしない', async () => {
+    const t = create([sheet()]);
+    document.body.appendChild(t.f.nativeElement);
+    t.mouse('td[data-cell="0:0"]', 'contextmenu', { button: 2, clientX: 5000, clientY: 5000 });
+    t.f.detectChanges();
+    await t.f.whenStable();
+    expect(document.activeElement!.getAttribute('role')).toBe('menuitem');
+    expect(t.c.menu()).toEqual({ top: window.innerHeight - 4, left: window.innerWidth - 4 });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.activeElement).toBe(t.q('[data-testid=sheet-grid]'));
+    t.f.nativeElement.remove();
+    const none = create([]);
+    const event = new Event('copy', { bubbles: true, cancelable: true });
+    none.f.nativeElement.dispatchEvent(event);
+    expect(() => none.c.copy(event as ClipboardEvent)).not.toThrow();
+  });
+
   it('コピーのボタンと、右クリックのメニュー', () => {
     const t = create([sheet()]);
     const exec = vi.fn(() => true);
@@ -178,6 +195,19 @@ describe('ExcelViewComponent の操作(要件 13)', () => {
       t.f.detectChanges();
       expect(menu()).toBeNull();
     }
+    // 列名・行番号・角は、その全体が選ばれていなければ選び直す
+    t.mouse('td[data-cell="2:2"]', 'mousedown');
+    t.mouse('th[data-col="2"]', 'contextmenu', { button: 2 });
+    expect(t.c.selected()!.rect).toEqual({ top: 0, left: 2, bottom: 2, right: 2 });
+    t.mouse('th[data-row="2"]', 'contextmenu', { button: 2 });
+    expect(t.c.selected()!.rect).toEqual({ top: 2, left: 0, bottom: 2, right: 2 });
+    t.mouse('th.corner', 'contextmenu', { button: 2 });
+    expect(t.c.selected()!.rect).toEqual({ top: 0, left: 0, bottom: 2, right: 2 });
+    // Mac の Control+クリックは選択を変えない
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    t.mouse('td[data-cell="0:0"]', 'mousedown', { ctrlKey: true });
+    expect(t.c.selected()!.rect).toEqual({ top: 0, left: 0, bottom: 2, right: 2 });
+    platform.mockRestore();
     const empty = create([makeSheet('E', [])]);
     empty.mouse('.sheet-canvas', 'contextmenu');
     expect(empty.f.nativeElement.querySelector('[data-testid=sheet-menu]')).toBeNull();
