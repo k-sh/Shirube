@@ -282,15 +282,12 @@ describe('質問応答(SSE)', () => {
     r = await ask(a, sid, 'q3');
     expect(t.runner.inputs[2].prompt).not.toContain('対象システムの指定');
     expect(r.events[0].data.message).not.toHaveProperty('system');
-    // システムにスキルを紐付けると、そのスキルから選ぶ指示を足す(紐付けのないシステム・指定なしでは足さない)
-    const skill = t.c.workspace.listSkills()[0].name;
-    t.c.settings.update({ app: { systems: ['system1', 'system2'], systemHarness: { system1: { skills: [skill] } } } });
+    t.c.settings.update({ app: { systems: ['system1', 'system2'] } });
     await patch({ system: 'system1' });
     await ask(a, sid, 'q4');
-    expect(t.runner.inputs[3].prompt).toContain(`system1 では、次のスキルの中から選んで使ってください: ${skill}。`);
     await patch({ system: 'system2' });
     await ask(a, sid, 'q5');
-    expect(t.runner.inputs[4].prompt).not.toContain('次のスキルの中から');
+    expect(t.runner.inputs[4].prompt).toContain('「system2」を指定');
     // 指定なしに戻す
     expect((await patch({ system: null })).body.session).toMatchObject({ system: null });
     const msgs = (await a.agent.get(`/api/sessions/${sid}/messages`)).body.messages;

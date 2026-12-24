@@ -78,8 +78,6 @@ function withSystem(content: string, system: string | null): string {
  * @param question - 今回の質問
  * @param attachments - 添付ファイルの名前(attachments/ に置いたもの)
  * @param system - 利用者が指定した対象システム(null・省略は指定なし)
- * @param systemSkills - 対象システムで使うスキル(null・省略は、すべてのスキルから選べる)
- * @param systemSubagents - 対象システムで使うサブエージェント(null・省略は、すべてから選べる)
  * @param attachmentsPath - 実行する場所から見た、添付ファイルの置き場所
  * @returns プロンプト本文
  */
@@ -88,8 +86,6 @@ export function renderPrompt(
   question: string,
   attachments: string[],
   system: string | null = null,
-  systemSkills: string[] | null = null,
-  systemSubagents: string[] | null = null,
   attachmentsPath = 'attachments/',
 ): string {
   const parts: string[] = [];
@@ -103,11 +99,7 @@ export function renderPrompt(
   if (system) {
     parts.push(
       `## 対象システムの指定\nユーザは対象システムとして「${system}」を指定しています。${system} についてだけ調べて回答してください。\n` +
-        'システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。' +
-        (systemSkills ? `\n${system} では、次のスキルの中から選んで使ってください: ${systemSkills.join('、')}。ほかのスキルは使わないでください。` : '') +
-        (systemSubagents
-          ? `\n${system} では、次のサブエージェントの中から選んで使ってください: ${systemSubagents.join('、')}。ほかのサブエージェントは使わないでください。`
-          : ''),
+        'システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。',
     );
   }
   parts.push(`## 今回の質問\n${question}`);

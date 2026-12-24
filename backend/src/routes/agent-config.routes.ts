@@ -129,7 +129,6 @@ export function registerAgentConfigRoutes(r: Router, c: Container, actor: (req: 
     for (const f of c.workspace.listKnowledgeFiles()) files.push({ path: toLayoutPath(l, f), skill: null });
     res.json({
       knowledge: c.knowledge.bases.list().map((b) => b.name),
-      knowledgeItems: c.workspace.knowledgeItems(l),
       layout: l,
       instructions: LAYOUTS[l].instructions,
       skillsDir: LAYOUTS[l].skillsDir,

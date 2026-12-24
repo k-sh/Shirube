@@ -310,14 +310,9 @@ describe('OriginalAgentRunner のサブエージェントとフック', () => {
 });
 
 describe('AgentWorkspace: original-agent に渡すサブエージェントとフック', () => {
-  it('どの構成でもファイルを置かずに読み取り、フックは対象システムで選ぶ', () => {
+  it('どの構成でもファイルを置かずに読み取り、フックはすべて使う', () => {
     const dir = tmpDir();
-    const ws = new AgentWorkspace(
-      path.join(dir, 'home'),
-      single(path.join(dir, 'k')),
-      () => ['s1'],
-      () => ({ s1: { skills: [], subagents: [], hooks: ['b'] } }),
-    );
+    const ws = new AgentWorkspace(path.join(dir, 'home'), single(path.join(dir, 'k')), () => ['s1']);
     fs.mkdirSync(path.join(dir, 'k'), { recursive: true });
     ws.writeConfigFiles(
       new Map([
@@ -329,11 +324,11 @@ describe('AgentWorkspace: original-agent に渡すサブエージェントとフ
       [],
     );
     const runDir = path.join(dir, 'run');
-    const r = ws.prepareRun(runDir, 'claude-code', 'original-agent', 's1');
+    const r = ws.prepareRun(runDir, 'claude-code', 'original-agent');
     expect(r.subagents).toEqual(['r']);
     expect(r.hooks).toBe(true);
     expect(r.harness?.subagents).toEqual([{ name: 'r', description: '調べる', instructions: '本文' }]);
-    expect(r.harness?.hooks.map((h) => h.command)).toEqual(['b']);
+    expect(r.harness?.hooks.map((h) => h.command)).toEqual(['a', 'b']);
     expect(fs.existsSync(path.join(runDir, '.claude', 'agents'))).toBe(false);
     expect(fs.existsSync(path.join(runDir, '.claude', 'settings.json'))).toBe(false);
   });

@@ -72,12 +72,12 @@ describe('レビューの指摘への対応', () => {
     fs.mkdirSync(skill, { recursive: true });
     fs.writeFileSync(path.join(skill, 'SKILL.md'), '---\nname: only-beta\ndescription: b\n---\nknowledge/beta/ を読む');
     t.c.workspace.sync(t.c.settings.get());
-    const run = t.c.workspace.prepareRun(path.join(t.base, 'run1'), 'codex', 'codex', null, ['alpha']);
+    const run = t.c.workspace.prepareRun(path.join(t.base, 'run1'), 'codex', 'codex', ['alpha']);
     await run.ready;
     expect(fs.existsSync(path.join(run.configHome!, 'config.toml'))).toBe(true);
     expect(fs.existsSync(path.join(run.configHome!, 'skills', 'only-beta'))).toBe(false);
     fs.rmSync(path.join(t.c.workspace.codexHome, 'config.toml'));
-    const bare = t.c.workspace.prepareRun(path.join(t.base, 'run2'), 'codex', 'codex', null, ['alpha']);
+    const bare = t.c.workspace.prepareRun(path.join(t.base, 'run2'), 'codex', 'codex', ['alpha']);
     await bare.ready;
     expect(fs.existsSync(path.join(bare.configHome!, 'config.toml'))).toBe(false);
   });

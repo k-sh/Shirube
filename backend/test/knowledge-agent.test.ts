@@ -49,7 +49,7 @@ describe('ナレッジの AGENT 設定', () => {
     put(beta, { 'CLAUDE.md': 'beta の指示', '.claude/commands/memo.md': 'メモして' });
 
     const run = path.join(t.base, 'run');
-    const r = ws.prepareRun(run, 'codex', 'codex', null, ['alpha']);
+    const r = ws.prepareRun(run, 'codex', 'codex', ['alpha']);
     await r.ready;
     const md = fs.readFileSync(path.join(run, 'AGENTS.md'), 'utf8');
     expect(md).toContain('alpha の指示');
@@ -63,10 +63,10 @@ describe('ナレッジの AGENT 設定', () => {
     expect(skill).toContain('knowledge/alpha/');
     expect(skill).not.toContain('allowed-tools');
     expect(ws.knowledgeSummaries('claude-code').map((k) => k.name)).toEqual(['alpha', 'beta']);
-    expect(ws.knowledgeForSystem('A')).toEqual([]);
+    expect(ws.knowledgeCandidates('A')).toEqual([]);
 
     // original-agent はサブエージェントを内容で受け取る
-    const own = ws.prepareRun(path.join(t.base, 'run2'), 'codex', 'original-agent', null, ['alpha']);
+    const own = ws.prepareRun(path.join(t.base, 'run2'), 'codex', 'original-agent', ['alpha']);
     await own.ready;
     expect(own.harness?.subagents.map((a) => a.name)).toEqual(['checker']);
 
@@ -82,7 +82,7 @@ describe('ナレッジの AGENT 設定', () => {
     expect(prompts.expand('ふつうの質問')).toEqual({ content: 'ふつうの質問', knowledge: null });
   });
 
-  it('紐付けがあればそれを、なければ AI が選び、失敗すればすべて', async () => {
+  it('管理画面の候補(なければすべて)から AI が選び、候補が 1 つならそれを使う', async () => {
     const t = await two();
     let reply: () => Promise<string> = () => Promise.resolve('{"knowledge":["beta"],"reason":"関係する"}');
     const calls: unknown[] = [];
@@ -104,8 +104,23 @@ describe('ナレッジの AGENT 設定', () => {
     await expect(selector.select({ ...ask, question: 'beta について' })).resolves.toMatchObject({ names: ['beta'], source: 'ai' });
     await expect(selector.select(ask)).resolves.toMatchObject({ source: 'all' });
 
-    s.app.systemHarness = { A: { skills: ['beta/find'] } } as never;
-    await expect(selector.select({ ...ask, system: 'A' })).resolves.toMatchObject({ names: ['beta'], source: 'system' });
+    // 候補を決めたシステムは、候補の中から選ぶ。指定なしの候補も同じ
+    s.app.systems = ['A', 'B', 'constructor'];
+    s.app.systemKnowledge = { unspecified: ['alpha', 'gone'], systems: { A: ['beta'], B: ['beta', 'alpha'], 外した: ['beta'] } };
+    t.c.settings.update({ app: { systems: s.app.systems, systemKnowledge: s.app.systemKnowledge } });
+    await expect(selector.select({ ...ask, system: 'A' })).resolves.toEqual({ names: ['beta'], source: 'system', reason: '対象システム「A」の設定' });
+    await expect(selector.select(ask)).resolves.toEqual({ names: ['alpha'], source: 'system', reason: '対象システムの指定がないときの設定' });
+    await expect(selector.select({ ...ask, system: 'B', question: 'beta と alpha' })).resolves.toMatchObject({ names: ['alpha', 'beta'], source: 'ai' });
+    await expect(selector.select({ ...ask, system: 'constructor' })).resolves.toMatchObject({ names: ['alpha', 'beta'], source: 'all' });
+    expect(t.c.workspace.knowledgeCandidates('外した')).toEqual([]);
+    // 追加の調査に使える一覧も、候補に限る
+    expect(t.c.workspace.candidateSummaries('codex', 'A').map((k) => k.name)).toEqual(['beta']);
+    expect(t.c.workspace.candidateSummaries('codex', 'constructor').map((k) => k.name)).toEqual(['alpha', 'beta']);
+    // 候補にない名前を返されたら、候補のすべてを調べる
+    s.agent.runner = 'codex';
+    t.c.settings.update({ app: { systemKnowledge: { unspecified: [], systems: {} } } });
+    reply = () => Promise.resolve('{"knowledge":["gamma"]}');
+    await expect(selector.select(ask)).resolves.toMatchObject({ names: ['alpha', 'beta'], source: 'all' });
   });
 });
 
@@ -145,8 +160,6 @@ describe('ナレッジの設定の管理 API', () => {
     const tree = (await agent.get(`${api}/agent-config/tree`)).body;
     expect(tree.files.map((f: { path: string }) => f.path)).toEqual(expect.arrayContaining(added));
     expect(tree.knowledge).toEqual(['alpha', 'beta']);
-    expect(tree.knowledgeItems.skills).toEqual([{ name: 'alpha/find', description: '探す' }]);
-    expect(tree.knowledgeItems.agents.map((a: { name: string }) => a.name)).toEqual(['alpha/checker']);
     const file = async (path: string): Promise<request.Response> => agent.get(`${api}/agent-config/file`).query({ path });
     expect((await file(added[1])).body.content).toBe('中身');
     expect((await file('knowledge/alpha/.agents/skills/find/SKILL.md')).body.content).toContain('手順');

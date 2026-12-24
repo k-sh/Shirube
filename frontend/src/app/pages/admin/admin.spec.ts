@@ -52,7 +52,13 @@ const settings = (): AppSettings => ({
     blockMessage: 'no',
   },
   files: { retentionDays: 7, maxUploadMb: 20, allowedExtensions: ['.txt'], cleanupIntervalMin: 60 },
-  app: { title: 'T', welcomeMessage: 'W', systems: ['sys1', 'sys2'], systemHarness: {}, formatRules: [{ type: 'ext', value: '.ddl', format: 'sql' }] },
+  app: {
+    title: 'T',
+    welcomeMessage: 'W',
+    systems: ['sys1', 'sys2'],
+    systemKnowledge: { unspecified: [], systems: {} },
+    formatRules: [{ type: 'ext', value: '.ddl', format: 'sql' }],
+  },
   improvement: { autoEnabled: false, autoTime: '03:00', autoModel: null },
 });
 

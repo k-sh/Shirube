@@ -525,7 +525,7 @@ export interface AppSettings {
     blockMessage: string;
   };
   files: { retentionDays: number; maxUploadMb: number; allowedExtensions: string[]; cleanupIntervalMin: number };
-  app: { title: string; welcomeMessage: string; systems: string[]; systemHarness: Record<string, SystemHarnessEntry>; formatRules: FormatRule[] };
+  app: { title: string; welcomeMessage: string; systems: string[]; systemKnowledge: SystemKnowledge; formatRules: FormatRule[] };
   /** 改善案の自動作成(毎日 1 回、サーバの時刻 HH:MM) */
   improvement: { autoEnabled: boolean; autoTime: string; autoModel: string | null };
 }
@@ -893,8 +893,6 @@ export interface AgentConfigTree {
   hooks: ExtraSummary[];
   /** 登録しているナレッジの名前 */
   knowledge?: string[];
-  /** ナレッジの SKILL とサブエージェント(`<ナレッジ>/<名前>`) */
-  knowledgeItems?: { skills: KnowledgeItem[]; agents: KnowledgeItem[] };
   // ここから下は、画面で「対象」にナレッジを選んだときのツリーだけが持つ
   /** パスの前置き(`knowledge/<名前>/`)。ツリーの根の名前では省く */
   prefix?: string;
@@ -904,11 +902,6 @@ export interface AgentConfigTree {
   promptExt?: string;
   /** ナレッジのフォルダのファイル(読み取り専用) */
   readonly?: ReadonlySet<string>;
-}
-
-export interface KnowledgeItem {
-  name: string;
-  description: string;
 }
 
 /** 1 つのナレッジの設定(`GET /api/admin/knowledge-config/:name`。パスは `knowledge/<名前>/` から) */
@@ -1078,9 +1071,8 @@ export interface AgentVersionFileComparison {
   after: string | null;
 }
 
-/** システムごとに使うスキル・サブエージェント・フックの名前(`app.systemHarness` の値) */
-export interface SystemHarnessEntry {
-  skills: string[];
-  subagents: string[];
-  hooks: string[];
+/** 対象システムごと(指定がないときを含む)の、調べるナレッジの候補(`app.systemKnowledge` の値) */
+export interface SystemKnowledge {
+  unspecified: string[];
+  systems: Record<string, string[]>;
 }

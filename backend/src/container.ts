@@ -89,7 +89,7 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
     env.dataDir,
     bases,
     () => getSettings().app.systems,
-    () => getSettings().app.systemHarness,
+    () => getSettings().app.systemKnowledge,
   );
   const semaphore = new Semaphore(() => getSettings().llm.maxConcurrent);
   const summarizer = new Summarizer(getSettings, llm);

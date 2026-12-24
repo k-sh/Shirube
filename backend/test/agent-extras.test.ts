@@ -4,7 +4,6 @@ import { AgentWorkspace } from '../src/services/agent/agent-workspace';
 import { agentDescription, extraName, extraOf, lintExtra, mergeHooks, parseHooks, validExtraFile } from '../src/services/agent/agent-extras';
 import { fromLayoutPath, LAYOUTS, toLayoutPath } from '../src/services/agent/agent-layout';
 import { buildAgentsMd } from '../src/services/agent/agents-md-template';
-import { selectForSystem, systemsFor } from '../src/services/system-harness';
 import { defaultSettings } from '../src/services/settings.service';
 import { single, tmpDir, write } from './helpers';
 
@@ -13,18 +12,13 @@ const TOML = 'name = "researcher"\ndescription = "調べる"\ndeveloper_instruct
 const HOOK = (cmd: string, extra: Record<string, unknown> = {}): string =>
   JSON.stringify({ ...extra, hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: cmd }] }] } });
 
-function ws(systems: string[] = [], harness: Record<string, { skills: string[]; subagents?: string[]; hooks?: string[] }> = {}) {
+function ws(systems: string[] = []) {
   const base = tmpDir();
   const kd = path.join(base, 'knowledge');
   write(kd, 'a/x.md', '# x');
   return {
     base,
-    w: new AgentWorkspace(
-      path.join(base, 'data'),
-      single(kd),
-      () => systems,
-      () => harness,
-    ),
+    w: new AgentWorkspace(path.join(base, 'data'), single(kd), () => systems),
   };
 }
 
@@ -36,12 +30,19 @@ function trialRun(
   layout: Parameters<AgentWorkspace['prepareRun']>[1],
   settings: Parameters<AgentWorkspace['shadow']>[1],
   plan: Parameters<AgentWorkspace['shadow']>[2],
-  system: string | null = null,
 ) {
   const shadow = ws.shadow(home, settings, plan);
-  const r = shadow.prepareRun(run, layout, settings.agent.runner, system);
+  const r = shadow.prepareRun(run, layout, settings.agent.runner);
   return { ...r, configHome: r.configHome ?? shadow.codexHome, masks: shadow.pathMasks(run, settings.agent.runner) };
 }
+
+describe('調べるナレッジの候補', () => {
+  it('設定を渡さなければ、候補は決まっていない', () => {
+    const base = tmpDir();
+    write(path.join(base, 'k'), 'a.md', 'x');
+    expect(new AgentWorkspace(path.join(base, 'data'), single(path.join(base, 'k'))).knowledgeCandidates(null)).toEqual([]);
+  });
+});
 
 describe('サブエージェント・フックのパス', () => {
   it('構成ごとの場所へ変換し、戻せる。構成のパスでないものは拒否', () => {
@@ -127,20 +128,6 @@ describe('サブエージェント・フックの点検', () => {
   });
 });
 
-describe('システムごとの対応づけ(サブエージェント・フック)', () => {
-  const app = { systems: ['s1', 's2'], systemHarness: { s1: { skills: [], subagents: ['a', 'gone'], hooks: ['h'] }, s2: { skills: ['k'] } } };
-  it('種類ごとに選ぶ。チェックのない種類・システム・指定なしは null', () => {
-    expect(selectForSystem(app, 's1', 'subagents', ['a', 'b'])).toEqual(['a']);
-    expect(selectForSystem(app, 's1', 'hooks', ['h', 'x'])).toEqual(['h']);
-    expect(selectForSystem(app, 's2', 'subagents', ['a'])).toBeNull();
-    expect(selectForSystem(app, 's1', 'subagents', ['b'])).toBeNull();
-    expect(selectForSystem(app, null, 'hooks', ['h'])).toBeNull();
-    expect(selectForSystem(app, 'other', 'hooks', ['h'])).toBeNull();
-    expect(systemsFor(app, 'subagents', 'a')).toEqual(['s1']);
-    expect(systemsFor(app, 'hooks', 'zzz')).toEqual([]);
-  });
-});
-
 describe('AgentWorkspace: サブエージェント・フック', () => {
   it('保存・読み込み・一覧・版のファイルに入る。名前・件数・フォルダの違反は拒否', () => {
     const { w } = ws();
@@ -208,8 +195,8 @@ describe('AgentWorkspace: サブエージェント・フック', () => {
     expect(() => w.lint('agents/Bad.md', 'x')).toThrow(expect.objectContaining({ code: 'BAD_PATH' }));
   });
 
-  it('実行ディレクトリ: サブエージェントを置き、フックは対象システムのものだけを構成の場所へまとめる', () => {
-    const { base, w } = ws(['s1', 's2'], { s1: { skills: [], hooks: ['one'] }, s2: { skills: [] } });
+  it('実行ディレクトリ: サブエージェントを置き、すべてのフックを構成の場所へまとめる', () => {
+    const { base, w } = ws(['s1', 's2']);
     w.seedDefaults();
     const plan = w.planConfigChanges(
       [
@@ -221,19 +208,16 @@ describe('AgentWorkspace: サブエージェント・フック', () => {
     );
     w.writeConfigFiles(plan.writes, plan.removes);
     const read = (run: string, rel: string) => fs.readFileSync(path.join(run, rel), 'utf8');
-    const a = w.prepareRun(path.join(base, 'a'), 'claude-code', 'claude-code', 's1');
+    const a = w.prepareRun(path.join(base, 'a'), 'claude-code', 'claude-code');
     expect(a.subagents).toEqual(['helper']);
     expect(read(path.join(base, 'a'), '.claude/agents/helper.md')).toBe(MD);
-    expect(JSON.parse(read(path.join(base, 'a'), '.claude/settings.json')).hooks.PostToolUse).toHaveLength(1);
-    // 指定なし・チェックのないシステムは、すべてのフック
-    for (const [i, sys] of [null, 's2'].entries()) {
-      const run = path.join(base, `b${i}`);
-      w.prepareRun(run, 'copilot', 'copilot-cli', sys);
-      expect(JSON.parse(read(run, '.github/hooks/knowledge-compass.json')).hooks.PostToolUse).toHaveLength(2);
-      expect(fs.existsSync(path.join(run, '.github/hooks/one.json'))).toBe(false);
-    }
+    expect(JSON.parse(read(path.join(base, 'a'), '.claude/settings.json')).hooks.PostToolUse).toHaveLength(2);
+    const b = path.join(base, 'b');
+    w.prepareRun(b, 'copilot', 'copilot-cli');
+    expect(JSON.parse(read(b, '.github/hooks/knowledge-compass.json')).hooks.PostToolUse).toHaveLength(2);
+    expect(fs.existsSync(path.join(b, '.github/hooks/one.json'))).toBe(false);
     // 構成の CLI と今の実行方式が違うときは、その CLI が読まないので何も置かない(AI にも案内しない)
-    const mis = w.prepareRun(path.join(base, 'm'), 'claude-code', 'codex', 's1');
+    const mis = w.prepareRun(path.join(base, 'm'), 'claude-code', 'codex');
     expect(mis.subagents).toEqual([]);
     expect(fs.existsSync(path.join(base, 'm', '.claude/agents'))).toBe(false);
     expect(fs.existsSync(path.join(base, 'm', '.claude/settings.json'))).toBe(false);
@@ -247,8 +231,8 @@ describe('AgentWorkspace: サブエージェント・フック', () => {
     expect(fs.existsSync(path.join(none.base, 'n2', '.codex/hooks.json'))).toBe(false);
   });
 
-  it('試し実行の写しにもサブエージェント・フック(対象システムの選択を含む)を持ち込む', () => {
-    const { base, w } = ws(['s1'], { s1: { skills: [], hooks: ['one'] } });
+  it('試し実行の写しにもサブエージェント・フックを持ち込む', () => {
+    const { base, w } = ws(['s1']);
     w.seedDefaults();
     const plan = w.planConfigChanges(
       [
@@ -262,33 +246,28 @@ describe('AgentWorkspace: サブエージェント・フック', () => {
     const d = defaultSettings();
     const settings = { ...d, agent: { ...d.agent, runner: 'claude-code' as const, configLayout: 'claude-code' as const } };
     const draft = w.planConfigChanges([{ path: 'agents/draft.md', content: MD }], w.readConfigFiles());
-    const run = trialRun(w, path.join(base, 'run'), path.join(base, 'home'), 'claude-code', settings, draft, 's1');
+    const run = trialRun(w, path.join(base, 'run'), path.join(base, 'home'), 'claude-code', settings, draft);
     expect(run.subagents).toEqual(['draft', 'helper']);
-    expect(JSON.parse(fs.readFileSync(path.join(base, 'run/.claude/settings.json'), 'utf8')).hooks.PostToolUse).toHaveLength(1);
+    expect(JSON.parse(fs.readFileSync(path.join(base, 'run/.claude/settings.json'), 'utf8')).hooks.PostToolUse).toHaveLength(2);
     // 保存済みの設定は変わらない
     expect(w.listAgents().map((a) => a.name)).toEqual(['helper']);
   });
 
-  it('AGENTS.md の自動生成: サブエージェントがあるときだけ節を加え、紐付けがあれば使うシステムも書く', () => {
+  it('AGENTS.md の自動生成: サブエージェントがあるときだけ節を加える', () => {
     expect(buildAgentsMd({ knowledge: [], skills: [], subagents: [], systems: [] })).not.toContain('## サブエージェント');
     const md = buildAgentsMd({
       knowledge: [],
       skills: [],
       subagents: [
-        { name: 'a', description: 'A の説明', systems: ['s1', 's2'] },
-        { name: 'b', description: '', systems: [] },
+        { name: 'a', description: 'A の説明' },
+        { name: 'b', description: '' },
       ],
       systems: ['s1'],
     });
-    expect(md).toContain(
-      '## サブエージェント\n- `a`: A の説明(使うシステム: s1、s2)\n- `b`: (説明なし)(使うシステム: 指定なし。対象システムを指定しない質問だけ)',
-    );
-    expect(md).toContain('対象システムが指定されたときは、そのシステムを使うサブエージェントの中から選んでください');
-    const plain = buildAgentsMd({ knowledge: [], skills: [], subagents: [{ name: 'a', description: 'd', systems: [] }], systems: [] });
-    expect(plain).toContain('## サブエージェント\n- `a`: d\n');
-    expect(plain).not.toContain('使うシステム');
-    const { w } = ws(['s1'], { s1: { skills: [], subagents: ['helper'] } });
+    expect(md).toContain('## サブエージェント\n- `a`: A の説明\n- `b`: (説明なし)\n');
+    expect(md).not.toContain('使うシステム');
+    const { w } = ws(['s1']);
     w.writeConfigFiles(new Map([['agents/helper.md', MD]]), []);
-    expect(w.generateAgentsMd()).toContain('- `helper`: 製品マニュアルを調べる(使うシステム: s1)');
+    expect(w.generateAgentsMd()).toContain('- `helper`: 製品マニュアルを調べる\n');
   });
 });

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: システムごとの構成(admin-view 要件 33)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/system-harness.component.css">
+<style>
+  body { padding: 24px; overflow: auto; height: auto; }
+  main { max-width: 900px; margin: 0 auto; }
+  .sys-skill-table th:first-child { width: 26%; }
+  .sys-skill-table td.note { color: var(--muted); font-size: 12px; }
+</style></head>
+<body><main>
+<div class="config-title-row"><h3 class="config-pane-title">システムごとの構成</h3></div>
+<p class="muted small">対象システムごとに、調べるナレッジの候補を選びます。候補が 2 つ以上あるときは、その中から AI が質問に合わせて選びます。チェックが 1 つもない行は、すべてのナレッジが候補です。システムの追加・削除は「設定」タブの「案内できるシステム」で行います。</p>
+<table class="grid small sys-skill-table">
+  <thead><tr><th>対象システム</th><th class="check">system1</th><th class="check">system2</th><th class="check">system3</th><th class="check">manual</th><th>調べ方</th></tr></thead>
+  <tbody>
+    <tr><td class="sys">指定なし</td><td class="check"><input type="checkbox" checked></td><td class="check"><input type="checkbox" checked></td><td class="check"><input type="checkbox" checked></td><td class="check"><input type="checkbox"></td><td class="note">3 つから AI が選ぶ</td></tr>
+    <tr><td class="sys">system1</td><td class="check"><input type="checkbox" checked></td><td class="check"><input type="checkbox"></td><td class="check"><input type="checkbox"></td><td class="check"><input type="checkbox" checked></td><td class="note">2 つから AI が選ぶ</td></tr>
+    <tr><td class="sys">system2</td><td class="check"><input type="checkbox"></td><td class="check"><input type="checkbox" checked></td><td class="check"><input type="checkbox"></td><td class="check"><input type="checkbox"></td><td class="note">必ず system2</td></tr>
+    <tr><td class="sys">system3</td><td class="check"><input type="checkbox"></td><td class="check"><input type="checkbox"></td><td class="check"><input type="checkbox"></td><td class="check"><input type="checkbox"></td><td class="note">すべてのナレッジから AI が選ぶ</td></tr>
+  </tbody>
+</table>
+<div class="sys-skill-actions"><button type="button" class="primary">保存</button><span class="muted small">変更はまだ保存していません</span></div>
+</main></body></html>

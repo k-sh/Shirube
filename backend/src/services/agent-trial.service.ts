@@ -211,7 +211,7 @@ export class AgentTrialService {
         {
           runDir,
           names,
-          others: this.d.workspace.knowledgeSummaries(s.agent.configLayout),
+          others: this.d.workspace.candidateSummaries(s.agent.configLayout, system),
           layout: s.agent.configLayout,
           runnerKind: s.agent.runner,
           system,
@@ -221,8 +221,7 @@ export class AgentTrialService {
           codexHome: workspace.codexHome,
           masks: [{ from: this.d.workspace.homeDir, to: '~' }],
           attach: () => [],
-          prompt: (_attachments, _path, picked) =>
-            renderPrompt({ summary: null, recent: [], compressed: false }, expanded.content, [], system, picked.skills, picked.subagents),
+          prompt: () => renderPrompt({ summary: null, recent: [], compressed: false }, expanded.content, [], system),
           emit,
         },
       ).run();
