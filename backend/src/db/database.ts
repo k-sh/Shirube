@@ -341,6 +341,10 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE messages ADD COLUMN knowledge TEXT;
   `,
+  // 回答の生成を利用者が中止した回答(1)。AI に渡す履歴と要約には使わない
+  `
+  ALTER TABLE messages ADD COLUMN stopped INTEGER;
+  `,
 ];
 
 /**

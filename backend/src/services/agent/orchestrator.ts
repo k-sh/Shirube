@@ -271,7 +271,9 @@ export class Orchestrator {
     const collector = new ThoughtCollector([...workspace.runMasks(o.base, run.cwd, q.runnerKind, o.shape), ...(q.masks ?? [])], o.label);
     const prompt = o.prompt(attachments, relative(run.attachmentsDir));
     if (semaphore.running >= this.d.maxConcurrent) o.onWait();
-    const release = await semaphore.acquire();
+    const release = await semaphore.acquire(q.signal).catch(() => {
+      throw new AgentError('処理が中断されました');
+    });
     try {
       this.checkAbort();
       o.onStart();

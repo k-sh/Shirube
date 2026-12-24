@@ -80,6 +80,7 @@ export class ChatPage {
   private readonly chat = inject(ChatService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly composer = viewChild<ElementRef<HTMLTextAreaElement>>('composer');
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private readonly injector = inject(Injector);
   private readonly sidebar = createSidebarState('chat');
@@ -136,6 +137,8 @@ export class ChatPage {
   private historyText = '';
   /** 直前の送信がエラーの回答で終わったか */
   private answerFailed = false;
+  /** 直前の送信の回答を中止したか */
+  private answerStopped = false;
   readonly uploading = signal(false);
   readonly progress = signal('');
   readonly error = signal('');
@@ -177,6 +180,17 @@ export class ChatPage {
   readonly researchLabels: Record<ResearchState, string> = { waiting: '順番待ち', running: '調査中', done: '完了', failed: '失敗' };
   /** この画面で生成中の質問のセッション(生成中の思考の過程は、このセッションを表示しているときだけ出す) */
   readonly liveSession = signal<string | null>(null);
+  /** この画面で質問が受け付けられ、回答を生成中のセッション */
+  private readonly answering = signal<string | null>(null);
+  /** 表示中のセッションを、別の画面で生成中か */
+  private readonly remoteBusy = signal<string | null>(null);
+  /** 表示中のセッションを別の画面で生成中で、この画面は送れないか */
+  readonly elsewhere = computed(() => !this.busy() && this.remoteBusy() !== null && this.remoteBusy() === this.currentId());
+  /** 表示中のセッションの回答を中止できるか */
+  readonly stoppable = computed(() => {
+    const id = this.currentId();
+    return id !== null && (this.answering() === id || this.remoteBusy() === id);
+  });
   /** 呼び出せるプロンプト(`/` を入力したときに読み込む) */
   private readonly prompts = signal<PromptInfo[]>([]);
   /** 入力欄の内容(`input` の実体。一覧の絞り込みに使う) */
@@ -371,6 +385,7 @@ export class ChatPage {
       const res = await this.chat.messages(id);
       if (this.currentId() !== id) return;
       this.messages.set(res.messages);
+      this.remoteBusy.set(res.busy && id !== this.streamingId ? id : null);
       if (id === this.streamingId) return; // この画面の生成は SSE で受け取る
       if (res.busy) {
         this.progress.set('別の画面で回答を生成中です…');
@@ -379,7 +394,9 @@ export class ChatPage {
         this.progress.set('');
       }
     } catch (e) {
-      if (this.currentId() === id) this.error.set(errorMessage(e));
+      if (this.currentId() !== id) return;
+      this.remoteBusy.set(null);
+      this.error.set(errorMessage(e));
     }
   }
 
@@ -602,8 +619,44 @@ export class ChatPage {
     return true;
   }
 
+  /**
+   * 表示中のセッションの回答の生成を中止する。
+   *
+   * @param ev - ボタンのクリック。ダブルクリックの 2 回目は無視する(「送信待ちに追加」を続けて押して、止めてしまわないため)
+   */
+  async stop(ev?: MouseEvent): Promise<void> {
+    const id = this.currentId();
+    // 生成中の回答は、最後の質問のもの
+    const question = this.messages()
+      .filter((m) => m.role === 'user')
+      .at(-1);
+    if (!this.stoppable() || id === null || !question || (ev && ev.detail > 1)) return;
+    this.composer()?.nativeElement.focus();
+    try {
+      await this.chat.stop(id, question.id);
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    }
+  }
+
+  /**
+   * 送信ボタンのクリック。「中止」のときだけ止める(送信はフォームに任せる。
+   * テンプレートの式が false を返すと送信が打ち消されるため、戻り値のないメソッドにする)。
+   *
+   * @param ev - クリック
+   * @param stopping - ボタンが「中止」か
+   */
+  onButtonClick(ev: MouseEvent, stopping: boolean): void {
+    if (stopping) void this.stop(ev);
+  }
+
   onKeydown(ev: KeyboardEvent): void {
     if (this.promptKey(ev)) return;
+    if (ev.key === 'Escape' && !ev.isComposing && ev.keyCode !== 229 && this.stoppable()) {
+      ev.preventDefault();
+      void this.stop();
+      return;
+    }
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
       ev.preventDefault();
       void this.send();
@@ -656,7 +709,7 @@ export class ChatPage {
 
   async send(): Promise<void> {
     const content = this.input.trim();
-    if (!content || this.uploading()) return;
+    if (!content || this.uploading() || this.elsewhere()) return;
     if (this.busy()) {
       this.enqueue(content);
       return;
@@ -735,6 +788,7 @@ export class ChatPage {
   private async submit(content: string): Promise<boolean> {
     this.busy.set(true);
     this.answerFailed = false;
+    this.answerStopped = false;
     this.clearFocus();
     this.error.set('');
     this.pendingAgents.set([]);
@@ -760,7 +814,10 @@ export class ChatPage {
         content,
         files.map((f) => f.id),
         (e) => {
-          if (e.type === 'user_message') accepted = true;
+          if (e.type === 'user_message') {
+            accepted = true;
+            this.answering.set(sid);
+          }
           this.onEvent(e, sid);
         },
       );
@@ -776,16 +833,23 @@ export class ChatPage {
     } finally {
       this.streamingId = null;
       this.liveSession.set(null);
+      this.answering.set(null);
       this.liveThoughts.set([]);
       this.research.set([]);
       this.busy.set(false);
       if (id === null || this.currentId() === id) this.progress.set('');
     }
-    if (failed || this.answerFailed) {
-      // エラーのときは送信待ちの送信を止める(残りは一覧に残る)
+    // 送れなかったときは履歴を取り直す(別の画面で生成中なら、終わるまでの取り直しを再開する)
+    if (failed && !accepted && id !== null && this.currentId() === id) {
+      const message = this.error();
+      await this.refreshMessages(id);
+      this.error.set(message);
+    }
+    if (failed || this.answerFailed || this.answerStopped) {
+      // エラーと中止のときは送信待ちの送信を止める(残りは一覧に残る)
       if (this.queue().items.length) {
         this.queue.update((q) => ({ ...q, stopped: true }));
-        this.speak('エラーのため、送信待ちの送信を止めました');
+        this.speak(this.answerStopped ? '中止したため、送信待ちの送信を止めました' : 'エラーのため、送信待ちの送信を止めました');
       }
       return false;
     }
@@ -840,6 +904,7 @@ export class ChatPage {
         break;
       case 'assistant_message':
         if (e.message.status === 'error') this.answerFailed = true;
+        if (e.message.stopped) this.answerStopped = true;
         this.liveThoughts.set([]);
         if (!visible) break;
         append(e.message);

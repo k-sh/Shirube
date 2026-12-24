@@ -117,8 +117,9 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     const input = page.getByTestId('chat-input');
     await expect(input).toBeEnabled();
     await expect(input).toHaveAttribute('placeholder', '回答の生成中も入力できます(Enter で送信待ちに追加)');
-    // 送信ボタンは入力が空のあいだ押せない。入力して送っても、その場では送られず送信待ちになる
-    await expect(page.getByTestId('send')).toBeDisabled();
+    // 入力が空のあいだは「中止」ボタンになる。入力して送っても、その場では送られず送信待ちになる
+    await expect(page.getByTestId('stop')).toBeVisible();
+    await expect(page.getByTestId('send')).toHaveCount(0);
     await input.fill('次の質問');
     await input.press('Enter');
     await expect(page.getByTestId('message-user')).toHaveCount(1);
@@ -135,14 +136,39 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await expect(page.getByTestId('send-queue')).toHaveCount(0);
   });
 
+  test('19.1〜19.5 回答の生成を中止でき、中止の表示は再読み込みの後も残り、送信待ちは止まる', async ({ page }) => {
+    const input = page.getByTestId('chat-input');
+    await input.fill('遅延 する質問');
+    await page.getByTestId('send').click();
+    await expect(page.getByTestId('stop')).toBeVisible();
+    await input.fill('次の質問');
+    await expect(page.getByTestId('stop')).toHaveCount(0);
+    await input.press('Enter');
+    await expect(page.getByTestId('send-queue-item')).toHaveCount(1);
+    await page.getByTestId('stop').click();
+    await expect(page.getByTestId('answer-stopped')).toHaveText('回答の生成を中止しました');
+    await expect(page.getByTestId('send-queue-resume')).toBeVisible();
+    await expect(page.getByTestId('message-user')).toHaveCount(1);
+    await page.reload();
+    await expect(page.getByTestId('answer-stopped')).toHaveText('回答の生成を中止しました');
+    await expect(page.getByTestId('copy-answer')).toHaveCount(0);
+    // Esc でも止められる
+    await input.fill('遅延 する質問その 2');
+    await input.press('Enter');
+    await expect(page.getByTestId('stop')).toBeVisible();
+    await input.press('Escape');
+    await expect(page.getByTestId('answer-stopped')).toHaveCount(2);
+  });
+
   test('14.1〜14.3・14.5 生成中の入力を送信待ちに積み、取り消せ、回答の後に順に送られる', async ({ page }) => {
     const input = page.getByTestId('chat-input');
     await input.fill('遅延 する質問');
     await page.getByTestId('send').click();
     await expect(page.getByTestId('progress')).toBeVisible();
-    // 送信ボタンは「送信待ちに追加」になり、Enter でも積める
-    await expect(page.getByTestId('send')).toHaveAttribute('aria-label', '送信待ちに追加');
+    // 入力すると「中止」が「送信待ちに追加」になり、Enter でも積める
+    await expect(page.getByTestId('stop')).toBeVisible();
     await input.fill('待ち 1');
+    await expect(page.getByTestId('send')).toHaveAttribute('aria-label', '送信待ちに追加');
     await page.getByTestId('send').click();
     await expect(input).toHaveValue('');
     await input.fill('待ち 2');

@@ -495,6 +495,14 @@ button.send {
   flex-shrink: 0;
 }
 
+/* 入力欄が空のときは、送信ボタンが「中止」になる */
+.stop-mark {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
 .uploading {
   max-width: var(--chat-column);
   margin: var(--space-2) auto 0;

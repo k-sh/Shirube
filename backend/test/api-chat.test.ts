@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import request from 'supertest';
 import { AgentError } from '../src/services/agent/agent-runner';
+import { GuardrailService, type GuardrailResult } from '../src/services/guardrail.service';
 import { login, parseSse, setup, type TestCtx } from './helpers';
 
 async function newSession(t: { agent: ReturnType<typeof request.agent>; xsrf: string }, body?: object) {
@@ -399,6 +400,122 @@ describe('質問応答(SSE)', () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(aborted).toBe(true);
     server.close();
+  });
+
+  it('中止: 生成中の回答を止めて「中止しました」を残し、統計・評価・次の履歴に含めない。生成中でなければ何もしない', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    const stop = (messageId: number) => a.agent.post(`/api/sessions/${sid}/stop`).set('x-xsrf-token', a.xsrf).send({ messageId });
+    await stop(1).expect(204);
+
+    let started!: () => void;
+    const running = new Promise<void>((r) => (started = r));
+    const original = t.runner.impl;
+    t.runner.impl = (input) =>
+      new Promise((_res, rej) => {
+        input.onThought?.({ kind: 'reasoning', text: '手順を探す' });
+        input.signal.addEventListener('abort', () => rej(new AgentError('処理が中断されました')));
+        started();
+      });
+    const answer = ask(a, sid, '一つ目の質問です。').then((r) => r);
+    await running;
+    const asked = (await a.agent.get(`/api/sessions/${sid}/messages`)).body.messages[0].id as number;
+    // ほかの質問への中止は無視する
+    await stop(asked + 100).expect(204);
+    expect((await a.agent.get(`/api/sessions/${sid}/messages`)).body.busy).toBe(true);
+    await stop(asked).expect(204);
+    const r = await answer;
+    const last = r.events.find((e) => e.event === 'assistant_message')!.data.message as { id: number };
+    expect(last).toMatchObject({ content: '回答の生成を中止しました', status: 'ok', stopped: true, thoughts: [{ kind: 'reasoning', text: '手順を探す' }] });
+    expect(t.c.db.prepare('SELECT COUNT(*) AS n FROM answer_stats').get()).toEqual({ n: 0 });
+    const saved = (await a.agent.get(`/api/sessions/${sid}/messages`)).body;
+    expect(saved.busy).toBe(false);
+    expect(saved.messages[1]).toMatchObject({ stopped: true });
+    await a.agent.put(`/api/sessions/${sid}/messages/${last.id}/feedback`).set('x-xsrf-token', a.xsrf).send({ rating: 'good' }).expect(400);
+
+    t.runner.impl = original;
+    await ask(a, sid, '二つ目の質問です。');
+    expect(t.runner.inputs.at(-1)!.prompt).not.toContain('中止しました');
+    expect(t.runner.inputs.at(-1)!.prompt).not.toContain('一つ目の質問');
+
+    // 他人のセッションは止められない
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const b = await login(t.app, 'bob', 'password1');
+    await b.agent.post(`/api/sessions/${sid}/stop`).set('x-xsrf-token', b.xsrf).send({ messageId: 1 }).expect(404);
+  });
+
+  it('中止: 順番待ちの質問は、枠が空くのを待たずに終わる', async () => {
+    t.c.settings.update({ llm: { maxConcurrent: 1 } });
+    const a = await login(t.app);
+    const [s1, s2] = [await newSession(a), await newSession(a)];
+    let release!: () => void;
+    let started!: () => void;
+    const running = new Promise<void>((r) => (started = r));
+    t.runner.impl = () =>
+      new Promise((res) => {
+        release = () => res({ text: '回答' });
+        started();
+      });
+    const first = ask(a, s1, '一つ目の質問です。').then((r) => r);
+    await running;
+    const second = ask(a, s2, '二つ目の質問です。').then((r) => r);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(t.c.semaphore.waiting).toBe(1);
+    const asked = (await a.agent.get(`/api/sessions/${s2}/messages`)).body.messages[0].id as number;
+    await a.agent.post(`/api/sessions/${s2}/stop`).set('x-xsrf-token', a.xsrf).send({ messageId: asked }).expect(204);
+    const r2 = await second;
+    expect(r2.events.find((e) => e.event === 'assistant_message')!.data.message).toMatchObject({ stopped: true });
+    expect(t.c.semaphore.waiting).toBe(0);
+    release();
+    await first;
+  });
+
+  it('中止: 遮断の確認中に中止しても、遮断する質問は遮断として記録する。要約の途中なら要約を保存しない', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    const stopLast = async () => {
+      const messages = (await a.agent.get(`/api/sessions/${sid}/messages`)).body.messages as { id: number; role: string }[];
+      const id = messages.filter((m) => m.role === 'user').at(-1)!.id;
+      await a.agent.post(`/api/sessions/${sid}/stop`).set('x-xsrf-token', a.xsrf).send({ messageId: id }).expect(204);
+    };
+    const slow = <T>(value: T) => {
+      let open!: () => void;
+      let started!: () => void;
+      const running = new Promise<void>((r) => (started = r));
+      const impl = () =>
+        new Promise<T>((r) => {
+          open = () => r(value);
+          started();
+        });
+      return { impl, running, open: () => open() };
+    };
+    const check = jest.spyOn(GuardrailService.prototype, 'check');
+    for (const allowed of [false, true]) {
+      const g = slow<GuardrailResult>(allowed ? { allowed: true } : { allowed: false, reason: 'pattern', detail: 'x', score: 1 });
+      check.mockImplementationOnce(g.impl);
+      const answer = ask(a, sid, '判定中に止める質問').then((r) => r);
+      await g.running;
+      await stopLast();
+      g.open();
+      const message = (await answer).events.find((e) => e.event === 'assistant_message')!.data.message;
+      expect(message).toMatchObject(allowed ? { stopped: true } : { status: 'blocked' });
+    }
+    check.mockRestore();
+
+    t.c.settings.update({ history: { compressThreshold: 2, keepRecent: 1 }, lightModel: { baseUrl: 'http://127.0.0.1:1/v1', summaryModel: 'm' } });
+    await ask(a, sid, '一つ目の質問です。');
+    await ask(a, sid, '二つ目の質問です。');
+    t.c.db.prepare('UPDATE chat_sessions SET summary = NULL, summarized_count = 0').run();
+    const ctx = slow('');
+    t.c.llm.chat = async (_ep, _m, opts) => {
+      void ctx.impl().catch(() => {});
+      return new Promise((_r, reject) => opts!.signal!.addEventListener('abort', () => reject(new Error('aborted'))));
+    };
+    const answer = ask(a, sid, '要約中に止める質問').then((r) => r);
+    await ctx.running;
+    await stopLast();
+    expect((await answer).events.find((e) => e.event === 'assistant_message')!.data.message).toMatchObject({ stopped: true });
+    expect(t.c.db.prepare('SELECT summary FROM chat_sessions WHERE id = ?').get(sid)).toEqual({ summary: null });
   });
 
   it('履歴が閾値を超えると要約がプロンプトに入る', async () => {

@@ -255,3 +255,11 @@ class ClarifyCardComponent {
   `rendering.spec.ts`(3.x)、`routes.spec.ts`(新規。MockRunner の経路と確認で 7.x、8.x、2.7)、`chat.spec.ts` に 2.8・2.9(送信後と再読み込み後に日時と回答時間が出る)、9.x(MockRunner の思考の過程が生成中に出て、回答で折りたたまれ、再読み込み後も開ける)
 - Unit(`chat.page.spec.ts`・`sidebar-state.spec.ts`): 閉じる・開く(ボタンの出し分け・`aria-expanded`・フォーカスの移動)、閉じても検索の入力が残る、保存した状態の復元(`localStorage` が使えない・不正な値は開く)(15.1〜15.5)
 - E2E(`chat.spec.ts`): 閉じると帯になって会話の欄が広がり、開くと検索の入力が残っている、再読み込みしても閉じたまま(15.2、15.3、15.5)
+
+## 回答の生成の中止(要件 19)
+
+- API: `POST /api/sessions/:id/stop` に `{ messageId }`(止める質問)を送る(本人のセッションだけ)。その質問を生成中でなければ何もしない。`ChatService` がセッションごとの `AbortController` を持ち、中止する。生成中でなければ何もせず 204
+- SSE の接続は切らない。中止したときは、エラーではなく「回答の生成を中止しました」の `assistant_message` を保存して送る(`status='ok'`、`messages.stopped` を 1(AI に渡す履歴には、この回答もその質問も含めない)、思考の過程と調べたナレッジを残し、`answerStats` には入れない)
+- ブラウザの切断による中止は今までどおり
+- 画面: ボタンは 1 つ。`busy()` か「別の画面で生成中」で入力欄が空なら「中止」(■、`type="button"`)、入力があれば「送信待ちに追加」(+)。別の画面で生成中のときに入力があれば、送信は押せない。中止した回答があれば、送信待ちは `stopped` にする
+- モック: `.kiro/specs/chat-view/mockups/stop-answer.html`

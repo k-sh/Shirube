@@ -23,6 +23,7 @@ const patchSchema = z
 const feedbackSchema = z.object({ rating: z.enum(['good', 'bad']), memo: z.string().max(FEEDBACK_MEMO_MAX).default('') });
 const searchSchema = z.object({ q: z.string() });
 const messageIdParam = z.coerce.number().int().positive();
+const stopSchema = z.object({ messageId: z.number().int().positive() });
 const askSchema = z.object({
   content: z.string().max(100_000),
   fileIds: z.array(z.string().max(64)).max(10).default([]),
@@ -81,6 +82,13 @@ export function sessionRoutes(c: Container): Router {
   r.get('/:id/messages', (req, res) => {
     const s = owned(req);
     res.json({ session: toPublicSession(s), messages: c.chat.listMessages(s.id), busy: c.chat.isBusy(s.id) });
+  });
+
+  // 生成中の回答の中止(生成中でなければ何もしない)
+  r.post('/:id/stop', (req, res) => {
+    const s = owned(req);
+    c.chat.stop(s.id, parse(stopSchema, req.body).messageId);
+    res.status(204).end();
   });
 
   // 回答へのフィードバック(評価と任意のメモ。写しは管理者が改善に使う)

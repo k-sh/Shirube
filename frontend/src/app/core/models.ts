@@ -160,6 +160,8 @@ export interface Message {
   system?: string;
   /** 回答で調べたナレッジ(ナレッジが複数ある回答のみ) */
   knowledge?: KnowledgeSelection;
+  /** 利用者が生成を中止した回答 */
+  stopped?: boolean;
   /** 自分のフィードバック(ある回答のみ) */
   feedback?: Feedback;
   createdAt: string;
