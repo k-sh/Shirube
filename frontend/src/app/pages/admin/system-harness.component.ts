@@ -65,7 +65,7 @@ export class SystemHarnessComponent {
    */
   how(on: string[]): string {
     if (on.length === 0) return 'すべてのナレッジから AI が選ぶ';
-    return on.length === 1 ? `必ず ${on[0]}` : `${on.length} つから AI が選ぶ`;
+    return on.length === 1 ? `${on[0]} を調べる` : `${on.length} つから AI が選ぶ`;
   }
 
   /**

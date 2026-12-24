@@ -194,18 +194,19 @@ export class AgentTrialService {
       const s = this.d.getSettings();
       const runner = this.d.runners[s.agent.runner];
       if (!runner) throw new AgentError('エージェントが設定されていません');
-      // 選ぶ手がかり(ナレッジの説明・紐付け)は保存済みの設定を使う
+      // 選ぶ手がかり(共通の指示・ナレッジの説明)も、編集中の内容を使う
+      const workspace = this.d.workspace.shadow(homeBase, s, plan);
       const expanded = this.d.prompts.expand(question, plan);
       const selection = await this.d.selector.select({
         question: expanded.content,
         system,
         model,
         signal,
+        workspace,
         onSelecting: () => emit({ type: 'progress', text: '調べるナレッジを選んでいます…' }),
       });
       const names = expanded.knowledge && !selection.names.includes(expanded.knowledge) ? [...selection.names, expanded.knowledge] : selection.names;
-      if (selection.source !== 'single') emit({ type: 'progress', text: `調べるナレッジ: ${names.join('、')}` });
-      const workspace = this.d.workspace.shadow(homeBase, s, plan);
+      if (selection.source !== 'single' && names.length) emit({ type: 'progress', text: `調べるナレッジ: ${names.join('、')}` });
       const outcome = await new Orchestrator(
         { workspace, runner, semaphore: this.d.semaphore, maxConcurrent: s.llm.maxConcurrent, citation: this.d.citation },
         {

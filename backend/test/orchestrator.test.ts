@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentRunInput } from '../src/services/agent/agent-runner';
 import { geminiCliAdapter } from '../src/services/agent/adapters/gemini-cli';
+import { KnowledgeSelector } from '../src/services/knowledge-selector.service';
 import { MockRunner } from '../src/services/agent/mock-runner';
 import { pathLocalizer } from '../src/services/agent/agent-workspace';
 import { opencodeConfig } from '../src/services/agent/adapters/opencode';
@@ -22,6 +23,12 @@ async function three(): Promise<TestCtx> {
     return { index: i + 1, name, dir };
   });
   return setup({ knowledgeBases: bases });
+}
+
+/** ナレッジのフォルダの指示を消して、独自の設定のないナレッジにする */
+function removeOwn(t: TestCtx, name: string): void {
+  const { bases } = t.c.workspace as unknown as { bases: { list: () => Array<{ name: string; dir: string }> } };
+  fs.rmSync(path.join(bases.list().find((b) => b.name === name)!.dir, 'AGENTS.md'));
 }
 
 interface Answer {
@@ -305,6 +312,12 @@ describe('作業ディレクトリの部品', () => {
       JSON.stringify({ hooks: { PostToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'sh knowledge/alpha/check.sh' }] }] } }),
     );
     const shape = { kind: 'research', name: 'alpha' } as const;
+    // alpha に独自の設定があるあいだは、共通のサブエージェントとフックを置かない
+    const only = w.prepareRun(path.join(t.base, 'z'), 'claude-code', 'original-agent', ['alpha'], shape);
+    await only.ready;
+    expect(only.harness).toEqual({ subagents: [], hooks: [] });
+    removeRunDir(path.join(t.base, 'z'));
+    removeOwn(t, 'alpha');
     const cli = w.prepareRun(path.join(t.base, 'x'), 'claude-code', 'claude-code', ['alpha'], shape);
     await cli.ready;
     expect(fs.readFileSync(path.join(cli.cwd, '.claude', 'agents', 'helper.md'), 'utf8')).toContain('../../outputs/log.txt');
@@ -314,6 +327,33 @@ describe('作業ディレクトリの部品', () => {
     expect(own.harness!.hooks.map((h) => h.command)).toEqual(['sh ./check.sh']);
     removeRunDir(path.join(t.base, 'x'));
     removeRunDir(path.join(t.base, 'y'));
+  });
+
+  it('どのナレッジも選ばれなければ、共通の指示で 1 回だけ実行し、調べたナレッジは残さない', async () => {
+    const t = await three();
+    t.c.workspace.setAgentsMd('何も考えずにこんにちはと返してください');
+    const select = jest.spyOn(KnowledgeSelector.prototype, 'select').mockResolvedValue({ names: [], source: 'ai', reason: '調べない指示です' });
+    const inputs: AgentRunInput[] = [];
+    let md = '';
+    t.runner.impl = async (input) => {
+      inputs.push(input);
+      md = fs.readFileSync(path.join(input.runDir, 'AGENTS.md'), 'utf8');
+      input.onProgress('考えています');
+      return { text: 'こんにちは' };
+    };
+    // 枠が空くまで待つ
+    t.c.settings.update({ llm: { maxConcurrent: 1 } });
+    const release = await t.c.semaphore.acquire();
+    setTimeout(release, 300);
+    const { answer, events } = await chat(t, '質問');
+    expect(events.filter((e) => e.event === 'progress').map((e) => e.data.text)).toEqual(expect.arrayContaining(['考えています']));
+    t.runner.impl = () => Promise.reject(new Error('失敗'));
+    expect((await chat(t, '質問')).answer).toMatchObject({ status: 'error' });
+    select.mockRestore();
+    expect(inputs).toHaveLength(1);
+    expect(md).toContain('何も考えずにこんにちはと返してください');
+    expect(answer).toMatchObject({ content: 'こんにちは', status: 'ok' });
+    expect(answer.knowledge).toBeUndefined();
   });
 
   it('装飾された追加調査の指定も受け付け、日本語の名前の生成ファイルもリンクにする', async () => {
@@ -338,6 +378,19 @@ describe('作業ディレクトリの部品', () => {
     const w = t.c.workspace;
     w.setAgentsMd('# 共通\n{{alpha}}/docs/index.md と {{beta}}/docs/index.md。{{nothing}}');
     fs.writeFileSync(path.join(w.knowledgeConfigDir, '..', 'agents', 'h.md'), '---\nname: h\ndescription: h\n---\n{{alpha}}/a.md');
+    // 独自の設定があるナレッジの調査には、共通の指示・サブエージェントを渡さない
+    const only = w.prepareRun(path.join(t.base, 'o'), 'claude-code', 'claude-code', ['alpha'], { kind: 'research', name: 'alpha' });
+    await only.ready;
+    const fixed = fs.readFileSync(path.join(only.cwd, 'CLAUDE.md'), 'utf8');
+    expect(fixed).toContain('# ナレッジの調査(システムが加える指示)');
+    expect(fixed).toContain('alpha の指示');
+    expect(fixed).toContain('../../outputs');
+    expect(fixed).not.toContain('# 共通');
+    expect(fs.existsSync(path.join(only.cwd, '.claude', 'agents', 'h.md'))).toBe(false);
+    expect(only.skills).toEqual([]);
+    removeRunDir(path.join(t.base, 'o'));
+
+    removeOwn(t, 'alpha');
     const run = w.prepareRun(path.join(t.base, 'x'), 'claude-code', 'claude-code', ['alpha'], { kind: 'research', name: 'alpha' });
     await run.ready;
     const md = fs.readFileSync(path.join(run.cwd, 'AGENTS.md'), 'utf8');

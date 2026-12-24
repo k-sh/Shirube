@@ -104,7 +104,7 @@ export class Orchestrator {
    */
   async run(): Promise<OrchestratorResult> {
     const { names } = this.q;
-    // ナレッジは必ず 1 つ以上ある(選べないときは、すべて)
+    if (names.length === 0) return this.common();
     if (names.length === 1) return this.single(names[0]);
 
     const settled = await Promise.allSettled(names.map((name) => this.research(name, false)));
@@ -143,6 +143,24 @@ export class Orchestrator {
       added,
       failed,
     };
+  }
+
+  /**
+   * どのナレッジも選ばれなかったときは、共通の設定だけで 1 回実行する(候補のナレッジは置く)。
+   *
+   * @returns 回答
+   */
+  private async common(): Promise<OrchestratorResult> {
+    const r = await this.invoke({
+      base: this.q.runDir,
+      knowledge: this.q.others.map((o) => o.name),
+      shape: { kind: 'merge' },
+      onProgress: (text) => this.q.emit({ type: 'progress', text }),
+      onStart: () => undefined,
+      onWait: () => this.q.emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' }),
+      prompt: (attachments, attachmentsPath) => this.q.prompt(attachments, attachmentsPath),
+    });
+    return { text: r.text, citationBase: '', outputDir: r.outputDir, skills: r.skills, routes: [], thoughts: this.thoughts, added: [], failed: [] };
   }
 
   /**

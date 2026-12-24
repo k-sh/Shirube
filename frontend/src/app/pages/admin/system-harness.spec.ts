@@ -48,7 +48,7 @@ describe('SystemHarnessComponent(admin-view 要件 33)', () => {
     });
     await settle(f);
     expect(Array.from(el.querySelectorAll('tbody td.sys'), (e) => e.textContent)).toEqual(['指定なし', 's1', 's2', 'constructor']);
-    expect(how(el)).toEqual(['必ず b', '2 つから AI が選ぶ', 'すべてのナレッジから AI が選ぶ', 'すべてのナレッジから AI が選ぶ']);
+    expect(how(el)).toEqual(['b を調べる', '2 つから AI が選ぶ', 'すべてのナレッジから AI が選ぶ', 'すべてのナレッジから AI が選ぶ']);
     expect(save(el).disabled).toBe(true);
     box(el, '指定なし で a を調べる').click();
     box(el, 's1 で c を調べる').click();

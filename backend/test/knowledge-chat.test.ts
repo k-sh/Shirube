@@ -56,6 +56,11 @@ describe('チャットでの調べるナレッジとプロンプト', () => {
     // 試し実行も同じ決め方
     const trial = await agent.post('/api/admin/agent-config/trial').set('x-xsrf-token', xsrf).send({ question: '/report beta' });
     expect(trial.text).toContain('調べるナレッジ: beta、alpha');
+
+    // AI がどれも選ばなくても、呼んだプロンプトのナレッジは調べ、その理由を残す
+    const select = jest.spyOn(KnowledgeSelector.prototype, 'select').mockResolvedValue({ names: [], source: 'ai', reason: '調べません' });
+    expect((await ask('/report x'))['knowledge']).toEqual({ names: ['alpha'], source: 'system', reason: 'プロンプトの指定' });
+    select.mockRestore();
   });
 
   it('選択の手がかりがないとき・名前が重なるプロンプト・入力の置き換え', async () => {
