@@ -48,7 +48,7 @@ export interface OrchestratorRequest {
   /** 添付ファイルを置いて、名前を返す */
   attach: (dir: string) => string[];
   /** 実行の準備ができたものから、AI に渡すプロンプトを作る */
-  prompt: (attachments: string[], attachmentsPath: string, picked: { skills: string[] | null; subagents: string[] | null }) => string;
+  prompt: (attachments: string[], attachmentsPath: string) => string;
   emit: (e: OrchestratorEvent) => void;
   onSubagent?: (name: string) => void;
   audit?: AgentRunInput['audit'];
@@ -159,7 +159,7 @@ export class Orchestrator {
       onProgress: (text) => this.q.emit({ type: 'progress', text }),
       onStart: () => undefined,
       onWait: () => this.q.emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…' }),
-      prompt: (attachments, attachmentsPath, picked) => this.q.prompt(attachments, attachmentsPath, picked),
+      prompt: (attachments, attachmentsPath) => this.q.prompt(attachments, attachmentsPath),
     });
     return {
       text: r.text,
@@ -184,7 +184,7 @@ export class Orchestrator {
         onProgress: (text) => this.q.emit({ type: 'progress', text, knowledge: name }),
         onWait: () => state('waiting'),
         onStart: () => state('running'),
-        prompt: (attachments, attachmentsPath, picked) => this.q.prompt(attachments, attachmentsPath, picked),
+        prompt: (attachments, attachmentsPath) => this.q.prompt(attachments, attachmentsPath),
       });
       const route = extractRoute(r.text, { skills: r.skills, systems: this.q.systems });
       const outputs = this.files(r.outputDir);
@@ -246,7 +246,7 @@ export class Orchestrator {
       onWait: () => this.q.emit({ type: 'progress', text: '他の質問を処理中のため順番待ちしています…', knowledge: MERGE_LABEL }),
       onStart: () => undefined,
       merge: true,
-      prompt: (attachments, attachmentsPath, picked) => [instructions, ...answers, this.q.prompt(attachments, attachmentsPath, picked)].join('\n\n'),
+      prompt: (attachments, attachmentsPath) => [instructions, ...answers, this.q.prompt(attachments, attachmentsPath)].join('\n\n'),
     });
   }
 
@@ -264,12 +264,12 @@ export class Orchestrator {
     const { workspace, runner, semaphore } = this.d;
     const { q } = this;
     this.checkAbort();
-    const run = workspace.prepareRun(o.base, q.layout, q.runnerKind, q.system, o.knowledge, o.shape);
+    const run = workspace.prepareRun(o.base, q.layout, q.runnerKind, o.knowledge, o.shape);
     await run.ready;
     const attachments = q.attach(run.attachmentsDir);
     const relative = (dir: string): string => `${path.relative(run.cwd, dir).split(path.sep).join('/')}/`;
     const collector = new ThoughtCollector([...workspace.runMasks(o.base, run.cwd, q.runnerKind, o.shape), ...(q.masks ?? [])], o.label);
-    const prompt = o.prompt(attachments, relative(run.attachmentsDir), run.picked);
+    const prompt = o.prompt(attachments, relative(run.attachmentsDir));
     if (semaphore.running >= this.d.maxConcurrent) o.onWait();
     const release = await semaphore.acquire();
     try {

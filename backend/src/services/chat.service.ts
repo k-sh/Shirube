@@ -202,7 +202,7 @@ export class ChatService {
           model,
           signal,
           attach: (dir) => this.copyAttachments(q.files, dir),
-          prompt: (attachments, attachmentsPath, picked) => renderPrompt(ctx, question, attachments, system, picked.skills, picked.subagents, attachmentsPath),
+          prompt: (attachments, attachmentsPath) => renderPrompt(ctx, question, attachments, system, attachmentsPath),
           emit: (e) => {
             if (e.type === 'thought') thoughts.push(e.step);
             emit(e);

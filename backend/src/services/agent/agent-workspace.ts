@@ -36,7 +36,7 @@ import { runnerInfo, type AgentRunnerKind } from './runner-info';
 import type { AppSettings } from '../settings.service';
 import { resolveWithin } from '../safe-path';
 import { buildAgentsMd } from './agents-md-template';
-import { selectForSystem, systemsFor, type HarnessEntry } from '../system-harness';
+import { knowledgeCandidates, type SystemKnowledge } from '../system-knowledge';
 import type { PathMask } from './thoughts';
 import { lintConfigFile, type LintFinding } from './agent-lint';
 
@@ -175,8 +175,8 @@ export class AgentWorkspace {
     private readonly bases: KnowledgeBases,
     /** 案内できるシステム(AGENTS.md の {{SYSTEMS}} に埋め込む) */
     private readonly getSystems: () => string[] = () => [],
-    /** システムごとに使うスキル・サブエージェント・フック(AGENTS.md の自動生成とフックの選択に使う) */
-    private readonly getSystemHarness: () => Record<string, HarnessEntry> = () => ({}),
+    /** 対象システムごとの、調べるナレッジの候補 */
+    private readonly getSystemKnowledge: () => SystemKnowledge = () => ({ unspecified: [], systems: {} }),
   ) {
     this.baseDir = path.join(dataDir, 'agent');
     this.skillsDir = path.join(this.baseDir, 'skills');
@@ -227,15 +227,6 @@ export class AgentWorkspace {
   setAgentsMd(content: string): void {
     if (Buffer.byteLength(content) > MAX_SKILL_FILE_BYTES) throw new AppError('TOO_LARGE', 'AGENTS.md が大きすぎます');
     fs.writeFileSync(this.agentsMdPath, content);
-  }
-
-  /**
-   * システムごとの構成(案内できるシステムと対応づけ)。
-   *
-   * @returns 設定の `app` のうち対応づけに使う部分
-   */
-  private harnessApp(): { systems: string[]; systemHarness: Record<string, HarnessEntry> } {
-    return { systems: this.getSystems(), systemHarness: this.getSystemHarness() };
   }
 
   /**
@@ -323,23 +314,18 @@ export class AgentWorkspace {
   }
 
   /**
-   * 対象システムに紐づくナレッジ。そのシステムにチェックのある共通の SKILL が参照するものと、
-   * チェックのあるナレッジの SKILL・サブエージェントのナレッジ。
+   * 管理画面で決めた、調べるナレッジの候補。
    *
-   * @param system - 対象システム
-   * @returns ナレッジの名前(登録順)
+   * @param system - 対象システム(null は指定なし)
+   * @returns 登録されているナレッジの名前(登録順)。指定していなければ空(すべてが候補)
    */
-  knowledgeForSystem(system: string): string[] {
-    const app = this.harnessApp();
-    const skills = this.listSkills();
-    const out = new Set<string>();
-    for (const s of skills) if (systemsFor(app, 'skills', s.name).includes(system)) for (const k of s.knowledge) out.add(k.name);
-    const entry = Object.hasOwn(app.systemHarness, system) ? app.systemHarness[system] : undefined;
-    for (const key of [...(entry?.skills ?? []), ...(entry?.subagents ?? [])]) if (key.includes('/')) out.add(key.split('/')[0]);
-    return this.bases
-      .list()
-      .map((b) => b.name)
-      .filter((n) => out.has(n));
+  knowledgeCandidates(system: string | null): string[] {
+    return knowledgeCandidates(
+      this.getSystemKnowledge(),
+      this.getSystems(),
+      system,
+      this.bases.list().map((b) => b.name),
+    );
   }
 
   /**
@@ -421,10 +407,8 @@ export class AgentWorkspace {
       name: s.name,
       description: s.description,
       knowledge: s.knowledge.map((k) => ({ index: Number(k.variable.slice('KNOWLEDGE_DIR'.length)), name: k.name })),
-      systems: systemsFor(this.harnessApp(), 'skills', s.name),
     }));
-    const app = this.harnessApp();
-    const subagents = this.listAgents().map((a) => ({ name: a.name, description: a.description, systems: systemsFor(app, 'subagents', a.name) }));
+    const subagents = this.listAgents().map((a) => ({ name: a.name, description: a.description }));
     return buildAgentsMd({ knowledge, skills, subagents, systems: this.getSystems() });
   }
 
@@ -1161,7 +1145,6 @@ export class AgentWorkspace {
    * @param runDir - 作る実行ディレクトリ
    * @param layout - AGENT 設定のディレクトリ構成(その配置でも指示ファイルと SKILL を置く)
    * @param runner - 実行方式(その方式の指示ファイル・SKILL のディレクトリも置き、Codex 以外は設定の場所を実行ディレクトリへ写す)
-   * @param system - 対象システム(フックのうち、そのシステムにチェックのあるものだけをまとめる。null は指定なしで、すべて)
    * @param knowledge - 調べるナレッジ(省略時はすべて)
    * @param shape - 調査(ナレッジ 1 つ)か、まとめの実行。指定すると `runDir` の下の `knowledge/` の中で起動し、出力と添付は `runDir` の直下に置く
    * @returns AI を起動する場所、生成ファイルの出力先、添付ファイルを置くディレクトリ、AI に渡したスキルの名前、置いたサブエージェントの名前、フックを置いたか、実行ごとの設定の場所(Codex・direct・mock は undefined)
@@ -1170,7 +1153,6 @@ export class AgentWorkspace {
     runDir: string,
     layout: AgentConfigLayout = 'codex',
     runner: AgentRunnerKind = 'codex',
-    system: string | null = null,
     knowledge?: string[],
     shape?: RunShape,
   ): {
@@ -1183,8 +1165,6 @@ export class AgentWorkspace {
     configHome: string | undefined;
     harness?: AgentHarness;
     ready: Promise<unknown>;
-    /** 対象システムで使う SKILL・サブエージェント(置いた名前。紐付けがなければ null) */
-    picked: { skills: string[] | null; subagents: string[] | null };
     /** ナレッジのフォルダから読んだ SKILL(スクリプトを実行させない) */
     noScripts: string[];
   } {
@@ -1220,7 +1200,7 @@ export class AgentWorkspace {
       fs.mkdirSync(path.dirname(path.join(cwd, extra)), { recursive: true });
       fs.writeFileSync(path.join(cwd, extra), instructions);
     }
-    const { subagents, hooks, harness } = this.placeExtras(cwd, layout, runner, system, placed.agents, localize);
+    const { subagents, hooks, harness } = this.placeExtras(cwd, layout, runner, placed.agents, localize);
     // Codex 以外の CLI は、設定のひな形を実行ごとの場所へ写す(同時に動く実行が状態を共有しない)
     let configHome: string | undefined;
     if (runner !== 'codex' && info.configEnv) {
@@ -1245,28 +1225,9 @@ export class AgentWorkspace {
         shape?.kind === 'research' ? placeEntries(b.dir, cwd, this.mirrorDir) : placeKnowledge(b.dir, path.join(link, b.name), this.mirrorDir),
       ),
     );
-    // システムごとの構成での名前(共通は名前、ナレッジのものは `<ナレッジ>/<名前>`)で選び、置いた名前に戻す
-    const pick = (kind: 'skills' | 'subagents', entries: Array<{ name: string; key: string }>): string[] | null => {
-      const keys = selectForSystem(
-        this.harnessApp(),
-        system,
-        kind,
-        entries.map((e) => e.key),
-      );
-      return keys && entries.filter((e) => keys.includes(e.key)).map((e) => e.name);
-    };
-    const self = (name: string): { name: string; key: string } => ({ name, key: name });
-    const skills = [...all.map((s) => self(s.name)), ...placed.skills];
-    const agentKeys = new Map(placed.agents.map((a) => [a.name, a.key]));
-    const picked = {
-      skills: pick('skills', skills),
-      subagents: pick(
-        'subagents',
-        subagents.map((name) => ({ name, key: agentKeys.get(name) ?? name })),
-      ),
-    };
+    const skills = [...all.map((s) => s.name), ...placed.skills.map((s) => s.name)];
     const noScripts = placed.skills.filter((s) => s.fromFolder).map((s) => s.name);
-    return { cwd, outputDir, attachmentsDir, skills: skills.map((s) => s.name), subagents, hooks, configHome, harness, ready, picked, noScripts };
+    return { cwd, outputDir, attachmentsDir, skills, subagents, hooks, configHome, harness, ready, noScripts };
   }
 
   /**
@@ -1309,12 +1270,11 @@ export class AgentWorkspace {
   }
 
   /**
-   * サブエージェントを構成のディレクトリへ置き、フック(対象システムにチェックのあるものだけ)を 1 つにまとめて構成のフックの設定の場所へ書く。
+   * サブエージェントを構成のディレクトリへ置き、フックを 1 つにまとめて構成のフックの設定の場所へ書く。
    *
    * @param runDir - 実行ディレクトリ
    * @param layout - AGENT 設定のディレクトリ構成
    * @param runner - 今の実行方式(構成の CLI と違えば、その CLI は読まないので何も置かない)
-   * @param system - 対象システム(null は指定なし)
    * @param own - 調べるナレッジのサブエージェント
    * @param localize - 指示やコマンドのパスを、起動する場所に合わせる関数
    * @returns 置いたサブエージェントの名前と、フックを置いたか
@@ -1323,14 +1283,13 @@ export class AgentWorkspace {
     runDir: string,
     layout: AgentConfigLayout,
     runner: string,
-    system: string | null,
     own: PlacedAgent[],
     localize: (text: string) => string,
   ): { subagents: string[]; hooks: boolean; harness?: AgentHarness } {
     const l = LAYOUTS[layout];
     // original-agent はファイルを置かず、どの構成のものも内容を読み取って渡す
     if (runner === 'original-agent') {
-      const read = this.readHarness(system);
+      const read = this.readHarness();
       const added = own.map((a) => ({ name: a.name, description: a.description, instructions: a.instructions }));
       const common = read.harness.subagents.map((a) => ({ ...a, instructions: this.expandKnowledge(a.instructions) }));
       const agents = [...common, ...added].map((a) => ({ ...a, instructions: localize(a.instructions) }));
@@ -1349,7 +1308,7 @@ export class AgentWorkspace {
       for (const a of own) fs.writeFileSync(path.join(dir, `${a.name}${format.agentExt}`), localize(agentFile(a, format.agentExt)));
     }
     const subagents = [...agents.map((a) => a.name), ...own.map((a) => a.name)];
-    const contents = l.runner === runner ? this.hookContents(system).map((c) => localize(this.expandKnowledge(c))) : [];
+    const contents = l.runner === runner ? this.hookContents().map((c) => localize(this.expandKnowledge(c))) : [];
     // Codex の出力には呼び出したサブエージェントの名前がないため、記録するフックを加える
     if (runner === 'codex' && subagents.length > 0) contents.push(subagentRecorder(runDir));
     const merged = mergeHooks(contents);
@@ -1362,34 +1321,25 @@ export class AgentWorkspace {
   }
 
   /**
-   * 対象システムに合わせて選んだフックのファイルを読む。
+   * フックのファイルを読む。
    *
-   * @param system - 対象システム(null は指定なし)
    * @returns ファイルの内容(名前順)
    */
-  private hookContents(system: string | null): string[] {
-    const hooks = this.listHooks();
-    const picked = selectForSystem(
-      this.harnessApp(),
-      system,
-      'hooks',
-      hooks.map((h) => h.name),
-    );
-    return hooks.filter((h) => picked === null || picked.includes(h.name)).map((h) => fs.readFileSync(path.join(this.hooksDir, h.file), 'utf8'));
+  private hookContents(): string[] {
+    return this.listHooks().map((h) => fs.readFileSync(path.join(this.hooksDir, h.file), 'utf8'));
   }
 
   /**
    * original-agent に渡すサブエージェント(指示の本文があるもの)とフックを読み取る。
    *
-   * @param system - 対象システム(null は指定なし)
    * @returns サブエージェントの名前と中身、使うフック
    */
-  private readHarness(system: string | null): { subagents: string[]; hooks: boolean; harness: AgentHarness } {
+  private readHarness(): { subagents: string[]; hooks: boolean; harness: AgentHarness } {
     const subagents = this.listAgents().flatMap((a) => {
       const instructions = agentInstructions(a.file, fs.readFileSync(path.join(this.agentsDir, a.file), 'utf8'));
       return instructions ? [{ name: a.name, description: a.description, instructions }] : [];
     });
-    const hooks = normalizeHooks(this.hookContents(system));
+    const hooks = normalizeHooks(this.hookContents());
     return { subagents: subagents.map((a) => a.name), hooks: hooks.length > 0, harness: { subagents, hooks } };
   }
 
@@ -1403,7 +1353,7 @@ export class AgentWorkspace {
    * @returns 写しの作業場所
    */
   shadow(homeBase: string, settings: AppSettings, plan: { writes: Map<string, string>; removes: string[] } | null): AgentWorkspace {
-    const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems, this.getSystemHarness);
+    const shadow = new AgentWorkspace(homeBase, this.bases, this.getSystems, this.getSystemKnowledge);
     shadow.configFiles = new Map(this.configFiles);
     if (fs.existsSync(this.agentsMdPath)) fs.copyFileSync(this.agentsMdPath, shadow.agentsMdPath);
     fs.cpSync(this.skillsDir, shadow.skillsDir, { recursive: true });

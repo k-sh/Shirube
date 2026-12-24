@@ -65,12 +65,12 @@ export class PromptCommands {
   /**
    * 呼び出せるプロンプトの一覧。
    *
-   * @param system - 対象システム(指定すると、そのシステムに紐づくナレッジのものだけ。紐付けがなければすべて)
+   * @param system - 対象システム(指定すると、そのシステムの候補のナレッジのものだけ。候補を決めていなければすべて)
    * @returns 一覧(呼び出す文字の順)
    */
   list(system: string | null): PromptInfo[] {
     const all = this.all();
-    const linked = system === null ? [] : this.workspace.knowledgeForSystem(system);
+    const linked = system === null ? [] : this.workspace.knowledgeCandidates(system);
     return all
       .filter((p) => !linked.length || linked.includes(p.knowledge))
       .map(({ name, knowledge, description }) => ({

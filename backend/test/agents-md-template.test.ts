@@ -39,21 +39,6 @@ describe('buildAgentsMd', () => {
     expect(two).toContain(
       '{"clarify":{"question":"どのシステムについての質問ですか?","reason":"『夜間バッチ』は a と b の両方にあります","options":["a","b","どちらも調べる"]}}',
     );
-    // システムごとの対応づけがあるときは、スキルの行に使うシステムと、選び方の一文を加える
-    const linked = buildAgentsMd({
-      subagents: [],
-      knowledge,
-      skills: [
-        { ...skills[0], systems: ['a', 'b{{X}}'] },
-        { ...skills[1], systems: [] },
-      ],
-      systems: ['a', 'b{{X}}'],
-    });
-    expect(linked).toContain('(調べるナレッジ: `knowledge/sys2/`、`knowledge/sys5/`)(使うシステム: a、b\uFF5B\uFF5BX\uFF5D\uFF5D)');
-    expect(linked).toContain('(使うシステム: 指定なし。対象システムを指定しない質問だけ)');
-    expect(linked).toContain(
-      '- 対象システムが指定されたときは、そのシステムを使うスキルの中から選んでください。指定がないときは、すべてのスキルから選んでください。',
-    );
     // 経路のブロックは JSON として読める
     const block = /```knowledge-compass\n {2}(.*)\n/.exec(md) as RegExpExecArray;
     expect(JSON.parse(block[1]).routes[0].system).toBe('販売"系');

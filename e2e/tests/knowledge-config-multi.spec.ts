@@ -110,22 +110,23 @@ test.describe('knowledge-qa-system: ナレッジごとの AGENT 設定', () => {
       await save({ systems: ['受注システム'] });
       await page.goto('/admin');
       await openHarness(page, 'systems');
-      const searched = page.getByTestId('system-knowledge').locator('tbody tr td').nth(1);
-      await expect(searched).toHaveText('指定なし(AI が選ぶ)');
-      await page.getByLabel('system1/runbook を 受注システム で使う').check();
-      await expect(searched).toHaveText('system1');
-      await page.getByTestId('system-skills-save').click();
-      await expect(page.getByTestId('system-skills-saved')).toBeVisible();
+      const how = page.getByTestId('system-knowledge').locator('tbody tr', { hasText: '受注システム' }).getByTestId('system-knowledge-how');
+      await expect(how).toHaveText('すべてのナレッジから AI が選ぶ');
+      await page.getByLabel('受注システム で system1 を調べる').check();
+      await expect(how).toHaveText('必ず system1');
+      await page.screenshot({ path: test.info().outputPath('system-knowledge.png') });
+      await page.getByTestId('system-knowledge-save').click();
+      await expect(page.getByTestId('system-knowledge-saved')).toBeVisible();
 
       await page.goto('/chat');
       await page.getByTestId('system-select').selectOption('受注システム');
       await page.getByTestId('chat-input').fill('連絡先を教えて');
       await page.getByTestId('chat-input').press('Enter');
       const used = page.getByTestId('answer-knowledge');
-      await expect(used).toContainText('対象システム「受注システム」の紐付け');
+      await expect(used).toContainText('対象システム「受注システム」の設定');
       await expect(used).not.toContainText('system2');
     } finally {
-      await save({ systems: [], systemHarness: {} });
+      await save({ systems: [], systemKnowledge: { unspecified: [], systems: {} } });
     }
   });
 });

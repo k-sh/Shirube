@@ -71,7 +71,7 @@ describe('チャットでの調べるナレッジとプロンプト', () => {
     expect(prompts.list(null).map((p) => p.command)).toEqual(['/alpha-same', '/beta-same']);
     expect(prompts.expand('/same x')).toEqual({ content: '/same x', knowledge: null });
     expect(prompts.expand('/alpha-same')).toEqual({ content: ' を確認'.trim().padStart(4, ' '), knowledge: 'alpha' });
-    t.c.settings.update({ app: { systems: ['受注'], systemHarness: { 受注: { skills: ['beta/x'], subagents: [], hooks: [] } } } });
+    t.c.settings.update({ app: { systems: ['受注'], systemKnowledge: { unspecified: [], systems: { 受注: ['beta'] } } } });
     expect(prompts.list('受注').map((p) => p.knowledge)).toEqual(['beta']);
 
     const sent: string[] = [];
@@ -152,14 +152,14 @@ describe('チャットでの調べるナレッジとプロンプト', () => {
       'rules/plain.md': '条件なし',
     });
     t.c.settings.update({
-      app: { systems: ['受注'], systemHarness: { 受注: { skills: ['knowledge-search'], subagents: ['beta/x'], hooks: [] } } },
+      app: { systems: ['受注'], systemKnowledge: { unspecified: [], systems: { 受注: ['beta', 'alpha'] } } },
       agent: { extraConfigToml: 'project_doc_max_bytes = 2000' },
     });
-    expect(ws.knowledgeForSystem('受注')).toEqual(['alpha', 'beta']);
+    expect(ws.knowledgeCandidates('受注')).toEqual(['alpha', 'beta']);
     expect([...ws.readConfigFiles().keys()]).not.toContain('knowledge/alpha/skills/own/data.bin');
     expect(ws.buildConfigToml(t.c.settings.get()).match(/project_doc_max_bytes/g)).toHaveLength(1);
     const run = path.join(t.base, 'run');
-    const r = ws.prepareRun(run, 'codex', 'codex', null, ['alpha']);
+    const r = ws.prepareRun(run, 'codex', 'codex', ['alpha']);
     await r.ready;
     const skills = path.join(run, '.agents', 'skills');
     expect(fs.readFileSync(path.join(skills, 'own', 'data.bin')).includes(0)).toBe(true);

@@ -221,8 +221,7 @@ export class AgentTrialService {
           codexHome: workspace.codexHome,
           masks: [{ from: this.d.workspace.homeDir, to: '~' }],
           attach: () => [],
-          prompt: (_attachments, _path, picked) =>
-            renderPrompt({ summary: null, recent: [], compressed: false }, expanded.content, [], system, picked.skills, picked.subagents),
+          prompt: () => renderPrompt({ summary: null, recent: [], compressed: false }, expanded.content, [], system),
           emit,
         },
       ).run();

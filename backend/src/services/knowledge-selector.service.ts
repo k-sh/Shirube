@@ -60,7 +60,7 @@ export class KnowledgeSelector {
   ) {}
 
   /**
-   * 対象システムに紐づくナレッジがあればそれを、なければ AI に選ばせる。選べなければすべて。
+   * 管理画面で決めた候補(なければすべて)から、AI に選ばせる。候補が 1 つならそれを使い、選べなければ候補のすべて。
    *
    * @param req - 質問と手がかり
    * @returns 調べるナレッジ
@@ -70,15 +70,21 @@ export class KnowledgeSelector {
     const all = this.workspace.knowledgeSummaries(s.agent.configLayout);
     const names = all.map((k) => k.name);
     if (names.length === 1) return { names, source: 'single', reason: '' };
-    if (req.system !== null) {
-      const linked = this.workspace.knowledgeForSystem(req.system);
-      if (linked.length) return { names: linked, source: 'system', reason: `対象システム「${req.system}」の紐付け` };
+    const configured = this.workspace.knowledgeCandidates(req.system);
+    const candidates = configured.length ? configured : names;
+    if (candidates.length === 1) {
+      return {
+        names: candidates,
+        source: 'system',
+        reason: req.system === null ? '対象システムの指定がないときの設定' : `対象システム「${req.system}」の設定`,
+      };
     }
+    const listed = all.filter((k) => candidates.includes(k.name));
     req.onSelecting?.();
-    const fallback: KnowledgeSelection = { names, source: 'all', reason: '選べなかったため、すべて調べました' };
+    const fallback: KnowledgeSelection = { names: candidates, source: 'all', reason: '選べなかったため、候補をすべて調べました' };
     // モックの実行方式は LLM を呼ばず、質問に名前のあるナレッジを選ぶ(E2E で確かめる)
     if (s.agent.runner === 'mock') {
-      const hit = names.filter((n) => req.question.includes(n));
+      const hit = candidates.filter((n) => req.question.includes(n));
       return hit.length ? { names: hit, source: 'ai', reason: 'モック: 質問にナレッジの名前があります' } : fallback;
     }
     const light = s.lightModel;
@@ -103,7 +109,7 @@ export class KnowledgeSelector {
           {
             role: 'user',
             content: [
-              `ナレッジの一覧:\n${all.map((k) => `- ${k.name}: ${k.description || '(説明なし)'}`).join('\n')}`,
+              `ナレッジの一覧:\n${listed.map((k) => `- ${k.name}: ${k.description || '(説明なし)'}`).join('\n')}`,
               ...hints,
               `質問:\n${req.question}`,
             ].join('\n\n'),
@@ -111,7 +117,7 @@ export class KnowledgeSelector {
         ],
         { timeoutMs: SELECT_TIMEOUT_MS, signal: req.signal },
       );
-      const picked = parseSelection(text, names);
+      const picked = parseSelection(text, candidates);
       return picked.names.length ? { names: picked.names, source: 'ai', reason: picked.reason } : fallback;
     } catch (e) {
       // 中止(接続の切断など)は、選べなかったことにせず、そのまま止める

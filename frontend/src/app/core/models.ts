@@ -525,7 +525,7 @@ export interface AppSettings {
     blockMessage: string;
   };
   files: { retentionDays: number; maxUploadMb: number; allowedExtensions: string[]; cleanupIntervalMin: number };
-  app: { title: string; welcomeMessage: string; systems: string[]; systemHarness: Record<string, SystemHarnessEntry>; formatRules: FormatRule[] };
+  app: { title: string; welcomeMessage: string; systems: string[]; systemKnowledge: SystemKnowledge; formatRules: FormatRule[] };
   /** 改善案の自動作成(毎日 1 回、サーバの時刻 HH:MM) */
   improvement: { autoEnabled: boolean; autoTime: string; autoModel: string | null };
 }
@@ -1078,9 +1078,8 @@ export interface AgentVersionFileComparison {
   after: string | null;
 }
 
-/** システムごとに使うスキル・サブエージェント・フックの名前(`app.systemHarness` の値) */
-export interface SystemHarnessEntry {
-  skills: string[];
-  subagents: string[];
-  hooks: string[];
+/** 対象システムごと(指定がないときを含む)の、調べるナレッジの候補(`app.systemKnowledge` の値) */
+export interface SystemKnowledge {
+  unspecified: string[];
+  systems: Record<string, string[]>;
 }

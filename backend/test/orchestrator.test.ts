@@ -305,11 +305,11 @@ describe('作業ディレクトリの部品', () => {
       JSON.stringify({ hooks: { PostToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'sh knowledge/alpha/check.sh' }] }] } }),
     );
     const shape = { kind: 'research', name: 'alpha' } as const;
-    const cli = w.prepareRun(path.join(t.base, 'x'), 'claude-code', 'claude-code', null, ['alpha'], shape);
+    const cli = w.prepareRun(path.join(t.base, 'x'), 'claude-code', 'claude-code', ['alpha'], shape);
     await cli.ready;
     expect(fs.readFileSync(path.join(cli.cwd, '.claude', 'agents', 'helper.md'), 'utf8')).toContain('../../outputs/log.txt');
     expect(fs.readFileSync(path.join(cli.cwd, '.claude', 'settings.json'), 'utf8')).toContain('sh ./check.sh');
-    const own = w.prepareRun(path.join(t.base, 'y'), 'claude-code', 'original-agent', null, ['alpha'], shape);
+    const own = w.prepareRun(path.join(t.base, 'y'), 'claude-code', 'original-agent', ['alpha'], shape);
     await own.ready;
     expect(own.harness!.hooks.map((h) => h.command)).toEqual(['sh ./check.sh']);
     removeRunDir(path.join(t.base, 'x'));
@@ -338,7 +338,7 @@ describe('作業ディレクトリの部品', () => {
     const w = t.c.workspace;
     w.setAgentsMd('# 共通\n{{alpha}}/docs/index.md と {{beta}}/docs/index.md。{{nothing}}');
     fs.writeFileSync(path.join(w.knowledgeConfigDir, '..', 'agents', 'h.md'), '---\nname: h\ndescription: h\n---\n{{alpha}}/a.md');
-    const run = w.prepareRun(path.join(t.base, 'x'), 'claude-code', 'claude-code', null, ['alpha'], { kind: 'research', name: 'alpha' });
+    const run = w.prepareRun(path.join(t.base, 'x'), 'claude-code', 'claude-code', ['alpha'], { kind: 'research', name: 'alpha' });
     await run.ready;
     const md = fs.readFileSync(path.join(run.cwd, 'AGENTS.md'), 'utf8');
     expect(md).toContain('./docs/index.md と knowledge/beta/docs/index.md。{{nothing}}');
@@ -347,7 +347,7 @@ describe('作業ディレクトリの部品', () => {
     expect(fs.readFileSync(path.join(run.cwd, '.claude', 'agents', 'h.md'), 'utf8')).toContain('./a.md');
     removeRunDir(path.join(t.base, 'x'));
 
-    const merge = w.prepareRun(path.join(t.base, 'm'), 'codex', 'codex', null, ['alpha', 'beta'], { kind: 'merge' });
+    const merge = w.prepareRun(path.join(t.base, 'm'), 'codex', 'codex', ['alpha', 'beta'], { kind: 'merge' });
     await merge.ready;
     const merged = fs.readFileSync(path.join(merge.cwd, 'AGENTS.md'), 'utf8');
     expect(merged).toContain('./alpha/docs/index.md と ./beta/docs/index.md');
@@ -375,7 +375,7 @@ describe('作業ディレクトリの部品', () => {
         .find((s) => s.name === 'toc')!
         .knowledge.map((k) => k.name),
     ).toEqual(['beta']);
-    const run = w.prepareRun(path.join(t.base, 'x'), 'codex', 'codex', null, ['alpha'], { kind: 'research', name: 'alpha' });
+    const run = w.prepareRun(path.join(t.base, 'x'), 'codex', 'codex', ['alpha'], { kind: 'research', name: 'alpha' });
     await run.ready;
     expect(run.skills).not.toContain('toc');
     removeRunDir(path.join(t.base, 'x'));

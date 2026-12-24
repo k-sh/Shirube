@@ -341,12 +341,12 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 33.1〜33.4 | 編集中の内容のプレースホルダの置換(保存しない)、指示ファイルで渡す / 渡さない SKILL、置き換えられないプレースホルダの一覧、不正なパスの拒否 | E2E + UT(B) | agent-config.spec.ts「12.1〜12.4」、agent-config.test.ts、knowledge-multi.test.ts |
 | AV 12.1〜12.5 | 「編集」/「AI に渡る内容」の切り替え、保存していない変更を含むプレビュー、渡す / 渡さない SKILL と警告、編集に戻すと続きを編集できる、ファイルを開き直すと編集に戻る | E2E + UT(F) | agent-config.spec.ts「12.1〜12.4」、agent-config.spec.ts(F)、knowledge-admin.service.spec.ts |
 
-### システムとスキルの紐付け(admin-view 26)
+### システムごとの構成とサブエージェント・フック(admin-view 27・28・33)
 
 | AC | 内容 | 検証 | 該当テスト |
 |---|---|---|---|
-| AV 26.1〜26.3 | システムがないときの案内、スキル × システムの表でチェックして保存、保存前は AGENTS.md の自動生成に反映しない、保存後は設定と自動生成に反映し再読み込みしても残る | E2E + UT(F/B) | admin-systems.spec.ts「26.1〜26.3」 |
-| AV 27.1〜27.12 | ツリーでサブエージェント・フックを作って保存し、システムごとの構成で選ぶと設定と AGENTS.md の自動生成に反映する | E2E + UT(F/B) | admin-systems.spec.ts「27.1〜27.8」 |
+| AV 33.1〜33.6 | ナレッジが 1 つなら表を出さない。複数のときは行(指定なし・システム)と列(ナレッジ)の表で候補を選んで保存し、その質問は候補を調べる | E2E + UT(F/B) | admin-systems.spec.ts「33.1・33.4」、knowledge-config-multi.spec.ts「52.10・53.1」 |
+| AV 27.1〜27.6 | ツリーでサブエージェント・フックを作って保存し、AGENTS.md の自動生成に反映する | E2E + UT(F/B) | admin-systems.spec.ts「27.1〜」 |
 | AV 28.1〜28.3 | サブエージェントの呼び出しを呼ぶたびに数え、統計の表に回数・使った回答・評価・登録なしを出す | E2E + UT(F/B) | admin-stats.spec.ts「28.1〜28.3」 |
 
 ### 任意の 2 つの版の比較(knowledge-qa-system 37 / admin-view 16)
@@ -462,8 +462,8 @@ npx playwright show-report    # HTML レポート(e2e/playwright-report)
 | 18 | admin-stats.spec.ts | admin-view Requirement 8: 統計タブ › 8.1 / 8.2 / 8.5 質問とフィードバックが統計タブの数値と SKILL の表に反映され、会話を削除しても数は変わらない | 合格 |
 | 19 | admin-stats.spec.ts | admin-view Requirement 8: 統計タブ › 28.1〜28.3 サブエージェントの呼び出し回数が、呼び出すたびに数えられて表に出る | 合格 |
 | 20 | admin-stats.spec.ts | admin-view Requirement 8: 統計タブ › 14.1〜14.3 AGENT 設定を保存してから質問して評価すると、新しい版の行に回答と評価が数えられ、「記録なし」の行は最後に出る | 合格 |
-| 21 | admin-systems.spec.ts | admin-view Requirement 26: システムとスキルの紐付け › 26.1〜26.3 システムがないときは案内を出し、システムを足すとスキルごとに選んで保存できる | 合格 |
-| 22 | admin-systems.spec.ts | admin-view Requirement 27: サブエージェントとフック › 27.1〜27.8 ツリーでサブエージェントとフックを作って保存し、システムごとに選ぶと AGENTS.md に反映される | 合格 |
+| 21 | admin-systems.spec.ts | admin-view Requirement 33: システムごとの構成 › 33.1・33.4 ナレッジが 1 つなら、表の代わりに選ぶ必要がないことを示す | 合格 |
+| 22 | admin-systems.spec.ts | admin-view Requirement 27: サブエージェントとフック › 27.1〜27.8 ツリーでサブエージェントとフックを作って保存し、AGENTS.md の自動生成に反映される | 合格 |
 | 23 | admin-users.spec.ts | Requirement 2: アカウント管理(管理者) › 2.8 初期管理者アカウントが環境変数から作成されている | 合格 |
 | 24 | admin-users.spec.ts | Requirement 2: アカウント管理(管理者) › 2.1 / 2.2 アカウントを追加すると一覧に表示され、重複ユーザ名は拒否される | 合格 |
 | 25 | admin-users.spec.ts | Requirement 2: アカウント管理(管理者) › 2.4 / 2.7 ロール変更が次の要求から適用され、一般ユーザは管理画面・管理 API を使えない | 合格 |

@@ -1,93 +1,54 @@
 <div class="config-title-row">
   <h3 class="config-pane-title">システムごとの構成</h3>
-  <app-help-button label="システムごとの構成" anchor="システムごとの構成" text="対象システムを選んだ質問で使う SKILL などと、調べるナレッジを決めます。" />
+  <app-help-button label="システムごとの構成" anchor="システムごとの構成" text="対象システムごとに、調べるナレッジの候補を決めます。" />
 </div>
 @if (loading()) {
   <p class="muted small" role="status">読み込み中…</p>
-} @else if (systems().length === 0) {
-  <p class="muted small" role="status" data-testid="system-skills-empty">案内できるシステムが設定されていません。「設定」タブの「案内できるシステム」でシステムを追加してください。</p>
-} @else if (items().skills.length === 0 && !shown('subagents') && !shown('hooks')) {
-  <p class="muted small" role="status" data-testid="system-skills-no-skills">スキルがありません。「AGENT 設定」でスキルを作成してください。</p>
+} @else if (knowledge().length < 2) {
+  <p class="muted small" role="status" data-testid="system-knowledge-single">登録されたナレッジが 1 つ以下のため、選ぶ必要はありません。</p>
 } @else {
   <p class="muted small">
-    種類ごとに、どのシステムで使うかを選びます。システムの追加・削除は「設定」タブの「案内できるシステム」で行います。スキルは、対象システムを選んだ質問では、そのシステムにチェックのあるスキルの中から選んで使うよう AI に指示します。対象システムを指定しない質問では、チェックの有無にかかわらずすべてから選びます。
+    対象システムごとに、調べるナレッジの候補を選びます。候補が 2 つ以上あるときは、その中から AI が質問に合わせて選びます。チェックが 1
+    つもない行は、すべてのナレッジが候補です。システムの追加・削除は「設定」タブの「案内できるシステム」で行います。
   </p>
-  @for (k of kinds; track k.id) {
-    @if (shown(k.id)) {
-      <section class="sys-kind" [attr.data-testid]="'system-kind-' + k.id">
-        <h3>{{ k.title }}</h3>
-        <table class="grid small sys-skill-table" [attr.data-testid]="k.id === 'skills' ? 'system-skills' : 'system-' + k.id">
-          <thead>
-            <tr>
-              <th>{{ k.title }}</th>
-              @for (sys of systems(); track sys) {
-                <th class="check">{{ sys }}</th>
-              }
-            </tr>
-          </thead>
-          <tbody>
-            @for (i of items()[k.id]; track i.name) {
-              <tr [attr.data-testid]="'system-' + k.id + '-row-' + i.name">
-                <td class="sys">
-                  <code>{{ i.name }}</code>
-                  @if (i.description) {
-                    <br /><span class="muted small">{{ i.description }}</span>
-                  }
-                </td>
-                @for (sys of systems(); track sys) {
-                  <td class="check">
-                    <input
-                      type="checkbox"
-                      [checked]="isChecked(k.id, sys, i.name)"
-                      (change)="toggle(k.id, sys, i.name, $any($event.target).checked)"
-                      [attr.aria-label]="i.name + ' を ' + sys + ' で使う'"
-                    />
-                  </td>
-                }
-              </tr>
-            }
-          </tbody>
-        </table>
-        <p class="muted small sys-skill-all">
-          {{ k.note }}
-          @if (k.id === 'skills' && unlinked('skills').length > 0) {
-            どのシステムにもチェックのないスキル({{ unlinked('skills').join('、') }})は、対象システムを指定しない質問でだけ使われます。
+  <table class="grid small sys-skill-table" data-testid="system-knowledge">
+    <thead>
+      <tr>
+        <th>対象システム</th>
+        @for (k of knowledge(); track k) {
+          <th class="check">{{ k }}</th>
+        }
+        <th>調べ方</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (r of rows(); track r.system) {
+        <tr>
+          <td class="sys">{{ r.system ?? '指定なし' }}</td>
+          @for (k of knowledge(); track k) {
+            <td class="check">
+              <input
+                type="checkbox"
+                [checked]="r.on.includes(k)"
+                (change)="toggle(r.system, k, $any($event.target).checked)"
+                [attr.aria-label]="(r.system ?? '指定なし') + ' で ' + k + ' を調べる'"
+              />
+            </td>
           }
-        </p>
-      </section>
-    }
-  }
-  @if (knowledge().length > 1) {
-    <section class="sys-kind">
-      <h3>調べるナレッジ</h3>
-      <table class="grid small sys-skill-table" data-testid="system-knowledge">
-        <thead>
-          <tr>
-            <th>システム</th>
-            <th>調べるナレッジ</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (sys of systems(); track sys) {
-            <tr>
-              <td class="sys">{{ sys }}</td>
-              <td>{{ searched(sys).join('、') || '指定なし(AI が選ぶ)' }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-      <p class="muted small">対象システムを選んだ質問では、この欄のナレッジを調べます。上のチェックで決まります。</p>
-    </section>
-  }
+          <td class="muted small" data-testid="system-knowledge-how">{{ how(r.on) }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
   <div class="sys-skill-actions">
-    <button type="button" class="primary" [disabled]="saving() || !dirty()" (click)="save()" data-testid="system-skills-save">保存</button>
+    <button type="button" class="primary" [disabled]="saving() || !dirty()" (click)="save()" data-testid="system-knowledge-save">保存</button>
     @if (dirty()) {
-      <span class="muted small" role="status" data-testid="system-skills-dirty">変更はまだ保存していません</span>
+      <span class="muted small" role="status" data-testid="system-knowledge-dirty">変更はまだ保存していません</span>
     } @else if (message()) {
-      <span class="success small" role="status" data-testid="system-skills-saved">{{ message() }}</span>
+      <span class="success small" role="status" data-testid="system-knowledge-saved">{{ message() }}</span>
     }
   </div>
 }
 @if (error()) {
-  <p class="error" role="alert" data-testid="system-skills-error">{{ error() }}</p>
+  <p class="error" role="alert" data-testid="system-knowledge-error">{{ error() }}</p>
 }
