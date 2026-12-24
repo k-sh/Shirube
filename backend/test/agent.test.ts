@@ -806,7 +806,7 @@ describe('ナレッジの調べ方(SKILL なし)', () => {
 
   it('指示ファイルに検索してよい場所を加え、書かれた指定でリンクの先が検索できる', () => {
     const { dir, md, ws, toml } = run('codex');
-    expect(md).toContain('ふさわしいスキルがない・決められないときも');
+    expect(md).toContain('調べるかどうかと調べ方は、以降の指示に従ってください');
     expect(md).toContain('`knowledge/default/`');
     // 何も指定しない再帰の検索はリンクをたどらないが、指示の指定(-R と場所)なら見つかる
     expect(spawnSync('grep', ['-r', '障害', 'knowledge'], { cwd: dir }).status).toBe(1);

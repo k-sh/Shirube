@@ -113,7 +113,7 @@ test.describe('knowledge-qa-system: ナレッジごとの AGENT 設定', () => {
       const how = page.getByTestId('system-knowledge').locator('tbody tr', { hasText: '受注システム' }).getByTestId('system-knowledge-how');
       await expect(how).toHaveText('すべてのナレッジから AI が選ぶ');
       await page.getByLabel('受注システム で system1 を調べる').check();
-      await expect(how).toHaveText('必ず system1');
+      await expect(how).toHaveText('system1 を調べる');
       await page.screenshot({ path: test.info().outputPath('system-knowledge.png') });
       await page.getByTestId('system-knowledge-save').click();
       await expect(page.getByTestId('system-knowledge-saved')).toBeVisible();

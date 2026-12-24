@@ -185,7 +185,7 @@ export class ChatService {
       const previous = repos.messages
         .listBySession(session.id)
         .reverse()
-        .find((m) => m.knowledge && !m.stopped)?.knowledge;
+        .find((m) => m.role === 'assistant' && !m.stopped)?.knowledge;
       selection = await this.d.selector.select({
         question: expanded.content,
         system,
@@ -196,9 +196,12 @@ export class ChatService {
         onSelecting: () => emit({ type: 'progress', text: '調べるナレッジを選んでいます…' }),
       });
       if (expanded.knowledge && !selection.names.includes(expanded.knowledge)) {
-        selection = { ...selection, names: [...selection.names, expanded.knowledge] };
+        // どれも選ばれていなければ、選んだ理由(調べない理由)は出さない
+        selection = selection.names.length
+          ? { ...selection, names: [...selection.names, expanded.knowledge] }
+          : { names: [expanded.knowledge], source: 'system', reason: 'プロンプトの指定' };
       }
-      if (selection.source !== 'single') emit({ type: 'progress', text: `調べるナレッジ: ${selection.names.join('、')}` });
+      if (selection.source !== 'single' && selection.names.length) emit({ type: 'progress', text: `調べるナレッジ: ${selection.names.join('、')}` });
 
       // 4. 実行ディレクトリと、5. エージェント実行(ナレッジごとに並行して調べ、2 つ以上ならまとめる)
       runDir = path.join(this.d.fileStore.runsDir, crypto.randomUUID());
@@ -259,7 +262,7 @@ export class ChatService {
         clarify: route.clarify,
         durationMs: elapsed(),
         thoughts,
-        knowledge: selection,
+        knowledge: selection?.names.length ? selection : undefined,
       });
       repos.answerStats.addFromMessage(msg, user.id, system, agentVersion, calls.toJson());
       repos.files.attachToMessage(
@@ -274,7 +277,7 @@ export class ChatService {
         const msg = repos.messages.add(session.id, 'assistant', STOPPED_MESSAGE, 'ok', [], model, {
           durationMs: elapsed(),
           thoughts,
-          knowledge: selection,
+          knowledge: selection?.names.length ? selection : undefined,
           stopped: true,
         });
         repos.sessions.touch(session.id);
@@ -288,7 +291,7 @@ export class ChatService {
       const msg = repos.messages.add(session.id, 'assistant', `エラー: ${message}`, 'error', [], model, {
         durationMs: elapsed(),
         thoughts,
-        knowledge: selection,
+        knowledge: selection?.names.length ? selection : undefined,
       });
       repos.answerStats.addFromMessage(msg, user.id, system, agentVersion, calls.toJson());
       emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });

@@ -82,6 +82,49 @@ describe('ナレッジの AGENT 設定', () => {
     expect(prompts.expand('ふつうの質問')).toEqual({ content: 'ふつうの質問', knowledge: null });
   });
 
+  it('共通の指示を渡して選ばせ、どれも選ばないこともある。独自の設定があるナレッジは、候補が 1 つでも選ばせる', async () => {
+    const t = await two();
+    const w = t.c.workspace;
+    w.setAgentsMd('# 選び方\nあいさつはナレッジを調べないでください');
+    let reply = '{"knowledge":[],"reason":"調べない指示です"}';
+    const systems: string[] = [];
+    const llm = { chat: (_ep: unknown, messages: { content: string }[]) => (systems.push(messages[0].content), Promise.resolve(reply)) } as never;
+    const s = t.c.settings.get();
+    s.agent.runner = 'codex';
+    const selector = new KnowledgeSelector(() => s, w, llm);
+    const ask = { question: 'こんにちは', system: null, model: 'm' };
+    await expect(selector.select(ask)).resolves.toEqual({ names: [], source: 'ai', reason: '調べない指示です' });
+    expect(systems[0]).toContain('あいさつはナレッジを調べないでください');
+
+    s.app.systems = ['A'];
+    s.app.systemKnowledge = { unspecified: [], systems: { A: ['beta'] } };
+    t.c.settings.update({ app: { systems: s.app.systems, systemKnowledge: s.app.systemKnowledge } });
+    const own = jest.spyOn(w, 'hasOwnHarness').mockReturnValue(true);
+    await expect(selector.select({ ...ask, system: 'A' })).resolves.toMatchObject({ names: [] });
+    for (reply of ['{"knowledge":["beta"]}', '読めない']) {
+      await expect(selector.select({ ...ask, system: 'A' })).resolves.toEqual({ names: ['beta'], source: 'system', reason: '対象システム「A」の設定' });
+    }
+    own.mockReturnValue(false);
+    const before = systems.length;
+    await selector.select({ ...ask, system: 'A' });
+    expect(systems).toHaveLength(before);
+    own.mockRestore();
+  });
+
+  it('独自の設定は、置く中身があるものだけを数える', async () => {
+    const t = await two();
+    const w = t.c.workspace;
+    const dir = path.join(w.knowledgeConfigDir, 'alpha');
+    const own = (): boolean => w.hasOwnHarness('alpha', 'codex');
+    const before = own();
+    fs.mkdirSync(path.join(dir, 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'description.txt'), '説明');
+    fs.writeFileSync(path.join(dir, 'instructions.md'), '---\napplyTo: x\n---\n');
+    expect(own()).toBe(before);
+    fs.writeFileSync(path.join(dir, 'instructions.md'), '指示');
+    expect(own()).toBe(true);
+  });
+
   it('管理画面の候補(なければすべて)から AI が選び、候補が 1 つならそれを使う', async () => {
     const t = await two();
     let reply: () => Promise<string> = () => Promise.resolve('{"knowledge":["beta"],"reason":"関係する"}');
