@@ -608,6 +608,17 @@ describe('星・フローチャート・コネクタ・フリーフォーム(要
     ]);
   });
 
+  it('太矢印は、種類と調整値を返す(四角の角の丸みなどの調整値は返さない)', async () => {
+    const list = await items([
+      shape(prst('downArrow', '<a:gd name="adj1" fmla="val 60000"/><a:gd name="adj2" fmla="val 40000"/>')),
+      shape(prst('roundRect', '<a:gd name="adj" fmla="val 1000"/>')),
+    ]);
+    expect(list.map((i) => [i.shape!.kind, i.shape!.preset, i.shape!.adj])).toEqual([
+      ['downArrow', undefined, { adj1: 60000, adj2: 40000 }],
+      ['roundRect', undefined, undefined],
+    ]);
+  });
+
   it('フリーフォームは枠に対する比率の命令にする。読めないものは四角にする', async () => {
     const path =
       `<a:path w="100" h="100" stroke="0"><a:moveTo>${pt(0, 0)}</a:moveTo><a:lnTo>${pt(100, 50)}</a:lnTo>` +

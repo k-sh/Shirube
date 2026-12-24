@@ -97,13 +97,15 @@ export function move(map: CellMap, from: Pos, dr: number, dc: number): Pos {
 }
 
 const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// 画面の文字の大きさ(既定の 11pt に対する em)は、Excel が読める pt に戻す
 const css = (style: Record<string, string>): string =>
   Object.entries(style)
-    .map(([k, v]) => `${k}:${v}`)
+    .map(([k, v]) => `${k}:${k === 'font-size' && v.endsWith('em') ? `${Math.round(parseFloat(v) * 11 * 10) / 10}pt` : v}`)
     .join(';');
 
 /**
  * 選択範囲を、タブ区切りのテキストと HTML の表にする。結合セルの文字は左上の位置に置く。
+ * HTML には列幅も入れ、セル内の改行は Excel に貼っても同じセルに残るようにする。
  *
  * @param map - 位置からセルを引く表
  * @param rect - 範囲
@@ -127,12 +129,19 @@ export function copyData(map: CellMap, rect: Rect): { text: string; html: string
       const body = cell.runs
         ? cell.runs.map((run) => `<span style="${escapeHtml(css(run.style))}">${escapeHtml(run.text)}</span>`).join('')
         : escapeHtml(cell.text);
-      row += `<td${attrs} style="${escapeHtml(css(cell.style))}">${body.replace(/\r?\n/g, '<br>')}</td>`;
+      row += `<td${attrs} style="${escapeHtml(css(cell.style))}">${body.replace(/\r?\n/g, '<br style="mso-data-placement:same-cell">')}</td>`;
     }
     lines.push(fields.join('\t'));
     html += `<tr>${row}</tr>`;
   }
-  return { text: lines.join('\n'), html: `<table>${html}</table>` };
+  // 列の幅は、その列から始まる結合のないセルの幅(なければ指定しない)
+  let cols = '';
+  for (let c = rect.left; c <= rect.right; c++) {
+    let width = 0;
+    for (let r = rect.top; r <= rect.bottom && !width; r++) if (map.at[r][c].colSpan === 1) width = map.at[r][c].width;
+    cols += width ? `<col width="${width}">` : '<col>';
+  }
+  return { text: lines.join('\n'), html: `<table>${cols}${html}</table>` };
 }
 
 /** 検索に一致したセル(シートの番号と、表示範囲内の行・列) */

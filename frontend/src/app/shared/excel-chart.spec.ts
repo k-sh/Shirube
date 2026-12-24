@@ -418,3 +418,23 @@ describe('図形の道筋(要件 13.3)', () => {
     expect(el.querySelectorAll('polygon')).toHaveLength(2);
   });
 });
+
+describe('太矢印の形(knowledge-view 要件 13.3)', () => {
+  const points = (over: Partial<SheetShape>): string => {
+    const f = TestBed.createComponent(ExcelShapeComponent);
+    f.componentRef.setInput('shape', { kind: 'rect', left: 0, top: 0, width: 0, height: 0, ...over });
+    return f.componentInstance.points()!;
+  };
+
+  it('幅が広く背の低い矢印でも、矢じりは図形の高さを超えない', () => {
+    expect(points({ kind: 'downArrow', width: 200, height: 40 })).toBe('50,0 50,20 0,20 100,40 200,20 150,20 150,0');
+    expect(points({ kind: 'upArrow', width: 200, height: 40 })).toBe('50,40 50,20 0,20 100,0 200,20 150,20 150,40');
+  });
+
+  it('向きごとの形と、調整値(軸の太さ・矢じりの長さ)', () => {
+    expect(points({ kind: 'downArrow', width: 40, height: 100 })).toBe('10,0 10,80 0,80 20,100 40,80 30,80 30,0');
+    expect(points({ kind: 'rightArrow', width: 100, height: 40 })).toBe('0,10 80,10 80,0 100,20 80,40 80,30 0,30');
+    expect(points({ kind: 'leftArrow', width: 100, height: 40 })).toBe('100,10 20,10 20,0 0,20 20,40 20,30 100,30');
+    expect(points({ kind: 'downArrow', width: 40, height: 100, adj: { adj1: 80000, adj2: 100000 } })).toBe('4,0 4,60 0,60 20,100 40,60 36,60 36,0');
+  });
+});

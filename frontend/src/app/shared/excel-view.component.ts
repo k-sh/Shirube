@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, linkedSignal, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, Injector, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { AppUrlPipe } from '../core/base-path';
 import type { SheetImage, SheetView } from '../core/models';
 import { buildGrid, COL_HEAD_HEIGHT, ROW_HEAD_WIDTH } from './excel-grid';
@@ -33,7 +33,13 @@ export function sheetIndex(sheets: SheetView[], sheet: string | null): number {
   imports: [AppUrlPipe, ExcelShapeComponent],
   templateUrl: './excel-view.component.html',
   styleUrl: './excel-view.component.css',
-  host: { '(document:pointerup)': 'release()' },
+  host: {
+    '(document:pointerup)': 'release()',
+    '(document:copy)': 'copy($event)',
+    '(document:click)': 'closeMenu()',
+    '(document:keydown.escape)': 'closeMenu()',
+    '(window:resize)': 'closeMenu()',
+  },
 })
 export class ExcelViewComponent {
   readonly sheets = input<SheetView[]>([]);
@@ -83,6 +89,10 @@ export class ExcelViewComponent {
     return { rect, box, active: inner, tints, address };
   });
 
+  /** 右クリックのメニューの位置。閉じているときは null */
+  readonly menu = signal<{ top: number; left: number } | null>(null);
+  /** コピーしたことの表示。選択を変えると消える */
+  readonly copied = linkedSignal({ source: this.selection, computation: () => false });
   readonly query = signal('');
   /** 検索を始めたシート */
   private readonly searchStart = signal(0);
@@ -205,18 +215,63 @@ export class ExcelViewComponent {
     this.reveal(to);
   }
 
+  constructor() {
+    // 表や画面がスクロールしたら、メニューを閉じる
+    const close = (): void => this.closeMenu();
+    document.addEventListener('scroll', close, true);
+    inject(DestroyRef).onDestroy(() => document.removeEventListener('scroll', close, true));
+  }
+
   /**
-   * 選択範囲をクリップボードに入れる。
+   * 表を操作しているときのコピーは、選択範囲をクリップボードに入れる。
+   * ブラウザによってはコピーのイベントが表の要素に届かないため、document で受ける。
    *
    * @param event - コピーのイベント
    */
   copy(event: ClipboardEvent): void {
     const selected = this.selected();
-    if (!selected) return;
+    if (!selected || !this.wrap()!.nativeElement.contains(document.activeElement)) return;
     const data = copyData(this.map(), selected.rect);
     event.clipboardData!.setData('text/plain', data.text);
     event.clipboardData!.setData('text/html', data.html);
     event.preventDefault();
+    this.copied.set(true);
+  }
+
+  /** ボタンやメニューから、選択範囲をコピーする(HTTP で配信していても使える方法) */
+  copySelection(): void {
+    this.closeMenu();
+    this.wrap()!.nativeElement.focus({ preventScroll: true });
+    document.execCommand('copy');
+  }
+
+  /**
+   * 右クリックで「コピー」のメニューを出す。選択の外のセルを押したら、そのセルを選ぶ。
+   *
+   * @param event - 操作のイベント
+   */
+  openMenu(event: MouseEvent): void {
+    const selected = this.selected();
+    if (!selected) return;
+    event.preventDefault();
+    const hit = this.hit(event.target);
+    if (hit) {
+      const { top, bottom, left, right } = selected.rect;
+      // 列名を押したときは列だけ、行番号を押したときは行だけで、選択の中かを見る
+      const inside = (hit.cols || (hit.pos.r >= top && hit.pos.r <= bottom)) && (hit.rows || (hit.pos.c >= left && hit.pos.c <= right));
+      if (!inside) {
+        this.dragging = { rows: hit.rows, cols: hit.cols };
+        this.selection.set({ anchor: hit.pos, focus: this.extend(hit.pos) });
+        this.dragging = null;
+      }
+    }
+    this.wrap()!.nativeElement.focus({ preventScroll: true });
+    this.menu.set({ top: event.clientY, left: event.clientX });
+  }
+
+  /** 右クリックのメニューを閉じる */
+  closeMenu(): void {
+    this.menu.set(null);
   }
 
   /**

@@ -90,6 +90,8 @@ test.describe('knowledge-view Requirement 3: Excel 表示の再現性', () => {
     expect(Math.abs((await shown('2:0')) - col)).toBeLessThanOrEqual(2);
     expect(Math.abs((await shown('3:0')) - col)).toBeLessThanOrEqual(2);
     // はみ出した部分が、右の空のセルの上に見えている
+    // はみ出した文字はクリックを下のセルへ通すため、重なりを調べる間だけ当たり判定を戻す
+    await page.addStyleTag({ content: '.sheet-table td.spill .xl-cell { pointer-events: auto !important; }' });
     const b = await box(cell('0:2'));
     const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, [b.x + b.width / 2, b.y + b.height / 2]);
     expect(top).toContain('右が空のセルなら');
@@ -905,6 +907,25 @@ test.describe('knowledge-view Requirement 13: Excel 表示の改善', () => {
     await expect(address).toHaveText('B8');
     await page.locator('th.col-head', { hasText: /^C$/ }).click();
     await expect(address).toHaveText('C2');
+    // 右クリックのメニューとボタンでもコピーできる
+    await cell(page, [1, 0]).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'コピー' }).click();
+    await expect(page.getByTestId('sheet-copied')).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('区分');
+    await cell(page, [1, 1]).click();
+    await page.getByTestId('sheet-copy').click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('内容');
+  });
+
+  test('13.4 右の空のセルへはみ出した文字の上を押すと、下にあるセルを選ぶ', async ({ page }) => {
+    const spill = page.locator('td.spill .xl-cell span').first();
+    const own = page.locator('td.spill').first();
+    const text = (await spill.boundingBox())!;
+    const box = (await own.boundingBox())!;
+    expect(text.x + text.width).toBeGreaterThan(box.x + box.width);
+    await page.mouse.click(box.x + box.width + 2, text.y + text.height / 2);
+    // 選択の枠が描き直されるのを待つ
+    await expect.poll(async () => Math.abs((await page.getByTestId('sheet-selection').boundingBox())!.x - (box.x + box.width))).toBeLessThanOrEqual(3);
   });
 
   test('13.10 シート内を検索して、一致したセルを選ぶ', async ({ page }) => {
