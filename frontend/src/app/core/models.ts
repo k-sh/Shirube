@@ -893,8 +893,6 @@ export interface AgentConfigTree {
   hooks: ExtraSummary[];
   /** 登録しているナレッジの名前 */
   knowledge?: string[];
-  /** ナレッジの SKILL とサブエージェント(`<ナレッジ>/<名前>`) */
-  knowledgeItems?: { skills: KnowledgeItem[]; agents: KnowledgeItem[] };
   // ここから下は、画面で「対象」にナレッジを選んだときのツリーだけが持つ
   /** パスの前置き(`knowledge/<名前>/`)。ツリーの根の名前では省く */
   prefix?: string;
@@ -904,11 +902,6 @@ export interface AgentConfigTree {
   promptExt?: string;
   /** ナレッジのフォルダのファイル(読み取り専用) */
   readonly?: ReadonlySet<string>;
-}
-
-export interface KnowledgeItem {
-  name: string;
-  description: string;
 }
 
 /** 1 つのナレッジの設定(`GET /api/admin/knowledge-config/:name`。パスは `knowledge/<名前>/` から) */

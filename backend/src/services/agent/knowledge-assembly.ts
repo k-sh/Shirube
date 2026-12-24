@@ -15,7 +15,7 @@ export interface SelectedKnowledge {
 export interface PlacedSkill {
   /** 実行ディレクトリに置く名前 */
   name: string;
-  /** システムごとの構成での名前(`<ナレッジ>/<名前>`) */
+  /** どのナレッジのものかが分かる名前(`<ナレッジ>/<名前>`) */
   key: string;
   knowledge: string;
   files: Array<KnowledgeFile & { path: string }>;

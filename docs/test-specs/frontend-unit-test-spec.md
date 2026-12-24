@@ -56,7 +56,7 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 | `core/agent-config-draft.service.spec.ts` | 未保存の変更の作業ツリー | 変更なしの始まり・start/clear、編集の元に戻し、追加・削除・名前の変更と toChanges(名前の変更は元の削除を伴う)、元に戻す、名前の入力の規則(新しい SKILL・ファイル・名前の変更の移し先)、仮適用の目印(clear で対応するフィードバックを空にする)、保存済みの一覧の変化の取り込み・作業の元の版 | admin-view 17.1〜17.6, 18.2〜18.3, 20.3 | 10 |
 | `pages/admin/config-trial.spec.ts` | 試し実行の欄 | モデル・対象システムの選択肢、モデルを読めないとき、「編集中の内容で試す」の有効・既定・送る内容、Ctrl+Enter・⌘+Enter、経過(進捗・経路・思考の過程)と結果(経路・確認・回答・出力・時間とモデル)、error イベント・実行前の拒否、止める・破棄での中止 | admin-view 11.1〜11.7 | 9 |
 | `pages/admin/admin-eval.spec.ts` | 確認用の質問集 | 状態の表示名・見出し・語句の行分け、空の案内、質問の一覧(システム・SKILL・語句・メモ・最新の結果)、追加・編集(SKILL の選択と削除済みの印、システム、語句の行分け、400 の表示、取り消し)・削除(確認)、すべて実行・2 秒ごとの読み直し・経過・止める・破棄で読み直しをやめる、結果(合否の印・足りない SKILL・語句・エラー・経路・回答と確認)、過去の実行の選択と遅れた応答の破棄、失敗の表示 | admin-view 15.1〜15.6 | 11 |
-| `pages/admin/system-harness.spec.ts` | システムごとの構成 | ナレッジが 1 つ以下の案内、指定なしと各システムの行の候補・調べ方の表示・保存の送信、保存・読み込みの失敗 | admin-view 33.1〜33.5 | 3 |
+| `pages/admin/system-harness.spec.ts` | システムごとの構成 | ナレッジが 1 つ以下の案内、指定なしと各システムの行の候補・調べ方の表示・保存の送信、保存・読み込みの失敗 | admin-view 33.1〜33.5 | 4 |
 | `pages/admin/config-extras.spec.ts` | サブエージェント・フックの補助 | パスの種類、雛形(toml・md・フック)、名前の検査・名前の変更の検査 | admin-view 27.2, 27.3 | 7 |
 
 ## 5. 実施結果
@@ -773,7 +773,8 @@ npm run test:cov   # カバレッジ付き(coverage/frontend に出力)
 |---|---|---|
 | 1 | SystemHarnessComponent(admin-view 要件 33) > ナレッジが 1 つ以下なら、表の代わりに選ぶ必要がないことを示す | 合格 |
 | 2 | SystemHarnessComponent(admin-view 要件 33) > 指定なしと各システムの行で候補を選び、調べ方を示して保存する | 合格 |
-| 3 | SystemHarnessComponent(admin-view 要件 33) > 読み込みと保存の失敗は画面に出す | 合格 |
+| 3 | SystemHarnessComponent(admin-view 要件 33) > 読み込みに失敗したら、エラーだけを出す | 合格 |
+| 4 | SystemHarnessComponent(admin-view 要件 33) > 読み込みと保存の失敗は画面に出す | 合格 |
 
 ### shared/excel-selection.spec.ts
 

@@ -4,6 +4,7 @@
 </div>
 @if (loading()) {
   <p class="muted small" role="status">読み込み中…</p>
+} @else if (error() && rows().length === 0) {
 } @else if (knowledge().length < 2) {
   <p class="muted small" role="status" data-testid="system-knowledge-single">登録されたナレッジが 1 つ以下のため、選ぶ必要はありません。</p>
 } @else {
@@ -29,6 +30,7 @@
             <td class="check">
               <input
                 type="checkbox"
+                [disabled]="saving()"
                 [checked]="r.on.includes(k)"
                 (change)="toggle(r.system, k, $any($event.target).checked)"
                 [attr.aria-label]="(r.system ?? '指定なし') + ' で ' + k + ' を調べる'"

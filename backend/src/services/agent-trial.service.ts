@@ -211,7 +211,7 @@ export class AgentTrialService {
         {
           runDir,
           names,
-          others: this.d.workspace.knowledgeSummaries(s.agent.configLayout),
+          others: this.d.workspace.candidateSummaries(s.agent.configLayout, system),
           layout: s.agent.configLayout,
           runnerKind: s.agent.runner,
           system,

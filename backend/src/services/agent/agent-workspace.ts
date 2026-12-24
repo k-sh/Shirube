@@ -20,11 +20,9 @@ import { KNOWLEDGE_PREFIX, MAX_CONFIG_BYTES, readKnowledgeConfig, readRegistered
 import {
   agentFile,
   copyKnowledgeSkills,
-  knowledgeAgents,
   knowledgeDescription,
   knowledgeInstructions,
   placeNames,
-  skillNames,
   type PlacedAgent,
   type SelectedKnowledge,
 } from './knowledge-assembly';
@@ -278,23 +276,15 @@ export class AgentWorkspace {
   }
 
   /**
-   * ナレッジのサブエージェントと SKILL(システムごとの構成に出す)。
+   * 調べてよいナレッジ(対象システムの候補。決めていなければすべて)の名前と説明。追加の調査もこの中に限る。
    *
    * @param layout - 選んでいるディレクトリ構成
-   * @returns `<ナレッジ>/<名前>` と説明
+   * @param system - 対象システム(null は指定なし)
+   * @returns 登録順のナレッジ
    */
-  knowledgeItems(layout: AgentConfigLayout): { skills: Array<{ name: string; description: string }>; agents: Array<{ name: string; description: string }> } {
-    const skills: Array<{ name: string; description: string }> = [];
-    const agents: Array<{ name: string; description: string }> = [];
-    for (const b of this.bases.list()) {
-      const config = this.knowledgeConfig(b.name, layout);
-      for (const n of skillNames(config)) {
-        const md = fs.readFileSync(config.files.get(`skills/${n}/SKILL.md`)!.full, 'utf8');
-        skills.push({ name: `${b.name}/${n}`, description: frontMatterField(md, 'description') });
-      }
-      for (const a of knowledgeAgents(config)) agents.push({ name: `${b.name}/${a.name}`, description: a.description });
-    }
-    return { skills, agents };
+  candidateSummaries(layout: AgentConfigLayout, system: string | null): ReturnType<AgentWorkspace['knowledgeSummaries']> {
+    const on = this.knowledgeCandidates(system);
+    return this.knowledgeSummaries(layout).filter((k) => !on.length || on.includes(k.name));
   }
 
   /**

@@ -15,7 +15,7 @@ function setup(o: { systems?: string[]; saved?: Partial<SystemKnowledge>; knowle
   TestBed.configureTestingModule({ providers: [{ provide: AdminService, useValue: admin }] });
   const f = TestBed.createComponent(SystemHarnessComponent);
   f.detectChanges();
-  return { admin, f, el: f.nativeElement as HTMLElement };
+  return { admin, f, el: f.nativeElement as HTMLElement, cmp: f.componentInstance };
 }
 
 const settle = async (f: { whenStable(): Promise<unknown>; detectChanges(): void }) => {
@@ -59,9 +59,23 @@ describe('SystemHarnessComponent(admin-view 要件 33)', () => {
     box(el, 's2 で c を調べる').click();
     await settle(f);
     save(el).click();
+    f.detectChanges();
+    // 保存中は変えられない
+    expect(box(el, 's2 で c を調べる').disabled).toBe(true);
     await settle(f);
     expect(admin.saveSettings).toHaveBeenCalledWith({ app: { systemKnowledge: { unspecified: ['a', 'b'], systems: { s2: ['c'] } } } });
     expect(q(el, 'system-knowledge-saved')?.textContent).toBe('保存しました');
+  });
+
+  it('読み込みに失敗したら、エラーだけを出す', async () => {
+    const { f, el, cmp } = setup({ knowledge: ['a', 'b'] });
+    await settle(f);
+    cmp.rows.set([]);
+    cmp.knowledge.set([]);
+    cmp.error.set('失敗');
+    f.detectChanges();
+    expect(q(el, 'system-knowledge-error')?.textContent).toBe('失敗');
+    expect(q(el, 'system-knowledge-single')).toBeNull();
   });
 
   it('読み込みと保存の失敗は画面に出す', async () => {

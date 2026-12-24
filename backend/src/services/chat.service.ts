@@ -194,7 +194,7 @@ export class ChatService {
         {
           runDir,
           names: selection.names,
-          others: this.d.workspace.knowledgeSummaries(agent.configLayout),
+          others: this.d.workspace.candidateSummaries(agent.configLayout, system),
           layout: agent.configLayout,
           runnerKind: agent.runner,
           system,

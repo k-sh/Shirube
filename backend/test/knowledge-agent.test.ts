@@ -113,6 +113,9 @@ describe('ナレッジの AGENT 設定', () => {
     await expect(selector.select({ ...ask, system: 'B', question: 'beta と alpha' })).resolves.toMatchObject({ names: ['alpha', 'beta'], source: 'ai' });
     await expect(selector.select({ ...ask, system: 'constructor' })).resolves.toMatchObject({ names: ['alpha', 'beta'], source: 'all' });
     expect(t.c.workspace.knowledgeCandidates('外した')).toEqual([]);
+    // 追加の調査に使える一覧も、候補に限る
+    expect(t.c.workspace.candidateSummaries('codex', 'A').map((k) => k.name)).toEqual(['beta']);
+    expect(t.c.workspace.candidateSummaries('codex', 'constructor').map((k) => k.name)).toEqual(['alpha', 'beta']);
     // 候補にない名前を返されたら、候補のすべてを調べる
     s.agent.runner = 'codex';
     t.c.settings.update({ app: { systemKnowledge: { unspecified: [], systems: {} } } });
@@ -157,8 +160,6 @@ describe('ナレッジの設定の管理 API', () => {
     const tree = (await agent.get(`${api}/agent-config/tree`)).body;
     expect(tree.files.map((f: { path: string }) => f.path)).toEqual(expect.arrayContaining(added));
     expect(tree.knowledge).toEqual(['alpha', 'beta']);
-    expect(tree.knowledgeItems.skills).toEqual([{ name: 'alpha/find', description: '探す' }]);
-    expect(tree.knowledgeItems.agents.map((a: { name: string }) => a.name)).toEqual(['alpha/checker']);
     const file = async (path: string): Promise<request.Response> => agent.get(`${api}/agent-config/file`).query({ path });
     expect((await file(added[1])).body.content).toBe('中身');
     expect((await file('knowledge/alpha/.agents/skills/find/SKILL.md')).body.content).toContain('手順');
