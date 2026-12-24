@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: 回答の生成の中止(chat-view 要件 19)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/chat/chat.page.css">
+<style>
+  body { padding: 24px; height: auto; overflow: auto; }
+  main { max-width: 760px; margin: 0 auto; }
+  h4 { color: var(--muted); font-weight: 600; margin: 24px 0 8px; }
+  .box { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; }
+  .composer { padding: 0; border: 0; }
+  /* 提案: 「中止」ボタン */
+  .composer-row .stop { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); background: #fff; white-space: nowrap; }
+  .stop i { width: 10px; height: 10px; border-radius: 2px; background: var(--wine-600); }
+</style></head><body><main>
+<h4>回答の生成中</h4>
+<div class="box">
+  <p class="muted small">▸ 思考の過程(3 件)</p>
+  <p class="muted">system1 を調べています…</p>
+  <div class="composer"><div class="composer-row">
+    <textarea rows="1" placeholder="回答の生成中も入力できます(Enter で送信待ちに追加)"></textarea>
+    <button type="button" class="stop"><i></i>中止</button>
+    <button type="button" class="primary send">＋</button>
+  </div></div>
+</div>
+<h4>中止した後</h4>
+<div class="box">
+  <p class="muted small">▸ 思考の過程(3 件)</p>
+  <p class="muted">回答の生成を中止しました</p>
+  <div class="composer"><div class="composer-row">
+    <textarea rows="1" placeholder="質問を入力(Enter で送信 / Shift+Enter で改行)"></textarea>
+    <button type="button" class="primary send">↑</button>
+  </div></div>
+</div>
+</main></body></html>
