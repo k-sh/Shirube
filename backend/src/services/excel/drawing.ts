@@ -52,8 +52,9 @@ export type ShapeKind =
 /** 図形の見た目 */
 export interface ShapeLook {
   kind: ShapeKind;
-  /** kind が 'preset' のときの図形の名前と調整値 */
+  /** kind が 'preset' のときの図形の名前 */
   preset?: string;
+  /** 図形の形の調整値(kind が 'preset' か太矢印のとき) */
   adj?: Record<string, number>;
   /** kind が 'freeform' のときの道筋 */
   paths?: FreeformPath[];
@@ -239,6 +240,9 @@ function shapeLook(node: XmlNode, theme: string[]): ShapeLook {
   if (PRESETS.has(prst)) {
     look.kind = 'preset';
     look.preset = prst;
+  }
+  // 太矢印は、軸の太さと矢じりの長さの調整値も使う
+  if (PRESETS.has(prst) || /^(right|left|up|down)Arrow$/.test(prst)) {
     const adj = (child(geometry, 'avLst')?.children ?? []).flatMap((gd) => {
       const value = /^val (-?\d+)$/.exec(gd.attrs.fmla ?? '');
       return value ? [[gd.attrs.name, Number(value[1])] as const] : [];

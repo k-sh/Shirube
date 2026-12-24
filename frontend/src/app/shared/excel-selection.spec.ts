@@ -29,11 +29,12 @@ describe('excel-selection', () => {
     const data = copyData(map, { top: 1, left: 0, bottom: 2, right: 2 });
     expect(data.text).toBe('結合\t\tf\ng\t"h\n""i"""\t<x>');
     expect(data.html).toContain('<td colspan="2" style="">結合</td>');
-    expect(data.html).toContain('h<br>&quot;i&quot;');
+    expect(data.html).toContain('h<br style="mso-data-placement:same-cell">&quot;i&quot;');
+    expect(data.html).toContain('<table><col width="64"><col width="64"><col width="64"><tr>');
     expect(data.html).toContain('&lt;x&gt;');
     const rich = cellMap(buildGrid(sheet({ runs: { '0:0': [{ text: 'a', bold: true, color: '#ff0000', size: 22, underline: true }] } })));
     expect(copyData(rich, { top: 0, left: 0, bottom: 0, right: 0 }).html).toContain(
-      '<span style="font-weight:bold;font-style:normal;text-decoration:underline;color:#ff0000;font-size:2em">a</span>',
+      '<span style="font-weight:bold;font-style:normal;text-decoration:underline;color:#ff0000;font-size:22pt">a</span>',
     );
   });
 
@@ -128,10 +129,88 @@ describe('ExcelViewComponent の操作(要件 13)', () => {
     const data = new Map<string, string>();
     const event = new Event('copy', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'clipboardData', { value: { setData: (k: string, v: string) => data.set(k, v) } });
-    t.q('[data-testid=sheet-grid]').dispatchEvent(event);
+    document.body.appendChild(t.f.nativeElement);
+    // 表を操作していないときは、ブラウザのコピーのままにする
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.body.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    t.q('[data-testid=sheet-grid]').focus();
+    // ブラウザによっては body に届く
+    document.body.dispatchEvent(event);
+    t.f.detectChanges();
+    expect(t.q('[data-testid=sheet-copied]').textContent).toBe('コピーしました');
     expect(data.get('text/plain')).toBe('a');
     expect(data.get('text/html')).toContain('<table>');
     expect(event.defaultPrevented).toBe(true);
+    t.f.nativeElement.remove();
+  });
+
+  it('メニューは開くと「コピー」に移り、Escape で表へ戻る。シートがないブックのコピーは何もしない', async () => {
+    const t = create([sheet()]);
+    document.body.appendChild(t.f.nativeElement);
+    t.mouse('td[data-cell="0:0"]', 'contextmenu', { button: 2, clientX: 5000, clientY: 5000 });
+    t.f.detectChanges();
+    await t.f.whenStable();
+    expect(document.activeElement!.getAttribute('role')).toBe('menuitem');
+    expect(t.c.menu()).toEqual({ top: window.innerHeight - 4, left: window.innerWidth - 4 });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.activeElement).toBe(t.q('[data-testid=sheet-grid]'));
+    t.f.nativeElement.remove();
+    const none = create([]);
+    const event = new Event('copy', { bubbles: true, cancelable: true });
+    none.f.nativeElement.dispatchEvent(event);
+    expect(() => none.c.copy(event as ClipboardEvent)).not.toThrow();
+  });
+
+  it('コピーのボタンと、右クリックのメニュー', () => {
+    const t = create([sheet()]);
+    const exec = vi.fn(() => true);
+    document.execCommand = exec;
+    t.q('[data-testid=sheet-copy]').click();
+    expect(exec).toHaveBeenLastCalledWith('copy');
+    const menu = () => t.f.nativeElement.querySelector('[data-testid=sheet-menu]') as HTMLElement | null;
+    // 選択の外を右クリックすると、そのセルを選んでメニューを出す
+    t.mouse('td[data-cell="2:2"]', 'contextmenu', { button: 2 });
+    expect(t.address()).toBe('C3');
+    menu()!.querySelector('button')!.click();
+    t.f.detectChanges();
+    expect(exec).toHaveBeenCalledTimes(2);
+    expect(menu()).toBeNull();
+    // 選択の中を右クリックしたときは、選択を変えない
+    t.mouse('th.corner', 'mousedown');
+    t.mouse('td[data-cell="2:2"]', 'contextmenu', { button: 2 });
+    t.mouse('th[data-row="1"]', 'contextmenu', { button: 2 });
+    t.mouse('th[data-col="1"]', 'contextmenu', { button: 2 });
+    expect(t.c.selected()!.rect).toEqual({ top: 0, left: 0, bottom: 2, right: 2 });
+    for (const close of [
+      () => document.body.click(),
+      () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+      () => window.dispatchEvent(new Event('resize')),
+      () => document.body.dispatchEvent(new Event('scroll')),
+    ]) {
+      t.mouse('.sheet-canvas', 'contextmenu');
+      t.f.detectChanges();
+      expect(menu()).not.toBeNull();
+      close();
+      t.f.detectChanges();
+      expect(menu()).toBeNull();
+    }
+    // 列名・行番号・角は、その全体が選ばれていなければ選び直す
+    t.mouse('td[data-cell="2:2"]', 'mousedown');
+    t.mouse('th[data-col="2"]', 'contextmenu', { button: 2 });
+    expect(t.c.selected()!.rect).toEqual({ top: 0, left: 2, bottom: 2, right: 2 });
+    t.mouse('th[data-row="2"]', 'contextmenu', { button: 2 });
+    expect(t.c.selected()!.rect).toEqual({ top: 2, left: 0, bottom: 2, right: 2 });
+    t.mouse('th.corner', 'contextmenu', { button: 2 });
+    expect(t.c.selected()!.rect).toEqual({ top: 0, left: 0, bottom: 2, right: 2 });
+    // Mac の Control+クリックは選択を変えない
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    t.mouse('td[data-cell="0:0"]', 'mousedown', { ctrlKey: true });
+    expect(t.c.selected()!.rect).toEqual({ top: 0, left: 0, bottom: 2, right: 2 });
+    platform.mockRestore();
+    const empty = create([makeSheet('E', [])]);
+    empty.mouse('.sheet-canvas', 'contextmenu');
+    expect(empty.f.nativeElement.querySelector('[data-testid=sheet-menu]')).toBeNull();
   });
 
   it('検索: 一致を選び、前後へ移り、別のシートも開く', () => {

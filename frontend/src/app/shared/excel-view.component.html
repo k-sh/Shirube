@@ -13,6 +13,10 @@
   @let sel = selected();
   <div class="sheet-toolbar">
     <output class="sheet-address" aria-label="選択しているセル" data-testid="sheet-address">{{ sel?.address }}</output>
+    <button type="button" class="btn small" data-testid="sheet-copy" [disabled]="!sel" (click)="copySelection()">コピー</button>
+    @if (copied()) {
+      <span class="muted small" role="status" data-testid="sheet-copied">コピーしました</span>
+    }
     <input
       #searchBox
       type="search"
@@ -30,7 +34,7 @@
       <button type="button" class="btn small" [disabled]="!matches().length" (click)="next(1)">次へ</button>
     }
   </div>
-  <div class="sheet-table-wrap" #wrap tabindex="0" role="group" aria-label="シートの表" (keydown)="key($event)" (copy)="copy($event)" data-testid="sheet-grid">
+  <div class="sheet-table-wrap" #wrap tabindex="0" role="group" aria-label="シートの表" (keydown)="key($event)" (contextmenu)="openMenu($event)" data-testid="sheet-grid">
     <div
       class="sheet-canvas"
       [style.width.px]="headWidth + g.width"
@@ -158,5 +162,10 @@
   }
   @if (sheet.truncated) {
     <p class="muted" data-testid="sheet-truncated">※ 大きなシートのため先頭部分のみ表示しています(範囲外の画像は表示しません)</p>
+  }
+  @if (menu(); as m) {
+    <div #menuBox class="sheet-menu" role="menu" data-testid="sheet-menu" [style.top.px]="m.top" [style.left.px]="m.left">
+      <button type="button" role="menuitem" (click)="copySelection()">コピー</button>
+    </div>
   }
 }
