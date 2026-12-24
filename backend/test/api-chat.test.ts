@@ -401,6 +401,68 @@ describe('質問応答(SSE)', () => {
     server.close();
   });
 
+  it('中止: 生成中の回答を止めて「中止しました」を残し、統計・評価・次の履歴に含めない。生成中でなければ何もしない', async () => {
+    const a = await login(t.app);
+    const sid = await newSession(a);
+    const stop = (id = sid) => a.agent.post(`/api/sessions/${id}/stop`).set('x-xsrf-token', a.xsrf);
+    await stop().expect(204);
+
+    let started!: () => void;
+    const running = new Promise<void>((r) => (started = r));
+    const original = t.runner.impl;
+    t.runner.impl = (input) =>
+      new Promise((_res, rej) => {
+        input.onThought?.({ kind: 'reasoning', text: '手順を探す' });
+        input.signal.addEventListener('abort', () => rej(new AgentError('処理が中断されました')));
+        started();
+      });
+    const answer = ask(a, sid, '一つ目の質問です。').then((r) => r);
+    await running;
+    await stop().expect(204);
+    const r = await answer;
+    const last = r.events.find((e) => e.event === 'assistant_message')!.data.message as { id: number };
+    expect(last).toMatchObject({ content: '回答の生成を中止しました', status: 'ok', stopped: true, thoughts: [{ kind: 'reasoning', text: '手順を探す' }] });
+    expect(t.c.db.prepare('SELECT COUNT(*) AS n FROM answer_stats').get()).toEqual({ n: 0 });
+    const saved = (await a.agent.get(`/api/sessions/${sid}/messages`)).body;
+    expect(saved.busy).toBe(false);
+    expect(saved.messages[1]).toMatchObject({ stopped: true });
+    await a.agent.put(`/api/sessions/${sid}/messages/${last.id}/feedback`).set('x-xsrf-token', a.xsrf).send({ rating: 'good' }).expect(400);
+
+    t.runner.impl = original;
+    await ask(a, sid, '二つ目の質問です。');
+    expect(t.runner.inputs.at(-1)!.prompt).not.toContain('中止しました');
+
+    // 他人のセッションは止められない
+    t.c.userAdmin.create(1, { username: 'bob', displayName: 'b', password: 'password1', role: 'user' });
+    const b = await login(t.app, 'bob', 'password1');
+    await b.agent.post(`/api/sessions/${sid}/stop`).set('x-xsrf-token', b.xsrf).expect(404);
+  });
+
+  it('中止: 順番待ちの質問は、枠が空くのを待たずに終わる', async () => {
+    t.c.settings.update({ llm: { maxConcurrent: 1 } });
+    const a = await login(t.app);
+    const [s1, s2] = [await newSession(a), await newSession(a)];
+    let release!: () => void;
+    let started!: () => void;
+    const running = new Promise<void>((r) => (started = r));
+    t.runner.impl = () =>
+      new Promise((res) => {
+        release = () => res({ text: '回答' });
+        started();
+      });
+    const first = ask(a, s1, '一つ目の質問です。').then((r) => r);
+    await running;
+    const second = ask(a, s2, '二つ目の質問です。').then((r) => r);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(t.c.semaphore.waiting).toBe(1);
+    await a.agent.post(`/api/sessions/${s2}/stop`).set('x-xsrf-token', a.xsrf).expect(204);
+    const r2 = await second;
+    expect(r2.events.find((e) => e.event === 'assistant_message')!.data.message).toMatchObject({ stopped: true });
+    expect(t.c.semaphore.waiting).toBe(0);
+    release();
+    await first;
+  });
+
   it('履歴が閾値を超えると要約がプロンプトに入る', async () => {
     t.c.settings.update({ history: { compressThreshold: 2, keepRecent: 1 }, lightModel: { embeddingModel: '' } });
     const a = await login(t.app);

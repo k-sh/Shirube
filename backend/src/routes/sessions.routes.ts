@@ -83,6 +83,12 @@ export function sessionRoutes(c: Container): Router {
     res.json({ session: toPublicSession(s), messages: c.chat.listMessages(s.id), busy: c.chat.isBusy(s.id) });
   });
 
+  // 生成中の回答の中止(生成中でなければ何もしない)
+  r.post('/:id/stop', (req, res) => {
+    c.chat.stop(owned(req).id);
+    res.status(204).end();
+  });
+
   // 回答へのフィードバック(評価と任意のメモ。写しは管理者が改善に使う)
   r.put('/:id/messages/:messageId/feedback', (req, res) => {
     const s = owned(req);

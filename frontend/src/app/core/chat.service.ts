@@ -130,6 +130,15 @@ export class ChatService {
   }
 
   /**
+   * 生成中の回答を中止する(中止した回答は、質問の応答か履歴の取り直しで届く)。
+   *
+   * @param id - セッションの ID
+   */
+  async stop(id: string): Promise<void> {
+    await firstValueFrom(this.http.post(`/api/sessions/${id}/stop`, {}));
+  }
+
+  /**
    * 質問を送信し、回答の SSE イベントを受け取る。
    *
    * @param id - セッションの ID

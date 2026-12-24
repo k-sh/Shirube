@@ -168,7 +168,7 @@ export class FeedbackService {
     const idx = list.findIndex((m) => m.id === messageId);
     if (idx < 0) throw new AppError('NOT_FOUND', 'メッセージが見つかりません');
     const m = list[idx];
-    if (m.role !== 'assistant' || m.status !== 'ok') throw new AppError('VALIDATION', 'この回答にはフィードバックできません');
+    if (m.role !== 'assistant' || m.status !== 'ok' || m.stopped) throw new AppError('VALIDATION', 'この回答にはフィードバックできません');
     return idx;
   }
 }

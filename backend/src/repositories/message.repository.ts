@@ -35,6 +35,8 @@ export interface MessageRow {
   system: string | null;
   /** 回答で調べたナレッジ(KnowledgeSelection の JSON。回答のメッセージのみ) */
   knowledge?: string | null;
+  /** 利用者が回答の生成を中止した回答なら 1 */
+  stopped?: number | null;
   created_at: string;
 }
 
@@ -49,6 +51,8 @@ export interface AssistantExtras {
   system?: string | null;
   /** 回答で調べたナレッジ(1 つだけのときは保存しない) */
   knowledge?: KnowledgeSelection;
+  /** 利用者が回答の生成を中止した */
+  stopped?: boolean;
 }
 
 export interface MessageView {
@@ -68,6 +72,8 @@ export interface MessageView {
   system?: string;
   /** 回答で調べたナレッジ(ある回答のみ) */
   knowledge?: KnowledgeSelection;
+  /** 利用者が生成を中止した回答(中止したもののみ) */
+  stopped?: boolean;
   createdAt: string;
 }
 
@@ -85,6 +91,7 @@ export function toMessageView(m: MessageRow): MessageView {
     ...(m.thoughts ? { thoughts: JSON.parse(m.thoughts) as ThoughtStep[] } : {}),
     ...(m.system ? { system: m.system } : {}),
     ...(m.knowledge ? { knowledge: JSON.parse(m.knowledge) as KnowledgeSelection } : {}),
+    ...(m.stopped ? { stopped: true } : {}),
     createdAt: m.created_at,
   };
 }
@@ -111,7 +118,7 @@ export class MessageRepository {
   ): MessageRow {
     const info = this.db
       .prepare(
-        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, duration_ms, thoughts, system, knowledge, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO messages (session_id, role, content, status, citations, model, routes, clarify, duration_ms, thoughts, system, knowledge, stopped, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         sessionId,
@@ -126,6 +133,7 @@ export class MessageRepository {
         extras.thoughts?.length ? JSON.stringify(extras.thoughts) : null,
         extras.system ?? null,
         extras.knowledge && extras.knowledge.source !== 'single' ? JSON.stringify(extras.knowledge) : null,
+        extras.stopped ? 1 : null,
         nowIso(),
       );
     return this.db.prepare('SELECT * FROM messages WHERE id = ?').get(Number(info.lastInsertRowid)) as MessageRow;

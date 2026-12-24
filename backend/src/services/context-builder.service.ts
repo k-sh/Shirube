@@ -32,7 +32,7 @@ export class ContextBuilder {
     const h = this.getSettings().history;
     const history: Array<HistoryItem & { system: string | null }> = this.messages
       .listBySession(session.id)
-      .filter((m) => m.id !== excludeMessageId && m.status === 'ok')
+      .filter((m) => m.id !== excludeMessageId && m.status === 'ok' && !m.stopped)
       .map((m) => ({ role: m.role, content: m.content, system: m.system }));
 
     let summary = session.summary;

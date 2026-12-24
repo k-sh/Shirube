@@ -75,9 +75,28 @@ export class Semaphore {
 
   constructor(private readonly limit: () => number) {}
 
-  async acquire(): Promise<() => void> {
+  /**
+   * 実行の枠を取る。空きがなければ待つ。
+   *
+   * @param signal - 中止の合図(待っている間に中止されたら、順番待ちから外れる)
+   * @returns 枠を返す関数
+   * @throws signal の理由 中止されたとき
+   */
+  async acquire(signal?: AbortSignal): Promise<() => void> {
+    signal?.throwIfAborted();
     if (this.active >= this.limit()) {
-      await new Promise<void>((resolve) => this.queue.push(resolve));
+      await new Promise<void>((resolve, reject) => {
+        const turn = (): void => {
+          signal?.removeEventListener('abort', leave);
+          resolve();
+        };
+        const leave = (): void => {
+          this.queue.splice(this.queue.indexOf(turn), 1);
+          reject(signal!.reason as Error);
+        };
+        signal?.addEventListener('abort', leave, { once: true });
+        this.queue.push(turn);
+      });
     }
     this.active++;
     let released = false;

@@ -20,6 +20,12 @@ describe('ChatService', () => {
   });
   afterEach(() => http.verify());
 
+  it('回答の中止', async () => {
+    const p = svc.stop('s1');
+    http.expectOne({ method: 'POST', url: '/api/sessions/s1/stop' }).flush(null);
+    await p;
+  });
+
   it('セッション CRUD とメッセージ取得', async () => {
     const s = { id: 's1', title: 't', model: null, system: null, pinnedAt: null, createdAt: '', updatedAt: '' };
     let p: Promise<unknown> = svc.list();

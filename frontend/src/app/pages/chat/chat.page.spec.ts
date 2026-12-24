@@ -261,6 +261,69 @@ describe('ChatPage', () => {
       return h;
     };
 
+    it('中止: 受け付けた後、入力が空なら「中止」、入力があれば「+」。クリックと Esc で止め、送信待ちは止めて残す', async () => {
+      const { c, f, el } = await create();
+      c.currentId.set('s1');
+      chat['stop'] = vi.fn().mockResolvedValue(undefined);
+      let emit!: (e: ChatEvent) => void;
+      let done!: () => void;
+      chat['ask'].mockImplementationOnce(
+        (_id: string, _c: string, _f: string[], on: (e: ChatEvent) => void) =>
+          new Promise<void>((r) => {
+            emit = on;
+            done = r;
+          }),
+      );
+      const stop = () => el.querySelector('[data-testid=stop]') as HTMLButtonElement | null;
+      const esc = () => c.onKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+      c.input = '最初';
+      const p = c.send();
+      await vi.waitFor(() => expect(chat['ask']).toHaveBeenCalled());
+      await f.whenStable();
+      expect(stop()).toBeNull(); // 受け付ける前は止められない
+      esc();
+      emit({ type: 'user_message', message: msg(1, 'user'), session: { id: 's1', title: 't' } });
+      await f.whenStable();
+      expect(stop()!.getAttribute('aria-label')).toBe('中止');
+      c.input = '次';
+      await f.whenStable();
+      expect(stop()).toBeNull();
+      await c.send();
+      await f.whenStable();
+      // 「+」のダブルクリックの 2 回目では止めない
+      stop()!.dispatchEvent(new MouseEvent('click', { detail: 2 }));
+      expect(chat['stop']).not.toHaveBeenCalled();
+      stop()!.click();
+      esc();
+      expect(chat['stop']).toHaveBeenCalledTimes(2);
+      expect(chat['stop']).toHaveBeenCalledWith('s1');
+      chat['stop'].mockRejectedValueOnce(new Error('失敗'));
+      await c.stop();
+      expect(c.error()).not.toBe('');
+      emit({ type: 'assistant_message', message: msg(2, 'assistant', { stopped: true, content: '回答の生成を中止しました' }) });
+      done();
+      await p;
+      await f.whenStable();
+      expect(c.queue()).toMatchObject({ items: ['次'], stopped: true });
+      expect(chat['ask']).toHaveBeenCalledTimes(1);
+      expect(el.querySelector('[data-testid=answer-stopped]')?.textContent).toBe('回答の生成を中止しました');
+      expect(el.querySelector('[data-testid=copy-answer]')).toBeNull();
+      expect(el.querySelector('app-feedback-bar')).toBeNull();
+      expect(stop()).toBeNull();
+    });
+
+    it('中止: 別の画面で生成中の会話も止められる', async () => {
+      const { c, f, el } = await create();
+      chat['stop'] = vi.fn().mockResolvedValue(undefined);
+      chat['messages'].mockResolvedValue({ messages: [], busy: true });
+      c.pollIntervalMs = 100000;
+      c.currentId.set('s1');
+      await c.loadMessages('s1');
+      await f.whenStable();
+      (el.querySelector('[data-testid=stop]') as HTMLButtonElement).click();
+      expect(chat['stop']).toHaveBeenCalledWith('s1');
+    });
+
     it('生成中も入力でき、送信ボタンは「送信待ちに追加」になる。入力を加えると入力欄が空になる(空・6 件目は加えない)', async () => {
       const { c, f, el } = await create();
       c.currentId.set('s1');
