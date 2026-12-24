@@ -261,5 +261,5 @@ class ClarifyCardComponent {
 - API: `POST /api/sessions/:id/stop`(本人のセッションだけ)。`ChatService` がセッションごとの `AbortController` を持ち、中止する。生成中でなければ何もせず 204
 - SSE の接続は切らない。中止したときは、エラーではなく「回答の生成を中止しました」の `assistant_message` を保存して送る(`status='ok'`、meta の `stopped: true`、思考の過程と調べたナレッジを残し、`answerStats` には入れない)
 - ブラウザの切断による中止は今までどおり
-- 画面: `busy()` か「別の画面で生成中」のときに「中止」ボタンを出す。中止した回答があれば、送信待ちは `stopped` にする
+- 画面: ボタンは 1 つ。`busy()` か「別の画面で生成中」で入力欄が空なら「中止」(■、`type="button"`)、入力があれば「送信待ちに追加」(+)。中止した回答があれば、送信待ちは `stopped` にする
 - モック: `.kiro/specs/chat-view/mockups/stop-answer.html`

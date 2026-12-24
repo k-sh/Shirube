@@ -9,18 +9,25 @@
   h4 { color: var(--muted); font-weight: 600; margin: 24px 0 8px; }
   .box { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; }
   .composer { padding: 0; border: 0; }
-  /* 提案: 「中止」ボタン */
-  .composer-row .stop { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); background: #fff; white-space: nowrap; }
-  .stop i { width: 10px; height: 10px; border-radius: 2px; background: var(--wine-600); }
+  /* 提案: 入力欄が空のときは送信ボタンが「中止」になる */
+  .stop i { display: block; width: 12px; height: 12px; border-radius: 2px; background: currentColor; }
 </style></head><body><main>
-<h4>回答の生成中</h4>
+<h4>回答の生成中(何も入力していない): 中止ボタン</h4>
 <div class="box">
   <p class="muted small">▸ 思考の過程(3 件)</p>
   <p class="muted">system1 を調べています…</p>
   <div class="composer"><div class="composer-row">
     <textarea rows="1" placeholder="回答の生成中も入力できます(Enter で送信待ちに追加)"></textarea>
-    <button type="button" class="stop"><i></i>中止</button>
-    <button type="button" class="primary send">＋</button>
+    <button type="button" class="primary send stop" title="中止" aria-label="中止"><i></i></button>
+  </div></div>
+</div>
+<h4>回答の生成中(入力した): 送信待ちに追加</h4>
+<div class="box">
+  <p class="muted small">▸ 思考の過程(3 件)</p>
+  <p class="muted">system1 を調べています…</p>
+  <div class="composer"><div class="composer-row">
+    <textarea rows="1" placeholder="回答の生成中も入力できます(Enter で送信待ちに追加)">本番の手順も教えて</textarea>
+    <button type="button" class="primary send" title="送信待ちに追加">＋</button>
   </div></div>
 </div>
 <h4>中止した後</h4>
