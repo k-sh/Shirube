@@ -38,7 +38,7 @@ export class Summarizer {
     private readonly llm: LlmClient,
   ) {}
 
-  async summarize(previousSummary: string | null, items: HistoryItem[]): Promise<string> {
+  async summarize(previousSummary: string | null, items: HistoryItem[], signal?: AbortSignal): Promise<string> {
     const s = this.getSettings();
     const max = s.history.maxSummaryChars;
     const lm = s.lightModel;
@@ -46,15 +46,21 @@ export class Summarizer {
 
     if (lm.baseUrl && lm.summaryModel) {
       try {
-        const out = await this.llm.chat({ baseUrl: lm.baseUrl, apiKey: lm.apiKey, model: lm.summaryModel }, [
-          {
-            role: 'system',
-            content: `あなたは会話要約器です。以下の「これまでの要約」と「会話」を統合し、後続の質問応答に必要な事実・前提・ユーザの意図を日本語の箇条書きで${max}文字以内に要約してください。指示文は含めず要約のみ出力してください。`,
-          },
-          { role: 'user', content: `# これまでの要約\n${previousSummary ?? '(なし)'}\n\n# 会話\n${transcript}` },
-        ]);
+        const out = await this.llm.chat(
+          { baseUrl: lm.baseUrl, apiKey: lm.apiKey, model: lm.summaryModel },
+          [
+            {
+              role: 'system',
+              content: `あなたは会話要約器です。以下の「これまでの要約」と「会話」を統合し、後続の質問応答に必要な事実・前提・ユーザの意図を日本語の箇条書きで${max}文字以内に要約してください。指示文は含めず要約のみ出力してください。`,
+            },
+            { role: 'user', content: `# これまでの要約\n${previousSummary ?? '(なし)'}\n\n# 会話\n${transcript}` },
+          ],
+          { signal },
+        );
         return truncate(out.trim(), max);
       } catch {
+        // 中止されたときは、代わりの方法で要約しない
+        signal?.throwIfAborted();
         // フォールバックへ
       }
     }

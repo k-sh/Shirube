@@ -64,8 +64,8 @@ export interface ChatDeps {
 
 /** 質問応答のオーケストレーション(ガードレール → 履歴構築 → エージェント実行 → 根拠リンク化) */
 export class ChatService {
-  /** 回答を生成中のセッションと、その回答を中止する合図 */
-  private readonly inFlight = new Map<string, AbortController>();
+  /** 回答を生成中のセッションと、その回答を中止する合図・質問のメッセージの ID(保存する前は 0) */
+  private readonly inFlight = new Map<string, { stop: AbortController; messageId: number }>();
 
   constructor(private readonly d: ChatDeps) {}
 
@@ -101,12 +101,14 @@ export class ChatService {
   }
 
   /**
-   * 生成中の回答を中止する。生成中でなければ何もしない。
+   * 生成中の回答を中止する。その質問の回答を生成中でなければ何もしない(遅れて届いた中止で、次の質問を止めない)。
    *
    * @param sessionId - セッションの ID
+   * @param messageId - 回答を止める質問のメッセージの ID
    */
-  stop(sessionId: string): void {
-    this.inFlight.get(sessionId)?.abort();
+  stop(sessionId: string, messageId: number): void {
+    const running = this.inFlight.get(sessionId);
+    if (running?.messageId === messageId) running.stop.abort();
   }
 
   async execute(q: PreparedQuestion, emit: (e: ChatEvent) => void, disconnected: AbortSignal): Promise<void> {
@@ -116,9 +118,10 @@ export class ChatService {
     const startedAt = performance.now();
     const elapsed = (): number => Math.round(performance.now() - startedAt);
     const stop = new AbortController();
-    this.inFlight.set(session.id, stop);
+    const running = { stop, messageId: 0 };
+    this.inFlight.set(session.id, running);
     const signal = AbortSignal.any([disconnected, stop.signal]);
-    // 中止を受け付けない処理(遮断の確認・履歴の要約)は、終わりを待たずに打ち切る
+    // 中止の合図を渡せない処理(Embedding による要約)は、終わりを待たずに打ち切る
     const stopped = new Promise<never>((_, reject) => stop.signal.addEventListener('abort', () => reject(stop.signal.reason as Error), { once: true }));
     stopped.catch(() => {});
     const unlessStopped = <T>(work: Promise<T>): Promise<T> => Promise.race([work, stopped]);
@@ -145,11 +148,13 @@ export class ChatService {
       } else {
         repos.sessions.touch(session.id);
       }
+      running.messageId = userMsg.id;
       const title = (repos.sessions.findById(session.id) as SessionRow).title;
       emit({ type: 'user_message', message: this.withFiles(session.id, userMsg.id), session: { id: session.id, title } });
 
       // 1. ガードレール
-      const verdict = await unlessStopped(this.d.guardrail.check(q.content));
+      // 遮断の確認は中止されても終わりまで待つ(遮断する質問の記録を残すため)
+      const verdict = await this.d.guardrail.check(q.content);
       if (!verdict.allowed) {
         repos.audit.log(user.id, 'guardrail_blocked', {
           sessionId: session.id,
@@ -165,6 +170,7 @@ export class ChatService {
         emit({ type: 'assistant_message', message: this.withFiles(session.id, msg.id) });
         return;
       }
+      stop.signal.throwIfAborted();
       agentVersion = repos.agentHistory.latest()?.id ?? null;
       if (verdict.reason === 'embedding_unavailable') {
         repos.audit.log(user.id, 'guardrail_degraded', { detail: verdict.detail });
@@ -172,14 +178,14 @@ export class ChatService {
 
       // 2. コンテキスト(必要なら履歴を要約圧縮)
       emit({ type: 'progress', text: '会話履歴を整理しています…' });
-      const ctx = await unlessStopped(this.d.contextBuilder.build(repos.sessions.findById(session.id) as SessionRow, userMsg.id));
+      const ctx = await unlessStopped(this.d.contextBuilder.build(repos.sessions.findById(session.id) as SessionRow, userMsg.id, signal));
 
       // 3. 調べるナレッジ(プロンプトの呼び出しは本文に展開し、そのナレッジを加える)
       const expanded = this.d.prompts.expand(q.content);
       const previous = repos.messages
         .listBySession(session.id)
         .reverse()
-        .find((m) => m.knowledge)?.knowledge;
+        .find((m) => m.knowledge && !m.stopped)?.knowledge;
       selection = await this.d.selector.select({
         question: expanded.content,
         system,

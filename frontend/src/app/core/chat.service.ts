@@ -133,9 +133,10 @@ export class ChatService {
    * 生成中の回答を中止する(中止した回答は、質問の応答か履歴の取り直しで届く)。
    *
    * @param id - セッションの ID
+   * @param messageId - 回答を止める質問のメッセージの ID
    */
-  async stop(id: string): Promise<void> {
-    await firstValueFrom(this.http.post(`/api/sessions/${id}/stop`, {}));
+  async stop(id: string, messageId: number): Promise<void> {
+    await firstValueFrom(this.http.post(`/api/sessions/${id}/stop`, { messageId }));
   }
 
   /**

@@ -26,13 +26,15 @@ export class ContextBuilder {
    *
    * @param session - 質問先のセッション
    * @param excludeMessageId - 今回の質問のメッセージの ID(履歴から除く)
+   * @param signal - 回答の中止の合図(中止されたら要約を保存しない)
    * @returns 要約と直近の履歴
    */
-  async build(session: SessionRow, excludeMessageId: number): Promise<BuiltContext> {
+  async build(session: SessionRow, excludeMessageId: number, signal?: AbortSignal): Promise<BuiltContext> {
     const h = this.getSettings().history;
     const history: Array<HistoryItem & { system: string | null }> = this.messages
       .listBySession(session.id)
-      .filter((m) => m.id !== excludeMessageId && m.status === 'ok' && !m.stopped)
+      // 中止した回答と、その質問は含めない(聞き直した質問と合わせて答えさせない)
+      .filter((m, i, all) => m.id !== excludeMessageId && m.status === 'ok' && !m.stopped && !(m.role === 'user' && all[i + 1]?.stopped))
       .map((m) => ({ role: m.role, content: m.content, system: m.system }));
 
     let summary = session.summary;
@@ -45,7 +47,9 @@ export class ContextBuilder {
         summary = await this.summarizer.summarize(
           summary,
           history.slice(summarizedCount, foldUntil).map((m) => ({ role: m.role, content: withSystem(m.content, m.system) })),
+          signal,
         );
+        signal?.throwIfAborted();
         summarizedCount = foldUntil;
         this.sessions.saveSummary(session.id, summary, summarizedCount);
       }

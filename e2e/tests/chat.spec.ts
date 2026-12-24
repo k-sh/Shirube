@@ -165,9 +165,10 @@ test.describe('Requirement 4: 履歴を踏まえた質問応答', () => {
     await input.fill('遅延 する質問');
     await page.getByTestId('send').click();
     await expect(page.getByTestId('progress')).toBeVisible();
-    // 送信ボタンは「送信待ちに追加」になり、Enter でも積める
-    await expect(page.getByTestId('send')).toHaveAttribute('aria-label', '送信待ちに追加');
+    // 入力すると「中止」が「送信待ちに追加」になり、Enter でも積める
+    await expect(page.getByTestId('stop')).toBeVisible();
     await input.fill('待ち 1');
+    await expect(page.getByTestId('send')).toHaveAttribute('aria-label', '送信待ちに追加');
     await page.getByTestId('send').click();
     await expect(input).toHaveValue('');
     await input.fill('待ち 2');

@@ -11,17 +11,18 @@
   .composer { padding: 0; border: 0; }
   /* 提案: 入力欄が空のときは送信ボタンが「中止」になる */
   .stop i { display: block; width: 12px; height: 12px; border-radius: 2px; background: currentColor; }
+  .mock-new { outline: 3px solid #e8b400; outline-offset: 2px; }
 </style></head><body><main>
-<h4>回答の生成中(何も入力していない): 中止ボタン</h4>
+<h4>1. 回答の生成中(何も入力していない): 中止ボタン</h4>
 <div class="box">
   <p class="muted small">▸ 思考の過程(3 件)</p>
   <p class="muted">system1 を調べています…</p>
   <div class="composer"><div class="composer-row">
     <textarea rows="1" placeholder="回答の生成中も入力できます(Enter で送信待ちに追加)"></textarea>
-    <button type="button" class="primary send stop" title="中止" aria-label="中止"><i></i></button>
+    <button type="button" class="primary send stop mock-new" title="中止" aria-label="中止"><i></i></button>
   </div></div>
 </div>
-<h4>回答の生成中(入力した): 送信待ちに追加</h4>
+<h4>2. 回答の生成中(入力した): 送信待ちに追加</h4>
 <div class="box">
   <p class="muted small">▸ 思考の過程(3 件)</p>
   <p class="muted">system1 を調べています…</p>
@@ -30,10 +31,10 @@
     <button type="button" class="primary send" title="送信待ちに追加">＋</button>
   </div></div>
 </div>
-<h4>中止した後</h4>
+<h4>3. 中止した後</h4>
 <div class="box">
   <p class="muted small">▸ 思考の過程(3 件)</p>
-  <p class="muted">回答の生成を中止しました</p>
+  <p class="muted mock-new">回答の生成を中止しました</p>
   <div class="composer"><div class="composer-row">
     <textarea rows="1" placeholder="質問を入力(Enter で送信 / Shift+Enter で改行)"></textarea>
     <button type="button" class="primary send">↑</button>

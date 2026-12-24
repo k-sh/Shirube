@@ -80,6 +80,7 @@ export class ChatPage {
   private readonly chat = inject(ChatService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly composer = viewChild<ElementRef<HTMLTextAreaElement>>('composer');
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private readonly injector = inject(Injector);
   private readonly sidebar = createSidebarState('chat');
@@ -183,6 +184,8 @@ export class ChatPage {
   private readonly answering = signal<string | null>(null);
   /** 表示中のセッションを、別の画面で生成中か */
   private readonly remoteBusy = signal<string | null>(null);
+  /** 表示中のセッションを別の画面で生成中で、この画面は送れないか */
+  readonly elsewhere = computed(() => !this.busy() && this.remoteBusy() !== null && this.remoteBusy() === this.currentId());
   /** 表示中のセッションの回答を中止できるか */
   readonly stoppable = computed(() => {
     const id = this.currentId();
@@ -391,7 +394,9 @@ export class ChatPage {
         this.progress.set('');
       }
     } catch (e) {
-      if (this.currentId() === id) this.error.set(errorMessage(e));
+      if (this.currentId() !== id) return;
+      this.remoteBusy.set(null);
+      this.error.set(errorMessage(e));
     }
   }
 
@@ -621,17 +626,33 @@ export class ChatPage {
    */
   async stop(ev?: MouseEvent): Promise<void> {
     const id = this.currentId();
-    if (!this.stoppable() || id === null || (ev && ev.detail > 1)) return;
+    // 生成中の回答は、最後の質問のもの
+    const question = this.messages()
+      .filter((m) => m.role === 'user')
+      .at(-1);
+    if (!this.stoppable() || id === null || !question || (ev && ev.detail > 1)) return;
+    this.composer()?.nativeElement.focus();
     try {
-      await this.chat.stop(id);
+      await this.chat.stop(id, question.id);
     } catch (e) {
       this.error.set(errorMessage(e));
     }
   }
 
+  /**
+   * 送信ボタンのクリック。「中止」のときだけ止める(送信はフォームに任せる。
+   * テンプレートの式が false を返すと送信が打ち消されるため、戻り値のないメソッドにする)。
+   *
+   * @param ev - クリック
+   * @param stopping - ボタンが「中止」か
+   */
+  onButtonClick(ev: MouseEvent, stopping: boolean): void {
+    if (stopping) void this.stop(ev);
+  }
+
   onKeydown(ev: KeyboardEvent): void {
     if (this.promptKey(ev)) return;
-    if (ev.key === 'Escape' && !ev.isComposing && this.stoppable()) {
+    if (ev.key === 'Escape' && !ev.isComposing && ev.keyCode !== 229 && this.stoppable()) {
       ev.preventDefault();
       void this.stop();
       return;
@@ -688,7 +709,7 @@ export class ChatPage {
 
   async send(): Promise<void> {
     const content = this.input.trim();
-    if (!content || this.uploading()) return;
+    if (!content || this.uploading() || this.elsewhere()) return;
     if (this.busy()) {
       this.enqueue(content);
       return;
@@ -817,6 +838,12 @@ export class ChatPage {
       this.research.set([]);
       this.busy.set(false);
       if (id === null || this.currentId() === id) this.progress.set('');
+    }
+    // 送れなかったときは履歴を取り直す(別の画面で生成中なら、終わるまでの取り直しを再開する)
+    if (failed && !accepted && id !== null && this.currentId() === id) {
+      const message = this.error();
+      await this.refreshMessages(id);
+      this.error.set(message);
     }
     if (failed || this.answerFailed || this.answerStopped) {
       // エラーと中止のときは送信待ちの送信を止める(残りは一覧に残る)

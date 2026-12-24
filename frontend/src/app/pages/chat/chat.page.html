@@ -324,6 +324,7 @@
           <input type="file" multiple (change)="onFiles($event)" [disabled]="busy() || uploading()" data-testid="file-input" hidden />
         </label>
         <textarea
+          #composer
           name="input"
           [(ngModel)]="input"
           (ngModelChange)="onInput($event)"
@@ -333,20 +334,24 @@
           [placeholder]="busy() ? '回答の生成中も入力できます(Enter で送信待ちに追加)' : '質問を入力(Enter で送信 / Shift+Enter で改行)'"
           data-testid="chat-input"
         ></textarea>
-        @if (stoppable() && !input.trim()) {
-          <button class="primary send stop" type="button" (click)="stop($event)" title="中止" aria-label="中止" data-testid="stop"><span class="stop-mark" aria-hidden="true"></span></button>
-        } @else {
-          <button
-            class="primary send"
-            type="submit"
-            [disabled]="uploading() || !input.trim() || (busy() && queueFull())"
-            [title]="busy() ? '送信待ちに追加' : '送信'"
-            [attr.aria-label]="busy() ? '送信待ちに追加' : '送信'"
-            data-testid="send"
-          >
+        <!-- 1 つのボタンを切り替える(差し替えると、キーボードのフォーカスが外れる) -->
+        @let stopping = stoppable() && !input.trim();
+        <button
+          class="primary send"
+          [class.stop]="stopping"
+          [type]="stopping ? 'button' : 'submit'"
+          (click)="onButtonClick($event, stopping)"
+          [disabled]="!stopping && (uploading() || !input.trim() || elsewhere() || (busy() && queueFull()))"
+          [title]="stopping ? '中止' : busy() ? '送信待ちに追加' : '送信'"
+          [attr.aria-label]="stopping ? '中止' : busy() ? '送信待ちに追加' : '送信'"
+          [attr.data-testid]="stopping ? 'stop' : 'send'"
+        >
+          @if (stopping) {
+            <span class="stop-mark" aria-hidden="true"></span>
+          } @else {
             <app-icon [name]="busy() ? 'list-plus' : 'arrow-up'" [size]="18" />
-          </button>
-        }
+          }
+        </button>
       </div>
       @if (uploading()) {
         <p class="uploading">アップロード中…</p>

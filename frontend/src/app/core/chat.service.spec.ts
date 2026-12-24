@@ -21,8 +21,10 @@ describe('ChatService', () => {
   afterEach(() => http.verify());
 
   it('回答の中止', async () => {
-    const p = svc.stop('s1');
-    http.expectOne({ method: 'POST', url: '/api/sessions/s1/stop' }).flush(null);
+    const p = svc.stop('s1', 3);
+    const req = http.expectOne({ method: 'POST', url: '/api/sessions/s1/stop' });
+    expect(req.request.body).toEqual({ messageId: 3 });
+    req.flush(null);
     await p;
   });
 

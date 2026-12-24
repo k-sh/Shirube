@@ -258,8 +258,8 @@ class ClarifyCardComponent {
 
 ## 回答の生成の中止(要件 19)
 
-- API: `POST /api/sessions/:id/stop`(本人のセッションだけ)。`ChatService` がセッションごとの `AbortController` を持ち、中止する。生成中でなければ何もせず 204
-- SSE の接続は切らない。中止したときは、エラーではなく「回答の生成を中止しました」の `assistant_message` を保存して送る(`status='ok'`、`messages.stopped` を 1(AI に渡す履歴にも含めない)、思考の過程と調べたナレッジを残し、`answerStats` には入れない)
+- API: `POST /api/sessions/:id/stop` に `{ messageId }`(止める質問)を送る(本人のセッションだけ)。その質問を生成中でなければ何もしない。`ChatService` がセッションごとの `AbortController` を持ち、中止する。生成中でなければ何もせず 204
+- SSE の接続は切らない。中止したときは、エラーではなく「回答の生成を中止しました」の `assistant_message` を保存して送る(`status='ok'`、`messages.stopped` を 1(AI に渡す履歴には、この回答もその質問も含めない)、思考の過程と調べたナレッジを残し、`answerStats` には入れない)
 - ブラウザの切断による中止は今までどおり
-- 画面: ボタンは 1 つ。`busy()` か「別の画面で生成中」で入力欄が空なら「中止」(■、`type="button"`)、入力があれば「送信待ちに追加」(+)。中止した回答があれば、送信待ちは `stopped` にする
+- 画面: ボタンは 1 つ。`busy()` か「別の画面で生成中」で入力欄が空なら「中止」(■、`type="button"`)、入力があれば「送信待ちに追加」(+)。別の画面で生成中のときに入力があれば、送信は押せない。中止した回答があれば、送信待ちは `stopped` にする
 - モック: `.kiro/specs/chat-view/mockups/stop-answer.html`

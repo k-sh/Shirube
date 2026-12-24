@@ -296,7 +296,7 @@ describe('ChatPage', () => {
       stop()!.click();
       esc();
       expect(chat['stop']).toHaveBeenCalledTimes(2);
-      expect(chat['stop']).toHaveBeenCalledWith('s1');
+      expect(chat['stop']).toHaveBeenCalledWith('s1', 1);
       chat['stop'].mockRejectedValueOnce(new Error('失敗'));
       await c.stop();
       expect(c.error()).not.toBe('');
@@ -312,16 +312,34 @@ describe('ChatPage', () => {
       expect(stop()).toBeNull();
     });
 
+    it('送信ボタンを押すと送る(クリックの処理が送信を打ち消さない)', async () => {
+      const { c, f, el } = await create();
+      c.input = '押して送る';
+      await f.whenStable();
+      (el.querySelector('[data-testid=send]') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(chat['ask']).toHaveBeenCalled());
+    });
+
     it('中止: 別の画面で生成中の会話も止められる', async () => {
       const { c, f, el } = await create();
       chat['stop'] = vi.fn().mockResolvedValue(undefined);
-      chat['messages'].mockResolvedValue({ messages: [], busy: true });
+      chat['messages'].mockResolvedValue({ messages: [msg(7, 'user')], busy: true });
       c.pollIntervalMs = 100000;
       c.currentId.set('s1');
       await c.loadMessages('s1');
       await f.whenStable();
       (el.querySelector('[data-testid=stop]') as HTMLButtonElement).click();
-      expect(chat['stop']).toHaveBeenCalledWith('s1');
+      expect(chat['stop']).toHaveBeenCalledWith('s1', 7);
+      // 入力しても、この画面からは送れない
+      c.input = '次';
+      await f.whenStable();
+      expect((el.querySelector('[data-testid=send]') as HTMLButtonElement).disabled).toBe(true);
+      await c.send();
+      expect(chat['ask']).not.toHaveBeenCalled();
+      // 履歴の取り直しに失敗したら、中止できる状態をやめる
+      chat['messages'].mockRejectedValueOnce(new Error('x'));
+      await c.loadMessages('s1');
+      expect(c.stoppable()).toBe(false);
     });
 
     it('生成中も入力でき、送信ボタンは「送信待ちに追加」になる。入力を加えると入力欄が空になる(空・6 件目は加えない)', async () => {
