@@ -539,3 +539,13 @@ readonly autoOpenCount: WritableSignal<number>;                 // 未確認の�
 - 「i」ボタン: 共通の部品 `shared/help-button.component`(何の説明か・説明の文・ガイドの見出し)
 - 文書は画面とリポジトリで同じファイルを使う。配置にはリポジトリの `docs/` が要る
 - モック: `.kiro/specs/admin-view/mockups/harness-help.html`
+
+## システムごとの調べる候補(要件 33)
+
+- 設定: `app.systemHarness` をなくし、`app.systemKnowledge: { unspecified: string[]; systems: Record<システム名, string[]> }` にする(既定はどちらも空)。古い `systemHarness` は読み捨てる
+- 候補: `knowledgeCandidates(system)`(`system-knowledge.ts`)が、指定なしなら `unspecified`、指定ありなら `systems[system]` を読み、登録中のナレッジに絞る。空なら全部
+- 選択: `KnowledgeSelector.select` は、ナレッジが 1 つなら `single`、候補が 1 つなら `system`(AI を呼ばない)、2 つ以上なら候補の説明だけを AI に渡して `ai`、失敗は候補のすべて(`all`)
+- スラッシュコマンドで指定したナレッジは、今までどおり候補に関わらず調べる対象に加える
+- なくすもの: `system-harness.ts`、実行配置での SKILL・サブエージェント・フックの絞り込み、質問の前の「この SKILL の中から選ぶ」指示、AGENTS.md の「(使うシステム: …)」
+- 画面: `SystemHarnessComponent` を候補の表 1 つにする。保存は `PUT /api/admin/settings` の `app.systemKnowledge`
+- モック: `.kiro/specs/admin-view/mockups/system-knowledge.html`
