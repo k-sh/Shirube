@@ -1,0 +1,42 @@
+<div class="config-title-row"><h3 class="config-pane-title">用語辞書</h3></div>
+<p class="muted small">同じ意味の言葉や社内用語を登録します。質問や検索にどれかの言葉があると、ほかの言葉でも探します。</p>
+@if (error()) {
+  <p class="error" role="alert" data-testid="glossary-error">{{ error() }}</p>
+}
+@if (!loading()) {
+  <div class="glossary-tools">
+    <input type="search" placeholder="言葉で絞り込み" aria-label="言葉で絞り込み" [value]="filter()" (input)="setFilter($event)" data-testid="glossary-filter" />
+    <button type="button" (click)="add()" data-testid="glossary-add">行を追加</button>
+  </div>
+  @if (rows().length === 0) {
+    <p class="muted" data-testid="glossary-empty">まだ登録されていません。</p>
+  } @else {
+    <table class="grid small glossary-table">
+      <thead>
+        <tr><th class="no">行</th><th>用語</th><th>同じ意味の言葉(読点で区切る)</th><th>説明(任意)</th><th class="act"></th></tr>
+      </thead>
+      <tbody>
+        @for (s of shown(); track s.row.id) {
+          <tr data-testid="glossary-row">
+            <td class="no muted">{{ s.no }}</td>
+            <td><input [value]="s.row.term" (input)="edit(s.row.id, 'term', $event)" [attr.aria-label]="s.no + ' 行目の用語'" data-testid="glossary-term" /></td>
+            <td><input [value]="s.row.synonyms" (input)="edit(s.row.id, 'synonyms', $event)" [attr.aria-label]="s.no + ' 行目の同じ意味の言葉'" data-testid="glossary-synonyms" /></td>
+            <td><input [value]="s.row.note" (input)="edit(s.row.id, 'note', $event)" [attr.aria-label]="s.no + ' 行目の説明'" data-testid="glossary-note" /></td>
+            <td class="act"><button type="button" class="subtle" (click)="remove(s.row.id)" data-testid="glossary-remove">削除</button></td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+  @if (problems().length) {
+    <ul class="error" role="alert" data-testid="glossary-problems">
+      @for (p of problems(); track p) {
+        <li>{{ p }}</li>
+      }
+    </ul>
+  }
+  <div class="glossary-actions">
+    <button type="button" class="primary" [disabled]="!dirty() || saving()" (click)="save()" data-testid="glossary-save">保存</button>
+    <span class="muted small" aria-live="polite">{{ message() || (dirty() ? '変更はまだ保存していません' : '') }}</span>
+  </div>
+}

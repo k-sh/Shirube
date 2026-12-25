@@ -156,6 +156,32 @@ const formatRuleSchema = z
 /** 調べる候補のナレッジの名前の一覧 */
 const knowledgeNames = z.array(z.string().min(1).max(64)).max(50);
 
+/** 用語辞書の言葉 */
+const glossaryWord = z.string().trim().min(1, '言葉が空です').max(50, '言葉は 50 文字までです');
+
+/** 用語辞書。1 つの言葉は 1 つの行だけに書く */
+const glossarySchema = z
+  .array(
+    z
+      .object({
+        term: glossaryWord,
+        synonyms: z.array(glossaryWord).max(10, '同じ意味の言葉は 10 個までです'),
+        note: z.string().trim().max(200, '説明は 200 文字までです'),
+      })
+      .refine((e) => e.synonyms.length > 0 || e.note !== '', { message: '同じ意味の言葉か説明を入力してください' }),
+  )
+  .max(500, '辞書は 500 行までです')
+  .superRefine((rows, ctx) => {
+    const seen = new Map<string, number>();
+    rows.forEach((row, i) => {
+      for (const word of new Set([row.term, ...row.synonyms].map((w) => w.toLowerCase()))) {
+        const first = seen.get(word);
+        if (first === undefined) seen.set(word, i);
+        else ctx.addIssue({ code: 'custom', path: [i], message: `「${word}」が ${first + 1} 行目と ${i + 1} 行目にあります` });
+      }
+    });
+  });
+
 const appSchema = z.object({
   title: z.string().min(1).max(100),
   welcomeMessage: z.string().max(2000),
@@ -169,6 +195,8 @@ const appSchema = z.object({
     unspecified: knowledgeNames,
     systems: z.record(z.string().min(1).max(40), knowledgeNames).refine((r) => Object.keys(r).length <= 20, { message: 'システムが多すぎます' }),
   }),
+  /** 用語辞書(同じ意味の言葉と社内用語) */
+  glossary: glossarySchema,
   /** 表示形式の規則(上から評価し、最初の一致を使う) */
   formatRules: z.array(formatRuleSchema).max(100),
 });
@@ -256,6 +284,7 @@ export function defaultSettings(defaultRunner: AppSettings['agent']['runner'] = 
       welcomeMessage: 'ナレッジの 案内人です。システムをまたいで、ナレッジについて質問してください。ふさわしいナレッジを選び、根拠の資料まで案内します。',
       systems: [],
       systemKnowledge: { unspecified: [], systems: {} },
+      glossary: [],
       formatRules: [],
     },
   };

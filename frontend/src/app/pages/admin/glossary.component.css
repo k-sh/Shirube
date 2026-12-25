@@ -1,0 +1,29 @@
+.glossary-tools {
+  display: flex;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.glossary-tools input {
+  flex: 1;
+}
+.glossary-table input {
+  width: 100%;
+}
+.glossary-table th.no {
+  width: 48px;
+}
+.glossary-table th:nth-child(2) {
+  width: 18%;
+}
+.glossary-table th:nth-child(3) {
+  width: 32%;
+}
+.glossary-table th.act {
+  width: 72px;
+}
+.glossary-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}

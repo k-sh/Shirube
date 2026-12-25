@@ -317,6 +317,7 @@ function formatSearch(r: SearchResult): string {
       ? '一致するファイルはありません。'
       : `${r.files.length} ファイル${r.mode === 'content' ? `・${r.totalMatches} 行` : ''}が一致しました。`;
   const lines: string[] = [head];
+  if (r.expanded) lines.push(`用語辞書の同じ意味の言葉でも検索しました: ${r.expanded.join('、')}`);
   for (const f of r.files.slice(0, MAX_SEARCH_FILES)) {
     if (r.mode === 'name') {
       lines.push(f.path);

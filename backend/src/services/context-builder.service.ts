@@ -83,6 +83,7 @@ function withSystem(content: string, system: string | null): string {
  * @param attachments - 添付ファイルの名前(attachments/ に置いたもの)
  * @param system - 利用者が指定した対象システム(null・省略は指定なし)
  * @param attachmentsPath - 実行する場所から見た、添付ファイルの置き場所
+ * @param glossary - 質問にある用語の節(なければ空)
  * @returns プロンプト本文
  */
 export function renderPrompt(
@@ -91,6 +92,7 @@ export function renderPrompt(
   attachments: string[],
   system: string | null = null,
   attachmentsPath = 'attachments/',
+  glossary = '',
 ): string {
   const parts: string[] = [];
   if (ctx.summary) parts.push(`## これまでの会話の要約\n${ctx.summary}`);
@@ -106,6 +108,7 @@ export function renderPrompt(
         'システムを確かめる確認は返さないでください(環境を決めきれないときは確認を返してかまいません)。',
     );
   }
+  if (glossary) parts.push(glossary);
   parts.push(`## 今回の質問\n${question}`);
   return parts.join('\n\n');
 }

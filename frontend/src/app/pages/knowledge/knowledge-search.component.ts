@@ -96,7 +96,12 @@ export class KnowledgeSearchComponent {
     this.pending = null;
   }
 
-  async run(): Promise<void> {
+  /**
+   * 検索する。
+   *
+   * @param exact - true なら用語辞書で広げず、入力した言葉だけで検索する
+   */
+  async run(exact = false): Promise<void> {
     const q = this.q();
     const kb = this.kb();
     if (!q.trim() || !this.ready()) return;
@@ -120,6 +125,7 @@ export class KnowledgeSearchComponent {
           // 前後の空白(IME で入る末尾の空白など)は除く。空白だけなら絞り込まない
           dir: this.dir().trim(),
           dirRegex: this.dirRegex(),
+          ...(exact ? { exact: true } : {}),
         },
         pending.signal,
       );

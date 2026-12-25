@@ -84,7 +84,13 @@ export function createContainer(env: EnvConfig, overrides: ContainerOverrides = 
   const userAdmin = new UserAdminService(repos.users, repos.files, fileStore, auth, repos.audit);
   const bases = new KnowledgeBases(env.knowledgeBases);
   const knowledge = new KnowledgeService(bases, undefined, () => getSettings().app.formatRules);
-  const search = new SearchService(bases, () => getSettings().app.formatRules);
+  const search = new SearchService(
+    bases,
+    () => getSettings().app.formatRules,
+    {},
+    undefined,
+    () => getSettings().app.glossary,
+  );
   const workspace = new AgentWorkspace(
     env.dataDir,
     bases,

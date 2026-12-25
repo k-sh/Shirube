@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isVisibleInside, realRoot, toRel } from '../safe-path';
+import { wordPattern } from '../glossary';
 import { classifyFile, type FileKind, type FormatRule, MAX_TEXT_BYTES, type TextFormat } from '../text-format';
 
 /** 検索の種類: 全文 / ファイル名 */
@@ -18,6 +19,10 @@ export interface SearchParams {
   dirRegex: boolean;
   /** 検索するナレッジの名前(必須) */
   kb?: string;
+  /** 用語辞書で広げない */
+  exact?: boolean;
+  /** 用語辞書で加えて検索する言葉(サーバが入れる。利用者の入力からは受け取らない) */
+  terms?: string[];
 }
 
 /** 文字列内の一致位置 [開始, 終了)(UTF-16 の位置) */
@@ -62,6 +67,8 @@ export interface SearchDone extends SearchStats {
 
 export interface SearchResult extends SearchDone {
   mode: SearchMode;
+  /** 用語辞書で加えて検索した言葉(広げたときだけ) */
+  expanded?: string[];
   files: SearchHit[];
   totalMatches: number;
   elapsedMs: number;
@@ -151,7 +158,19 @@ function compile(source: string, regex: boolean, caseSensitive: boolean, field: 
  * @throws SearchInputError 正規表現の誤りなど。field で誤りのある欄を示す
  */
 export function buildRegExps(p: SearchParams): { query: RegExp; dir?: RegExp } {
-  const query = compile(p.q, p.regex, p.caseSensitive, 'q', true);
+  // 用語辞書で広げた検索は、検索語と加えた言葉のどれかに一致させる(長い言葉を先に照合する)
+  const query = p.terms?.length
+    ? compile(
+        [{ word: p.q, pattern: escapeRegExp(p.q) }, ...p.terms.map((word) => ({ word, pattern: wordPattern(word) }))]
+          .sort((a, b) => b.word.length - a.word.length)
+          .map((x) => x.pattern)
+          .join('|'),
+        true,
+        p.caseSensitive,
+        'q',
+        true,
+      )
+    : compile(p.q, p.regex, p.caseSensitive, 'q', true);
   return p.dir ? { query, dir: compile(p.dir, p.dirRegex, p.caseSensitive, 'dir', false) } : { query };
 }
 
