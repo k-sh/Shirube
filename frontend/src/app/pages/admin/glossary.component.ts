@@ -35,6 +35,18 @@ export function splitSynonyms(text: string): string[] {
 }
 
 /**
+ * 1 行の言葉を、保存する形にする(用語と重なる言葉や、大文字・小文字だけ違う言葉を除く)。
+ *
+ * @param row - 表の行
+ * @returns 用語と、同じ意味の言葉
+ */
+function wordsOf(row: GlossaryRow): { term: string; synonyms: string[] } {
+  const term = row.term.trim();
+  const seen = new Set([term.toLowerCase()]);
+  return { term, synonyms: splitSynonyms(row.synonyms).filter((w) => !seen.has(w.toLowerCase()) && !!seen.add(w.toLowerCase())) };
+}
+
+/**
  * 保存できない行と理由を調べる。何も入力していない行は対象にしない。
  *
  * @param rows - 表の行
@@ -45,8 +57,7 @@ export function glossaryProblems(rows: GlossaryRow[]): string[] {
   const seen = new Map<string, number>();
   let filled = 0;
   rows.forEach((row, i) => {
-    const term = row.term.trim();
-    const synonyms = splitSynonyms(row.synonyms);
+    const { term, synonyms } = wordsOf(row);
     const note = row.note.trim();
     if (!term && !synonyms.length && !note) return;
     filled++;
@@ -79,12 +90,15 @@ export class GlossaryComponent {
   readonly loading = signal(true);
   readonly rows = signal<GlossaryRow[]>([]);
   readonly filter = signal('');
-  /** 絞り込みに合う行(行番号は表全体での番号)。何も入力していない行は、加えた直後に隠れないように常に出す */
+  /** 絞り込みを変えた後に加えた・直した行。入力の途中で隠れないように常に出す */
+  private readonly pinned = signal<ReadonlySet<number>>(new Set());
+  /** 絞り込みに合う行(行番号は表全体での番号) */
   readonly shown = computed(() => {
     const f = this.filter().trim().toLowerCase();
+    const pinned = this.pinned();
     return this.rows()
       .map((row, i) => ({ row, no: i + 1 }))
-      .filter(({ row }) => !f || !(row.term + row.synonyms + row.note) || [row.term, row.synonyms, row.note].some((v) => v.toLowerCase().includes(f)));
+      .filter(({ row }) => !f || pinned.has(row.id) || [row.term, row.synonyms, row.note].some((v) => v.toLowerCase().includes(f)));
   });
   readonly dirty = signal(false);
   readonly saving = signal(false);
@@ -120,7 +134,13 @@ export class GlossaryComponent {
 
   /** 空の行を末尾に加える */
   add(): void {
-    this.changed([...this.rows(), this.toRow({ term: '', synonyms: [], note: '' })]);
+    const row = this.toRow({ term: '', synonyms: [], note: '' });
+    this.pin(row.id);
+    this.changed([...this.rows(), row]);
+  }
+
+  private pin(id: number): void {
+    this.pinned.update((ids) => new Set(ids).add(id));
   }
 
   /**
@@ -141,11 +161,13 @@ export class GlossaryComponent {
    */
   edit(id: number, key: 'term' | 'synonyms' | 'note', event: Event): void {
     const value = (event.target as HTMLInputElement).value;
+    this.pin(id);
     this.changed(this.rows().map((r) => (r.id === id ? { ...r, [key]: value } : r)));
   }
 
   setFilter(event: Event): void {
     this.filter.set((event.target as HTMLInputElement).value);
+    this.pinned.set(new Set());
   }
 
   /** 検査して保存する。何も入力していない行は除く */
@@ -157,7 +179,7 @@ export class GlossaryComponent {
     this.error.set('');
     const sent = this.rows();
     try {
-      const glossary = sent.map((r) => ({ term: r.term.trim(), synonyms: splitSynonyms(r.synonyms), note: r.note.trim() })).filter((e) => e.term);
+      const glossary = sent.map((r) => ({ ...wordsOf(r), note: r.note.trim() })).filter((e) => e.term);
       await this.admin.saveSettings({ app: { glossary } });
       // 保存中の入力は残し、まだ保存していないと示し続ける
       if (this.rows() === sent) {

@@ -69,7 +69,7 @@
       @if (r.expanded; as terms) {
         <p class="search-note glossary-expanded" data-testid="search-expanded">
           <span>@for (t of terms; track t) {「{{ t }}」}でも検索しました</span>
-          <button type="button" class="subtle" (click)="run(true)" data-testid="search-exact">入力した言葉だけで検索</button>
+          <button type="button" class="subtle" (click)="runExact()" data-testid="search-exact">入力した言葉だけで検索</button>
         </p>
       }
       @if (r.truncated) {

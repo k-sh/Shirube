@@ -36,6 +36,7 @@ describe('用語辞書', () => {
     expect(synonymsOf(' 月締め ', glossary)).toEqual(['締め処理', '月次クローズ']);
     expect(synonymsOf('ap', glossary)).toEqual(['アプリケーションサーバ']);
     expect(synonymsOf('締め', glossary)).toEqual([]);
+    expect(synonymsOf('ap', glossary, true)).toEqual(['アプリケーションサーバ', 'AP']);
   });
 
   it('用語の節は、今回の質問の前に置く', () => {
@@ -79,6 +80,11 @@ describe('用語辞書の保存と検索', () => {
     expect((await search({ q: '締め処理', regex: '1' })).expanded).toBeUndefined();
   });
 
+  it('前後に空白があっても入力した言葉に一致し、S1 は S10 に一致しない', async () => {
+    expect((await search({ q: '締め処理 ' })).totalMatches).toBe(2);
+    expect('S10 と S1'.match(new RegExp(wordPattern('S1'), 'gu'))).toEqual(['S1']);
+  });
+
   it('ファイル名検索も広げる。加えた英字の言葉は単語にだけ一致する', async () => {
     expect((await search({ q: '締め処理', mode: 'name' })).files[0].name).toBe('月締め.txt');
     const r = await search({ q: 'アプリケーションサーバ' });
@@ -90,8 +96,10 @@ describe('用語辞書の保存と検索', () => {
     expect(save([...glossary, { term: '別', synonyms: ['ap'], note: '' }])).toThrow();
     expect(save([{ term: '別', synonyms: [], note: '' }])).toThrow();
     expect(t.c.settings.get().app.glossary).toHaveLength(3);
-    // 1 行の中の重なり(大文字・小文字の違い)は許す
-    save([{ term: 'DB', synonyms: ['db'], note: '' }])();
+    // 1 行の中の重なり(大文字・小文字の違い)は 1 つにする。残りがなく説明もなければ保存しない
+    expect(save([{ term: 'DB', synonyms: ['db'], note: '' }])).toThrow();
+    save([{ term: 'DB', synonyms: ['db', 'データベース', 'データベース'], note: '' }])();
+    expect(t.c.settings.get().app.glossary[0].synonyms).toEqual(['データベース']);
   });
 });
 

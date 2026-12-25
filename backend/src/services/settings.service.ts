@@ -168,6 +168,11 @@ const glossarySchema = z
         synonyms: z.array(glossaryWord).max(10, '同じ意味の言葉は 10 個までです'),
         note: z.string().trim().max(200, '説明は 200 文字までです'),
       })
+      // 行の中で重なる言葉(大文字・小文字の違いを含む)は、1 つにする
+      .transform((e) => {
+        const seen = new Set([e.term.toLowerCase()]);
+        return { ...e, synonyms: e.synonyms.filter((w) => !seen.has(w.toLowerCase()) && !!seen.add(w.toLowerCase())) };
+      })
       .refine((e) => e.synonyms.length > 0 || e.note !== '', { message: '同じ意味の言葉か説明を入力してください' }),
   )
   .max(500, '辞書は 500 行までです')

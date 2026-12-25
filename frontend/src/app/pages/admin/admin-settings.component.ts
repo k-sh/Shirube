@@ -122,11 +122,19 @@ export class AdminSettingsComponent {
    * @returns 送る設定
    */
   private payload(f: AppSettings): AppSettings {
+    // この画面で編集しない項目は送らない(開いている間にほかの画面で保存した内容を、古い値で上書きしない)
+    const app: Partial<AppSettings['app']> = {
+      ...f.app,
+      systems: fromLines(this.lists.systems),
+      formatRules: this.formatRules().map((r) => ({ ...r, value: r.value.trim() })),
+    };
+    delete app.glossary;
+    delete app.systemKnowledge;
     return {
       ...f,
       guardrail: { ...f.guardrail, blockedPatterns: fromLines(this.lists.blockedPatterns), blockedExamples: fromLines(this.lists.blockedExamples) },
       files: { ...f.files, allowedExtensions: fromLines(this.lists.allowedExtensions) },
-      app: { ...f.app, systems: fromLines(this.lists.systems), formatRules: this.formatRules().map((r) => ({ ...r, value: r.value.trim() })) },
+      app: app as AppSettings['app'],
     };
   }
 

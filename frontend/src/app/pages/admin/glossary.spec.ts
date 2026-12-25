@@ -85,6 +85,11 @@ describe('GlossaryComponent', () => {
       { term: 'c', synonyms: ['d'], note: '' },
     ]);
     await settle();
+    await type('glossary-filter', 'b');
+    await click('glossary-add');
+    await type('glossary-term', 'z', 1);
+    expect(el.querySelectorAll('[data-testid=glossary-row]')).toHaveLength(2);
+    await click('glossary-remove', 1);
     await type('glossary-filter', 'D');
     expect([...el.querySelectorAll('[data-testid=glossary-row] td.no')].map((e) => e.textContent)).toEqual(['2']);
     await type('glossary-synonyms', 'b');

@@ -17,14 +17,15 @@ const MAX_GROUPS = 20;
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * 言葉に一致する正規表現の書き方。端が英字の言葉は、前後が英字でないところだけに一致させる(`AP` を `API` に一致させない)。
+ * 言葉に一致する正規表現の書き方。端が英数字の言葉は、前後が英数字でないところだけに一致させる
+ * (`AP` を `API` に、`S1` を `S10` に一致させない)。
  *
  * @param word - 言葉
  * @returns 正規表現の書き方
  */
 export function wordPattern(word: string): string {
-  const head = /^[A-Za-z]/.test(word) ? '(?<![A-Za-z])' : '';
-  const tail = /[A-Za-z]$/.test(word) ? '(?![A-Za-z])' : '';
+  const head = /^[A-Za-z0-9]/.test(word) ? '(?<![A-Za-z0-9])' : '';
+  const tail = /[A-Za-z0-9]$/.test(word) ? '(?![A-Za-z0-9])' : '';
   return `${head}${escape(word)}${tail}`;
 }
 
@@ -51,14 +52,16 @@ export function glossaryNote(text: string, glossary: GlossaryEntry[]): string {
 }
 
 /**
- * 検索語が組の言葉と一致するとき、加えて検索する言葉を返す。
+ * 検索語が組の言葉と一致するとき(大文字・小文字は区別しない)、加えて検索する言葉を返す。
  *
  * @param query - 検索語
  * @param glossary - 用語辞書
+ * @param caseSensitive - 検索が大文字・小文字を区別するなら true(表記の違う登録の言葉も加える)
  * @returns 検索語を除く、同じ組の言葉(なければ空)
  */
-export function synonymsOf(query: string, glossary: GlossaryEntry[]): string[] {
-  const q = query.trim().toLowerCase();
-  const group = glossary.find((e) => words(e).some((w) => w.toLowerCase() === q));
-  return group ? words(group).filter((w) => w.toLowerCase() !== q) : [];
+export function synonymsOf(query: string, glossary: GlossaryEntry[], caseSensitive = false): string[] {
+  const q = query.trim();
+  const fold = (w: string): string => (caseSensitive ? w : w.toLowerCase());
+  const group = glossary.find((e) => words(e).some((w) => w.toLowerCase() === q.toLowerCase()));
+  return group ? words(group).filter((w) => fold(w) !== fold(q)) : [];
 }

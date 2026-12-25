@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { KnowledgeService } from '../../core/knowledge.service';
-import type { KnowledgeRoot, SearchHit, SearchMode, SearchResult } from '../../core/models';
+import type { KnowledgeRoot, SearchHit, SearchMode, SearchParams, SearchResult } from '../../core/models';
 import { errorMessage, knowledgeQuery, splitRanges } from '../../core/util';
 import { IconComponent, type IconName } from '../../shared/icon.component';
 import { KIND_ICON } from '../../shared/kind-icon';
@@ -76,6 +76,8 @@ export class KnowledgeSearchComponent {
   private seq = 0;
   /** 実行中の検索の要求(クリア・画面を離れる・次の検索で切断し、サーバの検索も止める) */
   private pending: AbortController | null = null;
+  /** 表示している結果の検索の条件(入力した言葉だけで検索し直すときに使う) */
+  private sent: SearchParams | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.abortPending());
@@ -96,15 +98,29 @@ export class KnowledgeSearchComponent {
     this.pending = null;
   }
 
-  /**
-   * 検索する。
-   *
-   * @param exact - true なら用語辞書で広げず、入力した言葉だけで検索する
-   */
-  async run(exact = false): Promise<void> {
+  /** 入力欄の条件で検索する */
+  async run(): Promise<void> {
     const q = this.q();
     const kb = this.kb();
     if (!q.trim() || !this.ready()) return;
+    await this.send({
+      ...(kb ? { kb } : {}),
+      q,
+      mode: this.mode(),
+      regex: this.regex(),
+      caseSensitive: this.caseSensitive(),
+      // 前後の空白(IME で入る末尾の空白など)は除く。空白だけなら絞り込まない
+      dir: this.dir().trim(),
+      dirRegex: this.dirRegex(),
+    });
+  }
+
+  /** 表示している結果と同じ条件で、用語辞書で広げずに検索し直す(入力欄を書き換えていても、結果の言葉を使う) */
+  async runExact(): Promise<void> {
+    if (this.sent) await this.send({ ...this.sent, exact: true });
+  }
+
+  private async send(params: SearchParams): Promise<void> {
     const seq = ++this.seq;
     this.abortPending();
     const pending = new AbortController();
@@ -115,20 +131,8 @@ export class KnowledgeSearchComponent {
     this.fieldErrors.set({});
     this.result.set(null);
     try {
-      const r = await this.svc.search(
-        {
-          ...(kb ? { kb } : {}),
-          q,
-          mode: this.mode(),
-          regex: this.regex(),
-          caseSensitive: this.caseSensitive(),
-          // 前後の空白(IME で入る末尾の空白など)は除く。空白だけなら絞り込まない
-          dir: this.dir().trim(),
-          dirRegex: this.dirRegex(),
-          ...(exact ? { exact: true } : {}),
-        },
-        pending.signal,
-      );
+      const r = await this.svc.search(params, pending.signal);
+      this.sent = params;
       if (seq === this.seq) this.result.set(r);
     } catch (e) {
       if (seq !== this.seq) return;

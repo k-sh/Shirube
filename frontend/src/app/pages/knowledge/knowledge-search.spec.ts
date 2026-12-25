@@ -206,6 +206,8 @@ describe('KnowledgeSearchComponent', () => {
     const { $, type, submit, f } = await create();
     await type('search-q', '締め処理');
     await submit();
+    // ボタンは、書き換えた入力欄ではなく、表示している結果の言葉で検索し直す
+    await type('search-q', '棚卸');
     expect($('search-expanded').textContent).toContain('「月次クローズ」「月締め」でも検索しました');
     $<HTMLButtonElement>('search-exact').click();
     await new Promise((r) => setTimeout(r, 0));

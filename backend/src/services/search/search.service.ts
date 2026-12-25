@@ -113,13 +113,14 @@ export class SearchService {
       throw new AppError('RATE_LIMITED', '検索が混み合っています。しばらくしてから再度お試しください');
     }
     // 正規表現でなければ、用語辞書の同じ意味の言葉でも検索する
-    const terms = p.regex || p.exact ? [] : synonymsOf(p.q, this.getGlossary());
+    const terms = p.regex || p.exact ? [] : synonymsOf(p.q, this.getGlossary(), p.caseSensitive);
     let worker: Worker;
     try {
       const data: SearchWorkerData = {
         root: base.dir,
         prefix: `${base.name}/`,
-        params: { ...p, terms },
+        // 広げる検索は、前後の空白(IME で入る末尾の空白など)を除いた検索語で照合する
+        params: terms.length ? { ...p, q: p.q.trim(), terms } : p,
         rules: this.getRules(),
         limits: this.limits,
       };
