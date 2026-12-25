@@ -1749,3 +1749,11 @@ erDiagram
 - 独自の設定の有無は `AgentWorkspace.hasOwnHarness`(説明とプロンプトだけは数えない)
 - システムが加える「ナレッジの調べ方」は、指示ファイルの指定を優先する書き方にする
 - 経路の表示と確認の出し方は共通の指示の決まりなので、独自の設定があるナレッジでは、そのナレッジの指示に書いたときだけ出る
+
+## 用語辞書(要件 55、admin-view 要件 34、knowledge-view 要件 14)
+
+- 保存先は設定の `app.glossary: Array<{ term, synonyms: string[], note }>`(監査は設定の更新と同じ)。表の追加・削除は画面の中で持ち、「保存」で全体を送る
+- 言葉の照合は `services/glossary.ts` にまとめる(質問に含まれる組の抽出、検索語を広げる、英字の境界)
+- 質問: 含まれる組だけを `## 用語` の節として、調査のプロンプトと選ぶ AI への入力に添える
+- 検索: `SearchService` が、正規表現でない検索語を組の言葉の「どれか」に広げる。応答に `expanded: string[]` を加え、`exact=1` で広げない
+- モック: `.kiro/specs/admin-view/mockups/glossary.html`
