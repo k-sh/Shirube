@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { glossaryNote } from './glossary';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AppError } from '../errors';
@@ -230,7 +231,8 @@ export class ChatService {
           model,
           signal,
           attach: (dir) => this.copyAttachments(q.files, dir),
-          prompt: (attachments, attachmentsPath) => renderPrompt(ctx, question, attachments, system, attachmentsPath),
+          prompt: (attachments, attachmentsPath) =>
+            renderPrompt(ctx, question, attachments, system, attachmentsPath, glossaryNote(question, this.d.getSettings().app.glossary)),
           emit: (e) => {
             if (e.type === 'thought') thoughts.push(e.step);
             emit(e);

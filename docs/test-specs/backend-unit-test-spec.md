@@ -71,7 +71,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | `copilot-cli-adapter.test.ts` | GitHub Copilot CLI アダプタ | 起動(標準入力・BYOK の環境変数・中継のトークン・OpenAI は Responses)、設定のひな形(組み込みスキルの停止)、出力の記録からの事象・本文・エラー、ツールごとの事象、境界 | 45.2〜45.6 | 12 |
 | `cli-runners.test.ts` | CLI ごとの実行(模擬の CLI) | 方式ごとに準備(配置・設定の場所)から回答まで通ること、使えない組み合わせは起動しない | 43.2, 43.4, 43.9 | 8 |
 | `contract-cli.test.ts` | 各 CLI の契約テスト | 模擬 LLM に実際の CLI をつなぎ、2 往復で事象と本文を取り出せること(CLI がなければスキップ) | 43.2, 43.6 | 5 |
-| `original-agent-tools.test.ts` | original-agentのツール(読み取り専用) | `read_skill`・`search_knowledge`・`read_file`・`list_files`・`read_attachment`: 範囲外(`..`・絶対パス・隠しファイル・外を指すリンク・AI に渡していない SKILL)の拒否、行の範囲と上限、対応しない形式、検索結果の整形と打ち切り、引数の誤り | 48.4 | 27 |
+| `original-agent-tools.test.ts` | original-agentのツール(読み取り専用) | `read_skill`・`search_knowledge`・`read_file`・`list_files`・`read_attachment`: 範囲外(`..`・絶対パス・隠しファイル・外を指すリンク・AI に渡していない SKILL)の拒否、行の範囲と上限、対応しない形式、検索結果の整形と打ち切り、引数の誤り | 48.4 | 28 |
 | `original-agent-runner.test.ts` | original-agentのランナー | ツールの繰り返し、手番の上限と最後の回答、形の誤りの 3 連続、SKILL の通知、思考・進捗、中止・時間切れ、API エラー | 48.2, 48.3, 48.5〜48.8 | 18 |
 | `original-agent-output.test.ts` | original-agentのファイル出力のツール | `write_file`・`create_excel`: 連番・名前と拡張子の検査・大きさと個数の上限・数式にしないセル | 48.9〜48.11 | 6 |
 | `original-agent-script.test.ts` | original-agentのスクリプトの実行 | `run_script`: 拡張子とインタプリタ・SKILL の外/リンク/隠しファイルの拒否・環境変数の絞り込み・時間切れでのプロセスグループの停止・出力の上限・回数の上限・出力先の変数がファイル出力のときだけ渡ること・監査ログ | 48.12〜48.16 | 15 |
@@ -90,7 +90,7 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 
 | 項目 | 結果 |
 |---|---|
-| テストケース | 871 件中 868 件合格(3 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
+| テストケース | 882 件中 879 件合格(3 件は CLI が入っている環境だけで走る契約テストのためスキップ) |
 | Statements | 100% |
 | Branches | 100% |
 | Functions | 100% |
@@ -1011,27 +1011,28 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 | 4 | Knowledge Compass のツール(読み取り専用) > runTool > 引数が空の文字列なら {} として扱う | 合格 |
 | 5 | Knowledge Compass のツール(読み取り専用) > runTool > 想定外の例外は内容を出さずに失敗として返し、中止のときは投げ直す | 合格 |
 | 6 | Knowledge Compass のツール(読み取り専用) > runTool > 引数の型の誤りを知らせる | 合格 |
-| 7 | Knowledge Compass のツール(読み取り専用) > read_skill > 既定は SKILL.md で、SKILL 内のファイルの一覧を添える(隠しファイルは除く) | 合格 |
-| 8 | Knowledge Compass のツール(読み取り専用) > read_skill > SKILL 内のファイルを指定して読める | 合格 |
-| 9 | Knowledge Compass のツール(読み取り専用) > read_skill > AI に渡していない SKILL・範囲外・隠しファイル・外を指すリンク・テキストでないものは拒否する | 合格 |
-| 10 | Knowledge Compass のツール(読み取り専用) > read_skill > SKILL がないときの案内は「(なし)」 | 合格 |
-| 11 | Knowledge Compass のツール(読み取り専用) > read_skill > ファイルの一覧は上限までにする | 合格 |
-| 12 | Knowledge Compass のツール(読み取り専用) > read_file > 行番号つきで読み、最大行数で切って続きの案内を出す | 合格 |
-| 13 | Knowledge Compass のツール(読み取り専用) > read_file > 行の範囲を指定でき、終わりまで読めたら続きの案内はない。endLine が大きくても上限で切る | 合格 |
-| 14 | Knowledge Compass のツール(読み取り専用) > read_file > path に kb の名前が付いていても読める。テキストも読める | 合格 |
-| 15 | Knowledge Compass のツール(読み取り専用) > read_file > 範囲外・隠し・外を指すリンク・未登録のナレッジは拒否し、対応しない形式は理由を返す | 合格 |
-| 16 | Knowledge Compass のツール(読み取り専用) > list_files > kb がなければナレッジの一覧、あれば中身を返す(隠しファイル・外を指すリンクは出ない) | 合格 |
-| 17 | Knowledge Compass のツール(読み取り専用) > list_files > 空のディレクトリ・ファイルを指す・存在しない・件数が多い場合 | 合格 |
-| 18 | Knowledge Compass のツール(読み取り専用) > list_files > サイズの分からない項目はサイズを付けない | 合格 |
-| 19 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 中身を検索し、パスと一致した行を返す | 合格 |
-| 20 | Knowledge Compass のツール(読み取り専用) > search_knowledge > ファイル名の検索・正規表現・ディレクトリの絞り込み・大文字小文字 | 合格 |
-| 21 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 検索の誤り(正規表現・未登録のナレッジ・必須の欠け)はエラーの文で返す | 合格 |
-| 22 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 多いときは、載せるファイルと行を上限で切って、残りの数と打ち切りの理由を添える | 合格 |
-| 23 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 一致行のないファイル(matches なし)でも落ちない | 合格 |
-| 24 | Knowledge Compass のツール(読み取り専用) > read_attachment > 添付のテキストを読む | 合格 |
-| 25 | Knowledge Compass のツール(読み取り専用) > read_attachment > ない名前・テキストでない形式・大きすぎる・実体がない添付は拒否する | 合格 |
-| 26 | Knowledge Compass のツール(読み取り専用) > read_attachment > 添付がないときの案内は「(なし)」 | 合格 |
-| 27 | Knowledge Compass のツール(読み取り専用) > read_attachment > 長い添付は切り詰める | 合格 |
+| 7 | Knowledge Compass のツール(読み取り専用) > search_knowledge の結果は、用語辞書で加えた言葉を知らせる | 合格 |
+| 8 | Knowledge Compass のツール(読み取り専用) > read_skill > 既定は SKILL.md で、SKILL 内のファイルの一覧を添える(隠しファイルは除く) | 合格 |
+| 9 | Knowledge Compass のツール(読み取り専用) > read_skill > SKILL 内のファイルを指定して読める | 合格 |
+| 10 | Knowledge Compass のツール(読み取り専用) > read_skill > AI に渡していない SKILL・範囲外・隠しファイル・外を指すリンク・テキストでないものは拒否する | 合格 |
+| 11 | Knowledge Compass のツール(読み取り専用) > read_skill > SKILL がないときの案内は「(なし)」 | 合格 |
+| 12 | Knowledge Compass のツール(読み取り専用) > read_skill > ファイルの一覧は上限までにする | 合格 |
+| 13 | Knowledge Compass のツール(読み取り専用) > read_file > 行番号つきで読み、最大行数で切って続きの案内を出す | 合格 |
+| 14 | Knowledge Compass のツール(読み取り専用) > read_file > 行の範囲を指定でき、終わりまで読めたら続きの案内はない。endLine が大きくても上限で切る | 合格 |
+| 15 | Knowledge Compass のツール(読み取り専用) > read_file > path に kb の名前が付いていても読める。テキストも読める | 合格 |
+| 16 | Knowledge Compass のツール(読み取り専用) > read_file > 範囲外・隠し・外を指すリンク・未登録のナレッジは拒否し、対応しない形式は理由を返す | 合格 |
+| 17 | Knowledge Compass のツール(読み取り専用) > list_files > kb がなければナレッジの一覧、あれば中身を返す(隠しファイル・外を指すリンクは出ない) | 合格 |
+| 18 | Knowledge Compass のツール(読み取り専用) > list_files > 空のディレクトリ・ファイルを指す・存在しない・件数が多い場合 | 合格 |
+| 19 | Knowledge Compass のツール(読み取り専用) > list_files > サイズの分からない項目はサイズを付けない | 合格 |
+| 20 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 中身を検索し、パスと一致した行を返す | 合格 |
+| 21 | Knowledge Compass のツール(読み取り専用) > search_knowledge > ファイル名の検索・正規表現・ディレクトリの絞り込み・大文字小文字 | 合格 |
+| 22 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 検索の誤り(正規表現・未登録のナレッジ・必須の欠け)はエラーの文で返す | 合格 |
+| 23 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 多いときは、載せるファイルと行を上限で切って、残りの数と打ち切りの理由を添える | 合格 |
+| 24 | Knowledge Compass のツール(読み取り専用) > search_knowledge > 一致行のないファイル(matches なし)でも落ちない | 合格 |
+| 25 | Knowledge Compass のツール(読み取り専用) > read_attachment > 添付のテキストを読む | 合格 |
+| 26 | Knowledge Compass のツール(読み取り専用) > read_attachment > ない名前・テキストでない形式・大きすぎる・実体がない添付は拒否する | 合格 |
+| 27 | Knowledge Compass のツール(読み取り専用) > read_attachment > 添付がないときの案内は「(なし)」 | 合格 |
+| 28 | Knowledge Compass のツール(読み取り専用) > read_attachment > 長い添付は切り詰める | 合格 |
 
 ### original-agent-runner.test.ts
 
@@ -1280,3 +1281,18 @@ npm run test:cov   # カバレッジ付き(閾値 100%。未達なら失敗)
 |---|---|---|
 | 1 | ガイドの表示(admin-view 要件 32.1) > 管理者は 2 つのガイドを読める。ほかの名前は 404 | 合格 |
 | 2 | ガイドの表示(admin-view 要件 32.1) > 管理者でなければ読めない | 合格 |
+
+### glossary.test.ts
+
+| No | テストケース(describe > it) | 結果 |
+|---|---|---|
+| 1 | 用語辞書 > 質問に含まれる組だけを、説明と一緒に節にする | 合格 |
+| 2 | 用語辞書 > 英字の言葉は、前後が英字でないときだけ一致し、大文字・小文字は区別しない | 合格 |
+| 3 | 用語辞書 > 渡す組は 20 まで | 合格 |
+| 4 | 用語辞書 > 検索語が組の言葉と一致するときだけ、ほかの言葉を返す | 合格 |
+| 5 | 用語辞書 > 用語の節は、今回の質問の前に置く | 合格 |
+| 6 | 用語辞書の保存と検索 > 組の言葉のどれでも検索し、加えた言葉を返す。exact なら広げない | 合格 |
+| 7 | 用語辞書の保存と検索 > 前後に空白があっても入力した言葉に一致し、S1 は S10 に一致しない | 合格 |
+| 8 | 用語辞書の保存と検索 > ファイル名検索も広げる。加えた英字の言葉は単語にだけ一致する | 合格 |
+| 9 | 用語辞書の保存と検索 > 1 つの言葉が 2 つの行にある・言葉も説明もない行は保存しない | 合格 |
+| 10 | 広げた検索の正規表現は、長い言葉を先に照合する | 合格 |

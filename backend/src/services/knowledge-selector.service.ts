@@ -1,4 +1,5 @@
 import type { AgentWorkspace } from './agent/agent-workspace';
+import { glossaryNote } from './glossary';
 import type { LlmClient } from './llm-client';
 import type { AppSettings } from './settings.service';
 
@@ -98,6 +99,7 @@ export class KnowledgeSelector {
         ? { baseUrl: light.baseUrl, apiKey: light.apiKey, model: light.summaryModel }
         : { baseUrl: s.llm.baseUrl, apiKey: s.llm.apiKey, model: req.model };
     const hints = [
+      ...[glossaryNote(req.question, s.app.glossary)].filter(Boolean),
       ...(req.previous?.length ? [`直前の回答で調べたナレッジ: ${req.previous.join('、')}`] : []),
       ...(req.summary ? [`これまでの会話の要約: ${req.summary}`] : []),
     ];

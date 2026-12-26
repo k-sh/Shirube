@@ -75,6 +75,7 @@ describe('SettingsService', () => {
       welcomeMessage: defaultSettings().app.welcomeMessage,
       systems: [],
       systemKnowledge: { unspecified: [], systems: {} },
+      glossary: [],
       formatRules: [],
     });
     repo.set('app', { history: { compressThreshold: -1 } });

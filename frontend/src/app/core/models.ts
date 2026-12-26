@@ -411,6 +411,8 @@ export type SearchMode = 'content' | 'name';
 export interface SearchParams {
   /** 検索するナレッジの名前(必須) */
   kb?: string;
+  /** 用語辞書で広げない */
+  exact?: boolean;
   q: string;
   mode: SearchMode;
   regex: boolean;
@@ -446,6 +448,8 @@ export interface SearchHit {
 
 export interface SearchResult {
   mode: SearchMode;
+  /** 用語辞書で加えて検索した言葉 */
+  expanded?: string[];
   files: SearchHit[];
   totalMatches: number;
   truncated?: 'files' | 'matches' | 'time' | 'scan' | 'depth';
@@ -527,7 +531,7 @@ export interface AppSettings {
     blockMessage: string;
   };
   files: { retentionDays: number; maxUploadMb: number; allowedExtensions: string[]; cleanupIntervalMin: number };
-  app: { title: string; welcomeMessage: string; systems: string[]; systemKnowledge: SystemKnowledge; formatRules: FormatRule[] };
+  app: { title: string; welcomeMessage: string; systems: string[]; systemKnowledge: SystemKnowledge; glossary: GlossaryEntry[]; formatRules: FormatRule[] };
   /** 改善案の自動作成(毎日 1 回、サーバの時刻 HH:MM) */
   improvement: { autoEnabled: boolean; autoTime: string; autoModel: string | null };
 }
@@ -1071,6 +1075,13 @@ export interface AgentVersionFileComparison {
   to: number;
   before: string | null;
   after: string | null;
+}
+
+/** 用語辞書の 1 行(`app.glossary` の値) */
+export interface GlossaryEntry {
+  term: string;
+  synonyms: string[];
+  note: string;
 }
 
 /** 対象システムごと(指定がないときを含む)の、調べるナレッジの候補(`app.systemKnowledge` の値) */

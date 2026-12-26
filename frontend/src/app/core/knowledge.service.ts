@@ -40,6 +40,7 @@ export class KnowledgeService {
       .set('dirRegex', flag(p.dirRegex));
     if (p.dir) params = params.set('dir', p.dir);
     if (p.kb) params = params.set('kb', p.kb);
+    if (p.exact) params = params.set('exact', '1');
     return new Promise<SearchResult>((resolve, reject) => {
       const sub = this.http.get<SearchResult>('/api/knowledge/search', { params }).subscribe({ next: resolve, error: reject });
       signal?.addEventListener(

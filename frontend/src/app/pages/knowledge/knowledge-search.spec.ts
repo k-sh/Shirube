@@ -201,6 +201,21 @@ describe('KnowledgeSearchComponent', () => {
     return { f, c: f.componentInstance, el, $, type, tick, submit };
   }
 
+  it('用語辞書で広げた言葉を示し、入力した言葉だけで検索し直せる', async () => {
+    search.mockResolvedValueOnce({ ...result(), expanded: ['月次クローズ', '月締め'] });
+    const { $, type, submit, f } = await create();
+    await type('search-q', '締め処理');
+    await submit();
+    // ボタンは、書き換えた入力欄ではなく、表示している結果の言葉で検索し直す
+    await type('search-q', '棚卸');
+    expect($('search-expanded').textContent).toContain('「月次クローズ」「月締め」でも検索しました');
+    $<HTMLButtonElement>('search-exact').click();
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ q: '締め処理', exact: true }), expect.any(AbortSignal));
+    expect($('search-expanded')).toBeNull();
+  });
+
   it('検索欄の指定を送り、空の検索語では検索しない', async () => {
     const { c, $, type, tick, submit } = await create();
     expect(c.active()).toBe(false);

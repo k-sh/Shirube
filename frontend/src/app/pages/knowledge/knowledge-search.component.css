@@ -158,3 +158,10 @@
   border-radius: 2px;
   box-shadow: 0 0 0 1px var(--warning-border);
 }
+
+.glossary-expanded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

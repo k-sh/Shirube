@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { glossaryNote } from './glossary';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AuditRepository } from '../repositories/audit.repository';
@@ -222,7 +223,15 @@ export class AgentTrialService {
           codexHome: workspace.codexHome,
           masks: [{ from: this.d.workspace.homeDir, to: '~' }],
           attach: () => [],
-          prompt: () => renderPrompt({ summary: null, recent: [], compressed: false }, expanded.content, [], system),
+          prompt: () =>
+            renderPrompt(
+              { summary: null, recent: [], compressed: false },
+              expanded.content,
+              [],
+              system,
+              undefined,
+              glossaryNote(expanded.content, s.app.glossary),
+            ),
           emit,
         },
       ).run();

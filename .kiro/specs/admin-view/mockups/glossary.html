@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>モック: 用語辞書(admin-view 要件 34・knowledge-view 要件 14)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../../frontend/src/styles.css">
+<link rel="stylesheet" href="../../../../frontend/src/app/pages/admin/system-harness.component.css">
+<style>
+  body { padding: 24px; overflow: auto; height: auto; }
+  main { max-width: 900px; margin: 0 auto; }
+  h4 { color: var(--muted); font-weight: 600; margin: 24px 0 8px; }
+  .mock-new { outline: 3px solid #e8b400; outline-offset: 2px; }
+  .box { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; }
+  /* 提案するスタイル */
+  .glossary-table input { width: 100%; }
+  .glossary-table th:nth-child(1) { width: 18%; }
+  .glossary-table th:nth-child(2) { width: 34%; }
+  .glossary-table th:last-child { width: 70px; }
+  .glossary-tools { display: flex; gap: var(--space-3); margin-bottom: var(--space-3); }
+  .glossary-expanded { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; font-size: var(--text-sm); }
+</style></head>
+<body><main>
+<h4>1. 管理 → ハーネス設計 → 用語辞書: 行を加えて「保存」を押す</h4>
+<div class="box mock-new">
+  <div class="config-title-row"><h3 class="config-pane-title">用語辞書</h3></div>
+  <p class="muted small">同じ意味の言葉や社内用語を登録します。質問や検索にどれかの言葉があると、ほかの言葉でも探します。</p>
+  <div class="glossary-tools"><input type="search" placeholder="言葉で絞り込み"><button type="button">行を追加</button></div>
+  <table class="grid small glossary-table">
+    <thead><tr><th>用語</th><th>同じ意味の言葉(読点で区切る)</th><th>説明(任意)</th><th></th></tr></thead>
+    <tbody>
+      <tr><td><input value="締め処理"></td><td><input value="月次クローズ、月締め"></td><td><input value="毎月末に売上を確定する作業"></td><td><button type="button" class="subtle">削除</button></td></tr>
+      <tr><td><input value="受注システム"></td><td><input value="OMS、受発注"></td><td><input value=""></td><td><button type="button" class="subtle">削除</button></td></tr>
+    </tbody>
+  </table>
+  <div class="sys-skill-actions"><button type="button" class="primary">保存</button><span class="muted small">変更はまだ保存していません</span></div>
+</div>
+<h4>2. ナレッジ画面で「締め処理」を検索する: 広げた言葉を表示する</h4>
+<div class="box">
+  <p class="glossary-expanded mock-new"><span>「月次クローズ」「月締め」でも検索しました</span><button type="button" class="subtle">入力した言葉だけで検索</button></p>
+  <p class="small">2 件</p>
+  <p class="small"><strong>system1/運用手順.md</strong> (1)<br><span class="muted">12:</span> <mark>月次クローズ</mark>は毎月末の 18 時に開始する</p>
+  <p class="small"><strong>system1/障害対応.md</strong> (1)<br><span class="muted">4:</span> <mark>締め処理</mark>が失敗したとき</p>
+</div>
+</main></body></html>

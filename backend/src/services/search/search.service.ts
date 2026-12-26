@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { AppError } from '../../errors';
+import { synonymsOf, type GlossaryEntry } from '../glossary';
 import type { KnowledgeBase, KnowledgeBases } from '../knowledge-bases';
 import { realRoot } from '../safe-path';
 import type { FormatRule } from '../text-format';
@@ -53,12 +54,14 @@ export class SearchService {
    * @param getRules - 表示形式の規則(管理設定)を返す関数
    * @param limits - 上限(テストで小さくするときに渡す。省略した項目は SEARCH_LIMITS)
    * @param worker - 検索スレッドのファイルと起動オプション
+   * @param getGlossary - 用語辞書(管理設定)を返す関数
    */
   constructor(
     private readonly bases: KnowledgeBases,
     private readonly getRules: () => FormatRule[],
     limits: Partial<SearchLimits> = {},
     private readonly worker: SearchWorkerSpec = defaultWorkerSpec(),
+    private readonly getGlossary: () => GlossaryEntry[] = () => [],
   ) {
     this.limits = { ...SEARCH_LIMITS, ...limits };
   }
@@ -109,12 +112,15 @@ export class SearchService {
     if (this.running - (previous ? 1 : 0) >= this.limits.maxConcurrent) {
       throw new AppError('RATE_LIMITED', '検索が混み合っています。しばらくしてから再度お試しください');
     }
+    // 正規表現でなければ、用語辞書の同じ意味の言葉でも検索する
+    const terms = p.regex || p.exact ? [] : synonymsOf(p.q, this.getGlossary(), p.caseSensitive);
     let worker: Worker;
     try {
       const data: SearchWorkerData = {
         root: base.dir,
         prefix: `${base.name}/`,
-        params: p,
+        // 広げる検索は、前後の空白(IME で入る末尾の空白など)を除いた検索語で照合する
+        params: terms.length ? { ...p, q: p.q.trim(), terms } : p,
         rules: this.getRules(),
         limits: this.limits,
       };
@@ -135,6 +141,7 @@ export class SearchService {
     let stats: SearchStats = { scanned: 0, skippedLarge: 0 };
     const result = (done: SearchDone): SearchResult => ({
       mode: p.mode,
+      ...(terms.length ? { expanded: terms } : {}),
       files,
       totalMatches: p.mode === 'name' ? files.length : files.reduce((n, f) => n + (f.matchCount as number), 0),
       ...done,

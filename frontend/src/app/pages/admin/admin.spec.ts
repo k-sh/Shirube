@@ -57,6 +57,7 @@ const settings = (): AppSettings => ({
     welcomeMessage: 'W',
     systems: ['sys1', 'sys2'],
     systemKnowledge: { unspecified: [], systems: {} },
+    glossary: [],
     formatRules: [{ type: 'ext', value: '.ddl', format: 'sql' }],
   },
   improvement: { autoEnabled: false, autoTime: '03:00', autoModel: null },
@@ -277,6 +278,7 @@ describe('管理画面', () => {
     expect([...el.querySelectorAll('.subtabs [role=tab]')].map((b) => b.textContent?.trim())).toEqual([
       'AGENT 設定',
       'システムごとの構成',
+      '用語辞書',
       'フィードバック・改善案',
       '確認用の質問集',
     ]);
@@ -284,6 +286,9 @@ describe('管理画面', () => {
     (el.querySelector('[data-testid=tab-systems]') as HTMLButtonElement).click();
     await f.whenStable();
     expect(el.querySelector('app-system-harness')).not.toBeNull();
+    (el.querySelector('[data-testid=tab-glossary]') as HTMLButtonElement).click();
+    await f.whenStable();
+    expect(el.querySelector('app-glossary')).not.toBeNull();
     (el.querySelector('[data-testid=tab-config]') as HTMLButtonElement).click();
     await f.whenStable();
     expect(el.querySelector('[data-testid=auto-count]')).toBeNull();

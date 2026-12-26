@@ -96,6 +96,15 @@ describe('Knowledge Compass のツール(読み取り専用)', () => {
     });
   });
 
+  it('search_knowledge の結果は、用語辞書で加えた言葉を知らせる', async () => {
+    const search = {
+      search: async () => ({ mode: 'content', files: [], totalMatches: 0, scanned: 0, skippedLarge: 0, elapsedMs: 0, expanded: ['月締め', '月次'] }),
+    };
+    const tool = tools.find((t) => t.def.function.name === 'search_knowledge')!;
+    const text = await tool.run({ q: '締め', kb: 'default' }, { ...ctx, search: search as never });
+    expect(text).toContain('同じ意味の言葉でも検索しました: 月締め、月次');
+  });
+
   describe('read_skill', () => {
     it('既定は SKILL.md で、SKILL 内のファイルの一覧を添える(隠しファイルは除く)', async () => {
       const r = await call('read_skill', { name: 'doc' });
